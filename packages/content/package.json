@@ -1,0 +1,5 @@
+{
+  "name": "@wayfinder/content",
+  "private": true,
+  "type": "module"
+}

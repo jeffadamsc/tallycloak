@@ -1,0 +1,185 @@
+import { test, expect } from "@playwright/test";
+test("build, shop, make change, sell and advance with XP", async ({
+  page,
+}, info) => {
+  const click = async (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const modal = page.getByRole("dialog");
+  const capture = async (name: string) => {
+    await expect(page.locator("body")).toHaveJSProperty(
+      "scrollWidth",
+      page.viewportSize()!.width,
+    );
+    if (await modal.count())
+      expect(
+        await modal.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(2);
+    await page.screenshot({ path: info.outputPath(name + ".png") });
+  };
+  await page.goto("/");
+  await click("Switch character");
+  await click("New character");
+  await modal
+    .getByRole("button", { name: "Build character", exact: true })
+    .click();
+  await modal.getByLabel("Character name").fill("Rowan " + info.project.name);
+  await modal
+    .getByLabel("Heritage", { exact: true })
+    .selectOption({ label: "Skilled Human" });
+  await modal.getByLabel("Starting level").selectOption("5");
+  await expect(modal.getByLabel("Starting wealth")).toContainText("270 gp");
+  await click("Select suggested gear");
+  await expect(modal).toContainText("37 gp 5 sp left");
+  await click("Clear gear");
+  await modal.getByRole("button", { name: "Level 3", exact: true }).click();
+  await expect(modal.getByLabel("General feat", { exact: true })).toHaveValue(
+    "Toughness",
+  );
+  await modal.getByRole("button", { name: "Level 1", exact: true }).click();
+  await modal.getByLabel("Starting level").selectOption("1");
+  await click("Free Wisdom");
+  await click("Free Charisma");
+  await capture("boosts");
+  await click("Review build");
+  await expect(modal).toContainText("20 HP");
+  await expect(modal).toContainText("Charisma");
+  await click("Confirm & create");
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "20");
+  await click("Inventory");
+  await click("Shop");
+  await modal.getByLabel("Search shop").fill("longsword");
+  await modal.locator(".shelfitem").first().click();
+  await modal.getByLabel("Search shop").fill("torch");
+  await modal.locator(".shelfitem").first().click();
+  await capture("shop");
+  await expect(modal).toContainText("13 gp 9 sp 9 cp left");
+  await click("Review cart");
+  await page
+    .getByRole("dialog", { name: "Confirm changes" })
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
+  await expect(page.locator(".balances")).toContainText("Total · 15 gp");
+  await click("Shop");
+  await modal.getByLabel("Search shop").fill("longsword");
+  await modal.locator(".shelfitem").first().click();
+  await click("Review cart");
+  await click("Confirm");
+  await expect(page.locator(".balances")).toContainText("14 gp");
+  await capture("inventory");
+  await click("Sell");
+  await click("Review sale");
+  await click("Confirm");
+  await expect(page.locator(".balances")).toContainText("14 gp 5 sp");
+  await click("Undo");
+  await expect(page.locator(".gear")).toContainText("Longsword");
+  await click("Build");
+  await click("XP");
+  await modal.getByLabel("XP gained or correction").fill("1125");
+  await click("Review XP");
+  await click("Confirm");
+  await expect(page.locator(".xpbar")).toContainText("1125");
+  await click("Level up");
+  await modal.getByLabel("Class feat", { exact: true }).selectOption("Lunge");
+  await modal
+    .getByLabel("Skill feat", { exact: true })
+    .selectOption("Battle Medicine");
+  await expect(modal).toContainText("Fighter");
+  await capture("level");
+  await click("Review level up");
+  await expect(modal).toContainText("20 → 32");
+  await click("Confirm");
+  await expect(page.locator(".xpbar")).toContainText("125 / 1,000");
+  await page.reload();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuemax", "32");
+  await click("Undo");
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuemax", "20");
+  await click("Redo");
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuemax", "32");
+});
+
+test("search all reference pages and prepare an archetype spell", async ({
+  page,
+}) => {
+  const click = async (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.goto("/");
+  await click("Reference");
+  await page.getByLabel("Filter by kind").selectOption("Spell");
+  await expect(page.getByText(/1–20 of \d+/)).toBeVisible();
+  await click("Next");
+  await expect(page.getByText(/21–40 of \d+/)).toBeVisible();
+  await page.getByLabel("Level or rank").selectOption("3");
+  await page.getByLabel("Search Reference").fill("Fireball");
+  await expect(page.getByText("Fireball", { exact: true })).toBeVisible();
+  await click("Build");
+  await click("Build character");
+  const modal = page.getByRole("dialog");
+  await modal.getByLabel("Character name").fill("Sage");
+  await modal.getByLabel("Class", { exact: true }).selectOption("Witch");
+  await modal.getByLabel("Free Archetype variant").check();
+  await modal.getByLabel("Starting level").selectOption("4");
+  await modal.getByRole("button", { name: "Level 2", exact: true }).click();
+  await modal
+    .getByLabel("Archetype feat", { exact: true })
+    .selectOption("Wizard Dedication");
+  await modal.getByRole("button", { name: "Level 4", exact: true }).click();
+  await modal
+    .getByLabel("Archetype feat", { exact: true })
+    .selectOption("Basic Wizard Spellcasting");
+  await click("Review build");
+  await click("Confirm & create");
+  await click("Spells");
+  await click("Add spell to Wizard · Rank 1");
+  await expect(modal.locator("[name=rank]")).toHaveValue("1");
+  await expect(modal.locator("[name=prepared]")).toBeChecked();
+  await modal.locator("input[name=label]").fill("Force Barrage");
+  await click("Review");
+  await click("Confirm");
+  await expect(page.getByText("Force Barrage", { exact: true })).toBeVisible();
+  await click("Undo");
+  await expect(page.getByText("Force Barrage", { exact: true })).toHaveCount(0);
+  await click("Redo");
+  await expect(page.getByText("Force Barrage", { exact: true })).toBeVisible();
+});
+test("spellbook, resource expansion, character details and reversals", async ({
+  page,
+}) => {
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.goto("/");
+  await click("Build");
+  await click("Build character");
+  const modal = page.getByRole("dialog");
+  await modal.getByLabel("Character name").fill("Vela");
+  await modal.getByLabel("Class", { exact: true }).selectOption("Wizard");
+  await click("Review build");
+  await click("Confirm & create");
+  const control = page.locator('[aria-controls="all-resources"]');
+  await control.click();
+  await expect(control).toHaveAttribute("aria-expanded", "true");
+  await click("Roll initiative");
+  await modal.getByLabel("Initiative check").selectOption("Stealth");
+  await expect(modal.locator('[name="label"]')).toHaveValue(
+    "Initiative · Stealth",
+  );
+  await click("Cancel");
+  await click("Spells");
+  await click("Remove Force Barrage");
+  await click("Confirm");
+  await page.getByText(/Spellbook · \d+/).click();
+  await click("Prepare Force Barrage");
+  await expect(modal.locator('[name="cost"]')).toHaveValue("Wizard · Rank 1");
+  await click("Review");
+  await click("Confirm");
+  await click("Build");
+  await click("Edit details");
+  await modal.getByLabel("Languages").fill("Common, Fey");
+  await click("Review");
+  await click("Confirm");
+  const details = page.locator(".profilegrid");
+  await expect(details).toContainText("Common, Fey");
+  await click("Undo");
+  await expect(details).not.toContainText("Common, Fey");
+  await click("Redo");
+  await expect(details).toContainText("Common, Fey");
+});

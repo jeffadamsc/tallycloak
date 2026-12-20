@@ -1,0 +1,461 @@
+dialog.wide {
+  width: min(730px, 94%);
+}
+dialog.shopdialog {
+  width: min(960px, 94%);
+}
+.inventory,
+.buildpage {
+  display: grid;
+  gap: 18px;
+}
+.buildpage {
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+}
+.buildpage > .card:first-child,
+.buildpage > .card:nth-child(2) {
+  grid-column: 1/-1;
+}
+.buildpage .numbers,
+.buildpage .wrap {
+  margin: 14px 0;
+}
+.buildpage .cardhead a {
+  font-size: 13px;
+}
+.buildpage .entry:first-of-type {
+  padding-top: 0;
+}
+.buildpage .entry {
+  padding: 11px 0;
+}
+.buildpage .meter {
+  height: 7px;
+  margin-top: 9px;
+}
+.buildpage .meter div {
+  background: var(--gold);
+}
+.buildpage .progression {
+  gap: 20px;
+  margin: 5px 0 12px;
+}
+.progression .grow b {
+  font-size: 18px;
+}
+.buildpage .skillgrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.skillgrid > div,
+.skillgrid button {
+  overflow-wrap: anywhere;
+}
+.buildpage .checks {
+  margin-top: 12px;
+  gap: 8px;
+}
+.buildpage .checks button {
+  display: block;
+  text-align: left;
+  padding: 10px;
+  line-height: 1.45;
+  white-space: normal;
+  min-width: 0;
+}
+.checks button small {
+  font-weight: 400;
+}
+.lineitem details label {
+  margin: 8px 0;
+}
+.lineitem summary {
+  font-size: 14px;
+  color: var(--gold);
+}
+.lineitem label,
+.lineitem select {
+  min-width: 0;
+  max-width: 100%;
+}
+.six,
+.skillgrid,
+.moneygrid,
+.filters,
+.market,
+.steps {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.moneygrid,
+.skillgrid,
+.steps {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.moneygrid label > span,
+.coinbox,
+.balances {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.coinbox {
+  border: 1px solid #313a44;
+  background: #12181e;
+  padding: 13px 16px;
+  gap: 15px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.coinbox b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.coin {
+  display: inline-block;
+  flex-shrink: 0;
+  border-radius: 50%;
+  width: 14px;
+  aspect-ratio: 1;
+  border: 1px solid #fff5;
+  background:
+    linear-gradient(130deg, #ffffffe0, transparent 50%, #0004), var(--metal);
+  box-shadow: inset 0 0 0 2px #0002;
+}
+.coinbox .coin {
+  width: 28px;
+  outline: 1px solid #ffffff62;
+  outline-offset: -5px;
+}
+.cp {
+  --metal: #c98454;
+}
+.sp {
+  --metal: #a0abb7;
+}
+.gp {
+  --metal: #eeb64d;
+}
+.pp {
+  --metal: #9dcde0;
+}
+.balances {
+  margin-top: 16px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: var(--quiet);
+  font-size: 14px;
+}
+.inventory .filters {
+  grid-template-columns: 2fr 1fr 1fr;
+  margin: 16px 0;
+}
+.inventory .empty {
+  padding: 20px 0;
+}
+.gear .plain {
+  min-height: 45px;
+}
+.market {
+  grid-template-columns: 1.3fr 1fr;
+  gap: 22px;
+}
+.browse,
+.basket {
+  min-width: 0;
+}
+.browse > .pair,
+.browse > label {
+  margin: 10px 0;
+}
+.shelf,
+.basket {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.shelf {
+  height: min(41dvh, 420px);
+  padding-right: 4px;
+}
+.shelfitem {
+  width: 100%;
+  text-align: left;
+  min-height: 64px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--stroke);
+  border-radius: 0;
+  padding: 9px;
+}
+.shelfitem span {
+  color: var(--gold);
+  font-weight: 500;
+}
+.shelfitem small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.basket {
+  border-left: 1px solid var(--stroke);
+  padding: 4px 8px 12px 20px;
+  max-height: min(calc(41dvh + 126px), 566px);
+}
+.basket h3 {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 500;
+}
+.lineitem {
+  padding: 4px 0 11px;
+  border-bottom: 1px solid var(--stroke);
+}
+.lineitem > * + * {
+  margin-top: 6px;
+}
+.lineitem .row > input {
+  width: 74px;
+}
+.lineitem .moneygrid {
+  grid-template-columns: 1fr 1fr;
+}
+.checkout {
+  border-top: 1px solid var(--stroke);
+  padding-top: 12px;
+}
+.checkout b {
+  display: block;
+  margin: 6px 0;
+  color: var(--gold);
+}
+.six {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+fieldset {
+  min-width: 0;
+  border: 1px solid #3c4651;
+  border-radius: 9px;
+  margin: 0;
+  padding: 12px;
+}
+legend {
+  padding: 0 7px;
+  font-size: 14px;
+  color: var(--quiet);
+}
+.six button,
+.skillgrid button {
+  min-height: 42px;
+  padding: 0 5px;
+}
+button[aria-pressed="true"],
+button[aria-pressed="true"]:disabled {
+  border-color: #b0915e;
+  color: #ffde9f;
+  background: #393125;
+  opacity: 1;
+}
+button[aria-pressed="true"]:disabled {
+  background: #27251f;
+  border-style: dashed;
+}
+.numbers > div {
+  text-align: center;
+  background: #11171e;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  padding: 7px 1px;
+}
+.numbers b {
+  font-size: 20px;
+}
+.steps span {
+  font-size: 13px;
+  color: var(--quiet);
+  border-bottom: 2px solid var(--stroke);
+  padding-bottom: 8px;
+}
+.steps .current {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.wide details summary {
+  margin-bottom: 13px;
+}
+.meta .level {
+  font-size: inherit;
+  font-weight: 600;
+  min-height: 24px;
+}
+@media (min-width: 961px) and (max-width: 1310px) {
+  nav svg,
+  .tool span {
+    display: none;
+  }
+  nav {
+    gap: 16px;
+  }
+  .top {
+    gap: 22px;
+  }
+}
+@media (max-width: 960px) {
+  .buildpage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .coinbox {
+    padding: 10px;
+    gap: 10px;
+  }
+  .coinbox b {
+    font-size: 16px;
+  }
+  nav {
+    gap: 9px;
+  }
+}
+@media (max-width: 740px) {
+  .inventory .moneygrid,
+  .formbody .moneygrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .market {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .shelf {
+    height: 25dvh;
+  }
+  .basket {
+    padding: 10px 0;
+    border-left: 0;
+    border-top: 1px solid var(--stroke);
+    max-height: 27dvh;
+  }
+  .basket h3 {
+    font: 600 14px system-ui;
+  }
+  .inventory .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .filters input {
+    grid-column: 1/-1;
+  }
+  .inventory .cardhead,
+  .progression,
+  .entry.gear {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .inventory .wrap {
+    gap: 6px;
+  }
+  .progression .grow,
+  .entry.gear .grow {
+    flex-basis: 100%;
+  }
+  .entry.gear .row {
+    gap: 7px;
+  }
+  .inventory .cardhead .wrap button {
+    padding: 0 10px;
+  }
+  .buildpage .skillgrid,
+  .skillgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .six {
+    gap: 5px;
+  }
+  .six input {
+    padding: 8px 3px;
+  }
+  .steps {
+    gap: 6px;
+  }
+  .steps span {
+    font-size: 11px;
+  }
+  .wide .pair,
+  .wide .three {
+    grid-template-columns: 1fr 1fr;
+  }
+  .wide form {
+    gap: 12px;
+  }
+  .buildpage .cardhead {
+    flex-wrap: wrap;
+  }
+  .heroBody {
+    padding: 15px 0;
+  }
+  nav {
+    overflow-x: auto;
+    gap: 15px;
+    scrollbar-width: thin;
+  }
+  nav button {
+    min-width: max-content;
+  }
+  nav button svg {
+    display: none;
+  }
+  .shopdialog .formbody {
+    padding: 12px;
+  }
+  .shopdialog .checkout {
+    padding-top: 6px;
+  }
+}
+@media (max-width: 410px) {
+  .inventory .cardhead h2 svg {
+    display: none;
+  }
+  .inventory .cardhead .wrap button {
+    font-size: 12px;
+    padding: 0 7px;
+  }
+  .inventory .cardhead .wrap svg {
+    display: none;
+  }
+  .wide .three,
+  .wide .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wide .browse .pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .six button {
+    font-size: 12px;
+  }
+  .numbers b {
+    font-size: 16px;
+  }
+  .gear .row button {
+    padding: 0 9px;
+  }
+}
+
+.staffactions {
+  min-width: 0;
+  max-width: 100%;
+}
+.staffactions summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.45rem;
+}
+.staffactions[open] {
+  flex-basis: 100%;
+  max-width: min(22rem, 72vw);
+}
+.staffactions .pickgrid {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0.5rem;
+}
+.entry.gear .row:has(.staffactions[open]) {
+  flex-wrap: wrap;
+  min-width: 0;
+}

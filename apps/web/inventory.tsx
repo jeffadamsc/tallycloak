@@ -1,0 +1,1163 @@
+import { Staff } from "./staves.tsx";
+import { spellList } from "../../packages/content/spells.ts";
+import { useState, useId } from "react";
+import { stock, stockByName, materials } from "../../packages/content/gear.ts";
+import {
+  amount,
+  categories,
+  change,
+  coinsText,
+  denominations,
+  moneyText,
+  type Wallet,
+  type Line,
+  type Category,
+  type Item,
+} from "../../packages/domain/economy.ts";
+import {
+  heldBulk,
+  expendable,
+  quote,
+  returns,
+  runeCost,
+  fitsRune,
+  wallet,
+} from "../../packages/domain/market.ts";
+import {
+  Action,
+  Button,
+  Card,
+  Field,
+  Footer,
+  Num,
+  num,
+  str,
+  useApp,
+} from "./shared.tsx";
+import { Icon } from "./icons.tsx";
+const zero = change(0);
+const coinNames = { pp: "Platinum", gp: "Gold", sp: "Silver", cp: "Copper" };
+function Money({
+  value,
+  onChange,
+}: {
+  value: Wallet;
+  onChange: (w: Wallet) => void;
+}) {
+  return (
+    <div className="moneygrid">
+      {denominations.map((k) => (
+        <label key={k}>
+          <span>
+            <i className={"coin " + k} />
+            {coinNames[k]}
+          </span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={1e10}
+            placeholder="0"
+            value={value[k] || ""}
+            onChange={(e) => {
+              const n = +e.target.value;
+              const next = { ...value, [k]: n };
+              if (Number.isSafeInteger(n) && n >= 0 && amount(next) <= 1e10)
+                onChange(next);
+            }}
+          />
+        </label>
+      ))}
+    </div>
+  );
+}
+function WalletForm() {
+  const { v, run } = useApp(),
+    current = wallet(v.state);
+  const [value, write] = useState(zero),
+    [action, setAction] = useState<"add" | "spend" | "set" | "exchange">("add");
+  const total = amount(value),
+    next =
+      action === "spend"
+        ? v.state.copper - total
+        : action === "add"
+          ? v.state.copper + total
+          : total;
+  const valid =
+    next >= 0 &&
+    next <= 1e10 &&
+    Number.isSafeInteger(next) &&
+    denominations.every((k) => Number.isInteger(value[k]) && value[k] >= 0) &&
+    (action !== "exchange" || next === v.state.copper);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const reason = str(new FormData(e.currentTarget), "reason");
+        run({
+          kind: "wallet",
+          action,
+          coins: value,
+          reason: reason || undefined,
+        });
+      }}
+    >
+      <b>{coinsText(current)} available</b>
+      <label>
+        Transaction
+        <select
+          value={action}
+          onChange={(e) => {
+            const a = e.target.value as typeof action;
+            setAction(a);
+            write(
+              a === "set"
+                ? current
+                : a === "exchange"
+                  ? change(v.state.copper, true)
+                  : zero,
+            );
+          }}
+        >
+          <option value="add">Receive coins</option>
+          <option value="spend">Spend with change</option>
+          <option value="exchange">Exchange denominations</option>
+          <option value="set">Set exact balance</option>
+        </select>
+      </label>
+      <Money value={value} onChange={write} />
+      <Field title="Reason (optional)" name="reason" required={false} />
+      <p role="status">
+        {valid
+          ? "New balance · " + moneyText(next)
+          : action === "exchange"
+            ? "The total must stay at " + moneyText(v.state.copper)
+            : "Check the amounts and available coins."}
+      </p>
+      <Footer title="Review balance" disabled={!valid} />
+    </form>
+  );
+}
+export function Inventory() {
+  const { v, open, run } = useApp(),
+    s = v.state,
+    w = wallet(s),
+    [q, query] = useState(""),
+    [filter, setFilter] = useState(""),
+    [view, setView] = useState("");
+  const { light, unknown, storage, issue } = heldBulk(s);
+  const entries = s.items
+    .map((x, i) => ({ x, i }))
+    .filter(
+      ({ x }) =>
+        x.quantity > 0 &&
+        matches(x, q) &&
+        (!filter || (x.category ?? "Other") === filter) &&
+        (!view ||
+          (view === "Equipped"
+            ? x.equipped
+            : view === "Invested"
+              ? x.invested
+              : view === "Storage"
+                ? x.location === "Storage"
+                : x.location !== "Storage")),
+    );
+  const strMod = s.progress?.attributes.Str,
+    capacity =
+      (strMod ?? 0) +
+      (s.progress?.feats.some((f) => f.label.toLowerCase() === "hefty hauler")
+        ? 2
+        : 0);
+  return (
+    <div className="inventory">
+      <Card
+        title="Wallet"
+        icon="layers"
+        action={
+          <Button
+            icon="edit"
+            className="link"
+            text="Adjust coins"
+            click={() => open("Coins")}
+          />
+        }
+      >
+        <div className="moneygrid">
+          {denominations.map((k) => (
+            <div className="coinbox" key={k}>
+              <i className={"coin " + k} />
+              <div>
+                <small>{coinNames[k]}</small>
+                <b>
+                  {w[k].toLocaleString()} {k}
+                </b>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="balances">
+          <span>Total · {moneyText(s.copper)}</span>
+          <span>
+            Invested · {s.items.filter((x) => x.invested).length} / 10
+          </span>
+          <span>
+            Bulk · {Math.floor(light / 10)}
+            {light % 10 ? " + " + (light % 10) + "L" : ""}
+            {strMod !== undefined ? " / " + (5 + capacity) : ""}
+            {unknown ? " · " + unknown + " unknown" : ""}
+          </span>
+        </div>
+        {issue && <small role="alert">{issue}</small>}
+        {storage.map((b, i) => (
+          <small key={i}>
+            {b.name} · {b.used / 10} / {b.capacity / 10} Bulk · {b.saved / 10}{" "}
+            excluded
+          </small>
+        ))}
+        {strMod !== undefined && Math.floor(light / 10) > 5 + capacity && (
+          <small className="adjusted">
+            {Math.floor(light / 10) > 10 + capacity
+              ? "Over carry limit. Move items to storage."
+              : s.progress?.source === "guided"
+                ? "Encumbered · Clumsy 1 and the Speed penalty are included."
+                : "Encumbered. Apply clumsy 1 and speed penalty manually."}
+          </small>
+        )}
+      </Card>
+      <Card
+        title="Inventory"
+        icon="bag"
+        action={
+          <div className="wrap">
+            <Button
+              icon="plus"
+              text="Add item"
+              click={() => open("Add item")}
+            />
+            <Button
+              icon="bag"
+              text="Shop"
+              className="primary"
+              click={() => open("Shop")}
+            />
+          </div>
+        }
+      >
+        <div className="filters">
+          <input
+            placeholder="Search items and containers"
+            aria-label="Search inventory"
+            value={q}
+            onChange={(e) => query(e.target.value)}
+          />
+          <CategorySelect value={filter} set={setFilter} />
+          <select
+            aria-label="Item status"
+            value={view}
+            onChange={(e) => setView(e.target.value)}
+          >
+            <option value="">All locations</option>
+            {["Carried", "Equipped", "Invested", "Storage"].map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        </div>
+        {!entries.length && (
+          <p className="empty">
+            No matching gear. Buy from the shop or add a custom item.
+          </p>
+        )}
+        {entries.map(({ x, i }) => (
+          <div className="row entry gear" key={i}>
+            <button
+              className="plain grow"
+              onClick={() => open("Manage item", String(i))}
+            >
+              <b>
+                {x.label} × {x.quantity}
+              </b>
+              <small>
+                {[
+                  x.equipped ? "Equipped" : x.location || "Stowed",
+                  x.invested ? "Invested" : "",
+                  x.broken ? "Broken" : "",
+                  x.charges
+                    ? x.charges.current +
+                      "/" +
+                      x.charges.max +
+                      " charges" +
+                      (x.charges.daily ? " · daily" : "")
+                    : "",
+                  x.category,
+                  x.price === undefined
+                    ? ""
+                    : moneyText(x.price) +
+                      (x.pack && x.pack > 1 ? " / " + x.pack : ""),
+                  ...(x.runes ?? []),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
+              {x.notes && <small>{x.notes}</small>}
+            </button>
+            <div className="row">
+              {x.location !== "Storage" && (
+                <>
+                  {(![
+                    "Ammunition",
+                    "Consumables",
+                    "Scrolls",
+                    "Runes",
+                    "Materials",
+                    "Treasure",
+                  ].includes(x.category ?? "") ||
+                    x.equipped) && (
+                    <button onClick={() => run({ kind: "equip", index: i })}>
+                      {x.equipped ? "Stow" : "Equip"}
+                    </button>
+                  )}
+                  {x.category === "Wands" && <Wand index={i} item={x} />}
+                  {x.category === "Staves" && <Staff index={i} />}
+                  {x.charges && <Activate item={x} index={i} />}
+                  {!x.charges && expendable(x) && (
+                    <button onClick={() => run({ kind: "use", index: i })}>
+                      {x.category === "Ammunition" ? "Spend 1" : "Use"}
+                    </button>
+                  )}
+                </>
+              )}
+              <button onClick={() => open("Sell item", String(i))}>Sell</button>
+              <Action
+                icon="edit"
+                label={"Manage " + x.label}
+                click={() => open("Manage item", String(i))}
+              />
+            </div>
+          </div>
+        ))}
+      </Card>
+    </div>
+  );
+}
+function matches(
+  item: Pick<Item, "label" | "location" | "category" | "notes">,
+  q: string,
+) {
+  const normalize = (s: string) => s.toLowerCase().replaceAll(/[’']/g, "");
+  const hay = normalize(
+    [item.label, item.category, item.location, item.notes].join(" "),
+  );
+  return normalize(q)
+    .split(/\s+/)
+    .every((word) => hay.includes(word));
+}
+function Wand({ item, index }: { item: Item; index: number }) {
+  const { run } = useApp();
+  const [face, roll] = useState("");
+  if (item.broken)
+    return (
+      <button onClick={() => run({ kind: "repairWand", index })}>
+        Record repair
+      </button>
+    );
+  if (!item.spent)
+    return (
+      <button
+        disabled={item.quantity !== 1}
+        onClick={() => run({ kind: "wand", index })}
+      >
+        Use wand
+      </button>
+    );
+  if (item.overcharged)
+    return <small>Overcharged today · another attempt would destroy it.</small>;
+  return (
+    <details className="staffactions">
+      <summary>Expended · Overcharge</summary>
+      <small>
+        Resolve the spell, then roll a DC 10 flat check. Success breaks the
+        wand. Failure destroys it.
+      </small>
+      <label>
+        d20 face
+        <input
+          type="number"
+          min="1"
+          max="20"
+          value={face}
+          onChange={(e) => roll(e.target.value)}
+        />
+      </label>
+      <button
+        disabled={!Number.isInteger(+face) || +face < 1 || +face > 20}
+        onClick={() => run({ kind: "wand", index, overcharge: Number(face) })}
+      >
+        Review overcharge
+      </button>
+    </details>
+  );
+}
+function CategorySelect({
+  value,
+  set,
+  custom = false,
+}: {
+  value: string;
+  set: (v: string) => void;
+  custom?: boolean;
+}) {
+  return (
+    <select
+      aria-label="Item category"
+      value={value}
+      onChange={(e) => set(e.target.value)}
+    >
+      {!custom && <option value="">All categories</option>}
+      {categories
+        .filter(
+          (c) =>
+            custom ||
+            !["Services"].includes(c) ||
+            stock.some((x) => x.category === c),
+        )
+        .map((c) => (
+          <option key={c}>{c}</option>
+        ))}
+    </select>
+  );
+}
+export function SpellItem({
+  id,
+  title,
+  value,
+  set,
+}: {
+  id: string;
+  title: string;
+  value: string;
+  set: (value: string) => void;
+}) {
+  const uid = useId(),
+    item = stockByName.get(id);
+  if (!item || !["Wands", "Scrolls"].includes(item.category)) return null;
+  const rank = Number(id.match(/rank (\d+)$/)?.[1]) || 10;
+  return (
+    <label>
+      {title}
+      <input
+        placeholder="Spell name"
+        list={uid}
+        aria-label={title}
+        required
+        value={value}
+        maxLength={90}
+        onChange={(e) => set(e.target.value)}
+      />
+      <datalist id={uid}>
+        {spellList
+          .filter((x) => x.rank > 0 && x.rank <= rank)
+          .map((x) => (
+            <option value={x.label} key={x.label}>
+              Rank {x.rank}
+            </option>
+          ))}
+      </datalist>
+    </label>
+  );
+}
+function errorFor(line: Line) {
+  try {
+    quote(line);
+    return "";
+  } catch (e) {
+    return e instanceof Error ? e.message : "Review item choices.";
+  }
+}
+function shopCost(line: Line) {
+  try {
+    return quote(line).cost;
+  } catch {
+    return NaN;
+  }
+}
+function Options({
+  line,
+  set,
+}: {
+  line: Line;
+  set: (v: Partial<Line>) => void;
+}) {
+  const product = stockByName.get(line.id)!;
+  const options = materials(product);
+  const available = stock.filter((p) => fitsRune(product.category, p.rune));
+  const families = [...new Set(available.map((p) => p.rune!.family))];
+  if (!options.length && !available.length) return null;
+  return (
+    <details>
+      <summary>Customize gear</summary>
+      {options.length > 0 && (
+        <label>
+          Material
+          <select
+            value={line.material ?? ""}
+            onChange={(e) => set({ material: e.target.value || undefined })}
+          >
+            <option value="">Ordinary · {moneyText(product.price)}</option>
+            {options.map((x) => (
+              <option key={x.name} value={x.name}>
+                {x.name} · {moneyText(x.price)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {families.map((family) => {
+        const selected = (line.runes ?? []).find(
+          (k) => stockByName.get(k)?.rune?.family === family,
+        );
+        return (
+          <label key={family}>
+            {family}
+            <select
+              value={selected ?? ""}
+              onChange={(e) =>
+                set({
+                  runes: [
+                    ...(line.runes ?? []).filter((k) => k !== selected),
+                    e.target.value,
+                  ].filter(Boolean),
+                })
+              }
+            >
+              <option value="">None</option>
+              {available
+                .filter((r) => r.rune!.family === family)
+                .map((x) => (
+                  <option key={x.label} value={x.label}>
+                    {x.label} · {moneyText(x.price)}
+                  </option>
+                ))}
+            </select>
+          </label>
+        );
+      })}
+    </details>
+  );
+}
+function Shop({ custom }: { custom: boolean }) {
+  const { v, run } = useApp(),
+    s = v.state;
+  const [q, query] = useState(""),
+    [filter, setFilter] = useState(""),
+    [level, setLevel] = useState(""),
+    [affordable, toggle] = useState(false),
+    [cart, setCart] = useState<Line[]>([]);
+  const [label, setLabel] = useState(""),
+    [base, setBase] = useState(zero),
+    [category, choose] = useState("Other"),
+    [qty, count] = useState(1),
+    [bulk, setBulk] = useState(0),
+    [pack, setPack] = useState(1),
+    [pay, paid] = useState(false);
+  const products = stock.filter(
+    (p) =>
+      matches(p, q) &&
+      (!filter || filter === p.category) &&
+      (!level || p.level <= +level) &&
+      (!affordable || p.price <= s.copper),
+  );
+  const lines: Line[] = custom
+    ? [
+        {
+          id: label.trim(),
+          quantity: qty,
+          mode: pay ? "list" : "free",
+          entry: {
+            price: amount(base),
+            category: category as Category,
+            bulk,
+            pack,
+          },
+        },
+      ]
+    : cart;
+  const total = lines.reduce((n, x) => n + shopCost(x), 0);
+  const update = (i: number, values: Partial<Line>) =>
+    setCart(cart.map((x, j) => (i === j ? { ...x, ...values } : x)));
+  const valid =
+    lines.length &&
+    Number.isSafeInteger(total) &&
+    lines.every(
+      (l) =>
+        l.quantity >= 1 &&
+        Number.isInteger(l.quantity) &&
+        l.id &&
+        (!(l.id.startsWith("Scroll ·") || l.id.startsWith("Magic wand ·")) ||
+          l.description?.trim()),
+    );
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid && total <= s.copper) run({ kind: "shop", lines });
+      }}
+    >
+      {custom ? (
+        <>
+          <label>
+            Item name
+            <input
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              required
+              maxLength={140}
+            />
+          </label>
+          <label>
+            Category
+            <CategorySelect custom value={category} set={choose} />
+          </label>
+          <div className="three">
+            {[
+              ["Quantity", qty, count],
+              ["Units per lot", pack, setPack],
+              [
+                "Bulk (0.1 = L)",
+                bulk / 10,
+                (v: number) => setBulk(Math.round(v * 10)),
+              ],
+            ].map(([title, n, set], i) => (
+              <label key={i}>
+                {String(title)}
+                <input
+                  type="number"
+                  required
+                  min={i === 2 ? 0 : 1}
+                  step={i === 2 ? 0.1 : 1}
+                  value={i === 2 ? Number(n) : Number(n) || ""}
+                  onChange={(e) =>
+                    (set as (n: number) => void)(+e.target.value)
+                  }
+                />
+              </label>
+            ))}
+          </div>
+          <b>List value per lot</b>
+          <Money value={base} onChange={setBase} />
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={pay}
+              onChange={(e) => paid(e.target.checked)}
+            />
+            Pay from wallet · leave unchecked for loot
+          </label>
+        </>
+      ) : (
+        <div className="market">
+          <div className="browse">
+            <input
+              value={q}
+              placeholder="Search equipment"
+              aria-label="Search shop"
+              onChange={(e) => query(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.preventDefault();
+              }}
+            />
+            <div className="pair">
+              <CategorySelect value={filter} set={setFilter} />
+              <select
+                aria-label="Maximum item level"
+                value={level}
+                onChange={(e) => setLevel(e.target.value)}
+              >
+                <option value="">All levels</option>
+                {Array.from({ length: 21 }, (_, i) => (
+                  <option key={i} value={i}>
+                    Up to level {i}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={affordable}
+                onChange={(e) => toggle(e.target.checked)}
+              />
+              Affordable only · {products.length} results
+            </label>
+            <div className="shelf">
+              {products.map((p) => (
+                <button
+                  type="button"
+                  className="shelfitem"
+                  key={p.label}
+                  onClick={() => {
+                    const i = cart.findIndex(
+                      (x) =>
+                        p.category !== "Wands" &&
+                        p.category !== "Staves" &&
+                        x.id === p.label &&
+                        x.mode === "list" &&
+                        !x.description &&
+                        !x.material &&
+                        !x.runes?.length,
+                    );
+                    if (i >= 0) update(i, { quantity: cart[i].quantity + 1 });
+                    else
+                      setCart([
+                        ...cart,
+                        { id: p.label, quantity: 1, mode: "list" },
+                      ]);
+                  }}
+                >
+                  <div className="grow">
+                    <b>
+                      {p.label}
+                      {p.pack > 1 ? " × " + p.pack : ""}
+                    </b>
+                    <small>
+                      {p.category} · Level {p.level} · Bulk{" "}
+                      {p.bulk === 1 ? "L" : p.bulk / 10}
+                    </small>
+                  </div>
+                  <span>{moneyText(p.price)}</span>
+                  <Icon name="plus" size={16} />
+                </button>
+              ))}
+              {!products.length && (
+                <p>No match. Add a custom item from Inventory.</p>
+              )}
+            </div>
+          </div>
+          <div className="basket">
+            <h3>Cart · {lines.length}</h3>
+            {!lines.length && (
+              <p>
+                Choose gear to buy it, take it for free, or enter the agreed
+                price.
+              </p>
+            )}
+            {lines.map((line, i) => (
+              <div className="lineitem" key={i}>
+                <div className="row">
+                  <b className="grow">{line.id}</b>
+                  <Action
+                    label={"Remove " + line.id}
+                    icon="close"
+                    click={() => setCart(cart.filter((_, j) => i !== j))}
+                  />
+                </div>
+                <SpellItem
+                  id={line.id}
+                  title="Spell name"
+                  value={line.description ?? ""}
+                  set={(description) => update(i, { description })}
+                />
+                <div className="row">
+                  <input
+                    type="number"
+                    min={1}
+                    max={99999}
+                    aria-label={"Quantity of " + line.id}
+                    value={line.quantity || ""}
+                    required
+                    onChange={(e) => update(i, { quantity: +e.target.value })}
+                  />
+                  <select
+                    aria-label={"Price for " + line.id}
+                    value={line.mode}
+                    onChange={(e) =>
+                      update(i, { mode: e.target.value as Line["mode"] })
+                    }
+                  >
+                    <option value="list">List price</option>
+                    <option value="free">Free / loot</option>
+                    <option value="half">Half price</option>
+                    <option value="double">Double price</option>
+                    <option value="custom">Custom per lot</option>
+                  </select>
+                </div>
+                <Options line={line} set={(values) => update(i, values)} />
+                {line.mode === "custom" && (
+                  <Money
+                    value={change(line.custom || 0)}
+                    onChange={(w) => update(i, { custom: amount(w) })}
+                  />
+                )}
+                <small>
+                  {Number.isInteger(shopCost(line))
+                    ? moneyText(shopCost(line))
+                    : errorFor(line)}
+                  {Number.isInteger(shopCost(line)) &&
+                  quote(line).level > s.build.level
+                    ? " · Above level"
+                    : ""}
+                </small>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="checkout">
+        <small>Available · {coinsText(wallet(s))}</small>
+        {Number.isSafeInteger(total) && total >= 0 && total <= 1e10 && (
+          <b>
+            {moneyText(total)} ·{" "}
+            {total > s.copper
+              ? "Short " + moneyText(total - s.copper)
+              : moneyText(s.copper - total) + " left"}
+          </b>
+        )}
+        <Footer
+          title={custom ? "Review item" : "Review cart"}
+          disabled={!valid || total > s.copper}
+        />
+      </div>
+    </form>
+  );
+}
+function Sale({ item, index }: { item: Item; index: number }) {
+  const { run } = useApp(),
+    [entered, setEntered] = useState(false),
+    [mode, setMode] = useState<"standard" | "full" | "custom" | "drop">(
+      item.price === undefined || item.broken ? "custom" : "standard",
+    ),
+    [quantity, setQty] = useState(1),
+    [value, set] = useState(zero);
+  const total = returns(item, quantity, mode, amount(value)),
+    valid =
+      (mode !== "custom" || entered) &&
+      Number.isInteger(quantity) &&
+      quantity >= 1 &&
+      quantity <= item.quantity &&
+      total >= 0 &&
+      total <= 1e10;
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        run({ kind: "dispose", index, quantity, mode, custom: amount(value) });
+      }}
+    >
+      <b>
+        {item.label} × {item.quantity}
+      </b>
+      <label>
+        Quantity
+        <input
+          type="number"
+          value={quantity || ""}
+          min={1}
+          max={item.quantity}
+          required
+          onChange={(e) => setQty(+e.target.value)}
+        />
+      </label>
+      <label>
+        Transaction
+        <select
+          value={mode}
+          onChange={(e) => setMode(e.target.value as typeof mode)}
+        >
+          <option
+            value="standard"
+            disabled={item.price === undefined || item.broken}
+          >
+            Standard sale · half value except treasure and materials
+          </option>
+          <option
+            value="full"
+            disabled={item.price === undefined || item.broken}
+          >
+            Full list value
+          </option>
+          <option value="custom">Custom total</option>
+          <option value="drop">Discard without payment</option>
+        </select>
+      </label>
+      {mode === "custom" && (
+        <Money
+          value={value}
+          onChange={(w) => {
+            set(w);
+            setEntered(true);
+          }}
+        />
+      )}
+      <p>
+        {valid
+          ? "Receive " + moneyText(total)
+          : mode === "custom" && !entered
+            ? "Enter a sale amount or choose Discard."
+            : "Check the quantity and sale amount"}
+      </p>
+      <Footer
+        title={mode === "drop" ? "Review removal" : "Review sale"}
+        disabled={!valid}
+      />
+    </form>
+  );
+}
+function Activate({ item, index }: { item: Item; index: number }) {
+  const { run } = useApp();
+  const [cost, setCost] = useState(1);
+  if (!item.charges) return null;
+  return (
+    <div className="row">
+      <input
+        type="number"
+        style={{ width: 68 }}
+        aria-label={"Charges for " + item.label}
+        min={1}
+        max={item.charges.current}
+        value={cost || ""}
+        onChange={(e) => setCost(Number(e.target.value))}
+      />
+      <button
+        disabled={
+          !Number.isInteger(cost) || cost < 1 || cost > item.charges.current
+        }
+        onClick={() => run({ kind: "activate", index, amount: cost })}
+      >
+        Spend charges
+      </button>
+    </div>
+  );
+}
+function Manage({ item, index }: { item: Item; index: number }) {
+  const { run, v } = useApp(),
+    [tracking, track] = useState(!!item.charges),
+    [edited, mark] = useState(false),
+    [category, choose] = useState(item.category || "Other"),
+    [value, set] = useState(change(item.price ?? 0)),
+    [rune, pick] = useState(""),
+    [mode, how] = useState<"buy" | "free" | "owned">("buy");
+  const options = stock
+    .filter((x) => fitsRune(item.category, x.rune))
+    .filter((x) => {
+      try {
+        runeCost(item, x.label);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  const owned = v.state.items.findIndex(
+    (x) => x.stockId === rune && x.quantity > 0,
+  );
+  if (rune)
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          run({
+            kind: "etch",
+            index,
+            rune,
+            mode,
+            owned: mode === "owned" ? owned : undefined,
+          });
+        }}
+      >
+        <b>{item.label}</b>
+        <label>
+          Rune
+          <select
+            value={rune}
+            onChange={(e) => {
+              pick(e.target.value);
+              how("buy");
+            }}
+          >
+            {options.map((r) => (
+              <option key={r.label}>{r.label}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Source
+          <select
+            value={mode}
+            onChange={(e) => how(e.target.value as typeof mode)}
+          >
+            <option value="buy">
+              Pay difference · {moneyText(runeCost(item, rune).cost)}
+            </option>
+            <option
+              value="owned"
+              disabled={owned < 0 || !!runeCost(item, rune).old}
+            >
+              Use owned rune
+            </option>
+            <option value="free">Granted by GM</option>
+          </select>
+        </label>
+        <Footer title="Review rune" />
+      </form>
+    );
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        run({
+          kind: "manage",
+          index,
+          label: str(f, "label"),
+          category,
+          price: edited ? amount(value) : item.price,
+          bulk: str(f, "bulk") ? Math.round(10 * num(f, "bulk")) : undefined,
+          notes: str(f, "notes"),
+          location: str(f, "location") || "Carried",
+          invested: f.has("invested"),
+          split: num(f, "split") || undefined,
+          capacity: tracking ? num(f, "capacity") : 0,
+          remaining: tracking ? num(f, "remaining") : undefined,
+          daily: f.has("daily"),
+        });
+      }}
+    >
+      <Field name="label" title="Item" value={item.label} />
+      <div className="pair">
+        <label>
+          Category
+          <CategorySelect
+            custom
+            value={category}
+            set={(v) => choose(v as Category)}
+          />
+        </label>
+        <label>
+          Container or location
+          <input
+            name="location"
+            list="locations"
+            defaultValue={item.location || "Carried"}
+            maxLength={140}
+          />
+        </label>
+        <datalist id="locations">
+          {[
+            ...new Set([
+              "Carried",
+              ...heldBulk(v.state)
+                .storage.filter((x) => x.name !== item.label)
+                .map((x) => x.name),
+              "Backpack",
+              "Belt",
+              "Storage",
+            ]),
+          ].map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+        </datalist>
+      </div>
+      <small>
+        Choose a uniquely named container. Outer capacity includes nested gear.
+        Equip your backpack to exclude up to 2 Bulk. Storage removes the item
+        from carried Bulk.
+      </small>
+      <div className="pair">
+        <label>
+          Bulk per lot (0.1 = L)
+          <input
+            type="number"
+            name="bulk"
+            defaultValue={item.bulk === undefined ? "" : item.bulk / 10}
+            min={0}
+            step={0.1}
+          />
+        </label>
+        {item.quantity > 1 ? (
+          <Num
+            name="split"
+            title="Split off (optional)"
+            min={1}
+            max={item.quantity - 1}
+            required={false}
+          />
+        ) : (
+          <label className="row">
+            <input
+              type="checkbox"
+              name="invested"
+              defaultChecked={item.invested}
+            />
+            Invested
+          </label>
+        )}
+      </div>
+      {item.quantity === 1 && category !== "Wands" && category !== "Staves" && (
+        <>
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={tracking}
+              onChange={(e) => track(e.target.checked)}
+            />
+            Track item charges
+          </label>
+          {tracking && (
+            <>
+              <div className="pair">
+                <Num
+                  name="remaining"
+                  title="Charges left"
+                  value={item.charges?.current ?? 1}
+                />
+                <Num
+                  name="capacity"
+                  title="Maximum charges"
+                  min={1}
+                  value={item.charges?.max ?? 1}
+                />
+              </div>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  name="daily"
+                  defaultChecked={item.charges?.daily}
+                />
+                Refill during daily preparations
+              </label>
+            </>
+          )}
+        </>
+      )}
+      <b>List value per {item.pack || 1}</b>
+      <Money
+        value={value}
+        onChange={(w) => {
+          set(w);
+          mark(true);
+        }}
+      />
+      <label>
+        Notes and material
+        <textarea name="notes" defaultValue={item.notes} maxLength={800} />
+      </label>
+      {!!options.length && (
+        <button type="button" onClick={() => pick(options[0].label)}>
+          Buy or etch rune
+        </button>
+      )}
+      <Footer title="Review item" />
+    </form>
+  );
+}
+export function TradePanel({ name, label }: { name: string; label?: string }) {
+  const { v } = useApp(),
+    index = Number(label),
+    item = v.state.items[index];
+  if (name === "Coins") return <WalletForm />;
+  if (name === "Shop" || name === "Add item")
+    return <Shop custom={name === "Add item"} />;
+  return name === "Sell item" ? (
+    <Sale item={item} index={index} />
+  ) : (
+    <Manage item={item} index={index} />
+  );
+}

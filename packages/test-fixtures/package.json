@@ -1,0 +1,5 @@
+{
+  "name": "@wayfinder/test-fixtures",
+  "private": true,
+  "type": "module"
+}

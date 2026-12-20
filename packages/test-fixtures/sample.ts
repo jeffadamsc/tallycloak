@@ -1,0 +1,46 @@
+import { frame } from "../domain/model.ts";
+export const sample = frame.parse({
+  build: {
+    name: "Elara Veyne",
+    level: 5,
+    role: "Ranger",
+    ancestry: "Elf",
+    maxHP: 48,
+    AC: 23,
+    Fortitude: 11,
+    Reflex: 13,
+    Will: 9,
+    Perception: 12,
+    Speed: 30,
+    edition: "Remaster",
+  },
+  hp: 48,
+  temp: 0,
+  time: 28800,
+  mode: "Exploration",
+  lastPrep: null,
+  lastRest: null,
+  effects: [],
+  sample: true,
+  pools: [
+    { label: "Hero Points", current: 2, max: 3, recovery: "Manual" },
+    { label: "Focus Points", current: 2, max: 2, recovery: "Refocus" },
+  ],
+  items: [
+    { label: "Longbow", equipped: true, quantity: 1 },
+    { label: "Healing potion", equipped: false, quantity: 3 },
+    { label: "Arrows", equipped: false, quantity: 20 },
+  ],
+  spells: [
+    {
+      label: "Briar Sight",
+      source: "Sample focus spell",
+      rank: 3,
+      cost: "Focus Points",
+    },
+    { label: "Glimmer", source: "Sample cantrip", rank: 0, cost: null },
+  ],
+  familiar: null,
+  copper: 1520,
+  notes: "",
+});

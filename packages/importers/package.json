@@ -1,0 +1,5 @@
+{
+  "name": "@wayfinder/importers",
+  "private": true,
+  "type": "module"
+}

@@ -1,0 +1,5 @@
+{
+  "name": "@wayfinder/storage",
+  "private": true,
+  "type": "module"
+}

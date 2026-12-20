@@ -1,0 +1,39 @@
+{
+  "name": "wayfinder-local",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "compare": "node tools/compare.mjs",
+    "coverage": "node tools/coverage.mjs",
+    "start": "npm run build && node apps/api/server.ts",
+    "dev": "node tools/build.mjs --watch",
+    "test": "node --test tests/*.test.ts",
+    "test:ui": "npm run build && node --test tests/ui.test.mjs",
+    "check": "tsc -p tsconfig.json --noEmit && prettier --check apps packages tests tools",
+    "format": "prettier --write apps packages tests tools",
+    "e2e": "npm run build && node tools/e2e.ts"
+  },
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "22.19.15",
+    "@types/react": "18.3.7",
+    "@types/react-dom": "18.3.0",
+    "esbuild": "0.28.2",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,108 @@
+.printed {
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+  background: #fffdf9;
+  color: #192330;
+  padding: 20px;
+  border-radius: 6px;
+  min-width: 0;
+}
+.printed :is(p, b, small, span, h1, h2, strong) {
+  color: inherit;
+}
+.printed h1 {
+  font:
+    700 2em Georgia,
+    serif;
+  margin: 0;
+}
+.printed h2 {
+  font:
+    700 1.3em Georgia,
+    serif;
+  border-bottom: 1px solid;
+  margin: 12px 0 4px;
+  break-after: avoid;
+}
+.printed p {
+  margin: 4px 0;
+  break-inside: avoid;
+}
+.printline,
+.printstrip {
+  display: flex;
+  gap: 5px;
+  justify-content: space-between;
+  break-inside: avoid;
+}
+.printline {
+  border-bottom: 1px solid #ccd1d6;
+  padding: 1px 0;
+}
+.printstrip {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  margin: 12px 0;
+  text-align: center;
+  font-size: 0.9em;
+}
+.printstrip > div {
+  border: 1px solid #ccd1d6;
+  padding: 4px;
+  border-radius: 4px;
+}
+.printstrip strong {
+  display: block;
+  font-size: 1.4em;
+}
+.printcols {
+  columns: 2;
+  column-gap: 2em;
+}
+.printnotes {
+  white-space: pre-line;
+}
+#printlayer {
+  display: none;
+}
+@media screen and (max-width: 660px) {
+  .printcols {
+    columns: 1;
+  }
+  .printstrip {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  html,
+  body,
+  #root {
+    background: white !important;
+    color: black !important;
+    display: block !important;
+    overflow: visible !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+  #root > *:not(#printlayer),
+  body:before,
+  dialog::backdrop {
+    display: none !important;
+  }
+  #printlayer {
+    display: block !important;
+  }
+  .printed {
+    background: white;
+    padding: 0;
+    font-size: 10pt;
+  }
+}

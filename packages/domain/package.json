@@ -1,0 +1,5 @@
+{
+  "name": "@wayfinder/domain",
+  "private": true,
+  "type": "module"
+}

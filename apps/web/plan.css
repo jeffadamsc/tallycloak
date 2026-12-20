@@ -1,0 +1,886 @@
+.dashboard {
+  grid-template-areas: "health resources" "attrs recent" "defense recent" "strikes recent" "conditions recent" "quick recent";
+}
+.attributescard {
+  grid-area: attrs;
+}
+.strikes {
+  grid-area: strikes;
+}
+.strike {
+  padding: 10px 0;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--stroke);
+}
+.strike .grow {
+  min-width: 127px;
+}
+.strike .row {
+  gap: 6px;
+}
+.strike button {
+  padding: 7px 10px;
+  color: var(--gold);
+  min-width: 42px;
+}
+.strikes > small {
+  margin-top: 10px;
+}
+.dashboard:has(.strikes) .recent {
+  max-height: 100%;
+  overflow: auto;
+}
+.dashboard .recent {
+  align-self: start;
+}
+.attributescard .cardhead {
+  margin-bottom: 12px;
+}
+.sheetbuild,
+.buildcolumns,
+.levelcards,
+.stepfields,
+.fieldblock,
+.summaryplan {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+.sheetbuild {
+  grid-template-columns: minmax(0, 1fr);
+}
+.buildcolumns {
+  grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
+  align-items: start;
+}
+.sheetbuild .progression {
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.xpbar,
+.planheading,
+.choicepair,
+.sourcegrid > div,
+.checks button,
+.levelrail button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.xpbar {
+  margin: 12px 0 19px;
+}
+.xpbar .meter {
+  flex: 1;
+  height: 6px;
+  margin: 0;
+}
+.xpbar .meter div {
+  background: var(--gold);
+}
+.abilitystrip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+.abilitystrip > div {
+  background: #111820;
+  padding: 10px 2px;
+  border: 1px solid #313b46;
+  border-radius: 10px;
+  text-align: center;
+}
+.abilitystrip span {
+  color: #b8c5d1;
+  font-weight: 500;
+  font-size: 12px;
+}
+.abilitystrip strong {
+  display: block;
+  font-size: 23px;
+  margin-top: 2px;
+}
+.abilitystrip .keyability {
+  border-color: #8a7049;
+  background: #2e2820;
+}
+.abilitystrip .keyability strong,
+.keyability span,
+.abilitystrip small,
+.checkinfo b,
+.choicepair b {
+  color: #f1cd93;
+}
+.abilitystrip small {
+  font-size: 11px;
+  margin: 0;
+  line-height: 1.2;
+}
+.abilitystrip small:empty {
+  display: none;
+}
+.checkinfo {
+  margin-top: 15px;
+  font-size: 14px;
+  gap: 14px;
+}
+.checkinfo a {
+  margin-left: auto;
+}
+.sourcebreak {
+  margin-top: 14px;
+}
+.sourcegrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 9px 24px;
+  margin: 12px 0;
+}
+.sourcegrid > div {
+  font-size: 13px;
+  justify-content: space-between;
+}
+.levelcards {
+  gap: 0;
+}
+.levelcards section {
+  padding: 16px 0;
+  border-top: 1px solid var(--stroke);
+  min-width: 0;
+}
+.levelcards section:first-child {
+  border: 0;
+  padding-top: 0;
+}
+.levelcards h3,
+.workshop h3 {
+  font-family: var(--serif);
+  font-size: 21px;
+  font-weight: 500;
+  margin: 0;
+}
+.levelcards section p,
+.summaryplan p,
+.summaryplan h2 {
+  margin: 3px 0;
+}
+.levelcards section p {
+  font-size: 14px;
+}
+.levelcards section small {
+  margin-bottom: 8px;
+}
+.choicepair {
+  padding-top: 7px;
+  align-items: baseline;
+  font-size: 14px;
+}
+.choicepair span {
+  width: 112px;
+  flex-shrink: 0;
+  color: var(--quiet);
+}
+.choicepair b {
+  font-weight: 550;
+}
+.sheetbuild .checks {
+  margin-top: 8px;
+}
+.sheetbuild .checks button {
+  border: 0;
+  border-bottom: 1px solid var(--stroke);
+  border-radius: 0;
+  background: transparent;
+  padding: 9px 3px;
+  width: 100%;
+  text-align: left;
+}
+.sheetbuild .checks button:enabled:hover {
+  background: #212c37;
+}
+.sheetbuild .checks button b {
+  min-width: 32px;
+  text-align: right;
+}
+.sheetbuild .checks button small {
+  display: inline;
+  font-weight: 400;
+  margin-left: 8px;
+  font-size: 12px;
+}
+.sheetbuild .checks button:disabled {
+  opacity: 0.85;
+}
+.rank {
+  font-size: 12px;
+  color: #a7b2bc;
+  background: #252d35;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.rank1 {
+  color: #95d0b0;
+  background: #163228;
+}
+.rank2 {
+  color: #a6ccff;
+  background: #1d3148;
+}
+.rank3 {
+  color: #c5baff;
+  background: #302950;
+}
+.rank4 {
+  color: #ffd991;
+  background: #423317;
+}
+dialog.planmodal {
+  width: min(1030px, 96vw);
+  max-height: 94dvh;
+}
+.planmodal .formbody {
+  padding: 0;
+  display: block;
+}
+.workshop {
+  display: grid;
+  grid-template-columns: 165px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: min(81dvh, 900px);
+  min-width: 0;
+}
+.workshop aside {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  border-right: 1px solid var(--stroke);
+  background: #141a20;
+  padding: 18px 12px;
+  min-height: 0;
+}
+.levelrail {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: auto;
+}
+.levelrail button {
+  background: none;
+  border-color: transparent;
+  justify-content: space-between;
+  padding: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.levelrail button svg {
+  color: #8ab99f;
+}
+.levelrail button[aria-current] {
+  color: #ffdc9e;
+  border-color: #736147;
+  background: #342d23;
+}
+.stepbody {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pinned {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #181e25;
+  border-bottom: 1px solid #38434c;
+  box-shadow: 0 4px 14px #0002;
+  padding: 13px 23px;
+}
+.pinned .abilitystrip {
+  margin-top: 8px;
+}
+.pinned .abilitystrip > div {
+  padding: 5px 2px;
+}
+.pinned .abilitystrip strong {
+  font-size: 19px;
+}
+.stepfields {
+  padding: 18px 23px 25px;
+  gap: 22px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.fieldblock {
+  gap: 11px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.fieldblock + .fieldblock {
+  border-top: 1px solid var(--stroke);
+  padding-top: 17px;
+}
+.pickgrid,
+.growth {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px 15px;
+  align-items: start;
+  min-width: 0;
+}
+.pickgrid label,
+.pickgrid select {
+  min-width: 0;
+}
+.pickgrid input,
+.pickgrid select {
+  padding: 9px 8px;
+}
+.planheading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.grant {
+  background: #121920;
+  border-left: 3px solid #a58b5d;
+  padding: 10px 13px;
+  color: #c7d0d8;
+  font-size: 14px;
+  line-height: 1.55;
+  border-radius: 3px 9px 9px 3px;
+}
+.grant b {
+  font-weight: 500;
+}
+.boostmatrix > div {
+  display: grid;
+  grid-template-columns: 1.25fr repeat(4, 1fr) 0.65fr;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+  text-align: center;
+}
+.boostmatrix span {
+  font-size: 13px;
+  font-weight: 500;
+}
+.boostmatrix .boosthead span {
+  font-size: 12px;
+  color: #c1cbd6;
+}
+.boosthead small {
+  font-size: 11px;
+}
+.boostmatrix span:first-child {
+  text-align: left;
+}
+.boostmatrix button {
+  min-height: 35px;
+  border-radius: 7px;
+  padding: 4px;
+  background-color: #1c242d;
+}
+.boostmatrix button[aria-pressed="true"] {
+  background: #423626;
+}
+.boostmatrix strong {
+  font-size: 17px;
+}
+.growth button {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+}
+.growth button small {
+  font-size: 11px;
+}
+.planfoot {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--stroke);
+  padding: 13px 22px;
+  background: #1c232b;
+  flex-wrap: wrap;
+}
+.planfoot .problem {
+  white-space: normal;
+  text-align: left;
+  color: #ffb49c;
+  justify-content: flex-start;
+}
+.planfoot .grow {
+  min-width: 120px;
+  flex: 1;
+}
+.summaryplan {
+  padding: 20px 26px 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.summaryplan footer {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -26px;
+}
+.planmodal .error {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+}
+@media (max-width: 920px) {
+  .pickgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dashboard .abilitystrip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .workshop {
+    grid-template-columns: 138px minmax(0, 1fr);
+  }
+}
+@media (max-width: 770px) {
+  .dashboard {
+    grid-template-areas: "health" "attrs" "defense" "strikes" "resources" "conditions" "quick" "recent";
+  }
+  .buildcolumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workshop {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: 81dvh;
+  }
+  .workshop aside {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    border: 0;
+    gap: 6px;
+    padding: 8px;
+  }
+  .levelrail {
+    flex-direction: row;
+    flex: 1;
+  }
+  .levelrail button {
+    padding: 7px;
+    white-space: nowrap;
+  }
+  .levelrail svg {
+    display: none;
+  }
+  .sidehead {
+    max-width: 92px;
+    font-size: 12px;
+  }
+  .sidehead label {
+    font-size: 11px;
+    gap: 0;
+  }
+  .sidehead select {
+    padding: 3px;
+    min-height: 28px;
+  }
+  .pinned,
+  .stepfields {
+    padding: 12px;
+  }
+  .planfoot {
+    padding: 10px;
+    gap: 7px;
+  }
+  .planfoot button:not(.link) {
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  .sheetbuild .cardhead {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .sheetbuild .abilitystrip,
+  .summaryplan .abilitystrip,
+  .notice .abilitystrip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .sheetbuild .progression .grow {
+    min-width: 100%;
+  }
+  .pinned .abilitystrip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pinned {
+    position: static;
+  }
+  .boostmatrix > div {
+    grid-template-columns: minmax(70px, 1.35fr) repeat(4, 1fr) 0.6fr;
+    gap: 3px;
+  }
+  .boostmatrix span,
+  .boostmatrix .boosthead span {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+  .boostmatrix button {
+    font-size: 13px;
+  }
+  .planfoot .grow {
+    flex-basis: 100%;
+  }
+  .planfoot small,
+  .planfoot .link {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .fieldblock .skillgrid button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .summaryplan {
+    padding: 16px 16px 0;
+  }
+  .summaryplan footer {
+    margin: 0 -16px;
+  }
+}
+@media (min-width: 921px) and (max-width: 1040px) {
+  .dashboard .abilitystrip span {
+    font-size: 11px;
+  }
+}
+
+.defensechecks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.defensechecks button {
+  display: block;
+  text-align: left;
+  font-size: 14px;
+  padding: 10px 12px;
+}
+.defensechecks span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.defensechecks b {
+  font-size: 18px;
+  color: var(--gold);
+}
+.defensechecks small {
+  font-size: 12px;
+  font-weight: 400;
+  white-space: normal;
+}
+@media (max-width: 540px) {
+  .defensechecks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .defensechecks button {
+    padding: 8px;
+  }
+  .defensechecks span {
+    flex-wrap: wrap;
+  }
+}
+
+.spellpick {
+  padding: 10px 12px;
+  background: #131a22;
+  border-radius: 8px;
+  border: 1px solid var(--stroke);
+}
+.spellpick summary {
+  font-weight: 600;
+  line-height: 1.6;
+}
+.spellpick summary small {
+  font-weight: 400;
+  line-height: 1.4;
+}
+.spellpick .pickgrid {
+  padding-top: 12px;
+}
+.spellentry,
+.cardhead:has(.wrap) {
+  flex-wrap: wrap;
+}
+.spellentry .grow {
+  min-width: min(200px, 100%);
+}
+.spellentry .wrap button,
+.spellentry .wrap select {
+  font-size: 13px;
+  padding: 6px 12px;
+  max-width: 100%;
+}
+
+.row.indexsearch {
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.row.indexsearch input {
+  flex: 1 1 182px;
+  min-width: 0;
+}
+.row.indexsearch select {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+.indexpager {
+  margin-bottom: 14px;
+}
+.indexpager button {
+  font-size: 14px;
+  min-height: 36px;
+}
+@media (max-width: 540px) {
+  .row.indexsearch input {
+    flex-basis: 100%;
+  }
+  .row.indexsearch select {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.slotgrid {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  margin: 12px 0;
+}
+.slotgrid:empty {
+  display: none;
+}
+.slotgrid button {
+  white-space: normal;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  text-align: left;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.slotgrid button:disabled {
+  opacity: 0.8;
+}
+.slotgrid small {
+  font-size: 12px;
+}
+
+.profilegrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 12px;
+}
+.profilegrid b {
+  white-space: pre-line;
+  display: block;
+  overflow-wrap: anywhere;
+}
+.profilegrid > div:has(b) {
+  min-width: 0;
+}
+
+.poollist.expanded {
+  max-height: none;
+  overflow: visible;
+}
+.defense > small {
+  display: block;
+  margin-block: 4px;
+  overflow-wrap: anywhere;
+}
+
+.petgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.petgrid .stepfields {
+  padding: 0;
+}
+.petchoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.petchoices button {
+  font-size: 13px;
+  padding: 7px;
+}
+.petchoices [aria-pressed="true"] {
+  color: var(--gold);
+  border-color: currentColor;
+}
+@media (min-width: 961px) and (max-width: 1440px) {
+  nav svg {
+    display: none;
+  }
+  nav {
+    gap: 12px;
+    overflow-x: auto;
+    min-width: 0;
+  }
+  nav button {
+    flex-shrink: 0;
+  }
+  .top {
+    gap: 16px;
+  }
+}
+@media (max-width: 960px) {
+  nav {
+    overflow-x: auto;
+    gap: 14px;
+  }
+  nav button {
+    flex-shrink: 0;
+  }
+}
+
+.digest {
+  overflow-wrap: anywhere;
+}
+.indexsearch:has(select:nth-of-type(3)) {
+  display: flex;
+  flex-wrap: wrap;
+}
+.indexsearch:has(select:nth-of-type(3)) > * {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.startinglist {
+  display: grid;
+  gap: 4px;
+  max-height: 210px;
+  overflow: auto;
+  margin-top: 10px;
+}
+.startinglist button {
+  text-align: left;
+}
+.startinglist b {
+  min-width: max-content;
+}
+.stepfields summary {
+  padding: 8px 0;
+  cursor: pointer;
+  color: var(--gold);
+}
+
+.pickfield {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.findchoice summary {
+  font-size: 12px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.findchoice input {
+  margin: 7px 0;
+  width: 100%;
+}
+.findchoice > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  max-height: 230px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.findchoice button,
+.findchoice p {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-size: 13px;
+  margin: 0;
+  padding: 7px;
+}
+.findchoice button[aria-pressed="true"] {
+  border-color: #66cbad;
+}
+.findchoice p {
+  opacity: 0.82;
+}
+.sectionjump {
+  display: flex;
+  overflow: auto;
+  gap: 5px;
+  margin-top: 9px;
+  padding-bottom: 2px;
+}
+.sectionjump button {
+  font-size: 12px;
+  min-height: 31px;
+  padding: 5px 9px;
+  white-space: nowrap;
+}
+@media (max-width: 530px) {
+  .sectionjump button {
+    min-height: 38px;
+  }
+}
+
+.targetlist {
+  display: grid;
+  gap: 8px;
+  max-height: 210px;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  overflow: auto;
+  border: 1px solid var(--stroke);
+  min-width: 0;
+  border-radius: 10px;
+  padding: 12px;
+}
+.targetlist label {
+  min-height: 32px;
+}
+
+.sheetdiff {
+  margin: 12px 0;
+}
+.sheetdiff summary {
+  cursor: pointer;
+  color: var(--gold);
+}
+.sheetdiff table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+.sheetdiff th,
+.sheetdiff td {
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--stroke);
+  overflow-wrap: anywhere;
+}
+.sheetdiff th:first-child {
+  width: 40%;
+}
+.sheetdiff label {
+  margin: 10px 0;
+}
+
+.retraining {
+  grid-column: 1/-1;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--stroke);
+  max-height: 31vh;
+  overflow: auto;
+}
+.retraining .pair {
+  margin-top: 0.5rem;
+}

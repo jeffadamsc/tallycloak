@@ -1,0 +1,23 @@
+name: Check Wayfinder
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run coverage
+      - name: Test local UI flows
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-save jsdom@20.0.3
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" npm run test:ui
+      - run: npx playwright install chromium
+      - run: npm run e2e

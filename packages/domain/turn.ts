@@ -4,8 +4,9 @@ import type { Timing } from "../content/action-rules.ts";
 import type { Op, State } from "./model.ts";
 import type { Diff } from "./market.ts";
 
-import { active } from "./health.ts";
+import { active, sickenedBlocker } from "./health.ts";
 export { active };
+
 export function costText(cost: number) {
   return cost === -1
     ? "Reaction"
@@ -60,6 +61,44 @@ export function unavailable(
       (x) => active(s, x),
     );
     if (disabled) return disabled + " · cannot act";
+    if (
+      active(s, "Paralyzed") &&
+      ![
+        "Recall Knowledge",
+        "Seek",
+        "Sense Motive",
+
+        "Devise a Stratagem",
+        "Delay",
+        "Return from Delay",
+      ].includes(label)
+    )
+      return "Paralyzed · only purely mental actions";
+    if (
+      active(s, "Immobilized") &&
+      [
+        "Stride",
+        "Stand",
+        "Step",
+        "Leap",
+        "High Jump",
+        "Long Jump",
+        "Fly",
+        "Crawl",
+        "Burrow",
+        "Swim",
+        "Climb",
+        "Sneak",
+        "Tumble Through",
+        "Sudden Charge",
+        "Drop Prone",
+        "Mount",
+        "Balance",
+      ].includes(label)
+    )
+      return "Immobilized · cannot use move actions";
+    if (["Retch", "Shake It Off"].includes(label) && sickenedBlocker(s))
+      return sickenedBlocker(s) + " prevents reducing Sickened.";
     if (cost === -1 && active(s, "Confused")) return "Confused · no reactions";
   }
   if (label === "Spellstrike" && active(s, "Spellstrike expended"))

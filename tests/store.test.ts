@@ -28,3 +28,50 @@ test("two saves, stale plans, retries, undo, redo, fork and replay", () => {
   assert.deepEqual(db.replay(a.id), db.view(a.id).state);
   db.close();
 });
+
+test("A duplicate import receipt cannot create two copies, and missing or truncated history is rejected", async () => {
+  const { validateBackup } = await import("../packages/storage/store.ts");
+  const store = new Store(":memory:");
+  try {
+    const s = store.create(sample, "", "once");
+    const retry = store.create(sample, "", "once");
+    assert.equal(s.id, retry.id);
+    assert.equal(store.roster().length, 1);
+    const backup = store.backup(s.id);
+    assert.throws(
+      () =>
+        validateBackup({
+          ...backup,
+          events: [{ ...backup.events[0], kind: "edit" }],
+        }),
+      /initial event/,
+    );
+    assert.throws(() => store.replay(s.id, 0), /Missing event/);
+    assert.throws(() => store.view("absent"), /Unknown character/);
+    assert.throws(() => store.backup("absent"), /Unknown character/);
+  } finally {
+    store.close();
+  }
+});
+
+test("Preview capacity evicts the oldest unsaved review and preserves committed state through replay", () => {
+  const store = new Store(":memory:");
+  try {
+    const s = store.create(sample, "");
+    const plans = Array.from({ length: 101 }, (_, i) =>
+      store.preview(
+        s.id,
+        s.revision,
+        [{ kind: "damage", amount: (i % 4) + 1 }],
+        "ui",
+      ),
+    );
+    assert.throws(() => store.execute(plans[0].id), /expired/);
+    assert.equal(store.replay(s.id).hp, sample.hp);
+    const saved = store.execute(plans[1].id);
+    assert.equal(saved.state.hp, sample.hp - 2);
+    assert.equal(store.replay(s.id).hp, saved.state.hp);
+  } finally {
+    store.close();
+  }
+});

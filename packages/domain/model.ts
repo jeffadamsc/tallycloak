@@ -1,3 +1,4 @@
+import { afflictionGuides, sourceFor } from "../content/affliction-guides.ts";
 import { rollRange } from "./dice.ts";
 import { timings } from "../content/action-rules.ts";
 import { companion } from "./companions.ts";
@@ -117,6 +118,9 @@ const effect = z
     label,
     value: positive,
     until: clock.nullable(),
+    origin: label.optional(),
+    stageBound: z.literal(true).optional(),
+    massive: z.literal(true).optional(),
     adjustment,
     suppressors: label.optional(),
     suppressedUntil: clock.optional(),
@@ -155,6 +159,7 @@ const afflictionSource = z
     save: z.enum(["Fortitude", "Reflex", "Will"]),
     dc: count.nullable(),
     maxStage: positive.max(100),
+    profile: positive.optional(),
     virulent: z.boolean(),
   })
   .strict();
@@ -162,6 +167,14 @@ export type AfflictionSource = z.infer<typeof afflictionSource>;
 const affliction = afflictionSource
   .extend({
     stage: positive,
+    onset: clock.optional(),
+    due: clock.optional(),
+    expires: clock.optional(),
+    pending: z.literal(true).optional(),
+    unhealable: count.optional(),
+    triggers: positive.optional(),
+    delayedDrain: positive.optional(),
+    skill: label.optional(),
     success: z.literal(true).optional(),
     cleansed: z.literal(true).optional(),
   })
@@ -315,13 +328,64 @@ export const frame = z
       c.addIssue({ code: "custom", message: "Wallet total mismatch" });
     if (s.hp > s.build.maxHP)
       c.addIssue({ code: "custom", message: "HP exceeds maximum" });
+    for (const a of s.afflictions ?? []) {
+      const guide = afflictionGuides.get(a.profile ?? 0);
+      if (
+        a.triggers &&
+        (a.onset ||
+          !(
+            a.profile === 122 ||
+            (a.profile === 38 && [2, 3].includes(a.stage)) ||
+            (a.profile === 37 && [3, 4].includes(a.stage))
+          ))
+      )
+        c.addIssue({
+          code: "custom",
+          message: "Invalid triggered save for affliction",
+        });
+      if (
+        a.pending &&
+        (!guide ||
+          a.onset ||
+          a.due ||
+          (!guide.stages[a.stage - 1]?.damage.length &&
+            !(a.profile === 3340 && a.stage === 4)))
+      )
+        c.addIssue({
+          code: "custom",
+          message: "Invalid pending affliction stage",
+        });
+      if (
+        a.profile &&
+        (!guide ||
+          Object.entries(sourceFor(guide)).some(
+            ([k, v]) => a[k as keyof typeof a] !== v,
+          ))
+      )
+        c.addIssue({ code: "custom", message: "Invalid affliction profile" });
+    }
+    for (const e of s.effects) {
+      if (
+        e.stageBound &&
+        !s.afflictions?.some((a) => a.profile && a.label === e.origin)
+      )
+        c.addIssue({
+          code: "custom",
+          message: "Missing affliction for stage effect",
+        });
+    }
     for (const list of [
       s.pools,
       s.effects,
       s.afflictions ?? [],
       s.persistent ?? [],
     ]) {
-      const names = list.map((x) => x.label.toLowerCase());
+      const names = list.map((x) =>
+        JSON.stringify([
+          x.label.toLowerCase(),
+          "origin" in x && x.origin ? String(x.origin).toLowerCase() : "",
+        ]),
+      );
       if (new Set(names).size !== names.length)
         c.addIssue({
           code: "custom",
@@ -399,8 +463,28 @@ export const operation = z.discriminatedUnion("kind", [
       "Critical success",
     ]),
     exposure: z.boolean(),
+    hits: z.array(positive).max(2).optional(),
+    damageType: damageType.optional(),
+    hours: positive.max(4).optional(),
+    early: z.literal(true).optional(),
   }),
   command("endAffliction", { label }),
+  command("afflictionTrigger", {
+    label,
+    grade: z.enum([
+      "Critical failure",
+      "Failure",
+      "Success",
+      "Critical success",
+    ]),
+  }),
+  command("breakPromise", { amount: positive.min(3).max(18) }),
+  command("symptoms", {
+    label,
+    damageType: damageType.optional(),
+    hits: z.array(positive).max(2),
+    hours: positive.max(4).optional(),
+  }),
   command("persistent", { ...ongoing.shape, replace: z.boolean().optional() }),
   command("assistPersistent", {
     label: damageType,
@@ -446,6 +530,7 @@ export const operation = z.discriminatedUnion("kind", [
   }),
   command("session", { phase: z.enum(["start", "end"]) }),
   command("heroicRecovery", {}),
+  command("wake", { minutes: positive.min(10).max(1440).optional() }),
   command("longTermRest", {}),
   command("heal", { amount: positive }),
   command("temp", { amount: count, source: label.optional() }),
@@ -457,6 +542,7 @@ export const operation = z.discriminatedUnion("kind", [
   command("removePool", { label }),
   command("condition", {
     label,
+    origin: label.optional(),
     value: count,
     seconds,
     adjustment,
@@ -555,6 +641,7 @@ export const operation = z.discriminatedUnion("kind", [
     label,
     face: positive.max(20),
     modifier: signed,
+    flat: z.literal(true).optional(),
     mythic: z.boolean().optional(),
     heroReroll: positive.max(20).optional(),
     luck: z

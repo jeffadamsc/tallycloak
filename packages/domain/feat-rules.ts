@@ -13,7 +13,7 @@ import type { Degree } from "./dice.ts";
 import { hasClass } from "./dual.ts";
 import { encumbered } from "./market.ts";
 import { stockByName } from "../content/gear.ts";
-import { currentMaxHP } from "./health.ts";
+import { currentMaxHP, currentSkillRank } from "./health.ts";
 
 export function mythicSelections(s: State) {
   return (
@@ -56,11 +56,11 @@ export function assurance(s: State, skill: string) {
   if (
     !p ||
     !validSkill(skill) ||
-    !p.skills[skill] ||
+    !currentSkillRank(s, skill) ||
     !hasFeat(s, "Assurance (" + skill + ")")
   )
     return;
-  return proficiency(s.build.level, p.skills[skill], p);
+  return proficiency(s.build.level, currentSkillRank(s, skill), p);
 }
 
 const checks: Record<string, string> = {

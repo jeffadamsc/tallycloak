@@ -1,7 +1,7 @@
 import type { State } from "./model.ts";
 import type { Diff } from "./market.ts";
 import { active } from "./turn.ts";
-import { currentMaxHP } from "./health.ts";
+import { healingLimit } from "./health.ts";
 import { recoveryInfo, wake, regenerating } from "./knockout.ts";
 
 export function suppressRegeneration(s: State, types: string[], diff: Diff) {
@@ -34,7 +34,7 @@ export function protectDying(s: State, diff: Diff) {
   }
 }
 export function turnHealing(s: State, diff: Diff) {
-  const cap = currentMaxHP(s);
+  const cap = healingLimit(s);
   const regeneration = regenerating(s);
   const fast = active(s, "Fast Healing");
   const total = (regeneration?.value ?? 0) + (fast?.value ?? 0);

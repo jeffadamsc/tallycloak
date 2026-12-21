@@ -1,9 +1,10 @@
 import { persistentText } from "../../packages/domain/persistent.ts";
 import { airCheck } from "../../packages/domain/environment.ts";
 import { currentMaxHP } from "../../packages/domain/health.ts";
-import { recoveryInfo } from "../../packages/domain/knockout.ts";
+import { recoveryInfo, canRecover } from "../../packages/domain/knockout.ts";
 import { RestButtons } from "./rest.tsx";
 import { Select } from "./dropdown.tsx";
+import { nextDeadline } from "../../packages/domain/afflictions.ts";
 import { conditionTitle, durationText } from "../../packages/content/play.ts";
 import { sheetProfile } from "../../packages/domain/profile.ts";
 import { SpellButtons, OtherClassStats } from "./spells.tsx";
@@ -32,6 +33,7 @@ const statIcon: Record<Selector, IconName> = {
 import { ActionLibrary } from "./library.tsx";
 import { Modifiers } from "./plan.tsx";
 export function Dashboard() {
+  const [minutes, setMinutes] = useState("");
   const [expanded, expand] = useState(false);
   const { v, open, run, go } = useApp(),
     s = v.state;
@@ -114,6 +116,44 @@ export function Dashboard() {
                     without increasing Wounded.
                   </small>
                 )}
+              </>
+            ) : canRecover(s) ? (
+              <>
+                <b>Stable · Unconscious</b>
+                <small>
+                  The GM determines when you wake, at least 10 minutes later.
+                  Leave time blank if it already passed.
+                </small>
+                {!s.turn && (
+                  <label>
+                    Minutes to advance
+                    <input
+                      type="number"
+                      min={10}
+                      max={1440}
+                      value={minutes}
+                      onChange={(e) => setMinutes(e.target.value)}
+                      placeholder="Time already passed"
+                    />
+                  </label>
+                )}
+                <button
+                  disabled={
+                    !s.turn &&
+                    !!minutes &&
+                    (!Number.isInteger(+minutes) ||
+                      +minutes < 10 ||
+                      +minutes > 1440)
+                  }
+                  onClick={() =>
+                    run({
+                      kind: "wake",
+                      minutes: s.turn ? undefined : +minutes || undefined,
+                    })
+                  }
+                >
+                  Wake at 1 HP
+                </button>
               </>
             ) : (
               <small>
@@ -236,15 +276,24 @@ export function Dashboard() {
         >
           {s.effects.length
             ? s.effects.map((e) => (
-                <div className="row effect" key={e.label}>
+                <div
+                  className="row effect"
+                  key={JSON.stringify([e.label, e.origin])}
+                >
                   <div className="tile">
                     <Icon name="ghost" size={22} />
                   </div>
                   <button
                     className="plain grow"
-                    onClick={() => open("Condition", e.label)}
+                    disabled={!!e.origin && !e.stageBound}
+                    onClick={() =>
+                      e.stageBound
+                        ? open("Affliction", e.origin)
+                        : open("Condition", e.label)
+                    }
                   >
                     <b>{conditionTitle(e.label, e.value, !!e.until)}</b>
+                    {e.origin && <small>From {e.origin}</small>}
                     {!!e.suppressedUntil && e.suppressedUntil > s.time && (
                       <small>Suppressed through your next turn</small>
                     )}
@@ -266,18 +315,30 @@ export function Dashboard() {
                         .join(" · ")}
                     </small>
                   </button>
-                  <Action
-                    label={"Remove " + e.label}
-                    icon="close"
-                    click={() =>
-                      run({
-                        kind: "condition",
-                        label: e.label,
-                        value: 0,
-                        seconds: 0,
-                      })
-                    }
-                  />
+                  {!e.stageBound &&
+                    !(
+                      e.origin === "King's Sleep" &&
+                      e.label === "Drained" &&
+                      s.afflictions?.some((a) => a.profile === 3338)
+                    ) && (
+                      <Action
+                        label={
+                          "Remove " +
+                          e.label +
+                          (e.origin ? " from " + e.origin : "")
+                        }
+                        icon="close"
+                        click={() =>
+                          run({
+                            kind: "condition",
+                            label: e.label,
+                            origin: e.origin,
+                            value: 0,
+                            seconds: 0,
+                          })
+                        }
+                      />
+                    )}
                 </div>
               ))
             : !s.persistent?.length &&
@@ -318,11 +379,30 @@ export function Dashboard() {
               onClick={() => open("Affliction", a.label)}
             >
               <b>
-                {a.label} · Stage {a.stage}
+                {a.label}
+                {a.type === "Curse" && a.profile
+                  ? " · Active"
+                  : " · Stage " + a.stage}
               </b>
               <small>
                 {a.type} · {a.save} save{a.dc !== null ? " DC " + a.dc : ""}
                 {a.success ? " · 1 success" : ""}
+                {a.triggers
+                  ? " · Will save due (" + a.triggers + ")"
+                  : a.pending
+                    ? " · Roll stage effects"
+                    : Number.isFinite(nextDeadline(a))
+                      ? nextDeadline(a) <= s.time
+                        ? " · Save due now"
+                        : " · " +
+                          (a.onset
+                            ? "Onset"
+                            : nextDeadline(a) === a.expires
+                              ? "Ends"
+                              : "Save") +
+                          " in " +
+                          durationText(nextDeadline(a) - s.time)
+                      : ""}
               </small>
             </button>
           ))}

@@ -7,10 +7,22 @@ process.env.WAYFINDER_DB = ":memory:";
 process.env.PORT = "4183";
 const { server, ensureStarter } = await import("../apps/api/server.ts");
 const host = "127.0.0.1:4183";
-function request<T>(path: string, data?: object, origin = "http://" + host) {
+function request<T>(
+  path: string,
+  data?: object | string,
+  origin = "http://" + host,
+) {
   return new Promise<{ status: number; body: T }>((resolve) => {
     const req = Object.assign(
-      Readable.from(data ? [Buffer.from(JSON.stringify(data))] : []),
+      Readable.from(
+        data
+          ? [
+              Buffer.from(
+                typeof data === "string" ? data : JSON.stringify(data),
+              ),
+            ]
+          : [],
+      ),
       {
         url: "/v1/" + path,
         method: data ? "POST" : "GET",
@@ -307,4 +319,18 @@ test("Startup binds only loopback and the opt-in opener receives the local URL a
   assert.deepEqual(launched, [["/usr/bin/open", "http://127.0.0.1:4183/"]]);
   assert.equal(messages.length, 2);
   assert.match(messages[1], /http:\/\/127\.0\.0\.1:4183\//);
+});
+
+test("Malformed or oversized changes leave the character roster intact", async () => {
+  const before = await request("roster");
+  assert.equal((await request("packs")).status, 200);
+  for (const [data, message] of [
+    ["{", "Invalid JSON. Check the exported file."],
+    ["x".repeat(4 * 1024 * 1024 + 1), "File too large"],
+  ]) {
+    const result = await request<{ error: string }>("preview", data);
+    assert.equal(result.status, 400);
+    assert.equal(result.body.error, message);
+  }
+  assert.deepEqual(await request("roster"), before);
 });

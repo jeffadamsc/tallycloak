@@ -377,6 +377,7 @@ export function D20({
   title = "Check",
   explanation,
   fixedDC = false,
+  lockedDC = false,
   report,
   result,
   children,
@@ -389,6 +390,7 @@ export function D20({
   title?: string;
   explanation?: string;
   fixedDC?: boolean;
+  lockedDC?: boolean;
   report?: "save" | "attack" | "check";
   result?: string;
   children?: ReactNode;
@@ -577,7 +579,7 @@ export function D20({
             {!roll.assured && explanation && <small>{explanation}</small>}
             {children}
             {!roll.missing && modifier}
-            {fixedDC && dc}
+            {fixedDC && !lockedDC && dc}
           </div>
         </details>
       )}

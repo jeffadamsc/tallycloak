@@ -64,7 +64,8 @@ function MoveForm({ action }: { action: Move }) {
   const [tryRoll, attempt] = useState(false);
   const [ground, start] = useState(!active(s, "Climbing"));
   const [finish, end] = useState(false);
-  const [terrain, rough] = useState(0);
+  const blind = s.build.edition === "Remaster" && !!active(s, "Blinded");
+  const [terrain, rough] = useState(blind ? 1 : 0);
   const [vertical, rise] = useState(false);
   const [wind, blow] = useState("");
   const [ignore, skip] = useState(
@@ -371,6 +372,9 @@ function MoveForm({ action }: { action: Move }) {
           )}
           <label>
             Terrain on this path
+            {blind && (
+              <small>Blinded · Normal terrain counts as difficult.</small>
+            )}
             <Select value={terrain} onChange={(e) => rough(+e.target.value)}>
               <option value={0}>Clear</option>
               <option value={1}>Difficult · +5 ft per square</option>

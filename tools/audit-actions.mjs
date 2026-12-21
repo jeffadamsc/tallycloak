@@ -4,6 +4,12 @@ import { grantedActions } from "../packages/content/feat-facts.ts";
 import { mythicCost, featReminder } from "../packages/domain/feat-rules.ts";
 import { classes } from "../packages/content/creation.ts";
 import { records } from "../packages/content/catalog.ts";
+import {
+  afflictionGuides,
+  guideNamed,
+  sourceFor,
+} from "../packages/content/affliction-guides.ts";
+import { degrees, rollRange } from "../packages/domain/dice.ts";
 import { conditions } from "../packages/content/play.ts";
 import {
   featureActions,
@@ -223,6 +229,47 @@ for (const name of conditions.keys()) {
     assert.ok(Number.isFinite(checkInfo(s, check).total), name + " " + check);
 }
 console.log("Conditions applied and checked", conditions.size);
+let outcomes = 0;
+for (const guide of afflictionGuides.values()) {
+  const source = sourceFor(guide);
+  assert.equal(guideNamed(source.label), guide);
+  assert.ok(guide.url.startsWith("https://2e.aonprd.com/"));
+  assert.ok(source.maxStage >= 1);
+  for (const t of guide.stages) {
+    assert.ok(Number.isInteger(t.interval) && t.interval >= 0, source.label);
+    for (const label of Object.keys(t.effects))
+      assert.ok(conditions.has(label), source.label + " · " + label);
+    for (const d of t.damage)
+      assert.ok(rollRange(d.formula).min > 0, source.label);
+    outcomes++;
+  }
+  for (const grade of degrees) {
+    const result = act(sample, [
+      { kind: "affliction", source, grade, exposure: true },
+    ]).state;
+    const n = grade === "Critical failure" ? 2 : grade === "Failure" ? 1 : 0;
+    const active = result.afflictions?.find((a) => a.profile === guide.id);
+    assert.equal(
+      active?.stage ?? 0,
+      Math.min(n, source.maxStage),
+      source.label,
+    );
+    if (active)
+      assert.equal(
+        act(result, [{ kind: "endAffliction", label: source.label }]).state
+          .afflictions,
+        undefined,
+      );
+  }
+}
+console.log(
+  "Named afflictions",
+  afflictionGuides.size,
+  "outcomes",
+  outcomes,
+  "exposure checks",
+  afflictionGuides.size * degrees.length,
+);
 let detailed = 0,
   castScenarios = 0;
 for (const { label, rank } of spellList) {

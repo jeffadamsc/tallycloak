@@ -201,6 +201,7 @@ test("Mirror Image diverts a missed Strike and preserves the image count on a cr
   await expect(dialog).toContainText(/Rolled [1-6] · (Image|Target) hit/);
   await click("Cancel");
   await click("Undo");
+  await expect(conditions).toContainText("Mirror Image 3");
   await click("Incoming effect");
   await click("Weapon attack");
   await total.fill("25");

@@ -31,6 +31,13 @@ export function damageProfile(s: State) {
         energy[1] + " " + (rank >= 7 ? 15 : rank >= 4 ? 10 : 5),
       );
     switch (key) {
+      case "unconscious":
+      case "blinded":
+        add("immunities", "visual");
+        break;
+      case "deafened":
+        add("immunities", "auditory");
+        break;
       case "aquatic combat":
         add("resistances", "acid 5, fire 5");
         break;

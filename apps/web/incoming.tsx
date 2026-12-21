@@ -63,10 +63,16 @@ import { type Op } from "../../packages/domain/model.ts";
 import { D20, ResultChoice, SpellVariant, useD20, useDice } from "./rolls.tsx";
 import { Footer, useApp } from "./shared.tsx";
 
+import {
+  afflictionGuides,
+  guideNamed,
+} from "../../packages/content/affliction-guides.ts";
+import { Affliction } from "./affliction.tsx";
 export function Incoming({ initial = "" }: { initial?: string }) {
   const { open } = useApp();
   const [name, setName] = useState(initial);
   const spell = bySpellName.get(name.trim().toLowerCase());
+  const profile = guideNamed(name);
   const min = spell?.rank || 1;
   const [rank, setRank] = useState(min);
   const [actions, setActions] = useState(2);
@@ -100,6 +106,7 @@ export function Incoming({ initial = "" }: { initial?: string }) {
             choices={[
               ...spellList.map((x) => x.label),
               ...hazards,
+              ...[...afflictionGuides.values()].map((g) => g.name),
               ...bombNames,
               "Weapon attack",
             ]}
@@ -141,7 +148,9 @@ export function Incoming({ initial = "" }: { initial?: string }) {
           change={setVariant}
         />
       )}
-      {hazard ? (
+      {profile ? (
+        <Affliction key={profile.id} label={profile.name} />
+      ) : hazard ? (
         <Environment key={hazard} name={hazard} />
       ) : guide || weapon || custom ? (
         <Resolve
@@ -765,7 +774,21 @@ function Resolve({
     }
     if (!skip && !ignore)
       for (const x of effects) {
-        const current = active(s, x.label);
+        const origin =
+          guide &&
+          ![
+            "Dying",
+            "Wounded",
+            "Doomed",
+            "Stunned",
+            "Unconscious",
+            "Prone",
+          ].includes(x.label)
+            ? name
+            : undefined;
+        const current = s.effects.find(
+          (e) => e.label === x.label && e.origin === origin,
+        );
         if (
           !current ||
           current.value < x.value ||
@@ -773,11 +796,11 @@ function Resolve({
             current.until !== null &&
             (!x.seconds || current.until < s.time + x.seconds))
         )
-          ops.push({ kind: "condition", ...x });
+          ops.push({ kind: "condition", ...x, origin });
       }
     if (manual && !skip && f.has("damageFormula")) ops.push(readPersistent(f));
     else if (manual && !skip) {
-      const { label, value, seconds, suppressors } = readCondition(
+      const { label, value, seconds, suppressors, origin } = readCondition(
         f,
         "condition",
       );
@@ -787,13 +810,22 @@ function Resolve({
           x.label.toLowerCase() === label.toLowerCase(),
       );
       if (duplicate !== -1) ops.splice(duplicate, 1);
-      const old = active(s, label);
+      const old = s.effects.find(
+        (x) => x.label === label && x.origin === origin,
+      );
       if (
         !old ||
         old.value !== value ||
         old.until !== (seconds ? s.time + seconds : null)
       )
-        ops.push({ kind: "condition", label, value, seconds, suppressors });
+        ops.push({
+          kind: "condition",
+          label,
+          value,
+          seconds,
+          suppressors,
+          origin,
+        });
     }
     run(ops);
   }

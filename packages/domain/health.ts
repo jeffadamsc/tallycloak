@@ -1,14 +1,56 @@
 import type { State } from "./model.ts";
 export function active(s: State, label: string) {
-  return s.effects.find((x) => x.label.toLowerCase() === label.toLowerCase());
+  let best: State["effects"][number] | undefined;
+  const key = label.toLowerCase();
+  for (const e of s.effects)
+    if (
+      e.label.toLowerCase() === key &&
+      (!best ||
+        e.value > best.value ||
+        (e.value === best.value &&
+          (e.until ?? Infinity) > (best.until ?? Infinity)))
+    )
+      best = e;
+  return best;
 }
 
 // Build always retains the unconditioned maximum, including while leveling.
 export function currentMaxHP(s: State, drainedRecovery = 0) {
-  const drained =
-    s.build.edition === "Remaster" ? (active(s, "Drained")?.value ?? 0) : 0;
-  return Math.max(
-    0,
-    s.build.maxHP - s.build.level * Math.max(0, drained - drainedRecovery),
-  );
+  let drained = 0;
+  if (s.build.edition === "Remaster") {
+    for (const e of s.effects) {
+      if (e.label.toLowerCase() !== "drained") continue;
+      const locked = e.origin === "King's Sleep" && activeStage(s, 3338);
+      drained = Math.max(drained, e.value - (locked ? 0 : drainedRecovery));
+    }
+  }
+  return Math.max(0, s.build.maxHP - s.build.level * drained);
+}
+
+// Damage that cannot heal remains separate from a change to maximum HP.
+export function healingLimit(s: State, recovery = 0) {
+  const maximum = currentMaxHP(s, recovery);
+  let locked = 0;
+  for (const a of s.afflictions ?? []) {
+    if (a.profile === 32 && !a.onset && a.stage === 3) return s.hp;
+    locked += a.unhealable ?? 0;
+  }
+  return Math.max(s.hp, maximum - locked);
+}
+export function activeStage(s: State, id: number) {
+  return s.afflictions?.find((a) => a.profile === id && !a.onset)?.stage ?? 0;
+}
+export function sickenedBlocker(s: State) {
+  return s.afflictions?.find(
+    (a) => !a.onset && [27, 30, 3322].includes(a.profile ?? 0),
+  )?.label;
+}
+
+// Preview the reduced rank on each eligible check until the first one commits.
+export function currentSkillRank(s: State, skill: string) {
+  const base = s.progress?.skills[skill] ?? 0;
+  const thought = s.afflictions?.find((a) => a.profile === 116);
+  return base && thought && (!thought.skill || thought.skill === skill)
+    ? base - 1
+    : base;
 }

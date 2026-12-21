@@ -1,4 +1,4 @@
-import { currentMaxHP } from "./health.ts";
+import { currentMaxHP, healingLimit, activeStage } from "./health.ts";
 import type { State, Op } from "./model.ts";
 import type { Diff } from "./market.ts";
 import { active } from "./turn.ts";
@@ -27,8 +27,10 @@ export function restBlocker(s: State) {
   if (active(s, "Dying")) return "Resolve dying before resting.";
   if (!s.hp) return "Resolve recovery at 0 HP before resting.";
 }
-export function restSeconds(o: Rest) {
-  return o.kind === "shortRest" ? 600 : 28800 + (o.prepare ? 3600 : 0);
+export function restSeconds(o: Rest, s?: State) {
+  return o.kind === "shortRest"
+    ? 600
+    : (s && activeStage(s, 115) ? 43200 : 28800) + (o.prepare ? 3600 : 0);
 }
 
 export function recoverConditions(
@@ -40,12 +42,20 @@ export function recoverConditions(
 ) {
   if (s.build.edition !== "Remaster") return;
   const remove = (name: string, reduce?: number) => {
-    const condition = active(s, name);
-    if (!condition) return;
-    const next = reduce ? Math.max(0, condition.value - reduce) : 0;
-    diff(name, reduce ? condition.value : "Active", next || "Removed");
-    if (next) condition.value = next;
-    else s.effects.splice(s.effects.indexOf(condition), 1);
+    for (const condition of s.effects.filter(
+      (e) => e.label.toLowerCase() === name.toLowerCase() && !e.stageBound,
+    )) {
+      if (
+        name === "Drained" &&
+        condition.origin === "King's Sleep" &&
+        s.afflictions?.some((a) => a.profile === 3338)
+      )
+        continue;
+      const next = reduce ? Math.max(0, condition.value - reduce) : 0;
+      diff(name, reduce ? condition.value : "Active", next || "Removed");
+      if (next) condition.value = next;
+      else s.effects.splice(s.effects.indexOf(condition), 1);
+    }
   };
   // Wounded requires ten minutes at full HP. Resolve rest healing afterwards.
   if (s.hp === currentMaxHP(s)) remove("Wounded");
@@ -141,7 +151,8 @@ export function declaredRest(
   const blocker = restBlocker(s);
   if (blocker) throw Error(blocker);
   const night = o.kind === "longRest";
-  const healing = o.healing ?? restHealing(s);
+  const nightmares = night && activeStage(s, 115);
+  const healing = nightmares ? 0 : (o.healing ?? restHealing(s));
   if (healing === undefined)
     throw Error("Enter the GM’s healing total. Constitution is missing.");
   const summary = night ? "Long rest" : "Short rest";
@@ -165,9 +176,18 @@ export function declaredRest(
     s.lastRest = s.time;
     s.preparationPending = true;
   }
-  if (o.advance) advance(night ? 28800 : 600, !night);
-  recoverConditions(s, night, night && !!o.poorRest, diff, warnings);
-  const next = Math.min(currentMaxHP(s), s.hp + healing);
+  if (o.advance) advance(night ? (nightmares ? 43200 : 28800) : 600, !night);
+  if (nightmares) {
+    warnings.push(
+      "Curse of Nightmares · A 12-hour rest prevents new fatigue but grants no recovery.",
+    );
+    s.lastWake = s.time;
+    if (o.poorRest && !active(s, "Fatigued")) {
+      s.effects.push({ label: "Fatigued", value: 1, until: null });
+      diff("Fatigued", "Slept in armor", "Active");
+    }
+  } else recoverConditions(s, night, night && !!o.poorRest, diff, warnings);
+  const next = Math.min(healingLimit(s), s.hp + healing);
   diff("HP", s.hp, next);
   s.hp = next;
   if (night && o.prepare) {

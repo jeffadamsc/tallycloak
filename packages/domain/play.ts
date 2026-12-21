@@ -122,7 +122,7 @@ export function checkInfo(
         " " +
         plus(ability) +
         " · " +
-        ranks[s.progress.skills[name] ?? 0] +
+        ranks[v.rank] +
         " " +
         plus(v.trained) +
         (other ? " · Potency " + plus(other) : ""),
@@ -336,6 +336,7 @@ export function outcomeEffect(
           old.until ? old.until - s.time : 0,
         ),
         adjustment: old.adjustment,
+        origin: old.origin,
       };
   }
   if (name === "Escape" && success && restraint && active(s, restraint))

@@ -1,4 +1,4 @@
-import { currentMaxHP } from "./health.ts";
+import { currentMaxHP, activeStage, healingLimit } from "./health.ts";
 import type { State, Op } from "./model.ts";
 import type { Diff } from "./market.ts";
 import { active } from "./turn.ts";
@@ -19,7 +19,9 @@ export function recoveryInfo(s: State) {
 }
 
 function mark(s: State, name: string, value: number, diff: Diff) {
-  const old = active(s, name);
+  const old = s.effects.find(
+    (x) => !x.stageBound && x.label.toLowerCase() === name.toLowerCase(),
+  );
   const valued = name === "Dying" || name === "Wounded";
   if (old && !valued && value && old.until === null) return;
   if (old) s.effects.splice(s.effects.indexOf(old), 1);
@@ -32,7 +34,12 @@ function mark(s: State, name: string, value: number, diff: Diff) {
 }
 
 export function wounded(s: State, diff: Diff) {
-  mark(s, "Wounded", (active(s, "Wounded")?.value ?? 0) + 1, diff);
+  mark(
+    s,
+    "Wounded",
+    (active(s, "Wounded")?.value ?? 0) + (activeStage(s, 32) === 2 ? 2 : 1),
+    diff,
+  );
 }
 
 export function knockout(
@@ -52,6 +59,10 @@ export function knockout(
       "Massive damage reaches twice maximum HP. Resolve immediate death and any exceptions with the GM. Ordinary recovery does not apply.",
     );
     mark(s, "Unconscious", 1, diff);
+    const unconscious = s.effects.find(
+      (e) => e.label === "Unconscious" && !e.stageBound,
+    );
+    if (unconscious) unconscious.massive = true;
     mark(s, "Prone", 1, diff);
     return;
   }
@@ -71,6 +82,21 @@ export function knockout(
     (dying || active(s, "Wounded")?.value || 0) +
       (damage.impact === "critical" ? 2 : 1),
     diff,
+  );
+}
+
+export function canRecover(s: State) {
+  const unconscious = active(s, "Unconscious");
+  return (
+    s.build.edition === "Remaster" &&
+    !s.hp &&
+    !active(s, "Dying") &&
+    !!unconscious &&
+    !unconscious.massive &&
+    !unconscious.stageBound &&
+    s.air?.rounds !== 0 &&
+    healingLimit(s) > 0 &&
+    !s.effects.some((e) => e.stageBound && e.label === "Unconscious")
   );
 }
 

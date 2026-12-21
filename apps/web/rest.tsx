@@ -1,4 +1,8 @@
-import { currentMaxHP } from "../../packages/domain/health.ts";
+import {
+  currentMaxHP,
+  healingLimit,
+  activeStage,
+} from "../../packages/domain/health.ts";
 import { useState } from "react";
 import { timeText, type Op } from "../../packages/domain/model.ts";
 import {
@@ -37,8 +41,16 @@ export function Rest({ night }: { night: boolean }) {
   const [prepare, setPrepare] = useState(false);
   const [advance, setAdvance] = useState(false);
   const [poorRest, setPoorRest] = useState(false);
-  const cap = currentMaxHP(s, night ? (fastRecovery(s) ? 2 : 1) : 0);
-  const natural = night ? restHealing(s) : 0;
+  const nightmares = !!(night && activeStage(s, 115));
+  const cap = currentMaxHP(
+    s,
+    night && !nightmares ? (fastRecovery(s) ? 2 : 1) : 0,
+  );
+  const limit = healingLimit(
+    s,
+    night && !nightmares ? (fastRecovery(s) ? 2 : 1) : 0,
+  );
+  const natural = night && !nightmares ? restHealing(s) : 0;
   const [total, setTotal] = useState(
     natural === undefined ? "" : String(natural),
   );
@@ -81,22 +93,32 @@ export function Rest({ night }: { night: boolean }) {
       </div>
       <div className="resolution">
         <b>
-          HP {s.hp} → {Math.min(cap, s.hp + Math.max(0, healing))} / {cap}
+          HP {s.hp} → {Math.min(limit, s.hp + Math.max(0, healing))} / {cap}
+          {limit < cap && (
+            <small>Active affliction limits healing to {limit} HP.</small>
+          )}
         </b>
-        {night && (
+        {nightmares ? (
           <small>
-            {natural === undefined
-              ? "Constitution is missing. Enter the healing amount from the GM."
-              : "Natural healing · level " +
-                s.build.level +
-                " × " +
-                Math.max(1, (s.progress ?? s.candidate)!.attributes.Con) +
-                " (Con, minimum 1)" +
-                (fastRecovery(s) ? " × 2 (Fast Recovery)" : "") +
-                " = " +
-                natural +
-                " HP"}
+            Curse of Nightmares · Rest for 12 hours to avoid fatigue. No HP or
+            condition recovery. Daily preparations are still available.
           </small>
+        ) : (
+          night && (
+            <small>
+              {natural === undefined
+                ? "Constitution is missing. Enter the healing amount from the GM."
+                : "Natural healing · level " +
+                  s.build.level +
+                  " × " +
+                  Math.max(1, (s.progress ?? s.candidate)!.attributes.Con) +
+                  " (Con, minimum 1)" +
+                  (fastRecovery(s) ? " × 2 (Fast Recovery)" : "") +
+                  " = " +
+                  natural +
+                  " HP"}
+            </small>
+          )
         )}
         {focus && !night && <small>{focus} +1</small>}
       </div>
@@ -132,6 +154,7 @@ export function Rest({ night }: { night: boolean }) {
           required
           min={0}
           max={99999}
+          disabled={nightmares}
           value={total}
           onChange={(e) => setTotal(e.target.value)}
         />
@@ -170,13 +193,13 @@ export function Rest({ night }: { night: boolean }) {
           onChange={(e) => setAdvance(e.target.checked)}
         />
         Advance game clock by{" "}
-        {night ? (prepare ? "9 hours" : "8 hours") : "10 minutes"}
+        {night ? restSeconds(op, s) / 3600 + " hours" : "10 minutes"}
       </label>
       <small>
         {advance
           ? timeText(s.time) +
             " → " +
-            timeText(s.time + restSeconds(op)) +
+            timeText(s.time + restSeconds(op, s)) +
             " · timers run normally"
           : "Clock stays at " +
             timeText(s.time) +

@@ -1,3 +1,4 @@
+import { reliesOnVision } from "./senses.ts";
 import { currentForm, mysticArmor } from "./spell-defense.ts";
 import {
   protectDying,
@@ -6,11 +7,25 @@ import {
 } from "./turn-healing.ts";
 import { changePersistent, takePersistent } from "./persistent.ts";
 import { changeItemHP, heldShield, unusable } from "./durability.ts";
-import { currentMaxHP } from "./health.ts";
+import {
+  currentMaxHP,
+  healingLimit,
+  sickenedBlocker,
+  activeStage,
+  currentSkillRank,
+} from "./health.ts";
 import { applyJourney, changeBreath } from "./environment.ts";
-import { resolveAffliction } from "./afflictions.ts";
+import {
+  advanceAfflictions,
+  breakPromise,
+  queueSymptoms,
+  triggerSymptoms,
+  applyStage,
+  resolveAffliction,
+} from "./afflictions.ts";
 import {
   knockout,
+  canRecover,
   heroicRecovery,
   recoveryInfo,
   wake,
@@ -178,6 +193,8 @@ export function penalties(
       }
       if (attr === "Str" && name === "enfeebled") apply(-e.value);
       if (kind === "damage") continue;
+      if (kind === "Perception" && name === "blinded" && reliesOnVision(s))
+        apply(-4);
       if (name === "fascinated" && (kind === "Perception" || skill)) apply(-2);
       if (name === "frightened" || name === "sickened") apply(-e.value);
       if (
@@ -328,14 +345,14 @@ export function skillCheck(s: State, key: string) {
     key === "Esoteric Lore" && hasClass(s, "Thaumaturge")
       ? "Cha"
       : (skillKey[key] ?? "Int");
+  const rank = currentSkillRank(s, key);
   const improvisation =
-    !p.skills[key] &&
-    p.feats.some((f) => f.label === "Untrained Improvisation");
+    !rank && p.feats.some((f) => f.label === "Untrained Improvisation");
   const n = s.build.level;
   const trained =
     improvisation && !p.origin?.withoutLevel
       ? Math.max(0, n - (n >= 7 ? 0 : n >= 5 ? 1 : 2))
-      : proficiency(n, p.skills[key] ?? 0, p);
+      : proficiency(n, rank, p);
   let base =
     p.attributes[attr] +
     trained +
@@ -382,6 +399,7 @@ export function skillCheck(s: State, key: string) {
   return {
     base,
     trained,
+    rank,
     attr,
     total: base + result.total,
     applied: result.applied,
@@ -524,6 +542,7 @@ export function act(previous: State, input: Op[]): Result {
         );
         s.effects.splice(s.effects.indexOf(e), 1);
       }
+    advanceAfflictions(s, diff, warnings, damage);
   }
   function hp(value: number) {
     const next = Math.max(0, Math.min(value, currentMaxHP(s)));
@@ -533,6 +552,7 @@ export function act(previous: State, input: Op[]): Result {
   function damage(o: Extract<Op, { kind: "damage" }>) {
     if (o.impact === "critical" && s.air?.rounds)
       changeBreath(s, { kind: "breath", event: "Lose" }, diff, warnings);
+    if (o.amount) queueSymptoms(s, o.types ?? [], diff, warnings);
     if (o.amount && o.types) suppressRegeneration(s, o.types, diff);
     const mountain = active(s, "Mountain Resilience");
     if (
@@ -572,7 +592,25 @@ export function act(previous: State, input: Op[]): Result {
       titles.push("Orc Ferocity");
       return;
     }
+    const before = s.hp;
     hp(s.hp - o.amount + absorbed);
+    if (s.hp && o.amount > 0 && active(s, "Unconscious") && !active(s, "Dying"))
+      wake(s, diff);
+    const chill = s.afflictions?.find(
+      (a) => a.profile === 33 && !a.onset && a.stage === 2,
+    );
+    if (
+      chill &&
+      o.types?.some((t) => t.toLowerCase() === "cold") &&
+      s.hp < before
+    ) {
+      if (o.types.every((t) => t.toLowerCase() === "cold"))
+        chill.unhealable = (chill.unhealable ?? 0) + (before - s.hp);
+      else
+        warnings.push(
+          "Bonechill · Track the cold portion of this mixed damage separately until cured.",
+        );
+    }
     if (!s.hp && o.amount > absorbed) knockout(s, o, diff, warnings);
     titles.push("Took " + o.amount + " damage");
   }
@@ -592,19 +630,34 @@ export function act(previous: State, input: Op[]): Result {
         break;
       case "cleanse": {
         const affliction = s.afflictions?.find((x) => x.label === o.label);
-        if (!affliction || affliction.stage <= 1 || affliction.cleansed)
+        if (
+          !affliction ||
+          affliction.stage <= 1 ||
+          affliction.cleansed ||
+          affliction.triggers ||
+          affliction.pending
+        )
           throw Error(
             "Choose an affliction above stage 1 that has not been reduced by this spell.",
           );
         diff(o.label + " stage", affliction.stage, affliction.stage - 1);
         affliction.stage--;
         affliction.cleansed = true;
+        applyStage(s, affliction, diff, warnings, damage);
         titles.push("Cleanse Affliction · " + o.label);
         break;
       }
+      case "breakPromise":
+        breakPromise(s, o.amount, diff, damage);
+        titles.push("Oath of the Flesh");
+        break;
+      case "afflictionTrigger":
+        titles.push(triggerSymptoms(s, o, diff));
+        break;
       case "affliction":
+      case "symptoms":
       case "endAffliction":
-        titles.push(resolveAffliction(s, o, diff, warnings));
+        titles.push(resolveAffliction(s, o, diff, warnings, damage));
         break;
       case "companion":
         titles.push(updatePet(s, o.index, o.data, diff, warnings));
@@ -648,6 +701,19 @@ export function act(previous: State, input: Op[]): Result {
         titles.push(title);
         break;
       }
+      case "wake": {
+        if (!canRecover(s))
+          throw Error(
+            "Natural recovery needs a stable unconscious character at 0 HP. Resolve dying, access to air and any restrictions first.",
+          );
+        if (o.minutes) advance(o.minutes * 60, false);
+        if (!canRecover(s))
+          throw Error("Resolve changes during recovery first.");
+        wake(s, diff);
+        hp(1);
+        titles.push("Awaken at 1 HP");
+        break;
+      }
       case "heroicRecovery":
         heroicRecovery(s, diff);
         titles.push("Heroic Recovery");
@@ -655,8 +721,10 @@ export function act(previous: State, input: Op[]): Result {
       case "heal": {
         if (!currentMaxHP(s))
           throw Error("Resolve Drained before healing with a maximum of 0 HP.");
-        if (!s.hp) wake(s, diff);
-        const gained = Math.min(o.amount, currentMaxHP(s) - s.hp);
+        const gained = Math.min(o.amount, healingLimit(s) - s.hp);
+        if (!gained && s.hp < currentMaxHP(s))
+          throw Error("An active disease prevents healing this damage.");
+        if (gained && (!s.hp || active(s, "Unconscious"))) wake(s, diff);
         hp(s.hp + gained);
         titles.push("Healed " + gained + " HP");
         break;
@@ -716,9 +784,46 @@ export function act(previous: State, input: Op[]): Result {
         )
           throw Error("Restore access to air first.");
         const index = s.effects.findIndex(
-          (x) => x.label.toLowerCase() === o.label.toLowerCase(),
+          (x) =>
+            x.label.toLowerCase() === o.label.toLowerCase() &&
+            x.origin?.toLowerCase() === o.origin?.toLowerCase(),
         );
         const old = s.effects[index];
+        if (
+          o.origin &&
+          !old &&
+          s.afflictions?.some(
+            (a) =>
+              a.profile && a.label.toLowerCase() === o.origin!.toLowerCase(),
+          )
+        )
+          throw Error("Choose a source name distinct from this affliction.");
+        if (
+          o.origin &&
+          ["dying", "wounded", "unconscious", "doomed", "stunned"].includes(
+            o.label.toLowerCase(),
+          )
+        )
+          throw Error("Manage this condition on the main sheet.");
+        if (
+          old &&
+          old.label === "Sickened" &&
+          o.value < old.value &&
+          sickenedBlocker(s)
+        )
+          throw Error(sickenedBlocker(s) + " prevents reducing Sickened.");
+        if (
+          old?.origin === "King's Sleep" &&
+          old.label === "Drained" &&
+          activeStage(s, 3338) &&
+          o.value < old.value
+        )
+          throw Error("End King's Sleep before reducing Drained.");
+        if (
+          old?.stageBound &&
+          !(old.label === "Sickened" && o.value < old.value && !o.seconds)
+        )
+          throw Error("Update the affliction that grants this condition.");
         if (old) s.effects.splice(index, 1);
         if (
           old &&
@@ -734,6 +839,8 @@ export function act(previous: State, input: Op[]): Result {
           s.effects.push({
             label: o.label,
             value: o.value,
+            ...(o.origin ? { origin: o.origin } : {}),
+            ...(old?.stageBound ? { stageBound: true as const } : {}),
             until,
             ...(o.suppressors ? { suppressors: o.suppressors } : {}),
             ...(o.adjustment ? { adjustment: o.adjustment } : {}),
@@ -890,8 +997,11 @@ export function act(previous: State, input: Op[]): Result {
         if (o.rolls)
           damage({ kind: "damage", amount: takePersistent(s, o.rolls, diff) });
         if (s.turn) {
-          const fear = active(s, "Frightened");
-          if (fear && s.build.edition === "Remaster") {
+          for (const fear of s.effects.filter(
+            (e) =>
+              e.label.toLowerCase() === "frightened" &&
+              s.build.edition === "Remaster",
+          )) {
             diff(fear.label, fear.value, fear.value - 1 || "Removed");
             if (--fear.value === 0)
               s.effects.splice(s.effects.indexOf(fear), 1);
@@ -955,6 +1065,8 @@ export function act(previous: State, input: Op[]): Result {
         titles.push(declaredRest(s, o, diff, advance, warnings));
         break;
       case "longTermRest": {
+        if (activeStage(s, 115))
+          throw Error("Curse of Nightmares prevents long-term recovery.");
         const blocked = restBlocker(s);
         if (blocked) throw Error(blocked);
         const healing = restHealing(s);
@@ -966,11 +1078,13 @@ export function act(previous: State, input: Op[]): Result {
         s.lastRest = s.time - 28800;
         delete s.preparationPending;
         recoverConditions(s, true, false, diff, warnings);
-        hp(s.hp + 2 * healing);
+        hp(Math.min(healingLimit(s), s.hp + 2 * healing));
         titles.push("Long-term rest");
         break;
       }
       case "rest": {
+        if (activeStage(s, 115))
+          throw Error("Curse of Nightmares requires a 12-hour Long Rest.");
         const blocked = restBlocker(s);
         if (blocked) throw Error(blocked);
         if (s.lastRest !== null && s.time - s.lastRest < 86400)
@@ -982,7 +1096,7 @@ export function act(previous: State, input: Op[]): Result {
         advance(o.seconds, false);
         if (o.seconds >= 28800)
           recoverConditions(s, true, false, diff, warnings);
-        hp(s.hp + o.healing);
+        hp(Math.min(healingLimit(s), s.hp + o.healing));
         titles.push("Overnight rest");
         warnings.push(
           "Confirm duration and healing with your GM. Daily resources stay unchanged.",
@@ -1386,6 +1500,19 @@ export function act(previous: State, input: Op[]): Result {
         titles.push("Updated notes");
         break;
       case "check": {
+        if (
+          o.flat &&
+          (o.modifier ||
+            o.assurance ||
+            o.mythic ||
+            o.sureStrike ||
+            o.luck ||
+            o.heroReroll ||
+            o.dc === null)
+        )
+          throw Error(
+            "A flat check uses only one unmodified d20 against a DC.",
+          );
         if (o.luck) {
           const { feat, check, dice } = o.luck;
           const keep = feat === "Cat’s Luck" ? Math.max(...dice) : dice[1];
@@ -1529,9 +1656,31 @@ export function act(previous: State, input: Op[]): Result {
             "Keep this reroll. Check fortune restrictions with your GM.",
           );
         }
+        const parts = o.label.split(" · ");
+        const skill = parts[0] === "Initiative" ? parts[1] : parts[0];
+        const thought = s.afflictions?.find((a) => a.profile === 116);
+        if (thought && !thought.skill && s.progress?.skills[skill]) {
+          thought.skill = skill;
+          diff(thought.label, skill, "Proficiency reduced by one rank");
+        }
+        const folly = s.afflictions?.find((a) => a.profile === 122);
+        if (folly && parts[0] === "Initiative") {
+          folly.triggers = (folly.triggers ?? 0) + 1;
+          diff(folly.label, "Combat initiative", "Will save due");
+          warnings.push(
+            "Sellsword’s Folly · Resolve the Will save under Conditions & effects.",
+          );
+        }
         const total = o.face + o.modifier;
         const grade =
-          o.dc === null ? "" : " · " + degree(o.face, o.modifier, o.dc);
+          o.dc === null
+            ? ""
+            : " · " +
+              (o.flat
+                ? o.face >= o.dc
+                  ? "Success"
+                  : "Failure"
+                : degree(o.face, o.modifier, o.dc));
         diff(
           o.label,
           (o.assurance ? "Assurance · 10 " : "d20 (" + o.face + ") ") +
@@ -1577,7 +1726,12 @@ export function act(previous: State, input: Op[]): Result {
     const capAfter = currentMaxHP(s);
     if (capAfter !== capBefore && (drainedBefore || active(s, "Drained"))) {
       diff("Current maximum HP", capBefore, capAfter);
-      if (o.kind === "condition" && capAfter < capBefore) {
+      if (
+        ["condition", "affliction", "symptoms", "advance", "nextTurn"].includes(
+          o.kind,
+        ) &&
+        capAfter < capBefore
+      ) {
         hp(s.hp - (capBefore - capAfter));
         if (!s.hp)
           warnings.push(

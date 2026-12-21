@@ -29,6 +29,7 @@ export function readCondition(form: FormData, field: "label" | "condition") {
         : Number(duration);
   return {
     label,
+    ...(str(form, "origin") ? { origin: str(form, "origin") } : {}),
     value: form.has("value") ? num(form, "value") : 1,
     seconds,
     ...(form.has("suppressors")
@@ -74,6 +75,31 @@ export function ConditionFields({
         />
       </label>
       {name && <small>{conditions.get(name)}</small>}
+      {name &&
+        value === undefined &&
+        ![
+          "Dying",
+          "Wounded",
+          "Unconscious",
+          "Doomed",
+          "Stunned",
+          "Persistent Damage",
+        ].includes(name) && (
+          <details className="adjust">
+            <summary>Track a separate source</summary>
+            <label>
+              Condition source
+              <input
+                name="origin"
+                maxLength={110}
+                placeholder="Spell, creature or item"
+              />
+            </label>
+            <small>
+              Each source keeps its own duration. Only the strongest applies.
+            </small>
+          </details>
+        )}
       {name === "Persistent Damage" && value === undefined ? (
         <PersistentFields />
       ) : (

@@ -2,6 +2,8 @@
 
 The audit compares the solo tracker with the Remaster [action types](https://2e.aonprd.com/Rules.aspx?ID=2335), [basic actions](https://2e.aonprd.com/Rules.aspx?ID=2343), [specialty actions](https://2e.aonprd.com/Rules.aspx?ID=2344), [general skill actions](https://2e.aonprd.com/Skills.aspx?General=true), the [17 skill sections](https://2e.aonprd.com/Skills.aspx) and the Player Core [exploration](https://2e.aonprd.com/Activities.aspx?Category=1) and [downtime](https://2e.aonprd.com/Activities.aspx?Category=2) activities. It covers costs, rolls and player state. The GM determines whether the situation, target, hands, range, movement and trigger satisfy the action’s requirements.
 
+[Affliction profiles and secondary saves](afflictions.md) share the sheet’s incoming save calculation. A save due after damage appears in **Conditions & effects**. Resolving it leaves the ordinary turn budget intact. For a Strike or spell attack, confirm a concealed or hidden target before rolling. On a failed targeting check the committed attack, ammunition and spell costs still apply.
+
 ## What the four action types do
 
 | Type | Try in Overview | What changes |

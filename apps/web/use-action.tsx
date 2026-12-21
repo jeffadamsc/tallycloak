@@ -24,6 +24,8 @@ import { recoveryInfo } from "../../packages/domain/knockout.ts";
 import { restHealing } from "../../packages/domain/recovery.ts";
 import { Select, SuggestInput } from "./dropdown.tsx";
 import { conditionTitle, durationText } from "../../packages/content/play.ts";
+import { currentSkillRank } from "../../packages/domain/health.ts";
+import { useVisibility } from "./visibility.tsx";
 import { useState } from "react";
 import {
   actionOutcome,
@@ -781,7 +783,8 @@ function ResolveForm({
   const [basic, toggleBasic] = useState(false);
   const defense = guide?.defense ?? manualDefense;
   const save = defense !== "None" && defense !== "AC";
-  const spellFailed = !!strike && strike.grade === "Critical failure";
+  const spellFailed =
+    !!strike && (strike.missedTarget || strike.grade === "Critical failure");
   const targetRoll = save && !spellFailed;
 
   const magic = rank ? castingInfo(s, spell) : undefined;
@@ -874,8 +877,33 @@ function ResolveForm({
   const [externallyDisrupted, disrupt] = useState(false);
   const stupefied =
     rank && s.build.edition === "Remaster" && active(s, "Stupefied");
-  const flatDC = stupefied ? 5 + stupefied.value : gripCheck ? 5 : 0;
-  const flatLabel = [gripCheck && "Grabbed", stupefied && "Stupefied"]
+  const tuberculosis = s.afflictions?.find(
+    (a) => a.profile === 29 && !a.onset,
+  )?.stage;
+  const traits =
+    guide?.traits.toLowerCase() ??
+    action?.traits?.join(" ").toLowerCase() ??
+    "";
+  const cough =
+    traits.includes("concentrate") && (rank || equipment)
+      ? tuberculosis === 3
+        ? 15
+        : tuberculosis === 2
+          ? 5
+          : 0
+      : 0;
+  const deaf = traits.includes("auditory") && !!active(s, "Deafened");
+  const flatDC = Math.max(
+    stupefied ? 5 + stupefied.value : 0,
+    gripCheck || deaf ? 5 : 0,
+    cough,
+  );
+  const flatLabel = [
+    deaf && "Deafened",
+    !!cough && "Tuberculosis",
+    gripCheck && "Grabbed",
+    stupefied && "Stupefied",
+  ]
     .filter(Boolean)
     .join(" + ");
   const disrupted =
@@ -903,22 +931,36 @@ function ResolveForm({
         (name === "Legendary Negotiation" || name === "Legendary Negotiator"
           ? 5
           : 0);
+  const sickeningSource =
+    name === "Retch" || name === "Shake It Off"
+      ? active(s, "Sickened")?.origin
+      : undefined;
+  const sourceDC = sickeningSource
+    ? s.afflictions?.find((a) => a.label === sickeningSource)?.dc
+    : undefined;
   const roll = useD20(
     mod,
     name === "Recovery check"
       ? String(active(s, "Dying") ? recoveryInfo(s).dc : 11)
-      : action?.dc
-        ? String(action.dc)
-        : "",
+      : sourceDC !== null && sourceDC !== undefined
+        ? String(sourceDC)
+        : action?.dc
+          ? String(action.dc)
+          : "",
     check,
     gm || strike || rank ? undefined : check,
     check === "Spell attack" && !strike ? 0 : undefined,
   );
-  const grade = gm
-    ? undefined
-    : targetRoll
-      ? target || undefined
-      : (strike?.grade ?? (check ? roll.grade : undefined));
+  const visibility = useVisibility(
+    !strike && check === "Spell attack",
+    roll.sure,
+  );
+  const grade =
+    visibility.failed || visibility.waiting || gm
+      ? undefined
+      : targetRoll
+        ? target || undefined
+        : (strike?.grade ?? (check ? roll.grade : undefined));
   const outcome =
     counteract && rank && grade
       ? counteractResult(
@@ -929,7 +971,7 @@ function ResolveForm({
         )
       : action && grade
         ? (featOutcome(s, name, grade) ??
-          actionOutcome(name, grade, s.progress?.skills[check]))
+          actionOutcome(name, grade, currentSkillRank(s, check)))
         : undefined;
   const recipient = useRecipient(
     s,
@@ -1081,7 +1123,7 @@ function ResolveForm({
       : "");
   const usesTrigger = ready || (timing === "Triggered free" && !action?.timing);
   const hiddenCheck = gm && action?.secret && !!check;
-  const trained = !!(check && s.progress?.skills[check]);
+  const trained = !!(check && currentSkillRank(s, check));
   const requiredRank = medicine
     ? (({ 20: 2, 30: 3, 40: 4 } as Record<number, number>)[+roll.dc] ?? 1)
     : 1;
@@ -1089,7 +1131,7 @@ function ResolveForm({
     check &&
     action?.trained &&
     s.progress &&
-    (!trained || s.progress.skills[check] < requiredRank)
+    (!trained || currentSkillRank(s, check) < requiredRank)
   );
   const [exception, allowException] = useState(false);
   const [eligible, confirmEligibility] = useState(false);
@@ -1197,23 +1239,27 @@ function ResolveForm({
         const ops: Op[] = [];
         if (op) ops.push(op);
         if (pool) ops.push({ kind: "resource", label: pool, delta: -1 });
-        const detail = disrupted
-          ? "Disrupted"
-          : [
-              note,
-              variant,
-              hiddenCheck ? "GM rolls " + check + " in secret" : "",
-              blockTraining && exception ? "Training exception" : "",
-              outcome,
-              targetRoll && target ? defense + " · " + target : "",
-              followUp && fortitude && "Fortitude · " + fortitude,
-              cat &&
-                cataclysm.complete &&
-                cataclysm.parts.map((x) => x.type + " " + x.amount).join(", "),
-              effects.map(describeEffect).join(", "),
-            ]
-              .filter(Boolean)
-              .join(" · ");
+        const detail = visibility.failed
+          ? "Target missed"
+          : disrupted
+            ? "Disrupted"
+            : [
+                note,
+                variant,
+                hiddenCheck ? "GM rolls " + check + " in secret" : "",
+                blockTraining && exception ? "Training exception" : "",
+                outcome,
+                targetRoll && target ? defense + " · " + target : "",
+                followUp && fortitude && "Fortitude · " + fortitude,
+                cat &&
+                  cataclysm.complete &&
+                  cataclysm.parts
+                    .map((x) => x.type + " " + x.amount)
+                    .join(", "),
+                effects.map(describeEffect).join(", "),
+              ]
+                .filter(Boolean)
+                .join(" · ");
         ops.push({
           kind: "activity",
           label: label.trim(),
@@ -1234,6 +1280,7 @@ function ResolveForm({
         if (flatDC && flatDC <= 20 && !externallyDisrupted)
           ops.push({
             kind: "check",
+            flat: true,
             label: flatLabel + " flat check",
             modifier: 0,
             face: +flat,
@@ -1246,7 +1293,8 @@ function ResolveForm({
             value: 1,
             seconds: 0,
           });
-        if (!disrupted) {
+        if (!disrupted && visibility.check) ops.push(visibility.check);
+        if (!disrupted && !visibility.failed) {
           if (strike) ops.push(...strike.ops(0, ""));
           if (check && !hiddenCheck) ops.push(roll.op(check));
           if (dayRest) ops.push({ kind: "longTermRest" });
@@ -1591,6 +1639,7 @@ function ResolveForm({
           </button>
         </div>
       )}
+      {!waiting && !disrupted && visibility.fields}
       {waiting ? (
         <small>Pass this flat check before resolving the action.</small>
       ) : disrupted ? (
@@ -1598,10 +1647,12 @@ function ResolveForm({
           {rank ? "Spell" : "Action"} disrupted. Committed costs are still
           spent.
         </b>
-      ) : (
+      ) : visibility.failed || visibility.waiting ? null : (
         <>
           {strike?.fields}
-          {spellFailed && <b>Critical miss · spell disrupted.</b>}
+          {spellFailed && !strike?.missedTarget && (
+            <b>Critical miss · spell disrupted.</b>
+          )}
           {custom && !addRoll && (
             <button
               type="button"
@@ -1733,7 +1784,8 @@ function ResolveForm({
               title={check}
               roll={roll}
               required={needsDC}
-              fixedDC={fixedDc}
+              fixedDC={fixedDc || !!sourceDC}
+              lockedDC={!!sourceDC}
               explanation={
                 info.explanation +
                 (isAttack && map
@@ -1936,8 +1988,15 @@ function ResolveForm({
         disabled={
           disabled ||
           waiting ||
-          (!disrupted && !!check && !hiddenCheck && !roll.ready) ||
-          (!disrupted && !!strike && (!strike.ready || !strike.grade)) ||
+          (!disrupted &&
+            (visibility.waiting ||
+              (!visibility.failed &&
+                !!check &&
+                !hiddenCheck &&
+                !roll.ready))) ||
+          (!disrupted &&
+            !!strike &&
+            (!strike.ready || (!strike.grade && !strike.missedTarget))) ||
           !canPay ||
           !!restriction ||
           (confirmSpell && !eligible) ||

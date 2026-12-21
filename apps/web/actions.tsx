@@ -653,6 +653,22 @@ function Check({ panel }: { panel: DialogState }) {
           apply.
         </small>
       )}
+      {selected === "Perception" &&
+        s.build.edition === "Remaster" &&
+        s.effects.some((e) => ["Blinded", "Unconscious"].includes(e.label)) && (
+          <small>
+            Sight required · Automatic critical failure. Roll only if another
+            sense can work.
+          </small>
+        )}
+      {selected === "Perception" &&
+        s.build.edition === "Remaster" &&
+        s.effects.some((e) => e.label === "Deafened") && (
+          <small>
+            Hearing required · Automatic critical failure. If sound and another
+            sense both matter, apply a −2 status penalty.
+          </small>
+        )}
       {selected === "Arcana" && (
         <small>
           Use Arcana for magical theory and arcane identification. Check
@@ -816,7 +832,7 @@ export function ActionForm({ panel }: { panel: DialogState }) {
     f = s.familiar,
     name = panel.name;
   const pool = s.pools.find((p) => p.label === panel.label);
-  const current = s.effects.find((e) => e.label === panel.label);
+  const current = s.effects.find((e) => !e.origin && e.label === panel.label);
   const [adjust, setAdjust] = useState(!!current?.adjustment);
   const duration = current?.until ? current.until - s.time : 0;
   let body;

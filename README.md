@@ -39,9 +39,11 @@ Use the buttons in **Overview → Session tools** or **Time & recovery**. Both a
 - Choose **Add condition → Persistent Damage**. Enter a type and dice such as `1d6` or a fixed amount. **Next turn** resolves the damage and a separate flat check for each type. Outside combat, use **Resolve persistent damage**. The [damage guide](docs/damage-and-reactions.md) explains assisted recovery, mixed damage, regeneration, reactions and shield repairs.
 - In **Incoming effect**, each [local spell](docs/spell-coverage.md) has a named guide. The [save guide](docs/save-benefits.md) explains degree changes, armor choices and conditional bonuses. Use **Add damage type or dice total** to split a hit before applying defenses.
 
-- At 0 HP, review the knockout type. For Remaster characters the sheet tracks Unconscious, Prone, Dying and Wounded. Use the recovery check at turn start or **Heroic Recovery** when eligible. Confirm death, exceptions and initiative with the GM.
+- At 0 HP, review the knockout type. For Remaster characters the sheet tracks Unconscious, Prone, Dying and Wounded. Use the recovery check at turn start or **Heroic Recovery** when eligible. Confirm death, exceptions and initiative with the GM. When stable, choose **Wake at 1 HP** at the GM’s direction. Enter elapsed minutes only if the clock still needs to advance.
 - For a d20 check, **Reroll with 1 Hero Point** keeps the second roll and spends the point in the same confirmation. Check competing fortune effects first. A rest leaves Hero Points alone.
-- **Track an affliction** records a staged poison, disease or curse. Enter the highest stage and the save listed by its source. If the DC is private, roll and choose the result the GM gives you. Reopen the entry in **Conditions & effects** for the next save. Apply its symptoms, damage and intervals from the source.
+- In **Incoming effect** or **Track an affliction**, search for a poison, disease or curse. [59 profiles](docs/afflictions.md) supply the save, onset, dice and effects. Reopen an entry in **Conditions & effects** for its next roll. For an unknown source, enter the published stages or record the GM’s result against a private DC.
+- Use **Track a separate source** when two effects grant the same condition. Their durations remain independent. The largest value applies while both are active.
+- **Target visibility** on Strikes and spell attacks handles concealed and hidden targets. If you rely on vision, Dazzled and Blinded preselect the check. Confirm the target with your GM.
 - Type **Fall**, **Falling object** or **Environmental damage** into **Incoming effect** for their specific rules. Resolve any reaction before entering a remaining fall distance.
 
 See the [player rules audit](docs/player-rules-audit.md) for rule sources, test evidence and the remaining manual decisions.
@@ -116,7 +118,7 @@ The sheet and local reference search work offline. Source links require a connec
 
 ## Development
 
-Use `npm run rules:gaps` for the itemized [rules review queue](docs/rules-gaps.md). It writes `test-results/rules-review.json` and a readable `test-results/rules-review.md` with tables of manual spell defaults, consumables, shared actions, feature prompts, weapon loading, feat guidance and granted actions. The JSON also lists spell costs, variants, default formulas and individual source status. The [chapter audit](docs/player-rules-audit.md) separates installed content checks from missing options and player-facing GM rules.
+Use `npm run rules:gaps` for the itemized [rules review queue](docs/rules-gaps.md). It writes `test-results/rules-review.json` and a readable `test-results/rules-review.md` with tables of affliction outcomes, manual spell defaults, consumables, shared actions, feature prompts, weapon loading, feat guidance and granted actions. The JSON also lists spell costs, variants, default formulas and individual source status. The [chapter audit](docs/player-rules-audit.md) separates installed content checks from missing options and player-facing GM rules.
 
 | Command | Purpose |
 | --- | --- |

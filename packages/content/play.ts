@@ -164,6 +164,8 @@ export function conditionTitle(label: string, value: number, timed = false) {
 
 export function durationText(seconds: number) {
   if (!seconds) return "Until removed";
+  if (seconds % 86400 === 0)
+    return seconds === 86400 ? "1 day" : seconds / 86400 + " days";
   if (seconds % 60 === 0) return seconds / 60 + " min";
   if (seconds % 6 === 0 && seconds < 60)
     return seconds === 6 ? "1 round" : seconds / 6 + " rounds";

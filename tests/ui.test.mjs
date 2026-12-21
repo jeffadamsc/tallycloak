@@ -76,6 +76,8 @@ async function mount() {
     // Click handlers can finish after React's next render on a loaded machine.
     const rendered = {
       "Confirm damage": () => !d.querySelector("dialog"),
+      Review: () =>
+        d.getElementById("dialogtitle")?.textContent === "Confirm changes",
       "Review level up": () =>
         d.getElementById("dialogtitle")?.textContent === "Confirm changes",
       "Review pack": () => scope().querySelector('input[type="checkbox"]'),
@@ -1486,4 +1488,25 @@ test("Rest overrides display Constitution, allow GM healing, and guard encounter
   await click("Long Rest");
   assert.match(scope().textContent, /End the encounter/);
   assert.equal(scope().querySelector("input[type=number]"), null);
+});
+
+test("Incoming poison uses the preset and commits one stage with reversible HP", async (t) => {
+  const { w, d, click, fill, scope, tick, hp } = await mount();
+  t.after(() => w.close());
+  const initial = hp();
+  await click("Incoming effect");
+  fill(".incomingsearch input", "Giant Scorpion Venom");
+  await tick();
+  assert.match(scope().textContent, /Fortitude DC 22/);
+  assert.equal(scope().querySelector("[name=dc]"), null);
+  fill("[name=face]", "1");
+  await tick();
+  fill("[name=stageHit]", "7");
+  await tick();
+  await click("Review");
+  await click("Confirm");
+  assert.equal(hp(), initial - 7);
+  assert.match(d.querySelector(".conditions").textContent, /Enfeebled 1/);
+  await click("Undo");
+  assert.equal(hp(), initial);
 });

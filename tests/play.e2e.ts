@@ -1995,3 +1995,353 @@ test("Grabbed can disrupt an initial sling reload and costs one action without f
   ).toBeVisible();
   await expect(page.getByLabel("1 action left")).toBeVisible();
 });
+
+test("Incoming venom fills the DC and damage, tracks stage timing and preserves other conditions", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.effects.push({
+      label: "Enfeebled",
+      value: 2,
+      origin: "Curse",
+      until: null,
+    });
+  });
+  const tracker = page.locator(".conditions");
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Giant Scorpion Venom");
+  await expect(dialog).toContainText("Fortitude DC 22");
+  await dialog.getByLabel("d20 face").fill("1");
+  await expect(dialog).toContainText("Critical failure · Stage 2");
+  await click("Roll 2d8");
+  await dialog.getByLabel("poison damage").fill("7");
+  await expect(dialog).toContainText("7 damage after defenses");
+  await review();
+  await confirm();
+  await expect(tracker).toContainText("From Giant Scorpion Venom");
+  await tracker.getByText("Giant Scorpion Venom · Stage 2").click();
+  await expect(dialog.getByLabel("d20 face")).toHaveCount(0);
+  await click("Advance 1 round");
+  await confirm();
+  await expect(tracker).toContainText("Save due now");
+  await tracker.getByText("Giant Scorpion Venom · Stage 2").click();
+  await dialog.getByLabel("d20 face").fill("20");
+  await expect(dialog).toContainText("Affliction ends");
+  await review();
+  await confirm();
+  await expect(tracker).not.toContainText("Scorpion");
+  await expect(tracker).toContainText("From Curse");
+  await click("Undo");
+  await expect(tracker).toContainText("Save due now");
+});
+test("Delayed arsenic prompts once for damage on onset and prevents Retch until cured", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page);
+  const tracker = page.locator(".conditions");
+  await click("Track an affliction");
+  await dialog.getByLabel("Affliction name").fill("Arsenic");
+  await dialog.getByLabel("d20 face").fill("1");
+  await expect(dialog).toContainText("No damage now");
+  await review();
+  await confirm();
+  await expect(tracker).not.toContainText("Sickened");
+  await tracker.getByText("Arsenic · Stage 2").click();
+  await click("Advance 10 min");
+  await confirm();
+  await tracker.getByText("Arsenic · Stage 2").click();
+  await click("Roll 1d6");
+  await review();
+  await confirm();
+  await expect(tracker).toContainText("Sickened 2");
+  await tracker.getByText("Arsenic · Stage 2").click();
+  await click("End affliction");
+  await confirm();
+  await expect(tracker).not.toContainText("Sickened");
+});
+
+test("Blinded defaults a bow target to hidden, failed targeting uses an attack, undo restores the shot", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog, button } = controls(page);
+  await openSampleCopy(page, (s) =>
+    s.effects.push({ label: "Blinded", value: 1, until: null }),
+  );
+  await click("Start encounter");
+  await confirm();
+  await click("Shortbow attack 1 +14");
+  await expect(dialog).toContainText("Hidden · DC 11 flat check");
+  await expect(dialog.getByLabel("d20 face")).toHaveCount(0);
+  await dialog.getByLabel("Hidden · DC 11 flat check").fill("11");
+  await expect(dialog.getByLabel("d20 face")).toBeVisible();
+  await dialog.getByLabel("Hidden · DC 11 flat check").fill("3");
+  await expect(dialog).toContainText("No damage or effects");
+  await review();
+  await expect(dialog).toContainText("Hidden target · flat check");
+  await confirm();
+  await expect(button("Shortbow attack 2 +9")).toBeVisible();
+  await click("Undo");
+  await click("Shortbow attack 1 +14");
+  await dialog
+    .getByRole("combobox", { name: "Target visibility" })
+    .selectOption("Concealed");
+  await expect(dialog).toContainText("DC 5 flat check");
+  await click("Roll flat check");
+  await click("Cancel");
+});
+test("Stable at zero, advance the GM interval and wake prone at one HP", async ({
+  page,
+}) => {
+  const { click, confirm, button, dialog } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.hp = 0;
+    s.effects.push(
+      { label: "Unconscious", value: 1, until: null },
+      { label: "Prone", value: 1, until: null },
+    );
+  });
+  await page.getByLabel("Minutes to advance").fill("9");
+  await expect(button("Wake at 1 HP")).toBeDisabled();
+  await page.getByLabel("Minutes to advance").fill("10");
+  await click("Wake at 1 HP");
+  await expect(dialog).toContainText("Awaken at 1 HP");
+  await confirm();
+  await expect(page.locator(".conditions")).toContainText("Prone");
+  await expect(page.locator(".conditions")).not.toContainText("Unconscious");
+  await click("Undo");
+  await expect(button("Wake at 1 HP")).toBeVisible();
+});
+
+test("Brain Worms prompts for Will after damage without advancing its stage", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page);
+  const tracker = page.locator(".conditions");
+  await click("Track an affliction");
+  await dialog.getByLabel("Affliction name").fill("Brain Worms");
+  await dialog.getByLabel("d20 face").fill("1");
+  await review();
+  await confirm();
+  await tracker.getByText("Brain Worms · Stage 2").click();
+  await click("Advance 1 day");
+  await confirm();
+  await click("Damage");
+  await dialog.getByLabel("Final damage after mitigation").fill("3");
+  await click("Confirm damage");
+  await expect(tracker).toContainText("Will save due");
+  await tracker.getByText("Brain Worms · Stage 2").click();
+  await expect(dialog).toContainText("Will");
+  await expect(dialog).toContainText("DC 28");
+  await dialog.getByLabel("d20 face").fill("1");
+  await review();
+  await confirm();
+  await expect(tracker).toContainText("Confused");
+  await expect(tracker).toContainText("Brain Worms · Stage 2");
+  await expect(tracker).not.toContainText("Will save due");
+});
+
+test("Every guided poison, disease and curse selects the listed save, clears the prior roll and hides redundant fields", async ({
+  page,
+}) => {
+  test.slow();
+  const { click, dialog } = controls(page);
+  await openSampleCopy(page);
+  await click("Incoming effect");
+  const field = dialog.getByLabel("Spell or effect");
+  const { afflictionGuides, sourceFor } =
+    await import("../packages/content/affliction-guides.ts");
+  for (const g of afflictionGuides.values()) {
+    const source = sourceFor(g);
+    await field.fill(g.name);
+    await expect(dialog).toContainText(
+      source.type + " · " + source.save + (g.dc ? " DC " + g.dc : ""),
+    );
+    await expect(dialog.getByLabel("Highest stage")).toHaveCount(0);
+    await expect(dialog.getByLabel("d20 face")).toHaveValue("");
+    if (g.dc) {
+      await expect(dialog.getByLabel("Save DC")).toHaveCount(0);
+      await dialog.getByLabel("d20 face").fill("1");
+      await expect(dialog.locator(".resolution").first()).toBeVisible();
+    } else await expect(dialog.getByLabel("Save DC")).toBeVisible();
+  }
+});
+test("A curse can prevent HP recovery without preventing daily preparations", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.hp = 34;
+  });
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Curse of Nightmares");
+  await dialog.getByLabel("d20 face").fill("1");
+  await review();
+  await confirm();
+  await click("Long Rest");
+  await expect(dialog.getByLabel("HP recovered")).toBeDisabled();
+  await expect(dialog).toContainText("12 hours");
+  await dialog.getByLabel("Include daily preparations").check();
+  await expect(dialog).toContainText("13 hours");
+  await review();
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "34");
+  await page
+    .locator(".conditions")
+    .getByText("Curse of Nightmares · Active")
+    .click();
+  await click("End affliction");
+  await confirm();
+  await click("Long Rest");
+  await expect(dialog.getByLabel("HP recovered")).toBeEnabled();
+});
+test("Ward damage and broken promises resolve the proper dice and retain their independent healing limits", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page);
+  const tracker = page.locator(".conditions");
+  await click("Track an affliction");
+  await dialog.getByLabel("Affliction name").fill("Wizard's Ward");
+  await dialog.getByLabel("d20 face").fill("1");
+  await dialog.getByLabel("Damage type dealt to the book").fill("fire");
+  await dialog.getByLabel("fire damage").fill("15");
+  await review();
+  await confirm();
+  await click("Track an affliction");
+  await dialog.getByLabel("Affliction name").fill("Oath of the Flesh");
+  await dialog.getByLabel("d20 face").fill("1");
+  await review();
+  await confirm();
+  await tracker.getByText("Oath of the Flesh · Active").click();
+  await click("Record broken promise");
+  await dialog.getByLabel("slashing damage").fill("9");
+  await review();
+  await confirm();
+  await click("Long Rest");
+  await expect(dialog).toContainText("limits healing to 47 HP");
+});
+
+test("Independent condition sources keep their own durations across removal, reload and undo", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm, capture } = controls(page);
+  await openSampleCopy(page);
+  const tracker = page.locator(".conditions");
+  for (const [source, amount, duration] of [
+    ["Frightful aura", "3", "60"],
+    ["Haunt", "1", "6"],
+  ]) {
+    await click("Add condition");
+    await dialog.getByLabel("Condition or effect").fill("Frightened");
+    await dialog.locator("[name=value]").fill(amount);
+    await dialog.getByText("Track a separate source").click();
+    await dialog.getByLabel("Condition source").fill(source);
+    await dialog.getByLabel("Duration").selectOption(duration);
+    await review();
+    await confirm();
+  }
+  await page.reload();
+  await expect(tracker).toContainText("From Haunt");
+  await expect(tracker).toContainText("From Frightful aura");
+  await click("Remove Frightened from Frightful aura");
+  await confirm();
+  await expect(tracker).not.toContainText("Frightened 3");
+  await expect(tracker).toContainText("Frightened 1");
+  await click("Undo");
+  await expect(tracker).toContainText("Frightened 3");
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Nethershade");
+  await dialog.getByLabel("d20 face").fill("1");
+  await dialog.getByLabel("void damage").fill("9");
+  await dialog.getByLabel("poison damage").fill("6");
+  await expect(dialog).toContainText("15 damage after defenses");
+  await capture("affliction-damage");
+});
+test("Independent condition sources remain visible when immunity prevents a venom save and the GM supplies a custom DC", async ({
+  page,
+}) => {
+  const { click, dialog } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.profile = { ...s.profile, immunities: "poison" };
+  });
+  await click("Track an affliction");
+  await dialog.getByLabel("Affliction name").fill("Arsenic");
+  await expect(dialog).toContainText("Arsenic · Immune");
+  await expect(dialog.getByLabel("d20 face")).toHaveCount(0);
+  await click("Use custom details");
+  await dialog.getByLabel("Highest stage").fill("3");
+  await dialog.getByLabel("Save DC").fill("26");
+  await dialog.getByLabel("d20 face").fill("20");
+  await expect(dialog).toContainText("Resisted");
+});
+test("Guided clocks allow an early GM save without consuming a second exposure", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm, capture } = controls(page);
+  await openSampleCopy(page);
+  await click("Track an affliction");
+  await dialog.getByLabel("Affliction name").fill("Giant Scorpion Venom");
+  await dialog.getByLabel("d20 face").fill("1");
+  await dialog.getByLabel("poison damage").fill("8");
+  await capture("venom");
+  await review();
+  await confirm();
+  const tracker = page.locator(".conditions");
+  await tracker.getByText("Giant Scorpion Venom · Stage 2").click();
+  await dialog.getByLabel("GM called for the next save now").check();
+  await dialog.getByLabel("d20 face").fill("20");
+  await expect(dialog).toContainText("Affliction ends");
+  await review();
+  await confirm();
+  await expect(tracker).not.toContainText("Enfeebled");
+  await click("Undo");
+  await tracker.getByText("From Giant Scorpion Venom").click();
+  await dialog.getByLabel("New exposure").check();
+  await dialog.getByLabel("d20 face").fill("20");
+  await review();
+  await confirm();
+  await expect(tracker).toContainText("Giant Scorpion Venom · Stage 2");
+});
+test("Guided clocks show Dazzled targeting and allow the GM to confirm a clearly observed target", async ({
+  page,
+}) => {
+  const { click, dialog, capture } = controls(page);
+  await openSampleCopy(page, (s) =>
+    s.effects.push({ label: "Dazzled", value: 1, until: null }),
+  );
+  await click("Shortbow attack 1 +14");
+  await expect(dialog).toContainText("Concealed · DC 5 flat check");
+  await capture("dazzled-target");
+  await dialog
+    .getByRole("combobox", { name: "Target visibility" })
+    .selectOption("Observed");
+  await expect(dialog.getByLabel("d20 face")).toBeVisible();
+  await expect(dialog.getByLabel("Concealed · DC 5 flat check")).toHaveCount(0);
+});
+
+test("Retch uses Spider Venom’s DC, removes Sickened and preserves the venom stage and Clumsy", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page);
+  await click("Track an affliction");
+  await dialog.getByLabel("Affliction name").fill("Spider Venom");
+  await dialog.getByLabel("d20 face").fill("1");
+  await dialog.getByLabel("poison damage").fill("4");
+  await review();
+  await confirm();
+  const tracker = page.locator(".conditions");
+  await expect(tracker).toContainText("Sickened 2");
+  await click("Filter actions");
+  await click("Use Retch");
+  await expect(dialog).toContainText("DC 22");
+  await dialog.getByLabel("d20 face").fill("20");
+  await review();
+  await confirm();
+  await expect(tracker).not.toContainText("Sickened");
+  await expect(tracker).toContainText("Clumsy 1");
+  await expect(tracker).toContainText("Spider Venom · Stage 2");
+});

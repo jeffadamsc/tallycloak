@@ -11,6 +11,7 @@ import { featFact } from "../../packages/content/feat-facts.ts";
 import { featReminder } from "../../packages/domain/feat-rules.ts";
 import { hasClass } from "../../packages/domain/dual.ts";
 import { die } from "../../packages/domain/dice.ts";
+import { useVisibility } from "./visibility.tsx";
 import { Select } from "./dropdown.tsx";
 import { useState } from "react";
 import { plus, type Op } from "../../packages/domain/model.ts";
@@ -56,6 +57,7 @@ export function useStrike(
         )?.value ?? 0)
       : undefined,
   );
+  const visibility = useVisibility(true, roll.sure, aim);
   const [hit, select] = useState(0);
   const [offGuard, setOffGuard] = useState(false);
   const [immune, setImmune] = useState(false);
@@ -89,8 +91,11 @@ export function useStrike(
   const noPrecision = suppressPrecision || immune;
   const success = roll.grade === "Success" || roll.grade === "Critical success";
   const pressFailure =
-    exacting && (roll.grade === "Failure" || (success && decline));
+    !visibility.failed &&
+    exacting &&
+    (roll.grade === "Failure" || (success && decline));
   const missed =
+    visibility.failed ||
     pressFailure ||
     roll.grade === "Failure" ||
     roll.grade === "Critical failure";
@@ -112,7 +117,9 @@ export function useStrike(
   const deadly = factor === 2 && attack.criticalDice ? extra : undefined;
   const extraLabel = attack.criticalLabel;
   function ops(index: number, ammo: string): Op[] {
-    const check = roll.op(attack.name.slice(0, 129) + " Strike");
+    const check = visibility.failed
+      ? visibility.check!
+      : roll.op(attack.name.slice(0, 129) + " Strike");
     if (attack.thrown) check.thrown = index;
     else if (ammo !== "" || attack.reload || attack.capacity)
       check.ammo = {
@@ -121,6 +128,7 @@ export function useStrike(
         both: attack.both ? true : undefined,
       };
     return [
+      ...(!visibility.failed && visibility.check ? [visibility.check] : []),
       check,
       ...(!success || missed ? [] : dice.ops(attack.name + " damage", factor)),
       ...(!missed && dice.value && deadly
@@ -140,159 +148,167 @@ export function useStrike(
   }
   const fields = (
     <>
-      <D20
-        roll={roll}
-        previousRoll={attack.stratagem}
-        title={attack.name + " · Attack " + (number + 1)}
-        required={requireAC}
-        report={requireAC ? undefined : "attack"}
-        dcLabel={requireAC ? "Target AC" : "Target AC (optional)"}
-        explanation={explain(
-          attack.attr +
-            " " +
-            plus(s.progress!.attributes[attack.attr]) +
-            " · Proficiency " +
-            plus(attack.trained) +
-            " · Potency " +
-            plus(attack.potency) +
-            " · Multiple attack " +
-            plus(attack.attacks[number] - attack.attacks[0]) +
-            (aim ? " · Hunter’s Aim " + plus(add) : "") +
-            (adjustment ? " · Activity " + plus(adjustment) : ""),
-          attack.attackMods.applied,
-          attack.attackMods.suppressed,
-        )}
-      >
-        <small>
-          Damage · {components.map((x) => x.amount + " " + x.type).join(" + ")}{" "}
-          ·{" "}
-          {explain(
-            "Base modifier " + plus(attack.damageBase),
-            attack.damageMods.applied,
-            attack.damageMods.suppressed,
-          )}
-        </small>
-      </D20>
-      {exacting && success && (
-        <label className="row">
-          <input
-            type="checkbox"
-            checked={decline}
-            onChange={(e) => setDecline(e.target.checked)}
-          />
-          Apply the failure effect instead of the hit
-        </label>
-      )}
-      {pressFailure ? (
-        <b>Exacting Strike · no damage or increase to the attack penalty</b>
-      ) : (
-        missed && <b>Miss · no damage</b>
-      )}
-      {roll.grade && !missed && (
+      {visibility.fields}
+      {!visibility.waiting && !visibility.failed && (
         <>
-          {gravity && (
+          <D20
+            roll={roll}
+            previousRoll={attack.stratagem}
+            title={attack.name + " · Attack " + (number + 1)}
+            required={requireAC}
+            report={requireAC ? undefined : "attack"}
+            dcLabel={requireAC ? "Target AC" : "Target AC (optional)"}
+            explanation={explain(
+              attack.attr +
+                " " +
+                plus(s.progress!.attributes[attack.attr]) +
+                " · Proficiency " +
+                plus(attack.trained) +
+                " · Potency " +
+                plus(attack.potency) +
+                " · Multiple attack " +
+                plus(attack.attacks[number] - attack.attacks[0]) +
+                (aim ? " · Hunter’s Aim " + plus(add) : "") +
+                (adjustment ? " · Activity " + plus(adjustment) : ""),
+              attack.attackMods.applied,
+              attack.attackMods.suppressed,
+            )}
+          >
+            <small>
+              Damage ·{" "}
+              {components.map((x) => x.amount + " " + x.type).join(" + ")} ·{" "}
+              {explain(
+                "Base modifier " + plus(attack.damageBase),
+                attack.damageMods.applied,
+                attack.damageMods.suppressed,
+              )}
+            </small>
+          </D20>
+          {exacting && success && (
             <label className="row">
               <input
                 type="checkbox"
-                checked={boost}
-                onChange={(e) => toggle(e.target.checked)}
+                checked={decline}
+                onChange={(e) => setDecline(e.target.checked)}
               />
-              Gravity Weapon · first weapon Strike this round
+              Apply the failure effect instead of the hit
             </label>
           )}
-          {hasPrecision && !suppressPrecision && (
-            <label className="row">
-              <input
-                type="checkbox"
-                checked={immune}
-                onChange={(e) => setImmune(e.target.checked)}
+          {pressFailure ? (
+            <b>Exacting Strike · no damage or increase to the attack penalty</b>
+          ) : (
+            missed && <b>Miss · no damage</b>
+          )}
+          {roll.grade && !missed && (
+            <>
+              {gravity && (
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={boost}
+                    onChange={(e) => toggle(e.target.checked)}
+                  />
+                  Gravity Weapon · first weapon Strike this round
+                </label>
+              )}
+              {hasPrecision && !suppressPrecision && (
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={immune}
+                    onChange={(e) => setImmune(e.target.checked)}
+                  />
+                  Target immune to precision damage
+                </label>
+              )}
+              {!noPrecision && !!attack.offGuard.length && (
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={offGuard}
+                    onChange={(e) => setOffGuard(e.target.checked)}
+                  />
+                  Off-guard · {attack.sneak ? "Sneak Attack" : ""}
+                  {attack.sneak && attack.traits.backstabber ? " and " : ""}
+                  {attack.traits.backstabber ? "Backstabber" : ""} +
+                  {attack.offGuard.map((x) => x.amount).join(" + ")} precision
+                </label>
+              )}
+              {!noPrecision &&
+                precisionEdge &&
+                (s.build.level < 17 ? (
+                  <label className="row">
+                    <input
+                      type="checkbox"
+                      checked={hit === 1}
+                      onChange={(e) => select(e.target.checked ? 1 : 0)}
+                    />
+                    Precision · first hit on hunted prey this round
+                  </label>
+                ) : (
+                  <label>
+                    Precision · hit on hunted prey this round
+                    <Select
+                      value={hit}
+                      onChange={(e) => select(+e.target.value)}
+                    >
+                      <option value={0}>No precision bonus</option>
+                      {[1, 2, 3]
+                        .filter((i) => rangerPrecision(s.build.level, i))
+                        .map((i) => (
+                          <option key={i} value={i}>
+                            Hit {i} · +{rangerPrecision(s.build.level, i)}d8
+                          </option>
+                        ))}
+                    </Select>
+                  </label>
+                ))}
+              {critical && (
+                <small>
+                  Fatal · increase the weapon dice before doubling, then add one
+                  extra die.
+                </small>
+              )}
+              {factor === 2 && attack.bleed && (
+                <small>
+                  If the hit deals damage, apply {attack.bleed} persistent bleed
+                  separately.
+                </small>
+              )}
+              {factor === 2 && attack.arcaneFists && s.build.level >= 5 && (
+                <small>
+                  Arcane Fists · use your spell DC for brawling critical
+                  specialization.
+                </small>
+              )}
+              {!!attack.venom && (
+                <small>
+                  Venomous · apply {factor * attack.venom} persistent poison
+                  separately.
+                </small>
+              )}
+              {!!attack.scatter && (
+                <small>
+                  Scatter · {attack.scatter} piercing splash to the target and
+                  everyone within 10 ft. Apply once, even on a critical hit.
+                </small>
+              )}
+              {factor === 2 && attack.key === "Seedpod" && (
+                <small>
+                  Seedpod · target takes a –10 ft. circumstance penalty to Speed
+                  until your next turn.
+                </small>
+              )}
+              <Dice
+                dice={dice}
+                deadly={deadly}
+                extraLabel={extraLabel}
+                title={"Damage · " + components.map((x) => x.type).join(" + ")}
+                factor={factor}
+                preset
               />
-              Target immune to precision damage
-            </label>
+            </>
           )}
-          {!noPrecision && !!attack.offGuard.length && (
-            <label className="row">
-              <input
-                type="checkbox"
-                checked={offGuard}
-                onChange={(e) => setOffGuard(e.target.checked)}
-              />
-              Off-guard · {attack.sneak ? "Sneak Attack" : ""}
-              {attack.sneak && attack.traits.backstabber ? " and " : ""}
-              {attack.traits.backstabber ? "Backstabber" : ""} +
-              {attack.offGuard.map((x) => x.amount).join(" + ")} precision
-            </label>
-          )}
-          {!noPrecision &&
-            precisionEdge &&
-            (s.build.level < 17 ? (
-              <label className="row">
-                <input
-                  type="checkbox"
-                  checked={hit === 1}
-                  onChange={(e) => select(e.target.checked ? 1 : 0)}
-                />
-                Precision · first hit on hunted prey this round
-              </label>
-            ) : (
-              <label>
-                Precision · hit on hunted prey this round
-                <Select value={hit} onChange={(e) => select(+e.target.value)}>
-                  <option value={0}>No precision bonus</option>
-                  {[1, 2, 3]
-                    .filter((i) => rangerPrecision(s.build.level, i))
-                    .map((i) => (
-                      <option key={i} value={i}>
-                        Hit {i} · +{rangerPrecision(s.build.level, i)}d8
-                      </option>
-                    ))}
-                </Select>
-              </label>
-            ))}
-          {critical && (
-            <small>
-              Fatal · increase the weapon dice before doubling, then add one
-              extra die.
-            </small>
-          )}
-          {factor === 2 && attack.bleed && (
-            <small>
-              If the hit deals damage, apply {attack.bleed} persistent bleed
-              separately.
-            </small>
-          )}
-          {factor === 2 && attack.arcaneFists && s.build.level >= 5 && (
-            <small>
-              Arcane Fists · use your spell DC for brawling critical
-              specialization.
-            </small>
-          )}
-          {!!attack.venom && (
-            <small>
-              Venomous · apply {factor * attack.venom} persistent poison
-              separately.
-            </small>
-          )}
-          {!!attack.scatter && (
-            <small>
-              Scatter · {attack.scatter} piercing splash to the target and
-              everyone within 10 ft. Apply once, even on a critical hit.
-            </small>
-          )}
-          {factor === 2 && attack.key === "Seedpod" && (
-            <small>
-              Seedpod · target takes a –10 ft. circumstance penalty to Speed
-              until your next turn.
-            </small>
-          )}
-          <Dice
-            dice={dice}
-            deadly={deadly}
-            extraLabel={extraLabel}
-            title={"Damage · " + components.map((x) => x.type).join(" + ")}
-            factor={factor}
-            preset
-          />
         </>
       )}
     </>
@@ -300,13 +316,16 @@ export function useStrike(
   return {
     ops,
     fields,
-    grade: roll.grade,
+    grade: visibility.failed || visibility.waiting ? undefined : roll.grade,
+    missedTarget: visibility.failed,
     pressFailure,
     ready:
-      roll.ready &&
-      !(attack.stratagem && roll.first) &&
-      (!exacting || !!roll.grade) &&
-      (missed || !(dice.value && deadly && !deadly.value)),
+      visibility.failed ||
+      (!visibility.waiting &&
+        roll.ready &&
+        !(attack.stratagem && roll.first) &&
+        (!exacting || !!roll.grade) &&
+        (missed || !(dice.value && deadly && !deadly.value))),
   };
 }
 

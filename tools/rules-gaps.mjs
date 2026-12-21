@@ -1,5 +1,10 @@
 // Every local record stays in the review queue until its individual rules are verified.
 import assert from "node:assert/strict";
+import {
+  afflictionGuides,
+  sourceFor,
+} from "../packages/content/affliction-guides.ts";
+import { durationText, conditionTitle } from "../packages/content/play.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { elixirProtection } from "../packages/domain/elixirs.ts";
 import { thrownGuide } from "../packages/domain/bombs.ts";
@@ -214,6 +219,40 @@ for (const [name, { parent }] of grantedActions) {
     review: "Check the parent benefit, equipment, trigger and target",
   });
 }
+const profilesForReview = [...afflictionGuides.values()].map((g) => {
+  const f = sourceFor(g);
+  return {
+    kind: "Affliction",
+    name: g.name,
+    context: f.type,
+    source: g.url,
+    profile: g.id,
+    save: f.save,
+    dc: f.dc,
+    virulent: f.virulent,
+    traits: g.traits,
+    onsetSeconds: g.onset,
+    maximumSeconds: g.maximum,
+    outcomes: g.stages.map((stage, index) => ({
+      when:
+        f.type === "Curse"
+          ? index
+            ? "Critical failure"
+            : "Failure"
+          : "Stage " + (index + 1),
+      intervalSeconds: stage.interval,
+      damage: stage.damage,
+      conditions: stage.effects,
+      speed: stage.speed,
+      guidance: stage.note,
+    })),
+    review:
+      f.type === "Curse"
+        ? "Check triggering circumstances, recurring effects and removal with the GM."
+        : "Check special immunities, secondary triggers, lasting conditions, interval exceptions and removal.",
+  };
+});
+queue.push(...profilesForReview);
 // Repeated feat names in different classes must remain distinguishable.
 const ids = new Set();
 for (const row of queue) {
@@ -432,6 +471,54 @@ for (const [kind, rows] of Object.entries(
         " |",
     ),
   );
+}
+printed.push(
+  "",
+  heading("Poison, disease and curse profiles", profilesForReview),
+  "",
+  "Timing and saves come from the linked entry. Recheck the guidance for exceptional triggers. Intervals may vary by outcome.",
+  "",
+);
+for (const row of profilesForReview) {
+  printed.push(
+    "### [" + row.name + "](" + row.source + ")",
+    "",
+    "- " +
+      row.context +
+      " · " +
+      row.save +
+      (row.dc ? " DC " + row.dc : " · DC depends on level") +
+      (row.virulent ? " · Virulent" : "") +
+      (row.traits ? " · " + row.traits : ""),
+    "- " +
+      (row.onsetSeconds
+        ? "Onset in " + durationText(row.onsetSeconds)
+        : "Immediate onset") +
+      (row.maximumSeconds
+        ? " · Maximum " + durationText(row.maximumSeconds)
+        : ""),
+  );
+  for (const t of row.outcomes) {
+    const display = [
+      t.when,
+      ...t.damage.map(
+        (d) =>
+          d.formula +
+          " " +
+          (d.type === "untyped" ? "from the triggering damage" : d.type),
+      ),
+      ...Object.entries(t.conditions).map(([k, v]) => conditionTitle(k, v)),
+      t.speed && t.speed + " ft Speed",
+      row.profile === 3340 && t.when === "Stage 4"
+        ? "1d4 hours"
+        : t.intervalSeconds && durationText(t.intervalSeconds),
+      t.guidance,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    printed.push("- " + display);
+  }
+  printed.push("");
 }
 writeFileSync("test-results/rules-review.md", printed.join("\n") + "\n");
 console.log("Review tables in test-results/rules-review.md");

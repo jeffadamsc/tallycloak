@@ -1,8 +1,14 @@
 import {
+  superstition,
+  canHealFromRage,
+} from "../../packages/domain/instinct.ts";
+import { stockByName, consumableGuide } from "../../packages/content/gear.ts";
+import {
   patientTracker,
   temporaryGrant,
   rageOption,
   featDC,
+  featCosts,
   featOutcome,
   limitText,
   hasFeat,
@@ -61,7 +67,11 @@ import {
   escapeChecks,
   medicineDice,
 } from "../../packages/domain/play.ts";
-import { canAmp, castCost } from "../../packages/domain/spells.ts";
+import {
+  canAmp,
+  castCost,
+  effectiveRank,
+} from "../../packages/domain/spells.ts";
 import { staffOptions, staffSlots } from "../../packages/domain/staves.ts";
 import { validSkill } from "../../packages/domain/progression.ts";
 import { strikes } from "../../packages/domain/strikes.ts";
@@ -152,7 +162,7 @@ function Cast({ selection }: { selection: string }) {
   const [rank, pick] = useState(initial ? Number(initial) : sp.rank),
     [amp, toggle] = useState(boost === "amp");
   const status = spellStatus(s, sp, rank, amp);
-  const effective = rank || Math.ceil(s.build.level / 2);
+  const effective = effectiveRank(s, sp, rank);
   return (
     <>
       <b>
@@ -212,6 +222,7 @@ function Gear({ index }: { index: number }) {
   const [choice, setChoice] = useState(0);
   const [slot, pay] = useState("");
   const [face, setFace] = useState("");
+  const profile = stockByName.get(x.stockId ?? x.label);
   const wand = x.category === "Wands",
     staff = x.category === "Staves",
     scroll = x.category === "Scrolls";
@@ -229,7 +240,7 @@ function Gear({ index }: { index: number }) {
   const rank = selected
     ? selected.rank || Math.ceil(s.build.level / 2)
     : wand || scroll
-      ? Number(x.stockId?.match(/rank (\d+)/)?.[1]) || 1
+      ? profile?.wandRank || Number(x.stockId?.match(/rank (\d+)/)?.[1]) || 1
       : undefined;
   const op: Op | undefined = x.charges
     ? { kind: "activate", index, amount }
@@ -278,6 +289,18 @@ function Gear({ index }: { index: number }) {
       <b>
         {x.label} · {itemStatus(x)}
       </b>
+      {profile?.source && (
+        <div className="actionbrief">
+          {consumableGuide(profile.label)?.use} {profile.detail}{" "}
+          <a
+            href={"https://2e.aonprd.com/" + profile.source}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Item rules ↗
+          </a>
+        </div>
+      )}
       {x.notes && <p>{x.notes}</p>}
       {weapon >= 0 && (
         <button
@@ -381,6 +404,7 @@ function Gear({ index }: { index: number }) {
           key={choice}
           name={name}
           equipment
+          itemCost={profile?.cost}
           rank={rank}
           op={op}
           protection={
@@ -622,7 +646,7 @@ function Spellstrike({ action }: { action: Activity }) {
     );
   const melee = strikes(s).filter((a) => !a.ranged);
   const spells = s.spells.flatMap((spell, index) => {
-    const rank = spell.rank || Math.ceil(s.build.level / 2);
+    const rank = effectiveRank(s, spell);
     const guide = spellGuide(spell.label, rank);
     if (
       guide &&
@@ -723,6 +747,7 @@ function ImbuedStrike({
 type Props = {
   name: string;
   equipment?: boolean;
+  itemCost?: number;
   rank?: number;
   spell?: Spell;
   op?: Op;
@@ -752,6 +777,7 @@ function Resolve(props: Props) {
 function ResolveForm({
   name,
   equipment,
+  itemCost,
   rank,
   spell,
   op,
@@ -768,7 +794,8 @@ function ResolveForm({
   } = useApp();
   const [label, rename] = useState(name);
   const [cost, changeCost] = useState(
-    action?.cost ?? (rank ? (spellGuide(name, rank)?.actions ?? 2) : 1),
+    action?.cost ??
+      (rank ? (spellGuide(name, rank)?.actions ?? 2) : (itemCost ?? 1)),
   );
   const guide = rank
     ? casterGuide(
@@ -1262,13 +1289,11 @@ function ResolveForm({
     </label>
   );
   const rollTiming = actionCost(cost, timing, +minutes);
+  const allowedCosts =
+    guide?.variable ??
+    (action && !ready ? featCosts.get(action.name) : undefined);
   const canAdjustCost =
-    !custom &&
-    !guide?.variable &&
-    !timed &&
-    !action?.timing &&
-    !strike &&
-    !ready;
+    !custom && !allowedCosts && !timed && !action?.timing && !strike && !ready;
 
   return (
     <form
@@ -1426,6 +1451,17 @@ function ResolveForm({
           up to 1 minute. Halve for agile attacks.
         </small>
       )}
+      {rage && superstition(s) && (
+        <small>
+          Superstition · +2 status to saves against magic. Willingly accepting
+          magic keeps you frightened 1 or higher while it lasts.{" "}
+          {canHealFromRage(s) && grant?.amount && (!s.temp || replaceTemp)
+            ? "Also heal " +
+              grant.amount +
+              " HP, up to your healing limit. This can happen once every 10 minutes."
+            : ""}
+        </small>
+      )}
       {rage?.choice && (
         <label className="row">
           <input
@@ -1456,11 +1492,11 @@ function ResolveForm({
         <small>Rage is available again. Temporary HP cannot refresh yet.</small>
       )}
       {restriction && <small role="alert">{restriction}</small>}
-      {guide?.variable && !strike && (
+      {allowedCosts && !strike && (
         <label>
           Actions to spend
           <Select value={cost} onChange={(e) => changeCost(+e.target.value)}>
-            {guide.variable.map((n) => (
+            {allowedCosts.map((n) => (
               <option key={n} value={n}>
                 {n} {n === 1 ? "action" : "actions"}
               </option>

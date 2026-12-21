@@ -195,3 +195,81 @@ test("Reputation uses standing, leadership updates its level and completed recor
   await expect(dialog).toContainText("Level 6");
   await expect(dialog).toContainText("requires a base");
 });
+
+test("Airship starts from its printed stats and switches between piloting DCs", async ({
+  page,
+}) => {
+  await openSampleCopy(page);
+  const { click, dialog, review, confirm } = controls(page);
+  await click("Campaign");
+  await dialog
+    .getByRole("combobox", { name: "Activity", exact: true })
+    .selectOption("Vehicle");
+  await dialog.getByLabel("Vehicle model").selectOption("Airship");
+  await expect(dialog.getByLabel("Piloting DC")).toHaveValue("32");
+  await expect(dialog.getByLabel("Full HP")).toHaveValue("210");
+  await dialog.getByLabel("Piloting skill").selectOption("Piloting Lore");
+  await expect(dialog.getByLabel("Piloting DC")).toHaveValue("30");
+  await review();
+  await confirm();
+  await click("Continue Airship");
+  await review();
+  await confirm();
+  await click("Continue Airship");
+  await expect(dialog.getByLabel("DC (optional)")).toHaveValue("30");
+  await dialog
+    .getByRole("combobox", { name: "Skill", exact: true })
+    .selectOption("Crafting");
+  await expect(dialog.getByLabel("DC (optional)")).toHaveValue("32");
+  await expect(dialog).toContainText("9d10");
+});
+test("A named hazard supplies the save, DC and damage, then clears them for other effects", async ({
+  page,
+}) => {
+  await openSampleCopy(page);
+  const { click, dialog } = controls(page);
+  await click("Incoming effect");
+  const field = dialog.getByLabel("Spell or effect");
+  await field.fill("Fireball Rune");
+  await expect(dialog.getByLabel("Save DC", { exact: true })).toHaveValue("22");
+  await expect(dialog).toContainText("Basic Reflex save");
+  await expect(dialog).toContainText("6d6 fire");
+  await field.fill("Ghostly Choir");
+  await expect(dialog.getByLabel("Save DC", { exact: true })).toHaveValue("24");
+  await expect(dialog).toContainText("Will save");
+  await field.fill("Spear Launcher");
+  await expect(dialog.getByLabel("Attacker’s total")).toBeVisible();
+  await expect(dialog).toContainText("2d6+6 piercing");
+  await field.fill("Fireball");
+  await expect(dialog.getByLabel("Save DC", { exact: true })).toHaveValue("");
+});
+
+test("Core rules · pilot and pulling speeds stay separate from the vehicle’s printed checks", async ({
+  page,
+}) => {
+  await openSampleCopy(page);
+  const { click, dialog, review, confirm } = controls(page);
+  await click("Campaign");
+  await dialog
+    .getByRole("combobox", { name: "Activity", exact: true })
+    .selectOption("Vehicle");
+  const model = dialog.getByLabel("Vehicle model");
+  await model.selectOption("Velocipede");
+  await expect(dialog).toContainText("pilot’s Speed");
+  await dialog.getByLabel("Speed", { exact: true }).fill("25");
+  await model.selectOption("Cart");
+  await expect(dialog).toContainText("slowest pulling creature");
+  await expect(dialog.getByLabel("Speed", { exact: true })).toHaveValue("");
+  await dialog.getByLabel("Piloting skill").selectOption("Nature");
+  await expect(dialog).toContainText("Adjust Nature DC up to 24");
+  await expect(dialog.getByLabel("Piloting DC")).toHaveValue("16");
+  await dialog.getByLabel("Speed", { exact: true }).fill("40");
+  await dialog.getByLabel("Piloting DC").fill("20");
+  await review();
+  await confirm();
+  await click("Continue Cart");
+  await review();
+  await confirm();
+  await click("Continue Cart");
+  await expect(dialog.getByLabel("DC (optional)")).toHaveValue("20");
+});

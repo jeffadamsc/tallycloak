@@ -1,4 +1,6 @@
-import { limitText } from "../../packages/domain/feat-rules.ts";
+import { stockByName } from "../../packages/content/gear.ts";
+import { effectiveRank } from "../../packages/domain/spells.ts";
+import { limitText, featCosts } from "../../packages/domain/feat-rules.ts";
 import { Select } from "./dropdown.tsx";
 import { strikes, ammoOptions } from "../../packages/domain/strikes.ts";
 import { ranks } from "../../packages/content/creation.ts";
@@ -101,7 +103,7 @@ export function ActionLibrary() {
     .map((x, i) => ({
       x,
       i,
-      guide: spellGuide(x.label, x.rank || Math.ceil(s.build.level / 2)),
+      guide: spellGuide(x.label, effectiveRank(s, x)),
     }))
     .filter(
       ({ x, guide }) =>
@@ -113,7 +115,9 @@ export function ActionLibrary() {
     .map((x, i) => ({ x, i }))
     .filter(
       ({ x }) =>
-        include("Equipment") &&
+        (include("Equipment") ||
+          (filter === "Reactions" &&
+            stockByName.get(x.stockId ?? x.label)?.cost === -1)) &&
         x.quantity &&
         x.location !== "Storage" &&
         matches(x.label + " " + (x.category ?? "")),
@@ -155,7 +159,9 @@ export function ActionLibrary() {
         ? "Benefit"
         : a.chooseCost
           ? "Variable"
-          : actionCost(a.cost, a.timing, a.minutes);
+          : featCosts.has(a.name)
+            ? featCosts.get(a.name)!.join(" or ") + " actions"
+            : actionCost(a.cost, a.timing, a.minutes);
       const details = [
         a.frequency ? limitText(a.frequency) : "",
         a.trained ? "Trained" : "",
@@ -485,7 +491,7 @@ export function ActionLibrary() {
                     status.reason ||
                     blocked ||
                     (flexible
-                      ? flexible[0] + "–3 actions"
+                      ? flexible[0] + "–" + flexible.at(-1) + " actions"
                       : guide?.minutes
                         ? guide.minutes + " min"
                         : guide
@@ -515,6 +521,9 @@ export function ActionLibrary() {
                 icon="bag"
                 detail={[
                   itemStatus(x),
+                  stockByName.get(x.stockId ?? x.label)?.cost !== undefined
+                    ? costText(stockByName.get(x.stockId ?? x.label)!.cost!)
+                    : undefined,
                   healingDice(x.stockId ?? x.label),
                   x.notes,
                 ]

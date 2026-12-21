@@ -8,18 +8,23 @@ Run `npm run rules:gaps` for the review table and JSON report. The [fact table](
 
 | Type | Builder records | Additional granted actions |
 | --- | ---: | ---: |
-| Single action | 173 | 7 |
-| Activity | 73 | 6 |
-| Reaction | 65 | 0 |
-| Free action | 42 | 0 |
-| Exploration | 8 | 0 |
-| Downtime | 3 | 0 |
-| Benefit or separate grant | 534 | 0 |
-| Total | 898 | 13 |
+| Single action | 351 | 7 |
+| Activity | 163 | 6 |
+| Reaction | 145 | 0 |
+| Free action | 78 | 0 |
+| Exploration | 17 | 0 |
+| Downtime | 5 | 0 |
+| Benefit or separate grant | 1,286 | 0 |
+| Total | 2,045 | 13 |
 
-`node tools/audit-actions.mjs` checks that selected feats have reachable guidance. It simulates the 377 activations on a fixture, including time categories, action and reaction costs, frequency markers and Mythic Point expenditure where configured. It supplies prerequisites such as an earlier attack for Press. This leaves legal character construction, the full trigger, subordinate actions and individual effect exceptions to check separately.
+`node tools/audit-actions.mjs` checks that selected feats have reachable guidance. It simulates the 772 activations on a fixture, including time categories, action and reaction costs, frequency markers and Mythic Point expenditure where configured. It supplies prerequisites such as an earlier attack for Press. This leaves legal character construction, the full trigger, subordinate actions and individual effect exceptions to check separately.
+
+The counts include 1,809 feat rows and 236 directly profiled archetype entries. Many other archetype routes point to an existing ability. The [additional feat profiles](../packages/content/core-feats.ts) supply timing, traits, level and available prerequisite or roll hints. The sheet tracks a frequency for 112 profiles. Reference shows the timing, available checks and granted actions before a feat is selected. Review the linked rule for restrictions that depend on the target or situation.
 
 ## What changes on the sheet
+
+- [Superstition](https://2e.aonprd.com/Instincts.aspx?ID=13) increases Rage damage and adds a status bonus on saves against magic. When you gain the temporary HP, you can also regain that many HP once per 10 minutes. Mark a witnessed spellcaster separately for each Strike. From level 9, mark a spell cast using one of your two chosen traditions to apply [Raging Resistance](https://2e.aonprd.com/Classes.aspx?ID=57). Remember your traditions separately. Track the frightened minimum for willingly accepted magic manually. Add a custom **Broken anathema** effect if you lose the instinct’s benefits and remove it after a day of re-centering.
+- Variable activities such as One-Inch Punch, To Battle!, Furious Sprint and Doctor’s Visitation offer their action counts in Overview. Check subordinate rolls and movement against the selected mode.
 
 - [Assurance](https://2e.aonprd.com/Feats.aspx?ID=5121) uses 10 plus proficiency on the chosen skill. The option hides the die and ignores other modifiers. [Halfling Luck](https://2e.aonprd.com/Feats.aspx?ID=4458) keeps the second die on eligible failed checks. [Cat’s Luck](https://2e.aonprd.com/Feats.aspx?ID=5544) keeps the higher die on a failed Reflex save. Review both rolls before confirming. The engine checks for conflicts with Hero Points, Sure Strike and Rewrite Fate.
 - [Bon Mot](https://2e.aonprd.com/Feats.aspx?ID=6466) uses Diplomacy against the target’s Will DC. Its critical failure can apply a timed penalty to this character. A later success removes it. [Quick Jump](https://2e.aonprd.com/Feats.aspx?ID=5196) shortens High Jump and Long Jump. [Natural Medicine](https://2e.aonprd.com/Feats.aspx?ID=5182) adds Nature to the Treat Wounds roll choices.

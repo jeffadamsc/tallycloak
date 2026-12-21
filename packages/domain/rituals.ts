@@ -35,7 +35,7 @@ function ritualDC(s: State, skill: string) {
     .filter(
       (c) =>
         optionsFor(c.build.role, c.progress!.path).tradition?.toLowerCase() ===
-        tradition.toLowerCase(),
+        (tradition?.toLowerCase() ?? ""),
     )
     .map((c) => castingInfo(c)!.dc);
   return values.length
@@ -46,7 +46,11 @@ function ritualDC(s: State, skill: string) {
 }
 export function ritualCheck(s: State, o: Attempt) {
   if (s.turn) throw Error("Finish the encounter before casting a ritual.");
-  const r = recipe(o.id, o.rank, o.skill, o.target, o.retry);
+  const r = recipe(o.id, o.rank, o.skill, o.target, o.retry, o.companions);
+  if (o.id === 155 && o.destination === 0)
+    throw Error("Only Survival can be attempted at the destination.");
+  if (o.id === 149 && o.target < 2)
+    throw Error("At least two participants must share the bond.");
   if (!o.assist) {
     if (!s.rituals?.includes(o.id)) throw Error("Learn this ritual first.");
     if (Math.ceil(s.build.level / 2) < o.rank)
@@ -84,7 +88,8 @@ export function ritualCheck(s: State, o: Attempt) {
   const bonus =
     o.id === 108 && o.retry
       ? 4
-      : o.results.includes("Critical success")
+      : s.progress?.feats.some((f) => f.label === "Ritualist Dedication") ||
+          o.results.includes("Critical success")
         ? 2
         : 0;
   const penalty = o.results.some(
@@ -112,7 +117,7 @@ export function ritualCheck(s: State, o: Attempt) {
   const step = o.results.filter((x) => x === "Critical failure").length;
   let i = Math.max(0, degrees.indexOf(natural) - step);
   if (
-    o.id === 119 &&
+    (o.id === 119 || o.id === 155) &&
     i === 2 &&
     o.destination !== undefined &&
     degrees.indexOf(o.results[o.destination]) >= 2

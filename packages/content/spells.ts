@@ -1,8 +1,11 @@
+import { coreSpells } from "./core-spells.ts";
 import type { Tradition } from "./options.ts";
 export type SpellChoice = {
   label: string;
   rank: number;
   traditions: Tradition[];
+  focus?: boolean;
+  minimum?: number;
 };
 export const spellList: SpellChoice[] = [];
 const keys: Record<string, Tradition> = {
@@ -126,6 +129,15 @@ add(10, {
   P: "Nature Incarnate/Primal Herd",
   ADOP: "Remake/Indestructibility",
 });
+spellList.push(
+  ...coreSpells.map(({ label, rank, traditions, focus, minimum }) => ({
+    label,
+    rank,
+    traditions,
+    focus,
+    minimum,
+  })),
+);
 export const bySpellName = new Map(
   spellList.map((x) => [x.label.toLowerCase(), x]),
 );

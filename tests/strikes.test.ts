@@ -553,3 +553,25 @@ test("Runic Body scales at ranks 6 and 9 while a low Strength modifier still red
     assert.equal(fist.formula, potency + 1 + "d4 − 1");
   }
 });
+test("Core weapon profiles respect ammunition, fixed damage, alternate types and advanced training", () => {
+  const blow = strikes(wield("Blowgun"))[0];
+  assert.equal(blow.ammo, "Blowgun Darts");
+  assert.equal(blow.reload, 1);
+  assert.equal(blow.formula, "1");
+  const bola = strikes(wield("Bola"))[0];
+  assert.equal(bola.ammo, undefined);
+  assert.equal(bola.reload, undefined);
+  assert.equal(bola.range, 20);
+  assert.equal(strikes(wield("Gnome Flickmace", "Ranger"))[0].rank, 0);
+  assert.equal(strikes(wield("Gnome Flickmace"))[0].rank, 1);
+  assert.match(
+    strikes(wield("Dwarven Waraxe"), false, { twoHands: true })[0].formula,
+    /1d12/,
+  );
+  assert.equal(strikes(wield("Daikyu"))[0].ammo, "Arrows");
+  assert.equal(
+    strikes(wield("Tricky Pick"), false, { alternate: "slashing" })[0]
+      .components[0].type,
+    "slashing",
+  );
+});

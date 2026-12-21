@@ -60,7 +60,7 @@ function Ritual({ id }: { id: number }) {
           ) : (
             <option value="Learn">Learn this ritual</option>
           )}
-          <option>Secondary</option>
+          {r.count > 0 && <option>Secondary</option>}
           {id === 123 && !s.hp && (
             <option value="Receive">Return to life</option>
           )}
@@ -73,7 +73,7 @@ function Ritual({ id }: { id: number }) {
           target="_blank"
           rel="noreferrer"
         >
-          {r.name} · Player Core ↗
+          {r.name} · Player Core{id >= 144 ? " 2" : ""} ↗
         </a>{" "}
         · {r.skills.join(" or ")}
         {r.training ? " · " + ranks[r.training] : ""} · {r.count} secondary
@@ -175,7 +175,10 @@ function Perform({
     run,
     v: { state: s },
   } = useApp();
-  const [target, change] = useState("1"),
+  const [target, change] = useState(
+      String(id === 149 ? 2 : id === 144 ? s.build.level : 1),
+    ),
+    [companions, setCompanions] = useState<number[]>([]),
     [face, roll] = useState(""),
     [pay, charge] = useState(false),
     [retry, again] = useState(false),
@@ -187,10 +190,16 @@ function Perform({
     [assist, choose] = useState(""),
     [destination, locate] = useState(""),
     [unwilling, refuse] = useState(false);
-  const r = recipe(id, rank, skill, 1, retry);
+  const r = recipe(
+    id,
+    rank,
+    skill,
+    id === 149 ? Math.min(20, Math.max(2, Math.trunc(+target))) : 1,
+    retry,
+  );
   const assistants = r.assists.flatMap((list) =>
     list.flatMap((x) =>
-      x === "Lore" || x === "Planar Lore"
+      x === "Lore" || x === "Planar Lore" || x === "Alcohol Lore"
         ? [
             ...new Set([
               ...Object.keys(s.progress?.skills ?? {}).filter((k) =>
@@ -218,6 +227,7 @@ function Perform({
     assist: helper,
     face: +face || 1,
     target: +target,
+    companions: id === 144 ? companions : undefined,
     retry,
     advance,
     pay,
@@ -255,16 +265,18 @@ function Perform({
     >
       <div className="actionbrief">
         <b>
-          {r.hours === 24
-            ? "3 days · 8 hours each"
+          {r.hours >= 24
+            ? r.hours / 8 + " days · 8 hours each"
             : r.hours + " hour" + (r.hours === 1 ? "" : "s")}{" "}
           · {r.count} secondary caster{r.count === 1 ? "" : "s"}
         </b>
         {r.hint}
-        <small>
-          Each secondary check needs a different caster. All helpers participate
-          throughout.
-        </small>
+        {r.count > 0 && (
+          <small>
+            Each secondary check needs a different caster. All helpers
+            participate throughout.
+          </small>
+        )}
       </div>
       {secondary && (
         <label>
@@ -296,6 +308,58 @@ function Perform({
           />
         </label>
       )}
+      {id === 149 && (
+        <label>
+          Bonded participants
+          <input
+            type="number"
+            min="2"
+            max="20"
+            value={target}
+            onChange={(e) => change(e.target.value)}
+            required
+          />
+        </label>
+      )}
+      {id === 144 && !secondary && (
+        <>
+          {companions.map((level, i) => (
+            <label key={i}>
+              Traveler {i + 2} level
+              <input
+                required
+                type="number"
+                min="-1"
+                max="20"
+                value={level}
+                onChange={(e) =>
+                  setCompanions(
+                    companions.map((n, j) => (i === j ? +e.target.value : n)),
+                  )
+                }
+              />
+            </label>
+          ))}
+          <div className="pair">
+            {companions.length < 5 && (
+              <button
+                type="button"
+                onClick={() => setCompanions([...companions, s.build.level])}
+              >
+                Add traveler
+              </button>
+            )}
+            {companions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setCompanions(companions.slice(0, -1))}
+              >
+                Remove traveler
+              </button>
+            )}
+          </div>
+        </>
+      )}
       {id === 108 && (
         <label className="row">
           <input
@@ -306,7 +370,7 @@ function Perform({
           Retry after failure for the same offense
         </label>
       )}
-      {!secondary && (
+      {!secondary && r.count > 0 && (
         <>
           <b>
             Secondary results · DC{" "}
@@ -331,7 +395,7 @@ function Perform({
               </Select>
             </label>
           ))}
-          {id === 119 && (
+          {(id === 119 || id === 155) && (
             <label>
               Helper at destination
               <Select
@@ -340,7 +404,7 @@ function Perform({
               >
                 <option value="">None</option>
                 {r.assists.map((list, i) => (
-                  <option value={i} key={i}>
+                  <option value={i} key={i} disabled={id === 155 && i === 0}>
                     {list.join(" or ")}
                   </option>
                 ))}

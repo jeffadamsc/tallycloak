@@ -1,4 +1,10 @@
 import {
+  coreFeats,
+  additions,
+  coreFeat,
+  unmetCoreRequirement,
+} from "../content/core-feats.ts";
+import {
   morePaths,
   requirements,
   prerequisiteText,
@@ -152,6 +158,7 @@ export const eitherKey = (a: Path) => ["Exemplar", "Psychic"].includes(a.role);
 export function dedicationPrereqs(a: Path) {
   return (
     prerequisiteText[a.role] ??
+    coreFeat(a.role + " Dedication")?.requires ??
     (a.keys.map((k) => k + " +2").join(eitherKey(a) ? " or " : " and ") ||
       "No skill prerequisite")
   );
@@ -168,7 +175,7 @@ export const entries: Entry[] = [];
 for (const a of archetypes) {
   const role = a.role,
     first = role + " Dedication";
-  entries.push({ path: a, label: first, level: 2 });
+  entries.push({ path: a, label: first, level: coreFeat(first)?.level ?? 2 });
   const add = (label: string, level: number, requires = first, feat?: string) =>
     entries.push({ path: a, label, level, requires, feat });
   if (a.breadth) {
@@ -206,12 +213,31 @@ for (const a of archetypes) {
   const choices = new Map([
     ...classes[role].starter.map((x) => [x, 1] as [string, number]),
     ...(extraFeats[role] ?? []),
+    ...additions("Class", role, 10).map(
+      (name) => [name, coreFeat(name)!.level] as [string, number],
+    ),
   ]);
   for (const [feat, min] of choices) {
     if (min <= 2) add(base + " · " + feat, 4, first, feat);
     if (min <= 10)
       add(advanced + " · " + feat, Math.max(6, min * 2), base, feat);
   }
+}
+for (const f of coreFeats) {
+  if (
+    f.kind !== "Archetype" ||
+    f.traits.includes("Dedication") ||
+    entries.some((e) => norm(e.label) === norm(f.name))
+  )
+    continue;
+  const path = archetypes.find((a) => f.family.includes(a.role));
+  if (path)
+    entries.push({
+      path,
+      label: f.name,
+      level: f.level,
+      requires: path.role + " Dedication",
+    });
 }
 const lookup = new Map(entries.map((e) => [norm(e.label), e]));
 export const archetypeEntry = (label: string) => lookup.get(norm(label));
@@ -236,6 +262,8 @@ function reason(
   if (a.role === role || a.role === p.origin?.dual?.role)
     return "You cannot take a multiclass dedication for your own class.";
   if (level < e.level) return "Requires level " + e.level + ".";
+  const missing = unmetCoreRequirement(label, p.skills, taken, p.attributes);
+  if (missing) return "Requires " + missing + ".";
   if (!e.requires) {
     if (
       eitherKey(a)
@@ -264,6 +292,15 @@ function reason(
       taken.includes("Fighter Dedication") ||
       taken.includes("Exemplar Dedication");
     if (
+      (r === "Weapon Improviser" && !martial) ||
+      (r === "Gladiator" && !taken.includes("Impressive Performance")) ||
+      (r === "Herbalist" && !taken.includes("Natural Medicine")) ||
+      (r === "Duelist" &&
+        !classes[role]?.armor &&
+        !taken.includes("Armor Proficiency")) ||
+      (r === "Eldritch Archer" &&
+        role !== "Fighter" &&
+        !(martial && level >= 5)) ||
       (r === "Acrobat" && !p.skills.Acrobatics) ||
       (r === "Bastion" && !taken.includes("Shield Block")) ||
       (r === "Medic" &&
@@ -442,6 +479,16 @@ export function grantDedication(
 ) {
   const entry = archetypeEntry(label);
   if (!entry || entry.requires) return;
+  const upgrades: Record<string, string[]> = {
+    Dandy: ["Deception", "Society"],
+    Linguist: ["Society"],
+  };
+  for (const skill of upgrades[entry.path.role] ?? []) {
+    const prior = p.skills[skill] ?? 0;
+    const next = Math.max(prior, prior ? 2 : 1);
+    diff("Dedication training · " + skill, prior, next);
+    p.skills[skill] = next;
+  }
   const options = grantOptions(entry.path, p.skills, requested ?? []);
   if (requested && requested.length !== options.length)
     throw new Error("Complete your dedication skills.");
@@ -470,6 +517,20 @@ export function applyArchetypeRanks(
   }
   if (has("Acrobat Dedication"))
     improve("Acrobatics", level >= 15 ? 4 : level >= 7 ? 3 : 2);
+  if (has("Archaeologist Dedication")) {
+    improve("Society", 2);
+    improve("Thievery", 2);
+  }
+  if (has("Wrestler Dedication")) improve("Athletics", 2);
+  if (has("Herbalist Dedication")) improve("Nature", 2);
+  if (has("Gladiator Dedication"))
+    improve(
+      "Gladiatorial Lore",
+      level >= 15 ? 4 : level >= 7 ? 3 : level >= 3 ? 2 : 1,
+    );
+  if (has("Viking Dedication"))
+    for (const k of ["Sailing Lore", "Warfare Lore"])
+      improve(k, level >= 15 ? 4 : level >= 7 ? 3 : level >= 3 ? 2 : 1);
   if (has("Medic Dedication")) improve("Medicine", 2);
   if (has("Brilliant Crafter"))
     improve("Crafting", level >= 15 ? 4 : level >= 7 ? 3 : 2);

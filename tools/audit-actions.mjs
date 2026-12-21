@@ -1,8 +1,9 @@
 // Local reachability and execution checks. Published rules and remaining manual decisions are in docs/action-audit.md.
+import { coreFeat } from "../packages/content/core-feats.ts";
 import { rituals, recipe } from "../packages/content/rituals.ts";
 import { ritualCheck } from "../packages/domain/rituals.ts";
 import assert from "node:assert/strict";
-import { grantedActions } from "../packages/content/feat-facts.ts";
+import { grantedActions, featFact } from "../packages/content/feat-facts.ts";
 import { mythicCost, featReminder } from "../packages/domain/feat-rules.ts";
 import { classes } from "../packages/content/creation.ts";
 import { records } from "../packages/content/catalog.ts";
@@ -19,7 +20,7 @@ import {
   healingDice,
 } from "../packages/content/guidance.ts";
 import { spellList } from "../packages/content/spells.ts";
-import { stock } from "../packages/content/gear.ts";
+import { stock, consumableGuide } from "../packages/content/gear.ts";
 import { batch } from "../packages/domain/model.ts";
 import { act, effectInfo } from "../packages/domain/engine.ts";
 import {
@@ -127,7 +128,11 @@ for (const role of Object.keys(classes)) {
 }
 console.log("Class and level combinations", builds);
 const sheet = rangerSample();
-const feats = records.filter((r) => r.kind.toLowerCase().endsWith(" feat"));
+const feats = records.filter(
+  (r) =>
+    r.kind.toLowerCase().endsWith(" feat") ||
+    (r.kind === "Archetype" && featFact(r.name)),
+);
 let specific = 0,
   activated = 0,
   benefits = 0;
@@ -142,6 +147,12 @@ function exercise(s, row) {
   }
   const state = structuredClone(s);
   if (row.name === "Tough Cookie") state.hp = 1;
+  const instinct = coreFeat(row.name)?.requires?.match(/^(\w+) instinct$/i);
+  if (instinct) {
+    state.build.role = "Barbarian";
+    state.progress.path =
+      instinct[1][0].toUpperCase() + instinct[1].slice(1).toLowerCase();
+  }
   if (row.traits?.includes("Rage"))
     state.effects.push({ label: "Rage", value: 2, until: state.time + 60 });
   if (mythicCost.has(row.name)) {
@@ -274,19 +285,19 @@ console.log(
 );
 let detailed = 0,
   castScenarios = 0;
-for (const { label, rank } of spellList) {
+for (const { label, rank, focus } of spellList) {
   const guide = spellGuide(label, rank || 1);
   assert.ok(guide?.source && guide.traits && guide.defense, label);
   const pool = {
-    label: "Audit · Rank " + rank,
+    label: focus ? "Focus Points" : "Audit · Rank " + rank,
     current: 1,
     max: 1,
-    recovery: "Daily",
+    recovery: focus ? "Refocus" : "Daily",
   };
   for (const cost of guide.variable ?? [guide.actions]) {
     const timing = guide.minutes ? "Exploration" : undefined;
     const activity = { kind: "activity", label, cost, timing };
-    for (const prepared of rank ? [false, true] : [false]) {
+    for (const prepared of rank && !focus ? [false, true] : [false]) {
       const s = {
         ...sheet,
         spells: [
@@ -333,6 +344,7 @@ let uses = 0,
   heals = 0,
   thrownCount = 0,
   protectiveCount = 0,
+  guidedUses = 0,
   consumables = 0;
 for (const { label, category } of stock) {
   const item = {
@@ -367,7 +379,20 @@ for (const { label, category } of stock) {
     );
     protectiveCount++;
   }
-  assert.ok(healingDice(label) || dose || thrownGuide(label), label);
+  if (!healingDice(label) && !dose && !thrownGuide(label)) {
+    const g = consumableGuide(label);
+    assert.ok(
+      g?.use && g.traits && g.source.match(/Equipment\.aspx\?ID=\d+$/),
+      label,
+    );
+    if (g.cost !== undefined)
+      resolve(
+        { ...sheet, items: [item] },
+        { kind: "activity", label, cost: g.cost },
+        [{ kind: "use", index: 0 }],
+      );
+    guidedUses++;
+  }
   if (thrownGuide(label)) {
     const s = { ...sheet, items: [item] };
     for (const degree of [
@@ -393,6 +418,8 @@ console.log(
   protectiveCount,
   "splash weapons tested at four degrees",
   thrownCount,
+  "guided uses with table effects",
+  guidedUses,
   "items in the Consumables category",
   consumables,
 );
@@ -400,7 +427,7 @@ console.log(
 const caster = rangerSample();
 caster.build.level = 20;
 caster.rituals = rituals.map((r) => r.id);
-assert.equal(new Set(caster.rituals).size, 19);
+assert.equal(new Set(caster.rituals).size, 32);
 let leads = 0,
   helpers = 0;
 for (const ritual of rituals) {
@@ -420,7 +447,7 @@ for (const ritual of rituals) {
         id: ritual.id,
         rank,
         skill,
-        target: 1,
+        target: ritual.id === 149 ? 2 : 1,
         modifier: 15,
         dc: 25,
       };

@@ -1,3 +1,4 @@
+import { coreFeats } from "./core-feats.ts";
 // Mechanical facts for the feats in the local catalog. Numeric IDs refer to Archives of Nethys. Search links flag unverified names.
 // Cost is null when the feat itself has no action icon. Some of those feats grant separate abilities.
 const rows: [
@@ -8,6 +9,48 @@ const rows: [
   string?,
   number?,
 ][] = [
+  ["Blessed Spell", 6279, 8, 1, "Archetype Concentrate Spellshape", 600],
+  ["Cadence Call", 6356, 6, 1, "Archetype Auditory Flourish", 60],
+  ["Cavalier’s Charge", 6288, 4, 2, "Archetype Flourish"],
+  ["Clear the Way", 6369, 6, 2, "Archetype"],
+  ["Crossbow Terror", 6254, 6, 1, "Archetype"],
+  ["Disarming Block", 6263, 4, 0, "Archetype Triggered"],
+  ["Doctor’s Visitation", 6374, 4, 1, "Archetype Flourish"],
+  ["Dodge Away", 6242, 6, -1, "Archetype"],
+  ["Dread Marshal Stance", 6352, 4, 1, "Archetype Stance"],
+  ["Inspiring Marshal Stance", 6353, 4, 1, "Archetype Stance"],
+  ["Quick Shot", 6253, 4, 1, "Archetype"],
+  ["Resuscitate", 6377, 16, 3, "Archetype Healing Manipulate"],
+  ["Shoving Sweep", 6370, 8, -1, "Archetype"],
+  ["Snap Out of It!", 6354, 4, 1, "Archetype Auditory Emotion Mental"],
+  ["Treat Condition", 6375, 4, 2, "Archetype Healing Manipulate Skill"],
+  ["Tumbling Opportunist", 6245, 10, 0, "Archetype Attack", 60],
+  ["Tumbling Strike", 6244, 8, 1, "Archetype Flourish Move"],
+
+  [
+    "Warding Sign",
+    "https://2e.aonprd.com/Backgrounds.aspx?ID=465",
+    1,
+    -1,
+    "Concentrate",
+    60,
+  ],
+  [
+    "Fey's Fortune",
+    "https://2e.aonprd.com/Backgrounds.aspx?ID=467",
+    1,
+    0,
+    "Concentrate Fortune Triggered",
+    86400,
+  ],
+  [
+    "Toxic Skin",
+    "https://2e.aonprd.com/Heritages.aspx?ID=361",
+    1,
+    -1,
+    "Poison",
+    3600,
+  ],
   ["Absorb Strength", 5596, 5, 1, "", 3600],
   ["Accompany", 4603, 8, -1, "Concentrate Manipulate"],
   ["Acute Scent", 5812, 2, null],
@@ -366,7 +409,7 @@ const rows: [
   ["Friendly Toss", 5838, 8, 2, "Manipulate Rage"],
   ["Furious Finish", 5814, 2, 1, "Rage"],
   ["Furious Focus", 4801, 6, null],
-  ["Furious Sprint", 5846, 10, 3, "Rage"],
+  ["Furious Sprint", 5846, 10, 2, "Rage"],
   ["Fused Staff", 2864, 8, null],
   ["Gang Up", 4943, 6, null],
   ["Gecko’s Grip", 5640, 5, null],
@@ -952,6 +995,15 @@ export const featFacts = new Map(
     },
   ]),
 );
+for (const f of coreFeats)
+  if (!featFacts.has(f.name))
+    featFacts.set(f.name, {
+      id: f.id,
+      level: f.level,
+      cost: f.cost,
+      traits: f.traits,
+      frequency: f.frequency,
+    });
 const druidCompanions = new Map([
   ["Mature Animal Companion", [322, 4]],
   ["Incredible Companion", [332, 8]],

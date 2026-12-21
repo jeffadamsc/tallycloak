@@ -5,7 +5,7 @@ import { incomingCheck } from "../packages/domain/play.ts";
 import { act } from "../packages/domain/engine.ts";
 import { sample } from "../packages/test-fixtures/sample.ts";
 import { rangerSample } from "../packages/test-fixtures/ranger.ts";
-import { stock } from "../packages/content/gear.ts";
+import { stock, consumableGuide } from "../packages/content/gear.ts";
 import { healingDice } from "../packages/content/guidance.ts";
 import { thrownGuide } from "../packages/domain/bombs.ts";
 import type { State } from "../packages/domain/model.ts";
@@ -86,10 +86,13 @@ test("A protective elixir only adds the excess over a worn resilient rune, and o
     s.build.Fortitude! + 1,
   );
 });
-test("All stock consumables have healing, protection or a thrown attack", () => {
+test("All stock consumables have a roll, protection, thrown attack or sourced activation guide", () => {
   for (const x of stock.filter((x) => x.category === "Consumables")) {
     assert.ok(
-      healingDice(x.label) || elixirProtection(x.label) || thrownGuide(x.label),
+      healingDice(x.label) ||
+        elixirProtection(x.label) ||
+        thrownGuide(x.label) ||
+        consumableGuide(x.label)?.use,
       x.label,
     );
   }

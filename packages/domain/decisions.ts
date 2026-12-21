@@ -1,3 +1,4 @@
+import { coreFeat } from "../content/core-feats.ts";
 import { dualFeatures, otherProgress } from "./dual.ts";
 import { callings, destinies, mythicFeats } from "../content/mythic.ts";
 import { paths, type Attribute } from "../content/creation.ts";
@@ -304,6 +305,13 @@ export function missingRequirement(
     !(requires === "Munitions Crafter" && taken.includes("Alchemical Crafting"))
   )
     return requires;
+  if (role === "Barbarian" && path) {
+    const instinct = coreFeat(name)?.requires?.match(
+      /^(animal|dragon|fury|giant|spirit|superstition) instinct$/i,
+    );
+    if (instinct && instinct[1].toLowerCase() !== path.toLowerCase())
+      return instinct[0];
+  }
   const requiredPath = pathRestrictions.get(role + "/" + name);
   if (path && requiredPath && path !== requiredPath)
     return requiredPath + (role === "Inventor" ? " innovation" : "");

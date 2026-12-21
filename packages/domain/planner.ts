@@ -1,3 +1,4 @@
+import { unmetCoreRequirement } from "../content/core-feats.ts";
 import { currentMaxHP } from "./health.ts";
 import { otherOrigin, roles, hasClass } from "./dual.ts";
 import { boosted, recommendPotency, variantKeys } from "./variants.ts";
@@ -46,7 +47,8 @@ const priority = (key: Attribute) =>
   unique([key, "Con", "Dex", "Wis", "Str", "Int", "Cha"] as Attribute[]);
 export function skillPool(d: Creation) {
   return unique([
-    backgroundInfo(d).skill,
+    ...backgroundInfo(d).trained,
+    ...(d.heritage === "Ant Kholo" ? ["Deception"] : []),
     ...d.classSkills,
     ...(d.dual?.skills ?? []),
   ]);
@@ -110,7 +112,11 @@ export function eligible(
         )
       )
         return false;
-      if (missingRequirement(name, role, path, taken, attrs)) return false;
+      if (
+        missingRequirement(name, role, path, taken, attrs) ||
+        unmetCoreRequirement(name, skills, taken, attrs, slot, classSkill)
+      )
+        return false;
       if (
         name === "Natural Ambition" &&
         !eligible(
@@ -298,7 +304,7 @@ export function recommend(input: Partial<Creation> = {}): Creation {
     ),
     backgroundBoosts: unique([first, key, "Dex" as Attribute, ...pref]).slice(
       0,
-      2,
+      b.boosts,
     ),
     freeBoosts: pref.slice(0, 4),
     classSkills,

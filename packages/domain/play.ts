@@ -252,6 +252,7 @@ export function actionList(s: State) {
   }
   if (s.progress?.heritage === "Ancient-Blooded Dwarf")
     grants.add("Call on Ancient Blood");
+  if (s.progress?.heritage === "Poisonhide Tripkee") grants.add("Toxic Skin");
   if (grants.has("Spellstrike")) grants.add("Recharge Spellstrike");
   for (const [action, { parent }] of grantedActions)
     if (grants.has(parent)) grants.add(action);

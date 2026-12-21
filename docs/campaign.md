@@ -17,13 +17,15 @@ Keep one sheet responsible for a shared total. Wayfinder stores each record on o
 | [Leadership](https://2e.aonprd.com/Rules.aspx?ID=3096) | Follower count, organization level and guidance on follower levels, lieutenants and a base | Recruitment, the actual roster and organization benefits |
 | [Hexploration](https://2e.aonprd.com/Rules.aspx?ID=3103) | Activity budget from the slowest Speed, unfinished travel and survey work, roads, map and fortified camp | Terrain, navigation, encounter checks, the party map and shared activities. Starting a new expedition day does not trigger a rest. |
 | [Duels](https://2e.aonprd.com/Rules.aspx?ID=3084) | Combat or spellcasting initiative, associated trained reactions, Change Tradition Focus, available class slots, prepared copies and counteract results | Opponent’s initiative, tradition, trigger, initiative order and effect on another combatant |
-| [Vehicles](https://2e.aonprd.com/Rules.aspx?ID=3116) | Boarding, pilot control, Drive, Stop, Run Over, coasting, Hardness, damage, repairs, broken penalties and destruction | Stat block, appropriate piloting skill, crew, positioning, collision damage, special defenses and unusual break thresholds |
+| [Vehicles](https://2e.aonprd.com/Rules.aspx?ID=3116) | Boarding, pilot control, Drive, Stop, Run Over, coasting, Hardness, damage, repairs, broken penalties and destruction | Custom stat blocks, crew, positioning, collision damage, special defenses and unusual break thresholds |
+
+The vehicle setup offers 23 [GM Core stat blocks](../packages/content/gm-core.ts). Choose a valid piloting skill, confirm the pulling speed where relevant and check for situational DC adjustments. Set crew and position at the table.
 
 In an encounter the sheet spends the actions and reactions used by the player. Passing a turn clears a combat duel’s initiative selection. A moving vehicle that did not move under pilot control can coast automatically. The player still needs to resolve anything in its path.
 
 ## Rituals
 
-Open **Rituals** from Overview or Spells. Choose a ritual and a role. Confirm access before learning a ritual. The 19 [Player Core profiles](../packages/content/rituals.ts) link to their individual rules in the dialog and in the generated review table. The [ritual rules](https://2e.aonprd.com/Rules.aspx?ID=2255) govern casting time, participants, DCs and check adjustments.
+Open **Rituals** from Overview or Spells. Choose a ritual and a role. Confirm access before learning a ritual. The 32 [Player Core and Player Core 2 profiles](../packages/content/rituals.ts) link to their individual rules in the dialog and in the generated review table. The [ritual rules](https://2e.aonprd.com/Rules.aspx?ID=2255) govern casting time, participants, DCs and check adjustments.
 
 - The primary caster chooses a legal rank, skill and any required target level. The sheet verifies level and proficiency. A secondary caster can help without learning the ritual or meeting the primary caster’s level requirement.
 - Enter one result per required secondary check on the primary sheet. Some rituals need additional participants who make no check. Confirm attendance and special prerequisites with the group. Bonuses and penalties of the same type use the strongest applicable value. Each critical failure also lowers the primary result one degree.
@@ -32,7 +34,7 @@ Open **Rituals** from Overview or Spells. Choose a ritual and a role. Confirm ac
 - For [Rune Trap](https://2e.aonprd.com/Rituals.aspx?ID=124), enter the stored spell’s rank to calculate the cost and expend the actual spell separately. For [Resurrect](https://2e.aonprd.com/Rituals.aspx?ID=123), the caster can record a soul refusing to return. On the recipient’s sheet, confirm death and eligibility before choosing **Return to life** at 0 HP. This is distinct from stabilizing a dying creature.
 - Receiving Resurrect applies HP, spell and pool changes and the relevant week-long effects. A critical failure of [Commune](https://2e.aonprd.com/Rituals.aspx?ID=114) tracks Stupefied. Protected penalties expire with the clock. Rest shortcuts that leave the clock unchanged cannot shorten them.
 
-The check result gives guidance for other effects. Record summoned or created creatures, separate undead versions, terrain, social obligations, area effects, ongoing hazards and changes to other characters separately. Some ritual-specific eligibility and secondary roles require a table ruling. No claim is made about every ritual outside these 19 profiles.
+The check result gives guidance for other effects. Record summoned or created creatures, separate undead versions, terrain, social obligations, area effects, ongoing hazards and changes to other characters separately. Some ritual-specific eligibility and secondary roles require a table ruling. Additional rituals beyond these two books require manual resolution.
 
 ## Stamina variant
 

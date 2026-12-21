@@ -1,9 +1,10 @@
+import { rituals } from "../content/rituals.ts";
 import { afflictionGuides, sourceFor } from "../content/affliction-guides.ts";
 import { staminaLimits } from "./health.ts";
 import { projects, projectSetup, stepSchema } from "./campaign-model.ts";
 import { degrees, rollRange } from "./dice.ts";
 import { timings } from "../content/action-rules.ts";
-import { companion } from "./companions.ts";
+import { companion, forms } from "./companions.ts";
 import { profile } from "./profile.ts";
 import {
   attribute,
@@ -31,6 +32,10 @@ export const label = z
   .max(140)
   .regex(/^[^<>\x00-\x1f]+$/);
 const count = z.number().int().min(0).max(99999);
+const ritualID = count.refine(
+  (id) => rituals.some((r) => r.id === id),
+  "Unknown ritual.",
+);
 const positive = count.min(1);
 const signed = z.number().int().min(-9999).max(9999);
 const formula = z.object({ id: label, rarity: count.max(10) }).strict();
@@ -167,6 +172,10 @@ const familiar = z
     name: label,
     hp: count,
     max: positive,
+    form: z
+      .string()
+      .refine((name) => forms.has(name), "Unknown specific familiar")
+      .optional(),
     abilities: z.string().max(500),
     notes: z.string().max(1000),
   })
@@ -247,8 +256,8 @@ export const frame = z
       .strict()
       .optional(),
     rituals: z
-      .array(count.min(107).max(125))
-      .max(19)
+      .array(ritualID)
+      .max(rituals.length)
       .refine((list) => new Set(list).size === list.length)
       .optional(),
     hp: count,
@@ -548,14 +557,15 @@ export const operation = z.discriminatedUnion("kind", [
     tier: positive.max(4).optional(),
   }),
   command("learnRitual", {
-    id: count.min(107).max(125),
+    id: ritualID,
     forget: z.boolean().optional(),
   }),
   command("ritual", {
-    id: count.min(107).max(125),
+    id: ritualID,
     rank: positive.max(10),
     skill: label,
     target: signed.min(-1).max(20),
+    companions: z.array(signed.min(-1).max(20)).max(5).optional(),
     assist: label.optional(),
     results: z.array(z.enum(degrees)).max(3),
     face: positive.max(20),

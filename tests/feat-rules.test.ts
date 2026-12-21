@@ -660,3 +660,83 @@ test("Quick-Tempered recognizes legacy armor without a catalog ID", () => {
   s.items[0].equipped = false;
   assert.equal(unavailable(s, 0, "Quick-Tempered"), "");
 });
+
+import { saveModifiers } from "../packages/domain/save-benefits.ts";
+import { paths } from "../packages/content/creation.ts";
+test("Superstition grants healing only on gaining Rage HP and applies its magic bonus only during Rage", () => {
+  assert.ok(paths.Barbarian.includes("Superstition"));
+  const s = barbarian("Superstition");
+  s.hp = 1;
+  const r = act(s, [rage]).state;
+  assert.equal(r.hp, 1 + r.temp);
+  assert.deepEqual(saveModifiers(r, "Will", "", "", true), [
+    { source: "Superstition", type: "status", value: 2 },
+  ]);
+  assert.deepEqual(saveModifiers(r, "Reflex", "trap", "", false), []);
+  assert.equal(
+    saveModifiers(r, "Fortitude", "magical", "", false)[0]?.value,
+    2,
+  );
+  const later = act(r, [{ kind: "advance", seconds: 120 }, rage]).state;
+  assert.equal(later.hp, r.hp);
+  assert.equal(later.temp, r.temp);
+  const ready = act(later, [{ kind: "advance", seconds: 480 }]).state;
+  assert.deepEqual(saveModifiers(ready, "Will", "", "", true), []);
+  assert.equal(act(ready, [rage]).state.hp, r.hp + r.temp);
+  s.temp = 3;
+  assert.equal(act(s, [rage]).state.hp, 1);
+  assert.equal(act(s, [{ ...rage, replaceTemp: true }]).state.hp, r.hp);
+});
+test("Superstition checks the last hour separately for each target and halves agile damage last", () => {
+  for (const [level, normal, seen] of [
+    [1, 3, 4],
+    [7, 7, 8],
+    [15, 13, 16],
+  ]) {
+    const s = barbarian("Superstition");
+    s.build.level = level;
+    const r = act(s, [rage]).state;
+    assert.equal(active(r, "Rage")!.value, normal);
+    const dagger = (witnessedSpell: boolean) =>
+      strikes(r, false, { witnessedSpell }).find((x) => x.key === "Dagger")!;
+    assert.equal(dagger(true).rageBonus, seen / 2);
+    assert.equal(dagger(false).rageBonus, Math.floor(normal / 2));
+  }
+});
+
+test("Raging Resistance is shared across damage types from a chosen tradition at level nine", () => {
+  const s = barbarian("Superstition");
+  const parts = [
+    { type: "cold", amount: 40 },
+    { type: "fire", amount: 30 },
+  ];
+  s.build.level = 9;
+  const r = act(s, [rage]).state;
+  const tags = "spells, chosen tradition";
+  assert.equal(damageParts(s, parts, 1, tags).mitigated, 70);
+  assert.equal(damageParts(r, parts, 1, "spells").mitigated, 70);
+  assert.equal(
+    damageParts(r, parts, 1, tags).mitigated,
+    70 - 3 - s.progress!.attributes.Con,
+  );
+  s.effects.push({ label: "Broken anathema", value: 1, until: null });
+  const broken = act(s, [rage]).state;
+  assert.equal(active(broken, "Rage")?.value, 2);
+  assert.deepEqual(saveModifiers(broken, "Will", "magic", "", true), []);
+  assert.equal(damageParts(broken, parts, 1, tags).mitigated, 70);
+});
+
+import { featRestriction } from "../packages/domain/feat-rules.ts";
+test("Broken anathema suspends Superstition feats until re-centering", () => {
+  const s = barbarian("Superstition");
+  assert.match(featRestriction(s, "Mage Hunter")!, /Rage/);
+  s.effects.push({ label: "Broken anathema", value: 1, until: null });
+  assert.match(featRestriction(s, "Mage Hunter")!, /anathema/);
+  assert.match(featRestriction(s, "Sunder Spell")!, /anathema/);
+  assert.equal(featRestriction(s, "Rage"), "");
+});
+test("Archetype versions of shared actions get the same guidance", () => {
+  const base = featReminder("Double Shot");
+  assert.ok(base);
+  assert.equal(featReminder("Double Shot (Archer)"), base);
+});

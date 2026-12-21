@@ -79,6 +79,13 @@ async function mount() {
     button.click();
     await tick();
     // Click handlers can finish after React's next render on a loaded machine.
+    // A completed reversal makes the opposite operation available again.
+    if (name === "Undo" || name === "Redo") {
+      const opposite = name === "Undo" ? "Redo" : "Undo";
+      const ready = 'button[aria-label="' + opposite + '"]:enabled';
+      for (let n = 0; n < 100 && !d.querySelector(ready); n++) await tick();
+      assert.ok(d.querySelector(ready), name + " did not finish");
+    }
     const rendered = {
       "Blank sheet": () => scope().querySelector("[name=maxHP]"),
       "Confirm damage": () => !d.querySelector("dialog"),

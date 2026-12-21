@@ -46,6 +46,12 @@ export function grants(
   const profile = optionsFor(role, path);
   const feats = new Set(p.feats.map((f) => f.label));
   const emitted: Spell[] = [];
+  if (!secondary && p.background === "Blessed")
+    grant("Guidance", "Blessed · Divine innate", 0, null);
+  if (!secondary && p.heritage === "Liminal Catfolk")
+    grant("Detect Magic", "Catfolk · Occult innate", 0, null);
+  if (!secondary && p.heritage === "Mountainkeeper Tengu")
+    grant("Vitality Lash", "Tengu · Primal innate", 0, null);
   if (!secondary && p.heritage === "Talos")
     grant("Detect Metal", "Talos · Arcane innate", 0, null);
   function grant(

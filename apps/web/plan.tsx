@@ -2,6 +2,7 @@ import { Select } from "./dropdown.tsx";
 import {
   versatile,
   heritageNote,
+  localHeritages,
   mixed,
 } from "../../packages/content/heritages.ts";
 import { SpellItem } from "./inventory.tsx";
@@ -496,7 +497,7 @@ function BoostGrid({ d, set }: { d: Creation; set: (d: Creation) => void }) {
   const patch = (x: Partial<Creation>) => set(fillSkills({ ...d, ...x }));
   const limits = {
     ancestryBoosts: flaw ? 3 : 2,
-    backgroundBoosts: 2,
+    backgroundBoosts: b.boosts,
     freeBoosts: 4,
   };
   const flags = (field: keyof typeof limits, k: Attribute) => {
@@ -504,8 +505,8 @@ function BoostGrid({ d, set }: { d: Creation; set: (d: Creation) => void }) {
       lock = field === "ancestryBoosts" && fixed.includes(k);
     const needs =
       field === "backgroundBoosts" &&
-      d.backgroundBoosts.length === 1 &&
-      !b.options.includes(d.backgroundBoosts[0]) &&
+      d.backgroundBoosts.length === b.boosts - 1 &&
+      !d.backgroundBoosts.some((k) => b.options.includes(k)) &&
       !b.options.includes(k);
     const disabled =
       lock || (!selected && (d[field].length >= limits[field] || needs));
@@ -558,8 +559,12 @@ function BoostGrid({ d, set }: { d: Creation; set: (d: Creation) => void }) {
         </button>
       </div>
       <small>
-        {d.background} grants {b.options.map((x) => attrName[x]).join(" or ")}{" "}
-        and one free boost. Select a highlighted boost to move it.
+        {d.background} grants{" "}
+        {b.boosts === 3
+          ? "two free boosts and a third assigned by the GM"
+          : b.options.map((x) => attrName[x]).join(" or ") +
+            (b.boosts === 2 ? " and one free boost" : "")}
+        . Select a highlighted boost to move it.
       </small>
       <div className="boostmatrix">
         <div className="boosthead">
@@ -1061,7 +1066,21 @@ function Origin({
             </a>
           )}
           <b>
-            {b.skill} · {b.lore} Lore · {b.feat}
+            {[...b.trained, b.lore ? b.lore + " Lore" : "", b.feat]
+              .filter(Boolean)
+              .join(" · ")}
+            {b.id && (
+              <small>
+                {b.note}{" "}
+                <a
+                  target="_blank"
+                  rel="noreferrer"
+                  href={"https://2e.aonprd.com/Backgrounds.aspx?ID=" + b.id}
+                >
+                  {b.id >= 463 ? "Rare background" : "Background rules"} ↗
+                </a>
+              </small>
+            )}
           </b>
           <small>
             {d.role} · {classFeature(d.role, 1)}
@@ -1225,13 +1244,16 @@ function Origin({
           </div>
         ))}
         <h3>Level 1 feats</h3>
-        {versatile.has(d.heritage) && (
+        {(versatile.has(d.heritage) || localHeritages.has(d.heritage)) && (
           <small>
             {d.heritage} · {heritageNote(d.heritage)}{" "}
             <a
               href={
-                "https://2e.aonprd.com/Ancestries.aspx?ID=" +
-                versatile.get(d.heritage)
+                localHeritages.has(d.heritage)
+                  ? "https://2e.aonprd.com/Heritages.aspx?ID=" +
+                    localHeritages.get(d.heritage)!.id
+                  : "https://2e.aonprd.com/Ancestries.aspx?ID=" +
+                    versatile.get(d.heritage)
               }
               target="_blank"
               rel="noreferrer"

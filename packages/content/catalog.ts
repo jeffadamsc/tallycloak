@@ -1,6 +1,6 @@
 import { activities, conditions } from "./play.ts";
 import { callings, destinies, mythicFeats } from "./mythic.ts";
-import { versatile, heritageNote } from "./heritages.ts";
+import { versatile, heritageNote, localHeritages } from "./heritages.ts";
 import {
   ancestries,
   ancestryGates,
@@ -13,6 +13,8 @@ import {
   generalFeats,
   generalLevel,
 } from "./creation.ts";
+import { unpricedEquipment } from "./core-equipment.ts";
+import { coreFeats } from "./core-feats.ts";
 import { stock } from "./gear.ts";
 import { spellList } from "./spells.ts";
 import { classFeature } from "./features.ts";
@@ -183,6 +185,8 @@ export function indexRecords() {
         [
           role,
           c.sub,
+          path === "Superstition" &&
+            "Rage grants +2 status on saves against magic and heals when you gain Rage HP, once per 10 minutes. Accepting magic willingly keeps frightened at 1 or higher for its duration. Learning or casting a spell, or using a spellcasting item, breaks your anathema. Add Broken anathema until you spend a day re-centering. At level 9 choose arcane or divine plus occult or primal for spell resistance.",
           o.tradition,
           o.skills?.join(", "),
           o.focus,
@@ -266,7 +270,16 @@ export function indexRecords() {
         .join(" · "),
       1,
     );
-    for (const h of a.heritages) add(h, "Heritage", name + " heritage", 1);
+    for (const h of a.heritages) {
+      const record = localHeritages.get(h);
+      add(
+        h,
+        "Heritage",
+        name + " heritage" + (record ? " · " + record.note : ""),
+        1,
+        record ? "Heritages.aspx?ID=" + record.id : undefined,
+      );
+    }
     for (const [feat, min] of new Map([
       ...a.feats.map((x) => [x, 1] as [string, number]),
       ...(ancestryGates[name] ?? []),
@@ -278,12 +291,19 @@ export function indexRecords() {
       name,
       "Background",
       [
-        b.options.join(" or ") + " + free",
+        b.boosts === 3
+          ? "3 boosts including GM choice"
+          : b.options.join(" or ") + (b.boosts === 1 ? "" : " + free"),
         [b.skill, ...(b.alternatives ?? [])].join(" or "),
-        b.lore + " Lore",
+        b.extra,
+        b.lore ? b.lore + " Lore" : "",
         b.feat,
-      ].join(" · "),
+        b.note,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       1,
+      b.id ? "Backgrounds.aspx?ID=" + b.id : undefined,
     );
   for (const [feat, [skill, rank, level]] of Object.entries(skillFeats))
     add(
@@ -299,6 +319,18 @@ export function indexRecords() {
       "General feat · Level " + generalLevel(name),
       generalLevel(name),
     );
+  for (const f of coreFeats)
+    if (f.kind !== "Archetype")
+      add(
+        f.name,
+        f.kind + " feat",
+        [f.family.join(", "), "Level " + f.level, f.requires]
+          .filter(Boolean)
+          .join(" · "),
+        f.level,
+        "Feats.aspx?ID=" + f.id,
+        "Partial",
+      );
   for (const x of entries)
     add(
       x.label,
@@ -313,6 +345,14 @@ export function indexRecords() {
       "Partial",
       x.path.role + " archetype",
     );
+  for (const x of unpricedEquipment)
+    add(
+      x.name,
+      "Special item",
+      x.traits + " · GM access required",
+      x.level,
+      "Equipment.aspx?ID=" + x.id,
+    );
   for (const x of stock)
     add(
       x.label,
@@ -322,16 +362,21 @@ export function indexRecords() {
         "Level " + x.level,
         moneyText(x.price) + (x.pack > 1 ? " per " + x.pack : ""),
         "Bulk " + (x.bulk === 1 ? "L" : x.bulk / 10),
-      ].join(" · "),
+        x.detail,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       x.level,
-      undefined,
+      x.source,
       "Shop",
     );
   for (const x of spellList)
     add(
       x.label,
       "Spell",
-      (x.rank ? "Rank " + x.rank : "Cantrip") + " · " + x.traditions.join(", "),
+      (x.rank ? "Rank " + x.rank : "Cantrip") +
+        " · " +
+        (x.focus ? "Focus" : x.traditions.join(", ")),
       x.rank,
     );
   return data;
@@ -341,15 +386,17 @@ export const records = indexRecords();
 export class Catalog {
   db: DatabaseSync;
   allRecords = records;
-  constructor(db: DatabaseSync) {
+  private readonly builtins: Note[];
+  constructor(db: DatabaseSync, builtins = records) {
     this.db = db;
+    this.builtins = builtins;
     db.exec(
       "CREATE VIRTUAL TABLE temp.search USING fts5(name,terms,detail,kind)",
     );
     this.refresh([]);
   }
   refresh(extra: Note[]) {
-    this.allRecords = [...records, ...extra];
+    this.allRecords = [...this.builtins, ...extra];
     const db = this.db;
     db.exec("DELETE FROM temp.search");
     const insert = db.prepare(

@@ -11,6 +11,14 @@ export const animals = [
   "Dromaeosaur",
   "Horse",
   "Snake",
+  "Ape",
+  "Arboreal Sapling",
+  "Bat",
+  "Boar",
+  "Crocodile",
+  "Riding Drake",
+  "Scorpion",
+  "Shark",
 ] as const;
 export const templates = [
   ...animals,
@@ -70,6 +78,80 @@ type Base = [
 const jaws: Attack = ["Jaws", 8],
   claw: Attack = ["Claw", 6, false, true];
 const base: Record<Exclude<Template, "Custom" | "Eidolon">, Base> = {
+  Ape: [
+    8,
+    3,
+    1,
+    2,
+    2,
+    "25 ft · Climb 25 ft",
+    "Intimidation",
+    [["Fist", 8]],
+    "Frightening Display",
+  ],
+  "Arboreal Sapling": [
+    8,
+    3,
+    1,
+    2,
+    2,
+    "25 ft",
+    "Stealth",
+    [["Branch", 8]],
+    "Throw Rock",
+  ],
+  Bat: [
+    6,
+    2,
+    3,
+    2,
+    1,
+    "15 ft · Fly 30 ft",
+    "Stealth",
+    [
+      ["Jaws", 6, true],
+      ["Wing", 4, true, true],
+    ],
+    "Wing Thrash",
+  ],
+  Boar: [8, 3, 1, 2, 2, "35 ft", "Survival", [["Tusk", 8]], "Boar Charge"],
+  Crocodile: [
+    6,
+    3,
+    2,
+    2,
+    1,
+    "20 ft · Swim 25 ft",
+    "Stealth",
+    [jaws, ["Tail", 6, true]],
+    "Death Roll",
+  ],
+  "Riding Drake": [
+    8,
+    2,
+    1,
+    2,
+    1,
+    "45 ft",
+    "Intimidation",
+    [jaws, ["Tail", 6]],
+    "Fire Breath",
+  ],
+  Scorpion: [
+    6,
+    3,
+    3,
+    1,
+    1,
+    "30 ft",
+    "Stealth",
+    [
+      ["Stinger", 6],
+      ["Pincer", 6, false, true],
+    ],
+    "Grab and Sting",
+  ],
+  Shark: [6, 3, 2, 2, 1, "Swim 40 ft", "Stealth", [jaws], "Shred"],
   Bear: [8, 3, 2, 2, 1, "35 ft", "Intimidation", [jaws, claw], "Bear Hug"],
   Badger: [
     8,
@@ -162,6 +244,58 @@ const base: Record<Exclude<Template, "Custom" | "Eidolon">, Base> = {
     "",
   ],
 };
+// Source ID and the Support effect in the companion's reach. Replace # with the current number of support dice.
+const benefits: Record<(typeof animals)[number], [number, string]> = {
+  Ape: [66, "Your damaging hit inflicts frightened 1."],
+  "Arboreal Sapling": [
+    67,
+    "After your damaging hit, the foe treats the next square it enters as difficult terrain.",
+  ],
+  Badger: [
+    68,
+    "Your damaging hit prevents Steps until the foe changes position, unless it can Step into difficult terrain.",
+  ],
+  Bat: [69, "A foe damaged by your Strike takes −1 circumstance to attacks."],
+  Bear: [70, "Each of your Strike hits adds #d8 slashing from the bear."],
+  Bird: [
+    71,
+    "A damaging Strike adds #d4 persistent bleed. The foe is dazzled until it stops bleeding.",
+  ],
+  Boar: [72, "Your damaging Strike adds #d6 persistent bleed."],
+  Cat: [
+    73,
+    "A foe damaged by your Strike becomes off-guard through the end of your next turn.",
+  ],
+  Crocodile: [
+    74,
+    "After your damaging Strike, latch onto one foe and follow it through your next turn. Release before biting.",
+  ],
+  Dromaeosaur: [
+    75,
+    "On each attack, count the raptor in its own square or an empty one within 10 feet for flanking.",
+  ],
+  Horse: [
+    76,
+    "While mounted, move at least 10 feet immediately before a melee Strike for +2 circumstance damage per weapon die. With jousting, raise that bonus by 2 per die instead.",
+  ],
+  "Riding Drake": [
+    77,
+    "While mounted, each of your Strike hits adds #d4 fire.",
+  ],
+  Scorpion: [78, "Your damaging Strike adds #d6 persistent poison."],
+  Shark: [
+    79,
+    "Your slashing or piercing Strike damage adds #d8 slashing from the shark.",
+  ],
+  Snake: [
+    80,
+    "Threatened foes of your level or lower cannot react to your actions.",
+  ],
+  Wolf: [
+    81,
+    "Your damaging Strike gives −5 feet status to Speeds for a minute, or −10 on a critical hit.",
+  ],
+};
 const has = (s: State, name: string) =>
   s.progress?.feats.some((f) => f.label === name);
 export function grantedTemplate(s: State): Template | undefined {
@@ -209,6 +343,8 @@ type Sheet = {
   speed?: string;
   attributes?: Record<string, number>;
   maneuver?: string;
+  support?: string;
+  source?: string;
   checks: Record<string, number>;
   attacks: { label: string; damage: string; bonus: number; step: number }[];
 };
@@ -282,7 +418,7 @@ export function sheet(s: State, pet: Pet): Sheet {
       Number(spec === "Ambusher" || spec === "Daredevil"),
     Con = con + growth + Number(spec === "Racer"),
     Wis = wis + growth + Number(spec === "Tracker"),
-    Cha = spec === "Bully" ? 3 : 0;
+    Cha = (t === "Riding Drake" ? 2 : 0) + (spec === "Bully" ? 3 : 0);
   const max = ancestry + level * (6 + Con);
   const rank = (n: number) =>
     2 * n + (s.progress?.origin?.withoutLevel ? 0 : level);
@@ -341,6 +477,12 @@ export function sheet(s: State, pet: Pet): Sheet {
     max,
     speed: speed + (spec === "Racer" ? " · +10 ft to one Speed" : ""),
     maneuver: advanced ? maneuver : undefined,
+    ...(!construct
+      ? {
+          support: benefits[t][1].replace("#", advanced ? "2" : "1"),
+          source: "https://2e.aonprd.com/Companions.aspx?ID=" + benefits[t][0],
+        }
+      : {}),
     ac:
       10 +
       Dex +
@@ -353,7 +495,15 @@ export function sheet(s: State, pet: Pet): Sheet {
     checks,
     attacks: attacks.map(([label, die, finesse, agile]) => ({
       label,
-      damage: dice + "d" + die + " + " + (Str + extra),
+      damage:
+        dice +
+        "d" +
+        die +
+        " + " +
+        (Str + extra) +
+        (t === "Scorpion" && label === "Stinger"
+          ? " + " + (final ? 2 : 1) + "d4 poison"
+          : ""),
       bonus: attack + (finesse ? Math.max(Str, Dex) : Str),
       step: agile ? 4 : 5,
     })),
@@ -435,27 +585,149 @@ export function reconcilePets(
     diff(x.name + " · growth", before?.stage, after.stage);
   }
 }
-export const abilityOptions = [
-  "Amphibious",
-  "Burrower",
-  "Climber",
-  "Darkvision",
-  "Echolocation",
-  "Fast Movement",
-  "Flier",
-  "Manual Dexterity",
-  "Scent",
-  "Tough",
-  "Independent",
-  "Partner in Crime",
-  "Skilled",
-  "Speech",
-  "Spell Delivery",
-  "Cantrip Connection",
-  "Familiar Focus",
-  "Extra Reagents",
-  "Spell Battery",
-];
+// Individual ability IDs from Player Core and Player Core 2.
+export const forms = new Map<
+  string,
+  { id: number; cost: number; grants: string; special: string }
+>([
+  [
+    "Aeon Wyrd",
+    {
+      id: 34,
+      cost: 3,
+      grants: "Construct, Flier",
+      special: "Aeon Stone Reservoir, Can't Walk, Crystalline",
+    },
+  ],
+  [
+    "Fey Dragonet",
+    {
+      id: 35,
+      cost: 5,
+      grants: "Darkvision, Flier, Manual Dexterity, Speech, Touch Telepathy",
+      special: "Euphoric Breath",
+    },
+  ],
+  [
+    "Homunculus",
+    {
+      id: 36,
+      cost: 6,
+      grants: "Construct, Darkvision, Manual Dexterity, Poison Reservoir",
+      special: "Blood Link, Porter",
+    },
+  ],
+  [
+    "Imp",
+    {
+      id: 37,
+      cost: 7,
+      grants:
+        "Darkvision, Flier, Manual Dexterity, Resistance (poison), Skilled (Deception), Speech, Touch Telepathy",
+      special: "Fiendish Temptation, Imp Invisibility",
+    },
+  ],
+  [
+    "Pipefox",
+    {
+      id: 38,
+      cost: 5,
+      grants:
+        "Climber, Darkvision, Second Opinion, Skilled (choose a skill), Speech",
+      special: "Scholarly Linguist",
+    },
+  ],
+  ["Poppet", { id: 39, cost: 1, grants: "Construct", special: "Flammable" }],
+  [
+    "Spellslime",
+    {
+      id: 40,
+      cost: 4,
+      grants: "Climber, Darkvision, Tough",
+      special: "Magic Scent, Ooze Defense, Slime Rejuvenation",
+    },
+  ],
+]);
+export const abilityRules = new Map<string, { id: number; master: boolean }>([
+  ["Absorb Familiar", { id: 129, master: true }],
+  ["Accompanist", { id: 108, master: false }],
+  ["Amphibious", { id: 139, master: false }],
+  ["Burrower", { id: 140, master: false }],
+  ["Cantrip Connection", { id: 130, master: true }],
+  ["Climber", { id: 141, master: false }],
+  ["Construct", { id: 109, master: false }],
+  ["Damage Avoidance", { id: 110, master: false }],
+  ["Darkvision", { id: 142, master: false }],
+  ["Dragon", { id: 111, master: false }],
+  ["Echolocation", { id: 143, master: false }],
+  ["Elemental", { id: 112, master: false }],
+  ["Familiar Focus", { id: 131, master: true }],
+  ["Fast Movement", { id: 144, master: false }],
+  ["Flier", { id: 145, master: false }],
+  ["Focused Rejuvenation", { id: 113, master: false }],
+  ["Fungus", { id: 114, master: false }],
+  ["Independent", { id: 115, master: false }],
+  ["Innate Surge", { id: 132, master: true }],
+  ["Kinspeech", { id: 116, master: false }],
+  ["Lifelink", { id: 133, master: true }],
+  ["Major Resistance", { id: 117, master: false }],
+  ["Manual Dexterity", { id: 146, master: false }],
+  ["Master's Form", { id: 118, master: false }],
+  ["Partner in Crime", { id: 119, master: false }],
+  ["Plant", { id: 120, master: false }],
+  ["Plant Form", { id: 121, master: false }],
+  ["Recall Familiar", { id: 134, master: true }],
+  ["Resistance", { id: 122, master: false }],
+  ["Restorative Familiar", { id: 135, master: true }],
+  ["Scent", { id: 147, master: false }],
+  ["Share Senses", { id: 136, master: true }],
+  ["Skilled", { id: 123, master: false }],
+  ["Speech", { id: 124, master: false }],
+  ["Spell Battery", { id: 137, master: true }],
+  ["Spell Delivery", { id: 138, master: true }],
+  ["Spellcasting", { id: 125, master: false }],
+  ["Toolbearer", { id: 126, master: false }],
+  ["Touch Telepathy", { id: 127, master: false }],
+  ["Tough", { id: 148, master: false }],
+  ["Valet", { id: 128, master: false }],
+  ["Aeon Stone Reservoir", { id: 154, master: false }],
+  ["Blood Link", { id: 159, master: false }],
+  ["Can't Walk", { id: 155, master: false }],
+  ["Crystalline", { id: 156, master: false }],
+  ["Euphoric Breath", { id: 157, master: false }],
+  ["Extra Alchemy", { id: 152, master: true }],
+  ["Extra Vial", { id: 153, master: true }],
+  ["Fiendish Temptation", { id: 161, master: false }],
+  ["Flammable", { id: 163, master: false }],
+  ["Imp Invisibility", { id: 160, master: false }],
+  ["Item Delivery", { id: 149, master: false }],
+  ["Magic Scent", { id: 164, master: false }],
+  ["Ooze Defense", { id: 165, master: false }],
+  ["Poison Reservoir", { id: 150, master: false }],
+  ["Porter", { id: 158, master: false }],
+  ["Scholarly Linguist", { id: 162, master: false }],
+  ["Second Opinion", { id: 151, master: false }],
+  ["Slime Rejuvenation", { id: 166, master: false }],
+]);
+const specialAbilities = new Set(
+  [...forms.values()].flatMap((x) => abilitiesOf(x.special)),
+);
+export const abilityOptions = [...abilityRules.keys()].filter(
+  (name) => !specialAbilities.has(name),
+);
+export function familiarLoad(
+  s: State,
+  f: { form?: string; abilities: string },
+) {
+  const form = f.form ? forms.get(f.form) : undefined;
+  const cost = form
+    ? Math.max(0, form.cost - (has(s, "Improved Familiar") ? 2 : 0))
+    : 0;
+  const grants = abilitiesOf(form?.grants ?? "");
+  const chosen = abilitiesOf(f.abilities);
+  const names = [...grants, ...chosen];
+  return { form, used: cost + chosen.length, names, grants, cost };
+}
 export function abilitiesOf(text: string) {
   return text
     .split(/[,;\n]/)

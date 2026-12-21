@@ -1,14 +1,19 @@
 import { test, expect, reload, type Page } from "./browser.ts";
 import { rangerSample } from "../packages/test-fixtures/ranger.ts";
 import { assemble, recommend } from "../packages/domain/planner.ts";
-async function setup(page: Page, barbarian = false) {
+async function setup(page: Page, barbarian: boolean | "Superstition" = false) {
   const state = barbarian
     ? assemble(
-        recommend({ name: "Rage test", role: "Barbarian", path: "Fury" }),
+        recommend({
+          name: "Rage test",
+          role: "Barbarian",
+          path: barbarian === "Superstition" ? "Superstition" : "Fury",
+        }),
         [],
       )
     : rangerSample();
   state.sample = false;
+  if (barbarian === "Superstition") state.hp = 1;
   if (!barbarian) {
     state.build.name = "Feat test";
     state.items[0] = {
@@ -34,6 +39,7 @@ async function setup(page: Page, barbarian = false) {
       "Cringe",
       "Orc Superstition",
       "Kip Up",
+      "To Battle!",
     ])
       state.progress!.feats.push({ label, level: 1, kind: "Skill" });
   }
@@ -315,4 +321,44 @@ test("Medicine immunities stay separate across patients, and an hour of successf
   );
   await click("Undo");
   await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "41");
+});
+
+test("A marshal can select the Strike version of To Battle and spend two actions", async ({
+  page,
+}) => {
+  const { click, dialog, start, apply, button } = await setup(page);
+  await start();
+  await expect(button("Use To Battle!")).toContainText("1 or 2 actions");
+  await click("Use To Battle!");
+  await dialog.getByLabel("Actions to spend").selectOption("2");
+  await expect(dialog).toContainText("1 left after use");
+  await apply();
+  await expect(button("Use Double Slice")).toContainText("Not enough actions");
+});
+
+test("Superstition previews healing, starts Rage and recalculates damage for a witnessed spellcaster", async ({
+  page,
+}) => {
+  const { dialog, click, start, apply } = await setup(page, "Superstition");
+  await start();
+  await click("Use Rage");
+  await expect(dialog).toContainText("Also heal");
+  await apply();
+  await expect(page.getByRole("meter")).not.toHaveAttribute(
+    "aria-valuenow",
+    "1",
+  );
+  await page
+    .getByRole("button", { name: /attack 1 \+/ })
+    .first()
+    .click();
+  const caster = dialog.getByLabel("I saw this target Cast a Spell");
+  await caster.check();
+  await expect(dialog).toContainText(/Rage · \+(4|2) damage/);
+  await caster.uncheck();
+  await expect(dialog).toContainText(/Rage · \+(3|1) damage/);
+  await click("Cancel");
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Fireball");
+  await expect(dialog).toContainText("Superstition");
 });

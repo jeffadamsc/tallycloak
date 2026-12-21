@@ -114,7 +114,7 @@ export const ancestries: Record<string, Ancestry> = {
     25,
     [],
     undefined,
-    "Badlands Orc/Battle-Ready Orc/Deep Orc/Grave Orc/Hold-Scarred Orc/Winter Orc",
+    "Badlands Orc/Battle-Ready Orc/Deep Orc/Grave Orc/Hold-Scarred Orc/Winter Orc/Rainfall Orc",
     "Orc Ferocity/Orc Lore/Orc Weapon Familiarity",
   ),
   Catfolk: ancestry(
@@ -122,7 +122,7 @@ export const ancestries: Record<string, Ancestry> = {
     25,
     ["Dex", "Cha"],
     "Wis",
-    "Clawed Catfolk/Hunting Catfolk/Jungle Catfolk/Nine Lives Catfolk/Winter Catfolk",
+    "Clawed Catfolk/Hunting Catfolk/Jungle Catfolk/Nine Lives Catfolk/Winter Catfolk/Liminal Catfolk/Sharp-Eared Catfolk",
     "Catfolk Lore/Catfolk Weapon Familiarity",
   ),
   Hobgoblin: ancestry(
@@ -130,7 +130,7 @@ export const ancestries: Record<string, Ancestry> = {
     25,
     ["Con", "Int"],
     "Wis",
-    "Elfbane Hobgoblin/Smokeworker Hobgoblin/Warmarch Hobgoblin",
+    "Elfbane Hobgoblin/Smokeworker Hobgoblin/Warmarch Hobgoblin/Runtboss Hobgoblin/Shortshanks Hobgoblin/Warrenbred Hobgoblin",
     "Hobgoblin Lore/Hobgoblin Weapon Familiarity",
   ),
   Kholo: ancestry(
@@ -138,7 +138,7 @@ export const ancestries: Record<string, Ancestry> = {
     25,
     ["Str", "Int"],
     "Wis",
-    "Great Kholo/Sweetbreath Kholo/Witch Kholo",
+    "Great Kholo/Sweetbreath Kholo/Witch Kholo/Ant Kholo/Cave Kholo/Dog Kholo/Winter Kholo",
     "Kholo Lore/Kholo Weapon Familiarity",
   ),
   Kobold: ancestry(
@@ -146,7 +146,7 @@ export const ancestries: Record<string, Ancestry> = {
     25,
     ["Dex", "Cha"],
     "Con",
-    "Elementheart Kobold/Strongjaw Kobold/Venomtail Kobold",
+    "Elementheart Kobold/Strongjaw Kobold/Venomtail Kobold/Cavernstalker Kobold/Dragonscaled Kobold/Spellhorn Kobold/Tunnelflood Kobold",
     "Kobold Lore/Kobold Weapon Familiarity",
   ),
   Lizardfolk: ancestry(
@@ -154,7 +154,7 @@ export const ancestries: Record<string, Ancestry> = {
     25,
     ["Str", "Wis"],
     "Int",
-    "Wetlander Lizardfolk/Cliffscale Lizardfolk/Frilled Lizardfolk",
+    "Wetlander Lizardfolk/Cliffscale Lizardfolk/Frilled Lizardfolk/Cloudleaper Lizardfolk/Sandstrider Lizardfolk/Unseen Lizardfolk/Woodstalker Lizardfolk",
     "Lizardfolk Lore/Iruxi Armaments",
   ),
   Ratfolk: ancestry(
@@ -162,7 +162,7 @@ export const ancestries: Record<string, Ancestry> = {
     25,
     ["Dex", "Int"],
     "Str",
-    "Desert Rat/Longsnout Rat/Sewer Rat/Shadow Rat/Tunnel Rat",
+    "Desert Rat/Longsnout Rat/Sewer Rat/Shadow Rat/Tunnel Rat/Deep Rat/Snow Rat",
     "Ratfolk Lore/Cheek Pouches",
   ),
   Tengu: ancestry(
@@ -170,7 +170,7 @@ export const ancestries: Record<string, Ancestry> = {
     25,
     ["Dex"],
     undefined,
-    "Jinxed Tengu/Skyborn Tengu/Stormtossed Tengu",
+    "Jinxed Tengu/Skyborn Tengu/Stormtossed Tengu/Dogtooth Tengu/Mountainkeeper Tengu/Taloned Tengu/Wavediver Tengu",
     "Tengu Lore/Tengu Weapon Familiarity",
   ),
   Tripkee: ancestry(
@@ -178,11 +178,15 @@ export const ancestries: Record<string, Ancestry> = {
     25,
     ["Dex", "Wis"],
     "Str",
-    "Thickskin Tripkee/Stickytoe Tripkee",
+    "Thickskin Tripkee/Stickytoe Tripkee/Poisonhide Tripkee/Riverside Tripkee/Snaptongue Tripkee/Windweb Tripkee",
     "Tripkee Lore/Tripkee Weapon Familiarity",
   ),
 };
 export type Background = {
+  id?: number;
+  boosts?: number;
+  extra?: string;
+  note?: string;
   options: Attribute[];
   skill: string;
   alternatives?: string[];
@@ -199,6 +203,66 @@ function bg(
   return { options: [a, b], skill, lore, feat };
 }
 export const backgrounds: Record<string, Background> = {
+  "Raised by Belief": {
+    ...bg("Str", "Dex", "Religion", "Deity", "Assurance"),
+    id: 438,
+    options: [...attributes],
+    alternatives: Object.keys(skillKey).filter((k) => k !== "Religion"),
+    note: "Use a divine attribute and the skill and Lore associated with your deity.",
+  },
+  Amnesiac: {
+    options: [...attributes],
+    boosts: 3,
+    skill: "",
+    lore: "",
+    feat: "",
+    id: 463,
+    note: "Select two boosts and enter the third from the GM.",
+  },
+  Blessed: {
+    ...bg("Wis", "Cha", "", "Deity", "Guidance"),
+    id: 464,
+    note: "Choose divine Lore with the GM. Guidance is the default blessing.",
+  },
+  Cursed: {
+    ...bg("Int", "Cha", "Occultism", "Curse", "Warding Sign"),
+    id: 465,
+    note: "Agree on the curse with the GM.",
+  },
+  "Feral Child": {
+    options: ["Str", "Dex", "Con"],
+    boosts: 1,
+    skill: "Nature",
+    extra: "Survival",
+    lore: "",
+    feat: "Forager",
+    id: 466,
+    note: "Gain imprecise scent within 30 feet and improved sight.",
+  },
+  Feybound: {
+    ...bg("Dex", "Cha", "", "Fey", "Fey's Fortune"),
+    id: 467,
+    note: "Agree on an anathema with the GM.",
+  },
+  Haunted: {
+    ...bg("Wis", "Cha", "Society", "", "Haunted"),
+    extra: "Occultism",
+    alternatives: Object.keys(skillKey).filter(
+      (k) => k !== "Occultism" && k !== "Society",
+    ),
+    id: 468,
+    note: "Choose the spirit's skill with the GM. Its aid gives +1 circumstance but risks frightened 2 on failure or 4 on critical failure.",
+  },
+  Returned: {
+    ...bg("Con", "Wis", "", "Boneyard", "Diehard"),
+    id: 469,
+    note: "Additional Lore advances Boneyard Lore at levels 3, 7 and 15.",
+  },
+  Royalty: {
+    ...bg("Int", "Cha", "Society", "", "Courtly Graces"),
+    id: 470,
+    note: "Influence nobles and commoners in your family’s territory, and nobles elsewhere.",
+  },
   Warrior: bg("Str", "Con", "Intimidation", "Warfare", "Intimidating Glare"),
   Acolyte: bg("Int", "Wis", "Religion", "Scribing", "Student of the Canon"),
   Artisan: bg("Str", "Int", "Crafting", "Guild", "Specialty Crafting"),
@@ -310,6 +374,8 @@ export const backgrounds: Record<string, Background> = {
   "Street Urchin": bg("Dex", "Con", "Thievery", "City", "Pickpocket"),
 };
 export const flexibleLore = [
+  "Raised by Belief",
+  "Blessed",
   "Animal Whisperer",
   "Bandit",
   "Cultist",
@@ -347,14 +413,21 @@ export function backgroundInfo(d: {
   )
     throw new Error("Choose an eligible background Lore.");
   const feat =
-    d.background === "Scholar"
+    d.background === "Scholar" || d.background === "Raised by Belief"
       ? "Assurance (" + skill + ")"
       : d.background === "Martial Disciple" && skill === "Athletics"
         ? "Quick Jump"
         : d.background === "Driver"
           ? "Assurance (" + lore + " Lore)"
           : b.feat;
-  return { ...b, skill, lore, feat };
+  return {
+    ...b,
+    skill,
+    lore,
+    feat,
+    trained: [skill, b.extra].filter((x): x is string => !!x),
+    boosts: b.boosts ?? 2,
+  };
 }
 export type ClassInfo = {
   bookId: number;
@@ -776,7 +849,7 @@ export const paths: Record<string, string[]> = {
     "Iniquity",
     "Obedience",
   ],
-  Barbarian: ["Animal", "Dragon", "Fury", "Giant", "Spirit"],
+  Barbarian: ["Animal", "Dragon", "Fury", "Giant", "Spirit", "Superstition"],
   Alchemist: ["Bomber", "Chirurgeon", "Mutagenist", "Toxicologist"],
   Swashbuckler: [
     "Battledancer",

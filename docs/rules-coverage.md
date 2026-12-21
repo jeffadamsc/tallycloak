@@ -2,18 +2,18 @@
 
 See the [player rules audit](player-rules-audit.md) for a chapter-by-chapter review of character mechanics, related GM rules and remaining gaps.
 
-The `solo-1` engine treats imported and manual sheet totals as confirmed baselines. Guided characters start from calculated values. Reference searches 2,904 local entries with category, level, rank and page controls. Legacy and manual variant profiles use explicit modifiers. Guided Remaster builds support the optional rules below.
+The `solo-1` engine treats imported and manual sheet totals as confirmed baselines. Guided characters start from calculated values. Reference searches 6,690 local entries with category, level, rank and page controls. Legacy and manual variant profiles use explicit modifiers. Guided Remaster builds support the optional rules below.
 
 | Area | Supported now | Manual or deferred |
 | --- | --- | --- |
 | HP | Final damage entry, guided incoming damage, temporary absorption and replacement, healing cap, Drained, knocking out, dying, wounded, unconscious, recovery, Heroic Recovery, [Stamina and Resolve](campaign.md#stamina-variant), [mixed damage, shield HP and regeneration](damage-and-reactions.md) | Death and unusual recovery triggers |
 | Checks | Physical or generated d20, natural face adjustment, skills, saves, Perception, spell attacks, weapon Strikes, [multiple attacks](https://2e.aonprd.com/Rules.aspx?ID=2289) and damage dice | Situational overrides, alternate attack modes, special critical effects, fortune and misfortune |
 | Conditions | Selected Remaster modifiers, turn refresh, named sources, timers, [guided afflictions](afflictions.md) and supported spell effects | Specific targets, other creatures’ turns and most actions caused by conditions |
-| Spells | Suggested spells by rank, signatures, prepared copies, class grants, daily pools, spellbooks, Psychic amps and shared [casting and defense presets](action-audit.md#spell-presets) for the 187 local spells | Complete spell access, additional costs, special slots, targeting and unlisted effects |
+| Spells | Suggested spells by rank, signatures, prepared copies, class grants, daily pools, spellbooks, Psychic amps and shared [casting and defense presets](action-audit.md#spell-presets) for the 633 local spells | Complete spell access, additional costs, special slots, targeting and unlisted effects |
 | Equipment | Shop, custom orders, sale, investments, lots, storage, runes, material pricing, armor, ammunition, consumables, [bombs](damage-and-reactions.md#bombs), charges and selected activations | Imported bonuses, exceptional armor penalties, unlisted magical item effects and container exceptions |
-| Advancement | Levels 1–20, XP or milestone, staged boosts, skill ranks, selected feats, class choices and 29 class dedications, ten other archetypes, downtime retraining and seven variant options | Unlisted prerequisites, subclass effects, other archetypes and spell retraining |
+| Advancement | Levels 1–20, XP or milestone, staged boosts, skill ranks, selected feats, class choices and 29 class dedications, 35 other archetypes, downtime retraining and seven variant options | Unlisted prerequisites, subclass effects, other archetypes and spell retraining |
 | Time | Optional solo turns, explicit seconds, standard one-point Refocus over ten minutes, GM-declared breaks and nights, Constitution and Fast Recovery, clock-independent preparations and full-day downtime rest | Concurrent shared time, feat exceptions, advanced Treat Wounds outcomes and initiative order |
-| Campaign | [Point systems, duels, organization and vehicle state, hex travel and 19 rituals](campaign.md) | Party coordination, opponent state, additional rituals and special consequences |
+| Campaign | [Point systems, duels, organization and vehicle state, hex travel and 32 rituals](campaign.md) | Party coordination, opponent state, additional rituals and special consequences |
 | Downtime | [Saved projects, known formulas, materials, expenses and work outcomes](downtime.md) | Table-specific ingredients, access and special cases |
 | Companions | Familiar abilities, animal and construct progression, shared eidolon HP, attacks and saves | Remaining templates, trait effects, action limits and detailed eidolon choices |
 | Assistant | Local structured proposals, fixed summaries, filtered lookup, confirmation and receipts | Broad compendium retrieval, multi-turn planning, live model validation |
@@ -37,7 +37,7 @@ The [action rules audit](action-audit.md) describes timing, eligibility, trigger
 
 ## Character creation and advancement
 
-The [creation tables](../packages/content/creation.ts) cover 29 [class profiles](https://2e.aonprd.com/Classes.aspx), 16 ancestries and 55 selected backgrounds. Each class links to its advancement table using its Archives of Nethys ID. Compare the [creation steps](https://2e.aonprd.com/Rules.aspx?ID=2027), [starting funds](https://2e.aonprd.com/Rules.aspx?ID=2038) and [leveling procedure](https://2e.aonprd.com/Rules.aspx?ID=2065).
+The [creation tables](../packages/content/creation.ts) cover 29 [class profiles](https://2e.aonprd.com/Classes.aspx), 16 ancestries and 64 backgrounds. Each class links to its advancement table using its Archives of Nethys ID. Compare the [creation steps](https://2e.aonprd.com/Rules.aspx?ID=2027), [starting funds](https://2e.aonprd.com/Rules.aspx?ID=2038) and [leveling procedure](https://2e.aonprd.com/Rules.aspx?ID=2065).
 
 The planner groups initial choices and later changes by level. It tracks the sources of [attribute boosts](https://2e.aonprd.com/Rules.aspx?ID=2036), [voluntary flaws](https://2e.aonprd.com/Rules.aspx?ID=2033), alternate ancestry boosts and incomplete boosts. The [worked character example](https://2e.aonprd.com/Rules.aspx?ID=2060) is a regression test. Remaster [orcs](https://2e.aonprd.com/Ancestries.aspx?ID=66) have two free boosts.
 
@@ -77,18 +77,18 @@ Run `npm run coverage` for counts derived from live tables and a temporary in-me
 
 | Local check | Cases |
 | --- | ---: |
-| Level 1 class, ancestry and background defaults with +4 in the key attribute | 25,520 |
-| Standard levels 1–20 across ancestry, class, path and allowed key | 2,896 |
-| Same paths with Free Archetype, including gear and spell suggestions | 2,896 |
-| Same paths with six variants enabled together, excluding Dual Class | 2,896 |
+| Level 1 class, ancestry and background defaults with the highest eligible key modifier | 29,696 |
+| Standard levels 1–20 across ancestry, class, path and allowed key | 2,912 |
+| Same paths with Free Archetype, including gear and spell suggestions | 2,912 |
+| Same paths with six variants enabled together, excluding Dual Class | 2,912 |
 | Ordered pairs of distinct classes with default paths through level 20, including suggested spells | 812 |
 | Same ordered pairs with all seven variants enabled | 812 |
 
-The search index includes 143 paths, 89 heritages, 555 class feat entries, 204 ancestry feat entries, 94 skill feats, 19 general feat choices including four Canny Acumen specializations, 187 spells, 865 archetype entries, 11 Mythic Callings, 26 mythic feats and 13 destinies. Counts include named combinations and repeated options across classes. The [source review](content-licenses.md) excludes unverified third-party packs. Full book coverage, all prerequisite interactions and real-export comparisons remain open.
+The search index includes 144 paths, 117 heritages, 1,159 class feat entries, 419 ancestry feat entries, 170 skill feats, 35 general feat choices, 633 spells, 1,491 archetype entries, 11 Mythic Callings, 26 mythic feats and 13 destinies. Counts include named combinations and repeated options across classes. The [source review](content-licenses.md) excludes unverified third-party packs. Full book coverage, all prerequisite interactions and real-export comparisons remain open.
 
 ## Equipment and money
 
-The [local shop](../packages/content/gear.ts) has 242 base entries plus material and rune combinations. Purchases record the selected lot size and list value. The wallet stores [coin counts](https://2e.aonprd.com/Rules.aspx?ID=2144) and validates the total in copper. [Standard sales](https://2e.aonprd.com/Rules.aspx?ID=2146) use half price, with full value for raw materials and treasure. Fractional copper rounds down on the line total. Confirm unusual transactions and availability with the GM.
+The [local shop](../packages/content/gear.ts) has 1,246 priced entries plus material and rune combinations. Purchases record the selected lot size and list value. The wallet stores [coin counts](https://2e.aonprd.com/Rules.aspx?ID=2144) and validates the total in copper. [Standard sales](https://2e.aonprd.com/Rules.aspx?ID=2146) use half price, with full value for raw materials and treasure. Fractional copper rounds down on the line total. Confirm unusual transactions and availability with the GM.
 
 Overview uses [weapon data](../packages/domain/strikes.ts) for supported equipped weapons, including fundamental runes and the [shortbow](https://2e.aonprd.com/Weapons.aspx?ID=437). Selected adjustments include [Thief](https://2e.aonprd.com/Rackets.aspx) finesse damage, [Flurry](https://2e.aonprd.com/HuntersEdge.aspx) against hunted prey and [Gunslinger precision](https://2e.aonprd.com/Classes.aspx?ID=20). Check weapon familiarity, target immunity, hand requirements and [magical ammunition](https://2e.aonprd.com/Rules.aspx?ID=3193) manually. [Weapon profiles](weapons.md) track selected conditional damage, firearm traits, magazines, multi-barrel loads and [reload costs](action-audit.md#reload). On a Strike, bows, crossbows, slings and supported firearms offer to consume one matching carried round. Review [ordinary supplies](https://roll20.net/compendium/pf2/Adventuring%20Gear), [services](https://roll20.net/compendium/pf2/Services), [Bulk](https://2e.aonprd.com/Rules.aspx?ID=2154) and [coin Bulk](https://2e.aonprd.com/Rules.aspx?ID=2157) when accuracy is critical. Bulk is an estimate in tenths. Worn backpacks and [spacious pouches](https://2e.aonprd.com/Equipment.aspx?ID=3032) have capacity checks. Use distinct container names. A nested bag adds its own weight and any unreduced contents to the outer capacity. Keep extradimensional pouches separate. Guided characters apply encumbrance automatically. Unknown weights, size changes and partial stacks need review.
 

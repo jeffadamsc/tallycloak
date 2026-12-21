@@ -1,3 +1,4 @@
+import { coreOutcome } from "./core-outcomes.ts";
 import { spellRules } from "./spell-rules.ts";
 import { bySpellName } from "./spells.ts";
 import type { Degree } from "../domain/dice.ts";
@@ -28,7 +29,7 @@ export function spellSelfEffect(
   name: string,
   rank: number,
 ): Effect | undefined {
-  const key = name.trim().toLowerCase();
+  const key = name.trim().replaceAll("’", "'").toLowerCase();
   const spell = spellAtRank(key, rank);
   if (!spell) return;
   const timed = (seconds: number) => effect(spell.label, 1, seconds);
@@ -37,6 +38,26 @@ export function spellSelfEffect(
     adjustment: { targets: [target], type: "status", amount },
   });
   switch (key) {
+    case "tailwind":
+      return status("Speed", 10, rank >= 2 ? 28800 : 3600);
+    case "blur":
+      return effect("Concealed", 1, 60);
+    case "darkvision":
+      return timed(rank >= 5 ? 86400 : 3600);
+    case "courageous anthem":
+      return {
+        ...timed(6),
+        adjustment: {
+          targets: ["Attacks", "damage"],
+          type: "status",
+          amount: 1,
+        },
+      };
+    case "rallying anthem":
+      return {
+        ...timed(6),
+        adjustment: { targets: ["AC", "Saves"], type: "status", amount: 1 },
+      };
     case "bless":
       return status("Attacks", 1);
     case "fleet step":
@@ -133,6 +154,12 @@ export type SpellGuide = {
 
 // Let the player describe the situation when it changes the roll.
 export const spellVariants = new Map<string, string[]>([
+  ["shadow blast", ["Reflex", "Will"]],
+  ["cry of destruction", ["First damage", "Already dealt damage"]],
+  ["animated assault", ["Initial damage", "Sustained damage"]],
+  ["lay on hands", ["Living target", "Undead target"]],
+  ["touch of the void", ["Undead target", "Living target"]],
+  ["soothing mist", ["Living target", "Undead target"]],
   ["telekinetic maneuver", ["Trip", "Disarm", "Shove", "Reposition"]],
   ["cataclysm", ["Grounded or flying", "Swimming", "Other position"]],
   ["massacre", ["Initial wave", "Backlash"]],
@@ -178,12 +205,30 @@ export function spellPersistent(
   outcome: Degree | undefined,
   variant?: string,
 ): { label: string; formula: string; multiplier?: 2 } | undefined {
-  const key = name.trim().toLowerCase();
+  const key = name.trim().replaceAll("’", "'").toLowerCase();
   if (!outcome || !spellAtRank(key, rank)) return;
   const critHit = outcome === "Critical success";
   const hit = critHit || outcome === "Success";
   const critFail = outcome === "Critical failure";
   switch (key) {
+    case "live wire":
+      if (critHit)
+        return { label: "electricity", formula: Math.ceil(rank / 2) + "d4" };
+      break;
+    case "puff of poison":
+    case "savor the sting":
+      if (!hit)
+        return {
+          label: key === "puff of poison" ? "poison" : "mental",
+          formula:
+            (key === "puff of poison" ? Math.ceil(rank / 2) : rank) + "d4",
+          ...(critFail ? { multiplier: 2 } : {}),
+        };
+      break;
+    case "soothing mist":
+      if (!hit && variant === "Undead target")
+        return { label: "vitality", formula: String(rank) };
+      break;
     case "needle darts":
       if (critHit) return { label: "bleed", formula: String(rank) };
       break;
@@ -233,7 +278,7 @@ export function spellGuide(
   actions = 2,
   variant?: string,
 ): SpellGuide | undefined {
-  const key = name.trim().toLowerCase();
+  const key = name.trim().replaceAll("’", "'").toLowerCase();
   const rule = spellRules.get(key);
   const options = spellVariants.get(key);
   if (options && (!variant || !options.includes(variant))) variant = options[0];
@@ -244,6 +289,11 @@ export function spellGuide(
   if (!rule) return guide;
   let traits = rule.traits.split(", ");
   if (["heal", "harm"].includes(key) && count > 1) traits.push("concentrate");
+  if (key === "concordant choir" && count > 1) traits.push("manipulate");
+  if (["heal companion", "heal animal"].includes(key)) {
+    traits.push("manipulate");
+    if (count > 1) traits.push("concentrate");
+  }
   if (key === "execute" && variant === "Void healing") {
     traits = traits.filter((t) => t !== "void" && t !== "death");
     traits.push("vitality");
@@ -262,6 +312,7 @@ export function spellGuide(
     basic: rule.basic,
     ...(guide ??
       extra ??
+      coreOutcome(key, rank, count, variant) ??
       spellReference(key, rank) ?? {
         atTable: true,
         hint:

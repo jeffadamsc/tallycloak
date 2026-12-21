@@ -25,6 +25,7 @@ type Profile = {
   reference?: string;
 };
 const profiles = new Map<string, Profile>();
+add("Barbarian", "Superstition", { reference: "Instincts.aspx?ID=13" });
 function add(role: string, path: string, profile: Profile) {
   profiles.set(role + "/" + path, profile);
 }

@@ -189,3 +189,41 @@ test("spellbook, resource expansion, character details and reversals", async ({
   await click("Redo");
   await expect(details).toContainText("Common, Fey");
 });
+
+test("Reference finds player choices, vehicle checks, hazard saves and GM effects", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Reference", exact: true }).click();
+  const query = page.getByLabel("Search Reference");
+  const filter = page.getByLabel("Filter by kind");
+  for (const [kind, name, detail] of [
+    ["Trait", "Construct", "Arcana or Crafting"],
+    ["Trait", "Incapacitation", "twice the spell rank"],
+    ["Skill", "Arcana", "Intelligence"],
+    ["Class kit", "Fighter", "Scale mail"],
+    ["Companion specialization", "Wrecker", "Hardness"],
+    ["Animal rental", "Warpony", "24 gp"],
+    ["Arcane thesis", "Spell Substitution", "10 minutes"],
+    ["Spell", "Fireball", "6d6 fire"],
+    ["Skill feat", "Bon Mot", "Target Will DC"],
+    ["Equipment", "Thunderstone (lesser)", "1d4 sonic"],
+    ["Hazard", "Fireball Rune", "Reflex DC 22"],
+    ["Vehicle", "Airship", "Piloting Lore 30"],
+    ["Deity", "Desna", "starknife"],
+    ["Domain", "Secrecy", "Whispering Quiet"],
+    ["Witch lesson", "Lesson of Life", "spirit link"],
+    ["Item curse", "Bloodbiter", "persistent bleed"],
+    ["Relic gift", "Form of Fury", "twice per day"],
+    ["Animal companion", "Scorpion", "persistent poison"],
+    ["Specific familiar", "Pipefox", "Scholarly Linguist"],
+  ]) {
+    await filter.selectOption(kind);
+    await query.fill(name);
+    await expect(
+      page.locator("article").filter({ hasText: name }).first(),
+    ).toContainText(detail);
+    if (name === "Fireball")
+      await page.screenshot({ path: info.outputPath("rules-reference.png") });
+  }
+});

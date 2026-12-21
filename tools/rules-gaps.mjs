@@ -1,4 +1,5 @@
 // Every local record stays in the review queue until its individual rules are verified.
+import { playReferences } from "../packages/storage/reference.ts";
 import { rituals, recipe } from "../packages/content/rituals.ts";
 import { sources as campaignSources } from "../packages/domain/campaign-model.ts";
 import assert from "node:assert/strict";
@@ -13,6 +14,7 @@ import { thrownGuide } from "../packages/domain/bombs.ts";
 import { featFact, grantedActions } from "../packages/content/feat-facts.ts";
 import {
   featActivity,
+  featCosts,
   featReminder,
   mythicCost,
 } from "../packages/domain/feat-rules.ts";
@@ -24,9 +26,19 @@ import {
   healingDice,
   spellGuide,
 } from "../packages/content/guidance.ts";
-import { spellVariants } from "../packages/content/spell-guides.ts";
+import {
+  spellPersistent,
+  spellVariants,
+} from "../packages/content/spell-guides.ts";
 import { spellList } from "../packages/content/spells.ts";
-import { actionList, actionType } from "../packages/domain/play.ts";
+import { degrees, rollRange } from "../packages/domain/dice.ts";
+import { outcomeDamage } from "../packages/domain/spell-effects.ts";
+import { stockByName, consumableGuide } from "../packages/content/gear.ts";
+import {
+  actionList,
+  actionType,
+  spellFactor,
+} from "../packages/domain/play.ts";
 import { sample } from "../packages/test-fixtures/sample.ts";
 import { classes } from "../packages/content/creation.ts";
 import { rangerSample } from "../packages/test-fixtures/ranger.ts";
@@ -56,7 +68,64 @@ function weaponProfile(record) {
 }
 
 const guides = new Map(
-  spellList.map((s) => [s.label, spellGuide(s.label, s.rank || 1)]),
+  spellList.map((s) => [
+    s.label,
+    spellGuide(s.label, s.minimum || s.rank || 1),
+  ]),
+);
+// Record the outcomes a player can actually preview. Keep target rolls and
+// modifiers separate from resource use and from GM-supplied DCs.
+const spellReview = [];
+for (const spell of spellList) {
+  const { label } = spell;
+  const key = label.toLowerCase().replaceAll("’", "'");
+  const modes = spellVariants.get(key) ?? [undefined];
+  const preset = guides.get(label);
+  for (let rank = spell.minimum || spell.rank || 1; rank <= 10; rank++)
+    for (const mode of modes)
+      for (const actions of preset.variable ?? [preset.actions]) {
+        const g = spellGuide(label, rank, actions, mode);
+        const outcomes = {};
+        for (const degree of g.defense === "None" ? [undefined] : degrees) {
+          const formula = outcomeDamage(g, degree);
+          const modifiers = degree && g.effects?.(degree);
+          const persistent = spellPersistent(label, rank, degree, mode);
+          for (const dice of [formula, persistent?.formula, g.healing])
+            if (dice) assert.ok(rollRange(dice).max > 0, label);
+          if (formula || modifiers?.length || persistent)
+            outcomes[degree ?? "No defense roll"] = {
+              damage: formula && {
+                formula,
+                type: g.type,
+                factor: spellFactor(g, degree),
+              },
+              effects: modifiers?.length ? modifiers : undefined,
+              persistent,
+            };
+        }
+        spellReview.push({
+          name: label,
+          rank,
+          mode,
+          actions,
+          minutes: g.minutes,
+          source: g.source,
+          defense: g.defense,
+          basic: g.basic,
+          traits: g.traits,
+          healing: g.healing,
+          outcomes,
+          manual: !!g.atTable,
+          hint: g.hint,
+        });
+      }
+}
+assert.equal(new Set(spellReview.map((x) => x.name)).size, spellList.length);
+assert.equal(
+  new Set(
+    spellReview.map((x) => JSON.stringify([x.name, x.rank, x.mode, x.actions])),
+  ).size,
+  spellReview.length,
 );
 const profiles = new Map(
   records.filter((r) => r.kind === "Class").map((r) => [r.name, r.url]),
@@ -66,7 +135,7 @@ function review({ kind, name, status }) {
     return guides.get(name)?.atTable
       ? "Resolve effect at table"
       : "Check outcomes, targets, heightened effects and exceptions";
-  if (kind.endsWith(" feat"))
+  if (kind.endsWith(" feat") || (kind === "Archetype" && featFact(name)))
     return featFact(name)?.cost === null
       ? "Check requirements, automatic bonuses and separately granted abilities"
       : "Verify trigger, subordinate checks, target effects and all four degrees";
@@ -89,7 +158,8 @@ function review({ kind, name, status }) {
     : "Check eligibility, effects and exceptions";
 }
 const queue = records.map((r) => {
-  const feat = r.kind.endsWith(" feat");
+  const feat =
+    r.kind.endsWith(" feat") || (r.kind === "Archetype" && !!featFact(r.name));
   const role =
     r.kind === "Class feat" ? r.detail.split(" · ")[0] : holder.build.role;
   const fact = feat && featFact(r.name, role);
@@ -101,7 +171,8 @@ const queue = records.map((r) => {
       fact && row && featReminder(r.name),
       "Missing feat profile " + r.name,
     );
-    assert.equal(fact.level, r.level, r.detail + " " + r.name);
+    if (r.kind !== "Archetype" || !r.name.endsWith(")"))
+      assert.equal(fact.level, r.level, r.detail + " " + r.name);
   }
   const guide = r.kind === "Spell" ? guides.get(r.name) : undefined;
   const item = r.kind === "Equipment";
@@ -116,6 +187,9 @@ const queue = records.map((r) => {
     source: row?.source ?? guide?.source ?? r.url,
     ...(item
       ? {
+          activationCost: stockByName.get(r.name)?.cost,
+          dailyUses: stockByName.get(r.name)?.daily,
+          use: consumableGuide(r.name)?.use,
           healing: healingDice(r.name),
           protection: protection?.summary,
           seconds: protection?.effect.seconds,
@@ -127,7 +201,9 @@ const queue = records.map((r) => {
           defense: guide?.defense,
           costs: guide?.variable ?? [guide?.actions],
           minutes: guide?.minutes,
-          variants: spellVariants.get(r.name.toLowerCase()),
+          variants: spellVariants.get(
+            r.name.toLowerCase().replaceAll("’", "'"),
+          ),
           damage: guide?.damage,
           damageByDegree: guide?.damageByDegree,
           healing: guide?.healing,
@@ -145,6 +221,7 @@ const queue = records.map((r) => {
           timing: actionType(row),
           check: row.check,
           cost: row.benefit ? undefined : row.cost,
+          costs: featCosts.get(r.name),
           minutes: row.minutes,
           usageSeconds: row.frequency,
           traits: row.traits,
@@ -260,7 +337,9 @@ const ritualRows = rituals.map((r) => ({
   name: r.name,
   level: r.rank,
   reference: r.id,
-  context: "Player Core · " + r.skills.join(" or "),
+  context:
+    (r.id >= 144 ? "Player Core 2 · " : "Player Core · ") +
+    r.skills.join(" or "),
   source: "https://2e.aonprd.com/Rituals.aspx?ID=" + r.id,
   training: r.training,
   outcomes: r.outcomes,
@@ -299,6 +378,23 @@ const systems = [
   },
 ];
 queue.push(...ritualRows, ...systems);
+const extraReferences = playReferences.filter(
+  (r) => r.kind !== "Ritual" && r.kind !== "Affliction",
+);
+for (const note of extraReferences)
+  queue.push({
+    kind: note.kind,
+    name: note.name,
+    level: note.level,
+    context: note.detail,
+    source: note.url,
+    reference: note.page,
+    catalogStatus: note.status,
+    review:
+      note.status === "Manual"
+        ? "Apply individual effects at the table. Check access, duration and exceptions."
+        : "Verify all modifiers, distinct modes, prerequisites and triggers.",
+  });
 // Repeated feat names in different classes must remain distinguishable.
 const ids = new Set();
 for (const row of queue) {
@@ -323,6 +419,14 @@ writeFileSync(
   "test-results/rules-review.json",
   JSON.stringify(queue, null, 2) + "\n",
 );
+writeFileSync(
+  "test-results/spell-review.json",
+  JSON.stringify(spellReview, null, 2) + "\n",
+);
+console.log(
+  spellReview.length,
+  "spell combinations by rank, mode and cost in test-results/spell-review.json",
+);
 console.log("Review queue by family (includes partially automated entries)");
 for (const [kind, rows] of Object.entries(Object.groupBy(queue, (r) => r.kind)))
   console.log(kind, rows.length);
@@ -341,6 +445,10 @@ const printed = [
   "# Wayfinder rules review",
   "",
   "This report covers the built-in catalog. The complete list, including class levels and individual feat records, is in [rules-review.json](rules-review.json). For chapter gaps and GM rules affecting characters, see the [player audit](../docs/player-rules-audit.md).",
+  "",
+  "See [spell-review.json](spell-review.json) for " +
+    spellReview.length +
+    " rank, mode and cost combinations. Outcomes list calculable damage, conditions and persistent damage before target-specific adjustments. Empty outcomes can include healing or a table ruling. Check the linked text for other costs and riders.",
   "",
   heading("Spells with manual resolution controls in the default mode", manual),
   "",
@@ -384,7 +492,7 @@ const printed = [
         ? row.protection + " · " + row.seconds / 60 + " min"
         : row.thrown
           ? "Splash " + row.thrown.splash + " · " + row.review
-          : row.review) +
+          : (row.use ?? row.review)) +
       " |",
   ),
 ];
@@ -484,6 +592,7 @@ printed.push(
       r.context.replaceAll("|", "\\|") +
       " | " +
       r.timing +
+      (r.costs ? " · " + r.costs.join(" or ") : "") +
       " | " +
       (r.check ?? "—") +
       " | " +

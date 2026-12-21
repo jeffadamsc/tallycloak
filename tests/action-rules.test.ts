@@ -17,6 +17,7 @@ import { act } from "../packages/domain/engine.ts";
 import { actionCost } from "../packages/domain/turn.ts";
 import { rollDice, degreeFromTotal, degrees } from "../packages/domain/dice.ts";
 import { spellGuide, featureActions } from "../packages/content/guidance.ts";
+import { coreByName } from "../packages/content/core-spells.ts";
 import { spellList } from "../packages/content/spells.ts";
 import { sample } from "../packages/test-fixtures/sample.ts";
 import { rangerSample } from "../packages/test-fixtures/ranger.ts";
@@ -150,8 +151,10 @@ test("Guided spell costs and formulas scale across all supported ranks", () => {
     for (let n = rank || 1; n <= 10; n++) {
       const guide = spellGuide(label, n);
       assert.ok(guide, label);
-      const expected =
-        label === "Breath of Life"
+      const expanded = coreByName.get(label.toLowerCase());
+      const expected = expanded
+        ? expanded.actions
+        : label === "Breath of Life"
           ? -1
           : single.includes(label)
             ? 1
@@ -161,7 +164,11 @@ test("Guided spell costs and formulas scale across all supported ranks", () => {
                 ? 0
                 : 2;
       assert.equal(guide.actions, expected, label);
-      assert.equal(!!guide.minutes, long.includes(label), label);
+      assert.equal(
+        !!guide.minutes,
+        expanded ? !!expanded.minutes : long.includes(label),
+        label,
+      );
       assert.ok(
         ["None", "Reflex", "Will", "Fortitude", "AC"].includes(guide.defense),
         label,

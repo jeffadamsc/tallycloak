@@ -159,6 +159,15 @@ export function earnIncome({
 }
 
 export function craftFeat(item: Pick<Stock, "label" | "category">) {
+  const entry = stockByName.get(item.label);
+  if (entry?.source?.startsWith("Equipment.aspx")) {
+    const traits = entry.detail ?? "";
+    if (/\bAlchemical\b/.test(traits)) return "Alchemical Crafting";
+    if (/\bSnare\b/.test(traits)) return "Snare Crafting";
+    if (/\b(Magical|Arcane|Divine|Occult|Primal)\b/.test(traits))
+      return "Magical Crafting";
+    return;
+  }
   if (
     ["Runes", "Magic", "Staves", "Wands", "Scrolls"].includes(item.category) ||
     item.label.startsWith("Healing potion")

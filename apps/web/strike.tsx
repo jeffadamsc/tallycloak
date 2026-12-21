@@ -791,6 +791,11 @@ function WeaponOptions({
           {attack.agile ? "after halving for agile" : ""}
         </small>
       )}
+      {attack.againstCaster &&
+        toggle(
+          "witnessedSpell",
+          "I saw this target Cast a Spell in the last hour",
+        )}
       {attack.mightyRage &&
         toggle(
           "mightyRage",

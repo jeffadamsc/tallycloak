@@ -5,7 +5,7 @@ import {
   paths,
   backgrounds,
 } from "../packages/content/creation.ts";
-import { records, Catalog } from "../packages/content/catalog.ts";
+import { PlayerCatalog } from "../packages/storage/reference.ts";
 import { Store } from "../packages/storage/store.ts";
 import { allowedKeys } from "../packages/domain/builder.ts";
 import {
@@ -21,7 +21,8 @@ import { suggestMagic } from "../packages/domain/spells.ts";
 import { act } from "../packages/domain/engine.ts";
 import assert from "node:assert/strict";
 const db = new Store(":memory:");
-const catalog = new Catalog(db.db);
+const catalog = new PlayerCatalog(db.db);
+const records = catalog.allRecords;
 console.log(
   "Local reference records. Feats include separate class and archetype combinations.",
 );
@@ -52,13 +53,19 @@ for (const role of Object.keys(classes))
           recommend({ role, ancestry, background, name: "Fixture" }),
           [],
         );
-        assert.equal(state.progress.attributes[state.progress.key], 4);
+        const key = state.progress.key;
+        const max =
+          background === "Feral Child" &&
+          !backgrounds[background].options.includes(key)
+            ? 3
+            : 4;
+        assert.equal(state.progress.attributes[key], max);
         starts++;
       } catch (error) {
         report({ role, ancestry, background }, error);
       }
     }
-console.log("Level 1 defaults with key modifier +4", starts);
+console.log("Level 1 defaults with highest eligible key modifier", starts);
 for (const mode of ["standard", "Free Archetype", "combined variants"]) {
   const freeArchetype = mode !== "standard",
     extra = mode === "combined variants";

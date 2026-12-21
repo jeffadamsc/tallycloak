@@ -1,3 +1,4 @@
+import { superstitiousRage } from "./instinct.ts";
 import type { Defense, Save } from "../content/spell-guides.ts";
 import { stockByName } from "../content/gear.ts";
 import { degrees, type Degree } from "./dice.ts";
@@ -353,6 +354,7 @@ export function saveModifiers(
       "cantrip",
     )
   ) {
+    if (superstitiousRage(s)) bonus("Superstition", 2, "status");
     if (feat("Bloodline Resistance"))
       bonus("Bloodline Resistance", 1, "status");
     if (feat("Lucky Keepsake")) bonus("Lucky Keepsake");

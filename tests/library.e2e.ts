@@ -43,71 +43,86 @@ async function library(page: Page, state: State) {
     );
   return { click, dialog, rows };
 }
-test("The spell list labels every outgoing cost and offers only reaction spells under Reactions", async ({
-  page,
-}) => {
-  const s = rangerSample();
-  s.spells = spellList.map(({ label, rank }) => ({
-    label,
-    rank,
-    source: "Catalog",
-    cost: null,
-  }));
-  const { click, rows } = await library(page, s);
-  await click("Filter spells");
-  const visible = await rows();
-  expect(visible).toHaveLength(spellList.length);
-  const reactions: string[] = [];
-  for (const { label, rank } of spellList) {
-    const row = visible.find((x) => x.name === label)!;
-    const rule = spellRules.get(label.toLowerCase())!;
-    const cost = rule.minutes
-      ? rule.minutes + " min"
-      : rule.variable
-        ? rule.variable[0] + "–" + rule.variable.at(-1) + " actions"
-        : rule.actions === -1
-          ? "Reaction"
-          : rule.actions === 1
-            ? "1 action"
-            : rule.actions + " actions";
-    expect(row.cost, label).toBe(cost);
-    expect(row.detail, label).toContain(rank ? "Rank " + rank : "Cantrip");
-    expect(row.detail, label).not.toContain("Manual resolution");
-    if (rule.actions === -1) reactions.push(label);
-  }
-  await click("Filter reactions");
-  expect(
-    (await rows())
-      .filter((r) => r.action.startsWith("Cast "))
-      .map((x) => x.name),
-  ).toEqual(reactions);
-});
-test("Every carried stock entry has a use path and each consumable states what will be spent", async ({
-  page,
-}) => {
-  const s = rangerSample();
-  s.items = stock.map(({ label, category }) => ({
-    label,
-    stockId: label,
-    category,
-    quantity: 2,
-    equipped: false,
-  }));
-  const { click, rows } = await library(page, s);
-  await click("Filter equipment");
-  const visible = await rows();
-  expect(visible).toHaveLength(stock.length);
-  for (const { label, category } of stock) {
-    const row = visible.find((x) => x.name === label)!;
-    expect(row.action, label).toBe("Use " + label);
-    expect(row.detail, label).not.toBe("");
-    if (category === "Consumables")
-      expect(row.detail, label).toContain("Consumes 1 · 2 left");
-    if (["Wands", "Scrolls"].includes(category))
-      expect(row.cost, label).toBe("Cast");
-  }
-});
-const feats = records.filter((r) => r.kind.endsWith(" feat"));
+for (let start = 0; start < spellList.length; start += 225) {
+  const spells = spellList.slice(start, start + 225);
+  test(
+    "The spell list labels every outgoing cost and offers only reaction spells under Reactions · " +
+      start,
+    async ({ page }) => {
+      const s = rangerSample();
+      s.spells = spells.map(({ label, rank }) => ({
+        label,
+        rank,
+        source: "Catalog",
+        cost: null,
+      }));
+      const { click, rows } = await library(page, s);
+      await click("Filter spells");
+      const visible = await rows();
+      expect(visible).toHaveLength(spells.length);
+      const reactions: string[] = [];
+      for (const { label, rank } of spells) {
+        const row = visible.find((x) => x.name === label)!;
+        const rule = spellRules.get(label.toLowerCase())!;
+        const cost = rule.minutes
+          ? rule.minutes + " min"
+          : rule.variable
+            ? rule.variable[0] + "–" + rule.variable.at(-1) + " actions"
+            : rule.actions === -1
+              ? "Reaction"
+              : rule.actions === 0
+                ? "Free"
+                : rule.actions === 1
+                  ? "1 action"
+                  : rule.actions + " actions";
+        expect(row.cost, label).toBe(cost);
+        expect(row.detail, label).toContain(rank ? "Rank " + rank : "Cantrip");
+        expect(row.detail, label).not.toContain("Manual resolution");
+        if (rule.actions === -1) reactions.push(label);
+      }
+      await click("Filter reactions");
+      expect(
+        (await rows())
+          .filter((r) => r.action.startsWith("Cast "))
+          .map((x) => x.name),
+      ).toEqual(reactions);
+    },
+  );
+}
+for (let start = 0; start < stock.length; start += 225) {
+  const group = stock.slice(start, start + 225);
+  test(
+    "Every carried stock entry has a use path and each consumable states what will be spent · " +
+      start,
+    async ({ page }) => {
+      const s = rangerSample();
+      s.items = group.map(({ label, category }) => ({
+        label,
+        stockId: label,
+        category,
+        quantity: 2,
+        equipped: false,
+      }));
+      const { click, rows } = await library(page, s);
+      await click("Filter equipment");
+      const visible = await rows();
+      expect(visible).toHaveLength(group.length);
+      for (const { label, category } of group) {
+        const row = visible.find((x) => x.name === label)!;
+        expect(row.action, label).toBe("Use " + label);
+        expect(row.detail, label).not.toBe("");
+        if (category === "Consumables")
+          expect(row.detail, label).toContain("Consumes 1 · 2 left");
+        if (["Wands", "Scrolls"].includes(category))
+          expect(row.cost, label).toBe("Cast");
+      }
+    },
+  );
+}
+const feats = records.filter(
+  (r) =>
+    r.kind.endsWith(" feat") || (r.kind === "Archetype" && featFact(r.name)),
+);
 for (let start = 0; start < feats.length; start += 180) {
   const group = feats.slice(start, start + 180);
   test(

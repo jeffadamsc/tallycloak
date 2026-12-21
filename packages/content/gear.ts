@@ -1,3 +1,5 @@
+import { coreEquipment } from "./core-equipment.ts";
+import { coreWeapons } from "./core-weapons.ts";
 import type { Category } from "../domain/economy.ts";
 // Copper per purchase lot and tenths of Bulk per lot. See docs/rules-coverage.md.
 export type Stock = {
@@ -7,6 +9,12 @@ export type Stock = {
   bulk: number;
   level: number;
   pack: number;
+  source?: string;
+  detail?: string;
+  cost?: number;
+  daily?: number;
+  wandRank?: number;
+  spell?: string;
   staff?: { label: string; rank: number }[];
   armor?: {
     weight: number;
@@ -343,7 +351,53 @@ for (const [i, price] of [90, 470, 1800, 9200].entries()) {
       .flatMap((spells, rank) => spells.map((label) => ({ rank, label }))),
   });
 }
+for (const x of coreWeapons)
+  stock.push({
+    label: x.label,
+    category: "Weapons",
+    price: x.price,
+    bulk: x.bulk,
+    level: 0,
+    pack: 1,
+    source: "Weapons.aspx?ID=" + x.id,
+    detail: [x.training, x.group, x.traits].filter(Boolean).join(" · "),
+  });
+stock.push({
+  label: "Blowgun Darts",
+  price: 5,
+  bulk: 1,
+  level: 0,
+  category: "Ammunition",
+  pack: 10,
+  source: "Weapons.aspx?ID=440",
+});
+stock.push(...coreEquipment);
 export const stockByName = new Map(stock.map((x) => [x.label, x]));
+export function consumableGuide(label: string) {
+  const entry = stockByName.get(label);
+  if (entry?.category !== "Consumables" || !entry.source || !entry.detail)
+    return;
+  const traits = entry.detail;
+  const use = /Talisman/.test(traits)
+    ? "Affix first. Discharge on the listed trigger."
+    : /Snare/.test(traits)
+      ? "Set the snare before resolving its trigger."
+      : /Poison/.test(traits)
+        ? "Apply one dose. Check exposure and stages separately."
+        : /Ammunition/.test(traits)
+          ? "Activate and fire one piece of ammunition."
+          : /Elixir|Potion|Mutagen/.test(traits)
+            ? "Drink one dose. Track the duration and any drawback."
+            : /Oil/.test(traits)
+              ? "Apply one dose to the listed target."
+              : "Spend one unit when used.";
+  return {
+    use,
+    traits,
+    cost: entry.cost,
+    source: "https://2e.aonprd.com/" + entry.source,
+  };
+}
 
 export type Variant = {
   name: string;

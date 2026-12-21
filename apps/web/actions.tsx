@@ -41,6 +41,7 @@ import {
   type DialogState,
 } from "./shared.tsx";
 import { References } from "./dashboard.tsx";
+import { focusSpell } from "../../packages/domain/spells.ts";
 import { spellList } from "../../packages/content/spells.ts";
 function SpellFields({ initial = "" }: { initial?: string }) {
   const { v } = useApp(),
@@ -75,7 +76,11 @@ function SpellFields({ initial = "" }: { initial?: string }) {
     : [];
   const first = entry ? (available[0]?.label ?? "") : bookOnly ? "" : initial;
   const [rank, setRank] = useState(poolRank(first) || entry?.rank || 0),
-    [cost, setCost] = useState(first);
+    [cost, setCost] = useState(first),
+    [spellName, selectSpell] = useState("");
+  const focus = focusSpell(spellName),
+    highest = Math.ceil(s.build.level / 2);
+  const points = s.pools.find((x) => x.recovery === "Refocus");
   const castingSource =
     entry?.source ?? (cost.includes(" · ") ? cost.split(" · ")[0] : role);
   if (entry)
@@ -134,9 +139,34 @@ function SpellFields({ initial = "" }: { initial?: string }) {
           required
           name="label"
           maxLength={140}
+          value={spellName}
+          onValue={(name) => {
+            selectSpell(name);
+            const selected = focusSpell(name);
+            if (selected) {
+              setRank(selected.rank ? highest : 0);
+              setCost(selected.rank ? (points?.label ?? "") : "");
+            } else if (focus) {
+              setRank(0);
+              setCost("");
+            }
+          }}
           choices={spellList
-            .filter((x) => (rank ? x.rank > 0 && x.rank <= rank : !x.rank))
-            .map((x) => ({ label: x.label, detail: x.traditions.join(" · ") }))}
+            .filter((x) =>
+              x.focus
+                ? !bookOnly && highest >= (x.minimum || x.rank || 1)
+                : rank
+                  ? x.rank > 0 && x.rank <= rank
+                  : !x.rank,
+            )
+            .map((x) => ({
+              label: x.label,
+              detail: x.focus
+                ? x.rank
+                  ? "Focus · 1 point"
+                  : "Focus cantrip · at will"
+                : x.traditions.join(" · "),
+            }))}
         />
       </label>
       <Field
@@ -145,33 +175,47 @@ function SpellFields({ initial = "" }: { initial?: string }) {
         title="Casting source"
         value={castingSource}
       />
-      <label>
-        Rank
-        <Select
-          name="rank"
-          value={rank}
-          onChange={(e) => {
-            const r = Number(e.target.value);
-            setRank(r);
-            setCost(
-              s.pools.find((x) => x.label === castingSource + " · Rank " + r)
-                ?.label ??
-                standard(r)?.label ??
-                "",
-            );
-          }}
-        >
-          <option value={0}>
-            Cantrip · rank {Math.ceil(s.build.level / 2)}
-          </option>
-          {Array.from({ length: 10 }, (_, i) => i + 1).map((r) => (
-            <option key={r} value={r}>
-              Rank {r}
-              {standard(r) ? " · " + standard(r)!.max + " daily slots" : ""}
+      {focus && !bookOnly ? (
+        <>
+          <input name="rank" type="hidden" value={rank} />
+          <small>
+            Focus {focus.rank ? "spell" : "cantrip"} · rank {highest} ·{" "}
+            {focus.rank
+              ? points
+                ? "1 Focus Point"
+                : "Add a pool with Refocus recovery first."
+              : "at will"}
+          </small>
+        </>
+      ) : (
+        <label>
+          Rank
+          <Select
+            name="rank"
+            value={rank}
+            onChange={(e) => {
+              const r = Number(e.target.value);
+              setRank(r);
+              setCost(
+                s.pools.find((x) => x.label === castingSource + " · Rank " + r)
+                  ?.label ??
+                  standard(r)?.label ??
+                  "",
+              );
+            }}
+          >
+            <option value={0}>
+              Cantrip · rank {Math.ceil(s.build.level / 2)}
             </option>
-          ))}
-        </Select>
-      </label>
+            {Array.from({ length: 10 }, (_, i) => i + 1).map((r) => (
+              <option key={r} value={r}>
+                Rank {r}
+                {standard(r) ? " · " + standard(r)!.max + " daily slots" : ""}
+              </option>
+            ))}
+          </Select>
+        </label>
+      )}
       {bookOnly ? (
         <>
           <input type="hidden" name="book" value="yes" />
@@ -181,24 +225,28 @@ function SpellFields({ initial = "" }: { initial?: string }) {
         </>
       ) : (
         <>
-          <label>
-            Cost per cast
-            <Select
-              name="cost"
-              value={cost}
-              onChange={(e) => {
-                const v = e.target.value;
-                setCost(v);
-                const r = v.match(/ · (?:Rank |R)(\d+)$/);
-                if (r) setRank(Number(r[1]));
-              }}
-            >
-              <option value="">No tracked cost</option>
-              {s.pools.map((p) => (
-                <option key={p.label}>{p.label}</option>
-              ))}
-            </Select>
-          </label>
+          {focus ? (
+            <input type="hidden" name="cost" value={cost} />
+          ) : (
+            <label>
+              Cost per cast
+              <Select
+                name="cost"
+                value={cost}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setCost(v);
+                  const r = v.match(/ · (?:Rank |R)(\d+)$/);
+                  if (r) setRank(Number(r[1]));
+                }}
+              >
+                <option value="">No tracked cost</option>
+                {s.pools.map((p) => (
+                  <option key={p.label}>{p.label}</option>
+                ))}
+              </Select>
+            </label>
+          )}
           {rank > 0 && pool?.recovery === "Daily" && (
             <>
               <label className="row">
@@ -359,6 +407,7 @@ function opFrom(panel: DialogState, f: FormData): Op {
           name: label,
           hp: n("hp"),
           max: n("max"),
+          ...(text("form") ? { form: text("form") } : {}),
           abilities: text("abilities"),
           notes: text("notes"),
         },

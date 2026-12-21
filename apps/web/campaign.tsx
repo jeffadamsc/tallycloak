@@ -1,3 +1,4 @@
+import { vehicles } from "../../packages/content/gm-core.ts";
 import { useState } from "react";
 import {
   alarmBonus,
@@ -68,6 +69,12 @@ function NewProject() {
   } = useApp();
   const [error, setError] = useState("");
   const [type, pick] = useState<Setup["type"]>("Influence");
+  const [model, setModel] = useState("");
+  const [skill, setSkill] = useState("");
+  const transport = type === "Vehicle" ? vehicles.get(model) : undefined;
+  const pilotSkill = transport
+    ? skill || Object.keys(transport.piloting)[0]
+    : "";
   const points = [
     "Victory",
     "Chase",
@@ -82,6 +89,7 @@ function NewProject() {
         const form = new FormData(e.currentTarget);
         const setup = projectSetup.safeParse({
           type,
+          ...(transport ? { model, piloting: pilotSkill } : {}),
           ...Object.fromEntries(
             [...form.keys()]
               .filter((k) => k !== "name")
@@ -118,7 +126,62 @@ function NewProject() {
       </label>
       {source(type)}
       {error && <small role="alert">{error}</small>}
+      {type === "Vehicle" && (
+        <label>
+          Vehicle model
+          <Select
+            value={model}
+            onChange={(e) => {
+              setModel(e.target.value);
+              setSkill("");
+            }}
+          >
+            <option value="">Custom vehicle</option>
+            {[...vehicles.keys()].map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </Select>
+        </label>
+      )}
+      {transport && (
+        <>
+          <label>
+            Piloting skill
+            <Select
+              value={pilotSkill}
+              onChange={(e) => setSkill(e.target.value)}
+            >
+              {Object.entries(transport.piloting).map(([name, dc]) => (
+                <option key={name} value={name}>
+                  {name} · DC {dc}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <small>
+            Collision {transport.damage} ·{" "}
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={"https://2e.aonprd.com/Vehicles.aspx?ID=" + transport.id}
+            >
+              Vehicle rules ↗
+            </a>
+            {!transport.speed &&
+              (model === "Velocipede"
+                ? " · Enter the pilot’s Speed."
+                : " · Enter the slowest pulling creature’s Speed.")}
+            {transport.natureMax &&
+              pilotSkill === "Nature" &&
+              " Adjust Nature DC up to " +
+                transport.natureMax +
+                " for the pulling creature."}
+          </small>
+        </>
+      )}
       <Field
+        key={"name-" + type + model}
+        value={transport ? model : undefined}
         name="name"
         title={
           type === "Influence"
@@ -128,7 +191,7 @@ function NewProject() {
               : "Name"
         }
       />
-      <div key={type} className="pair">
+      <div key={type + model} className="pair">
         {points && (
           <Num
             title={
@@ -187,12 +250,33 @@ function NewProject() {
         )}
         {type === "Vehicle" && (
           <>
-            <Num title="Speed" name="speed" max={1000} min={1} />
-            <Num title="Armor Class" name="ac" min={1} />
-            <Num title="Full HP" name="hp" min={1} />
-            <Num title="Hardness" name="hardness" value={0} />
-            <Num title="Piloting DC" name="dc" min={1} />
-            <Num title="Collision DC" name="collision" min={1} />
+            <Num
+              title="Speed"
+              name="speed"
+              max={1000}
+              min={1}
+              value={transport?.speed}
+            />
+            <Num title="Armor Class" name="ac" min={1} value={transport?.ac} />
+            <Num title="Full HP" name="hp" min={1} value={transport?.hp} />
+            <Num
+              title="Hardness"
+              name="hardness"
+              value={transport?.hardness ?? 0}
+            />
+            <Num
+              key={pilotSkill}
+              title="Piloting DC"
+              name="dc"
+              min={1}
+              value={transport?.piloting[pilotSkill]}
+            />
+            <Num
+              title="Collision DC"
+              name="collision"
+              min={1}
+              value={transport?.collision}
+            />
           </>
         )}
       </div>
@@ -285,6 +369,10 @@ function choices(s: State, d: Project, action: Action) {
   if (action === "Board") return ["Athletics", "Acrobatics"];
   if (action === "Map the Area") return ["Survival"];
   if (action === "Fortify Camp") return ["Crafting"];
+  if (d.type === "Vehicle" && d.model && d.piloting && vehicles.has(d.model))
+    return [
+      ...new Set([d.piloting, ...Object.keys(vehicles.get(d.model)!.piloting)]),
+    ];
   const first =
     d.type === "Vehicle"
       ? (["Driving Lore", "Piloting Lore"].find((k) => s.progress?.skills[k]) ??
@@ -344,7 +432,19 @@ function Play({ track, action }: { track: Track; action: Action }) {
   const slots = counterSlots(s),
     payment = slots[slot];
   const pilot = d.type === "Vehicle" ? vehicleStats(d) : null;
-  const initial = pilot ? String(action === "Board" ? pilot.ac : pilot.dc) : "";
+  const profile =
+    d.type === "Vehicle" && d.model ? vehicles.get(d.model) : undefined;
+  const dcFor = (check: string) =>
+    profile &&
+    pilot &&
+    d.type === "Vehicle" &&
+    check !== d.piloting &&
+    Object.hasOwn(profile.piloting, check)
+      ? profile.piloting[check] + (pilot.broken ? 5 : 0)
+      : pilot?.dc;
+  const initial = pilot
+    ? String(action === "Board" ? pilot.ac : dcFor(skill))
+    : "";
   const magic =
     counter && payment
       ? castingInfo(
@@ -657,7 +757,8 @@ function Play({ track, action }: { track: Track; action: Action }) {
       {pilot && (
         <small>
           Speed {pilot.speed} ft · AC {pilot.ac} · Collision DC{" "}
-          {pilot.collision} · Piloting DC {pilot.dc}
+          {pilot.collision} {profile && "(" + profile.damage + ")"} · Piloting
+          DC {dcFor(skill)}
           {pilot.broken ? " · Broken, −2 saves" : ""}
         </small>
       )}
@@ -703,6 +804,8 @@ function Play({ track, action }: { track: Track; action: Action }) {
             value={skill}
             onChange={(e) => {
               select(e.target.value);
+              if (profile && action !== "Board")
+                roll.setDC(String(dcFor(e.target.value)));
               roll.changeFace("");
             }}
           >

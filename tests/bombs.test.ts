@@ -14,13 +14,17 @@ import { degrees } from "../packages/domain/dice.ts";
 const fire = bombGuide("Alchemist's fire (moderate)")!;
 test("Every bomb tier separates hit, splash, persistent damage and nearby targets", () => {
   const bombs = stock.filter((item) => bombGuide(item.label));
-  assert.equal(bombs.length, 20);
+  assert.equal(bombs.length, 35);
   assert.equal(bombGuide("Alchemist’s fire"), undefined);
   for (const b of bombs) {
     const bomb = bombGuide(b.label)!;
-    const tier = [1, 3, 11, 17].indexOf(b.level) + 1;
+    const crystal = b.label.startsWith("Crystal Shards");
+    const base = crystal
+      ? [0, 4, 12, 18].indexOf(b.level) + 1
+      : [1, 3, 11, 17].indexOf(b.level) + 1;
+    const tier = base + (crystal ? 2 : 0);
     assert.equal(bomb.splash, tier);
-    assert.equal(bomb.bonus, tier - 1);
+    assert.equal(bomb.bonus, base - 1);
     const results = degrees.map((g) => bombOutcome(bomb, g));
     assert.deepEqual(
       results.map((r) => r.splash),
@@ -239,4 +243,25 @@ test("A second class can grant Bomber options and automatic potency replaces ite
     adjustment: { targets: ["Strike damage"], amount: -1, type: "status" },
   });
   assert.equal(bombAttack(s, fire).direct, "2d8 − 1");
+});
+test("Additional bomb families separate poison, bleed, fear and vitality effects", () => {
+  assert.equal(
+    bombOutcome(bombGuide("Blight Bomb (Greater)")!, "Critical success")
+      .persistent?.formula,
+    "6d4",
+  );
+  assert.equal(
+    bombOutcome(bombGuide("Crystal Shards (Moderate)")!, "Success").persistent
+      ?.label,
+    "bleed",
+  );
+  assert.equal(
+    bombOutcome(bombGuide("Ghost Charge (Major)")!, "Success").effect?.value,
+    2,
+  );
+  assert.equal(
+    bombOutcome(bombGuide("Dread Ampoule (Lesser)")!, "Critical success").effect
+      ?.label,
+    "Frightened",
+  );
 });

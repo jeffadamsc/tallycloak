@@ -98,7 +98,9 @@ export function profileDefaults(s: State): Profile {
   const dark =
     (low && enhanceSight.has(p.heritage)) ||
     ["Dwarf", "Goblin", "Orc", "Hobgoblin", "Kobold"].includes(ancestry) ||
-    ["Cavern Elf", "Umbral Gnome"].includes(p.heritage);
+    ["Cavern Elf", "Umbral Gnome", "Deep Rat", "Cave Kholo"].includes(
+      p.heritage,
+    );
   const improved =
     low ||
     mixed.has(p.heritage) ||
@@ -110,6 +112,8 @@ export function profileDefaults(s: State): Profile {
     ["Forge Dwarf", "Fire"],
     ["Strong-Blooded Dwarf", "Poison"],
     ["Arctic Elf", "Cold"],
+    ["Snow Rat", "Cold"],
+    ["Winter Kholo", "Cold"],
   ]).get(p.heritage);
   return {
     ...(versatile.has(p.heritage)
@@ -137,22 +141,34 @@ export function profileDefaults(s: State): Profile {
         }
       : {}),
     ...(p.heritage === "Undine" ? { specials: "Swim 10 ft" } : {}),
-    size: [
-      "Halfling",
-      "Gnome",
-      "Goblin",
-      "Leshy",
-      "Kobold",
-      "Ratfolk",
-      "Tripkee",
-    ].includes(ancestry)
-      ? "Small"
-      : "Medium",
-    senses: dark
-      ? "Darkvision"
-      : improved
-        ? "Low-light vision"
-        : "Normal vision",
+    ...(["Tunnelflood Kobold", "Riverside Tripkee", "Wavediver Tengu"].includes(
+      p.heritage,
+    )
+      ? { specials: "Swim 15 ft" }
+      : {}),
+    size:
+      p.heritage === "Ant Kholo"
+        ? "Small"
+        : [
+              "Halfling",
+              "Gnome",
+              "Goblin",
+              "Leshy",
+              "Kobold",
+              "Ratfolk",
+              "Tripkee",
+            ].includes(ancestry)
+          ? "Small"
+          : "Medium",
+    senses:
+      p.background === "Feral Child"
+        ? (dark || improved ? "Darkvision" : "Low-light vision") +
+          ", imprecise scent 30 ft"
+        : dark
+          ? "Darkvision"
+          : improved
+            ? "Low-light vision"
+            : "Normal vision",
     languages: languages.join(", "),
     ...(d.deity ? { deity: d.deity } : {}),
   };

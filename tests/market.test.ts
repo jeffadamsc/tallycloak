@@ -471,3 +471,57 @@ test("Packed equipment, worn armor and spent investments protect the daily loado
     /Coin limit/,
   );
 });
+test("Core equipment uses linked prices, independent daily charges and single-use doses", () => {
+  const ring = { id: "Fire-Jump Ring", quantity: 1, mode: "list" as const };
+  const item = quote(ring).item;
+  assert.equal(item.price, 94000);
+  assert.deepEqual(item.charges, { current: 1, max: 1, daily: true });
+  assert.throws(() => quote({ ...ring, quantity: 2 }), /individually/);
+  const s = { ...structuredClone(sample), items: [item] };
+  const used = act(s, [{ kind: "activate", index: 0, amount: 1 }]).state;
+  assert.equal(used.items[0].charges?.current, 0);
+  assert.throws(() => act(used, [{ kind: "activate", index: 0, amount: 1 }]));
+  const dose = quote({
+    ...ring,
+    id: "Quicksilver Mutagen (Lesser)",
+    quantity: 2,
+  }).item;
+  assert.equal(dose.price, 400);
+  assert.equal(
+    act({ ...s, items: [dose] }, [{ kind: "use", index: 0 }]).state.items[0]
+      .quantity,
+    1,
+  );
+});
+
+import { craftFeat } from "../packages/domain/downtime.ts";
+test("A specialty wand cannot be redirected to another spell and crafting uses the stock traits", () => {
+  const wand = {
+    id: "Wand of Crackling Lightning (3rd-Rank Spell)",
+    quantity: 1,
+    mode: "list" as const,
+  };
+  assert.throws(
+    () => quote({ ...wand, description: "Fireball" }),
+    /fixed spell/,
+  );
+  assert.equal(
+    craftFeat({ label: wand.id, category: "Wands" }),
+    "Magical Crafting",
+  );
+  assert.equal(
+    craftFeat({
+      label: "Quicksilver Mutagen (Lesser)",
+      category: "Consumables",
+    }),
+    "Alchemical Crafting",
+  );
+  assert.equal(
+    craftFeat({ label: "Alarm Snare", category: "Consumables" }),
+    "Snare Crafting",
+  );
+  assert.equal(
+    craftFeat({ label: "Beverages (Mug of Ale)", category: "Services" }),
+    undefined,
+  );
+});

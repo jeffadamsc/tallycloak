@@ -5,10 +5,21 @@ import { optionsFor } from "../content/options.ts";
 import type { State, Spell } from "./model.ts";
 import type { Diff } from "./market.ts";
 
+export const focusSpell = (label: string) => {
+  const spell = bySpellName.get(
+    label.trim().replaceAll("’", "'").toLowerCase(),
+  );
+  return spell?.focus ? spell : undefined;
+};
+export function effectiveRank(s: State, x: Spell, rank = x.rank) {
+  return !rank || focusSpell(x.label) ? Math.ceil(s.build.level / 2) : rank;
+}
 export function rememberSpell(
   s: State,
   entry: { label: string; source: string; rank: number },
 ) {
+  if (focusSpell(entry.label))
+    throw Error("A focus spell cannot go in a spellbook.");
   const book = (s.spellbook ??= []);
   if (
     book.some(
@@ -210,6 +221,23 @@ export function canAmp(s: State, x: Spell) {
   );
 }
 export function validateSpell(s: State, x: Spell) {
+  const focus = focusSpell(x.label);
+  if (focus) {
+    if (Math.ceil(s.build.level / 2) < (focus.minimum || focus.rank || 1))
+      throw Error("The spell's minimum rank exceeds your casting rank.");
+    if (
+      x.prepared ||
+      (focus.rank
+        ? !s.pools.some((p) => p.label === x.cost && p.recovery === "Refocus")
+        : !!x.cost)
+    )
+      throw Error(
+        focus.rank
+          ? "Choose a Focus Point pool with Refocus recovery."
+          : "Focus cantrips are at will.",
+      );
+    return;
+  }
   s = spellSource(s, x);
   if (s.progress?.source !== "guided" || !x.cost) return;
   const rank = x.cost.match(/ · Rank (\d+)$/);

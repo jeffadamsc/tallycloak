@@ -204,3 +204,30 @@ test("Grouped heritage choices preserve the section labels and select a versatil
   await expect(field).toHaveValue("Aiuvarin");
   await expect(menu).toBeHidden();
 });
+
+test("Menu fallback · reference choices still track resizing when observer APIs are unavailable", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, "ResizeObserver");
+    Reflect.deleteProperty(window, "IntersectionObserver");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Reference", exact: true }).click();
+  const field = page.getByRole("combobox", { name: "Filter by kind" });
+  const menu = page.getByRole("listbox");
+  await activate(field);
+  await expectAnchored(field, menu);
+  const size = page.viewportSize()!;
+  await page.setViewportSize({
+    width: size.width + 32,
+    height: size.height - 100,
+  });
+  await expect(async () => expectAnchored(field, menu)).toPass({
+    timeout: 3000,
+  });
+  await field.press("End");
+  await field.press("Enter");
+  await expect(menu).toBeHidden();
+  await expect(field).not.toHaveValue("");
+});

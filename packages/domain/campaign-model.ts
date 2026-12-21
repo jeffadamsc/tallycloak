@@ -18,6 +18,8 @@ const followers = count.max(2400);
 const points = { goal: pos, points: z.number().int().min(-99999).max(99999) };
 const obstacle = { ...points, obstacle: pos };
 const vehicle = {
+  model: name.optional(),
+  piloting: name.optional(),
   speed,
   ac: pos,
   hp: pos,

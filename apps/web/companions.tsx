@@ -10,6 +10,9 @@ import {
   familiarStats,
   abilitiesOf,
   abilityOptions,
+  familiarLoad,
+  forms,
+  abilityRules,
   type Pet,
 } from "../../packages/domain/companions.ts";
 import { plus, type State } from "../../packages/domain/model.ts";
@@ -17,38 +20,96 @@ import { useApp, Card, Button } from "./shared.tsx";
 
 export function FamiliarPicks({ s }: { s: State }) {
   const [text, setText] = useState(s.familiar?.abilities ?? "");
+  const [form, choose] = useState(s.familiar?.form ?? "");
+  const [search, filter] = useState("");
+  const load = familiarLoad(s, { form, abilities: text });
   const picks = abilitiesOf(text),
     { limit } = familiarStats(s);
   return (
     <>
+      <label>
+        Specific familiar
+        <Select
+          value={form}
+          name="form"
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value="">Standard familiar</option>
+          {[...forms].map(([label]) => (
+            <option key={label} value={label}>
+              {label} · {familiarLoad(s, { form: label, abilities: "" }).cost}{" "}
+              abilities
+            </option>
+          ))}
+        </Select>
+      </label>
+      {load.form && (
+        <div className="actionbrief">
+          <b>
+            {form} · uses {load.cost} of {limit} abilities
+          </b>
+          <small>Included · {load.form.grants}</small>
+          <small>
+            Special · {load.form.special}
+            {form === "Spellslime" && " · Requires spell slots"}
+          </small>
+          <a
+            href={
+              "https://2e.aonprd.com/Familiars.aspx?ID=" +
+              load.form.id +
+              "&Specific=true"
+            }
+            target="_blank"
+            rel="noreferrer"
+          >
+            Check familiar rules ↗
+          </a>
+        </div>
+      )}
       <div className="planheading">
         <h3>
-          Daily abilities · {picks.length}/{limit}
+          Daily abilities · {load.used}/{limit}
         </h3>
       </div>
       {s.build.role === "Witch" && (
         <small>Your patron ability is separate from these choices.</small>
       )}
+      <label>
+        Find ability
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => filter(e.target.value)}
+          placeholder="Search familiar or master abilities"
+        />
+      </label>
       <div className="petchoices">
-        {abilityOptions.map((k) => {
-          const checked = picks.includes(k);
-          return (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={checked}
-              onClick={() =>
-                setText(
-                  (checked ? picks.filter((x) => x !== k) : [...picks, k]).join(
-                    ", ",
-                  ),
-                )
-              }
-            >
-              {k}
-            </button>
-          );
-        })}
+        {abilityOptions
+          .filter(
+            (k) =>
+              !load.grants.includes(k) &&
+              k.toLowerCase().includes(search.toLowerCase()),
+          )
+          .map((k) => {
+            const checked = picks.includes(k);
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={checked}
+                onClick={() =>
+                  setText(
+                    (checked
+                      ? picks.filter((x) => x !== k)
+                      : [...picks, k]
+                    ).join(", "),
+                  )
+                }
+              >
+                {k}
+              </button>
+            );
+          })}
       </div>
       <label>
         Selected abilities
@@ -63,7 +124,24 @@ export function FamiliarPicks({ s }: { s: State }) {
         Separate abilities with commas. Keep innate abilities and check
         prerequisites with the GM.
       </small>
-      {picks.length > limit && (
+      {load.names.map((name, i) => {
+        const rule = abilityRules.get(name.split(" (")[0]);
+        return (
+          rule && (
+            <small key={i}>
+              {rule.master ? "Master" : "Familiar"} ·{" "}
+              <a
+                target="_blank"
+                rel="noreferrer"
+                href={"https://2e.aonprd.com/Familiars.aspx?ID=" + rule.id}
+              >
+                {name} ↗
+              </a>
+            </small>
+          )
+        );
+      })}
+      {load.used > limit && (
         <small role="alert">
           Above the usual limit. Confirm a GM override before saving.
         </small>
@@ -90,6 +168,14 @@ function Numbers({ data }: { data: ReturnType<typeof sheet> }) {
           </div>
         </>
       )}
+      {data.support && (
+        <small>
+          <a href={data.source} target="_blank" rel="noreferrer">
+            Support ↗
+          </a>{" "}
+          · Until your next turn, within reach. {data.support}
+        </small>
+      )}
       {data.maneuver && <small>Advanced maneuver · {data.maneuver}</small>}
     </>
   );
@@ -99,7 +185,8 @@ export function Companions() {
     s = v.state,
     list = companions(s),
     f = s.familiar,
-    stats = familiarStats(s);
+    stats = familiarStats(s),
+    load = f && familiarLoad(s, f);
   return (
     <div className="sheetbuild">
       <div className="planheading">
@@ -233,10 +320,14 @@ export function Companions() {
               </small>
               <b>Perception, Acrobatics and Stealth {plus(stats.check)}</b>
               <small>
-                Selected abilities · {abilitiesOf(f.abilities).length}/
-                {stats.limit}
+                Selected abilities · {load!.used}/{stats.limit}
                 {s.build.role === "Witch" ? " plus patron ability" : ""}
               </small>
+              {load?.form && (
+                <small>
+                  {f.form} · {load.form.grants} · {load.form.special}
+                </small>
+              )}
               <div>{f.abilities || "Choose daily abilities"}</div>
               <p>{f.notes}</p>
             </div>

@@ -1,4 +1,45 @@
 export const featPrompts: Record<string, string> = {
+  "Blessed Spell":
+    "Cast a qualifying spell on one ally next. Use its rank and DC to counteract a condition covered by Mercy.",
+  "Cadence Call":
+    "Allies in your aura can take a quickened Stride on their next turn. Anyone who does becomes slowed 1 for the following turn.",
+  "Cavalier’s Charge":
+    "Command your mount to Stride twice. Strike during the ride with +1 circumstance, in reach or within the first range increment.",
+  "Clear the Way":
+    "Shove each target separately at your current attack penalty. Update it afterward. Stride half Speed without reactions from foes you pushed.",
+  "Crossbow Terror":
+    "Reload a crossbow, then Demoralize. A crossbow hit this turn adds +2 circumstance to Intimidation.",
+  "Disarming Block":
+    "After Shield Blocking a melee weapon, attempt to Disarm it. No free hand needed.",
+  "Doctor’s Visitation":
+    "Stride, then choose Battle Medicine or Treat Poison for one action total. Spend two instead for Administer First Aid or a known Treat Condition.",
+  "Dodge Away":
+    "Against a visible attack while you can defend yourself, gain +1 circumstance to AC. On a miss you may Step, up to 10 feet at master Acrobatics.",
+  "Dread Marshal Stance":
+    "Roll Intimidation against an easy DC for your level. Success grants aura damage and frightened 1 on critical Strikes. Wait a minute on critical failure.",
+  "Inspiring Marshal Stance":
+    "Roll Diplomacy against an easy DC for your level. Success adds +1 status to attacks and mental saves in the aura. Wait a minute on critical failure.",
+  "Quick Shot": "Draw a ready bow or crossbow and make a Strike with it.",
+  Resuscitate:
+    "Use healer’s tools within 3 rounds of death. DC 40 Medicine can restore life and increase wounded by 1. The target is immune for a day.",
+  "Shoving Sweep":
+    "While wielding a melee weapon in both hands, Shove a moving enemy as it leaves a square. A critical success interrupts movement.",
+  "Snap Out of It!":
+    "An ally in your aura rerolls Will at +1 circumstance to end a qualifying short mental effect. They are immune to this aid for 10 minutes.",
+  "Treat Condition":
+    "Treat clumsy, enfeebled or sickened with Medicine and healer’s tools. Reduce by 1 on success or 2 on critical success. Increase by 1 on critical failure.",
+  "Tumbling Opportunist":
+    "After moving through a foe using Tumble Through or Tumbling Strike, Trip them with Acrobatics or Athletics.",
+  "Tumbling Strike":
+    "Roll Acrobatics against the adjacent foe’s Reflex DC. On success pass through and Strike, with off-guard on critical success. On failure Strike in place. On critical failure do neither.",
+  "To Battle!":
+    "Choose an ally in your aura with a reaction. They use it to Stride if you spend one action or Strike if you spend two.",
+  "Warding Sign":
+    "Before rolling against magic, gain +2 circumstance on the save, or +3 against a curse.",
+  "Fey's Fortune":
+    "Before a skill check, roll twice and keep the higher result. This is a fortune effect.",
+  "Toxic Skin":
+    "When touched, release poison. Roll 1d4 per two levels rounded up, basic Fortitude against the higher of class DC and spell DC.",
   "Double Slice":
     "Strike the same foe with each melee weapon at your current attack penalty. Second weapon takes −2 unless agile. Apply precision once and combine damage against defenses.",
   "Vicious Swing":

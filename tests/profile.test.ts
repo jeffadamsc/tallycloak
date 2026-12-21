@@ -29,3 +29,102 @@ test("Languages and deities survive custom ancestry and manual profile overrides
     suggestedLanguages(manual.build.ancestry)[0],
   );
 });
+import { assemble, recommend } from "../packages/domain/planner.ts";
+import { actionList } from "../packages/domain/play.ts";
+import { hasFeat } from "../packages/domain/feat-rules.ts";
+import { heritageNote } from "../packages/content/heritages.ts";
+import { strikes } from "../packages/domain/strikes.ts";
+test("Core heritages affect guided training, HP, natural attacks, defenses, senses and innate magic", () => {
+  const make = (ancestry: string, heritage: string) =>
+    assemble(
+      recommend({ ancestry, heritage, role: "Fighter", name: "Kip" }),
+      [],
+    );
+  const tripkee = make("Tripkee", "Poisonhide Tripkee");
+  assert.ok(hasFeat(tripkee, "Toxic Skin"));
+  assert.match(heritageNote(tripkee.progress!.heritage), /Fortitude/);
+  const reaction = actionList(tripkee).find((x) => x.name === "Toxic Skin");
+  assert.equal(reaction?.cost, -1);
+  assert.equal(reaction?.frequency, 3600);
+  const tengu = make("Tengu", "Mountainkeeper Tengu");
+  assert.ok(
+    tengu.spells.some(
+      (x) =>
+        x.label === "Vitality Lash" &&
+        x.cost === null &&
+        x.source.includes("Primal"),
+    ),
+  );
+  assert.ok(!hasFeat(tengu, "Toxic Skin"));
+  const ant = make("Kholo", "Ant Kholo");
+  assert.equal(sheetProfile(ant).size, "Small");
+  assert.equal(ant.progress!.skills.Deception, 1);
+  assert.equal(sheetProfile(make("Kholo", "Cave Kholo")).senses, "Darkvision");
+  assert.equal(sheetProfile(make("Ratfolk", "Snow Rat")).resistances, "Cold 1");
+  assert.equal(
+    sheetProfile(make("Tengu", "Wavediver Tengu")).specials,
+    "Swim 15 ft",
+  );
+  assert.equal(
+    make("Kobold", "Dragonscaled Kobold").hp -
+      make("Kobold", "Cavernstalker Kobold").hp,
+    4,
+  );
+  assert.ok(
+    strikes(make("Tengu", "Taloned Tengu")).some((x) => x.name === "Talons"),
+  );
+  assert.equal(
+    strikes(make("Tengu", "Dogtooth Tengu")).find((x) => x.name === "Beak")!
+      .traits.deadly,
+    8,
+  );
+  assert.ok(
+    make("Catfolk", "Liminal Catfolk").spells.some(
+      (x) => x.label === "Detect Magic" && x.cost === null,
+    ),
+  );
+  assert.ok(
+    make("Hobgoblin", "Shortshanks Hobgoblin").progress!.feats.some(
+      (f) => f.label === "Ride",
+    ),
+  );
+});
+test("Unusual backgrounds preserve their own boost, skill, lore and spell rules", () => {
+  const create = (background: string) =>
+    assemble(recommend({ background, role: "Wizard", name: "Nyx" }), []);
+  const feral = create("Feral Child");
+  assert.equal(feral.progress!.allocation!.backgroundBoosts.length, 1);
+  assert.ok(feral.progress!.skills.Survival && feral.progress!.skills.Nature);
+  assert.match(sheetProfile(feral).senses!, /scent/);
+  assert.equal(
+    create("Amnesiac").progress!.allocation!.backgroundBoosts.length,
+    3,
+  );
+  assert.ok(create("Blessed").spells.some((x) => x.label === "Guidance"));
+  assert.ok(
+    create("Returned").progress!.feats.some((x) => x.label === "Diehard"),
+  );
+  assert.ok(create("Cursed").progress!.skills["Curse Lore"]);
+  assert.ok(create("Feybound").progress!.skills["Fey Lore"]);
+  assert.equal(create("Haunted").progress!.skills.Occultism, 1);
+  assert.equal(create("Royalty").progress!.skills.Society, 1);
+  assert.match(
+    create("Raised by Belief").progress!.feats[0].label,
+    /Assurance/,
+  );
+});
+
+import { propose, nextLevel } from "../packages/domain/planner.ts";
+test("Returned characters advance their Boneyard Lore automatically", () => {
+  let s = assemble(
+    recommend({ background: "Returned", role: "Wizard", name: "Mika" }),
+    [],
+  );
+  for (let level = 1; level <= 15; level++) {
+    if (level > 1) s = nextLevel(s, propose(s));
+    assert.equal(
+      s.progress!.skills["Boneyard Lore"],
+      level >= 15 ? 4 : level >= 7 ? 3 : level >= 3 ? 2 : 1,
+    );
+  }
+});

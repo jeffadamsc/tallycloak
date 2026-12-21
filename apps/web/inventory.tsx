@@ -467,14 +467,20 @@ export function SpellItem({
 }) {
   const item = stockByName.get(id);
   if (!item || !["Wands", "Scrolls"].includes(item.category)) return null;
-  const rank = Number(id.match(/rank (\d+)$/)?.[1]) || 10;
+  if (item.spell)
+    return (
+      <small>
+        Rank {item.wandRank} · {item.spell}
+      </small>
+    );
+  const rank = item.wandRank || Number(id.match(/rank (\d+)$/)?.[1]) || 10;
   return (
     <label>
       {title}
       <SuggestInput
         placeholder="Spell name"
         choices={spellList
-          .filter((x) => x.rank > 0 && x.rank <= rank)
+          .filter((x) => !x.focus && x.rank > 0 && x.rank <= rank)
           .map((x) => ({ label: x.label, detail: "Rank " + x.rank }))}
         aria-label={title}
         required
@@ -717,6 +723,7 @@ function Shop({ custom }: { custom: boolean }) {
                   onClick={() => {
                     const i = cart.findIndex(
                       (x) =>
+                        !p.daily &&
                         p.category !== "Wands" &&
                         p.category !== "Staves" &&
                         x.id === p.label &&
@@ -741,6 +748,7 @@ function Shop({ custom }: { custom: boolean }) {
                     <small>
                       {p.category} · Level {p.level} · Bulk{" "}
                       {p.bulk === 1 ? "L" : p.bulk / 10}
+                      {p.daily ? " · " + p.daily + "/day" : ""}
                     </small>
                   </div>
                   <span>{moneyText(p.price)}</span>
@@ -770,6 +778,9 @@ function Shop({ custom }: { custom: boolean }) {
                     click={() => setCart(cart.filter((_, j) => i !== j))}
                   />
                 </div>
+                {stockByName.get(line.id)?.detail && (
+                  <small>{stockByName.get(line.id)?.detail}</small>
+                )}
                 <SpellItem
                   id={line.id}
                   title="Spell name"

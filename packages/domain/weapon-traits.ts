@@ -1,3 +1,4 @@
+import { coreWeapons } from "../content/core-weapons.ts";
 // Mechanical options are keyed by catalog identity so renaming gear doesn't change a Strike.
 export type WeaponTraits = {
   range?: number;
@@ -23,6 +24,8 @@ const P = ["piercing"],
   S = ["slashing"];
 const pistol = { concussive: true, fatal: 8 };
 export const traits: Record<string, WeaponTraits> = {
+  ...Object.fromEntries(coreWeapons.map((x) => [x.label, x])),
+  Talons: { versatile: P },
   Seedpod: { range: 30 },
   Fist: { nonlethal: true },
   "Crane wing": { nonlethal: true },
@@ -92,6 +95,7 @@ export const traits: Record<string, WeaponTraits> = {
   "Hand cannon": { range: 30, versatile: ["bludgeoning", "slashing"] },
 };
 export const twoHandedMelee = new Set([
+  ...coreWeapons.filter((x) => x.twoHands).map((x) => x.label),
   "Greatsword",
   "Greatpick",
   "Bo staff",
@@ -126,6 +130,7 @@ export type StrikeOptions = {
   breath?: string;
   stratagem?: boolean;
   mightyRage?: boolean;
+  witnessedSpell?: boolean;
   distance?: number;
   surface?: boolean;
   thrown?: boolean;

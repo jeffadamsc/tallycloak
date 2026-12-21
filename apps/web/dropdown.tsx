@@ -72,12 +72,18 @@ function Listbox({
       if (event.target !== field && !list.contains(event.target as Node))
         close();
     };
-    const resize = new ResizeObserver(() => position());
-    resize.observe(field);
-    const visibility = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) close();
-    });
-    visibility.observe(field);
+    const resize =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(() => position());
+    resize?.observe(field);
+    const visibility =
+      typeof IntersectionObserver === "undefined"
+        ? undefined
+        : new IntersectionObserver(([entry]) => {
+            if (!entry.isIntersecting) close();
+          });
+    visibility?.observe(field);
     document.addEventListener("pointerdown", dismiss, true);
     document.addEventListener("focusin", dismiss, true);
     window.addEventListener("scroll", position, true);
@@ -85,8 +91,8 @@ function Listbox({
     window.visualViewport?.addEventListener("resize", position);
     window.visualViewport?.addEventListener("scroll", position);
     return () => {
-      resize.disconnect();
-      visibility.disconnect();
+      resize?.disconnect();
+      visibility?.disconnect();
       document.removeEventListener("pointerdown", dismiss, true);
       document.removeEventListener("focusin", dismiss, true);
       window.removeEventListener("scroll", position, true);

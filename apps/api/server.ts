@@ -16,13 +16,13 @@ import {
 } from "../../packages/importers/pathbuilder.ts";
 import { batch } from "../../packages/domain/model.ts";
 import { rangerSample } from "../../packages/test-fixtures/ranger.ts";
-import { Catalog } from "../../packages/content/catalog.ts";
+import { PlayerCatalog } from "../../packages/storage/reference.ts";
 import { ask, ollama } from "../../packages/ai/assistant.ts";
 const port = Number(process.env.PORT ?? 4173);
 const host = "127.0.0.1:" + port;
 mkdirSync(".data", { recursive: true, mode: 0o700 });
 const store = new Store(process.env.WAYFINDER_DB || ".data/wayfinder.sqlite");
-const catalog = new Catalog(store.db);
+const catalog = new PlayerCatalog(store.db);
 const packRequest = packStore(store, catalog);
 export function ensureStarter(store: Store) {
   const saves = store.roster();

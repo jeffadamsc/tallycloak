@@ -1,3 +1,4 @@
+import { spellResistance } from "./instinct.ts";
 import { formStats } from "../content/spell-guides.ts";
 import type { State } from "./model.ts";
 import { active } from "./turn.ts";
@@ -13,6 +14,8 @@ export function damageProfile(s: State) {
   ) {
     p[key] = [p[key], value].filter(Boolean).join(", ");
   }
+  const raging = spellResistance(s);
+  if (raging) add("resistances", "chosen tradition " + raging);
   for (const { label } of s.progress?.feats ?? []) {
     if (label === "Poison Resistance")
       add("resistances", "poison " + Math.floor(s.build.level / 2));

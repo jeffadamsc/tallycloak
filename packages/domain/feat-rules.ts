@@ -1,3 +1,5 @@
+import { instinctOf, superstition, healFromRage } from "./instinct.ts";
+import { coreFeat } from "../content/core-feats.ts";
 import { proficiency } from "./builder.ts";
 import type { State } from "./model.ts";
 import { validSkill } from "./progression.ts";
@@ -42,6 +44,8 @@ export const mythicCost = new Set([
 export function hasFeat(s: State, name: string) {
   const selected = grantedActions.get(name)?.parent ?? name;
   return (
+    (selected === "Toxic Skin" &&
+      s.progress?.heritage === "Poisonhide Tripkee") ||
     !!s.progress?.feats.some((f) => f.label === selected) ||
     mythicSelections(s).includes(name)
   );
@@ -63,7 +67,23 @@ export function assurance(s: State, skill: string) {
   return proficiency(s.build.level, currentSkillRank(s, skill), p);
 }
 
+export const featCosts = new Map<string, number[]>([
+  ["One-Inch Punch", [2, 3]],
+  ["Furious Sprint", [2, 3]],
+  ["Doctor’s Visitation", [1, 2]],
+  ["To Battle!", [1, 2]],
+]);
 const checks: Record<string, string> = {
+  "Clear the Way": "Athletics",
+  "Disarming Block": "Athletics",
+  "Shoving Sweep": "Athletics",
+  "Dread Marshal Stance": "Intimidation",
+  "Crossbow Terror": "Intimidation",
+  "Inspiring Marshal Stance": "Diplomacy",
+  Resuscitate: "Medicine",
+  "Treat Condition": "Medicine",
+  "Tumbling Opportunist": "Acrobatics",
+  "Tumbling Strike": "Acrobatics",
   "Empathetic Plea": "Diplomacy",
   "Threatening Approach": "Intimidation",
   "Stages of Fate": "Religion",
@@ -110,7 +130,12 @@ export const featDC: Record<string, string> = {
   Tamper: "Target Reflex DC",
   "Divine Disharmony": "Target Will DC",
 };
-export function featReminder(name: string) {
+export function featReminder(name: string): string | undefined {
+  if (
+    !name.startsWith("Assurance (") &&
+    / \((?:Archer|Martial Artist|Bastion|Mauler)\)$/.test(name)
+  )
+    return featReminder(name.split(" (")[0]);
   return (
     grantedActions.get(name)?.hint ??
     featPrompts[
@@ -119,6 +144,7 @@ export function featReminder(name: string) {
     heritageBenefits[name] ??
     casterBenefits[name] ??
     martialBenefits[name] ??
+    coreFeat(name)?.hint ??
     (name.startsWith("Assurance (")
       ? "Use a fixed skill result of 10 + proficiency. Ignore penalties, bonuses and attributes."
       : undefined)
@@ -142,9 +168,7 @@ export function featActivity(s: State, name: string): Activity | undefined {
     timed ?? (rule.traits.includes("Triggered") ? "Triggered free" : undefined);
   const hint =
     featReminder(name) ??
-    (benefit
-      ? "A benefit or separate grant. See the individual feat for its requirements."
-      : "Check the linked feat for its trigger and target.");
+    "Check the individual feat for requirements, triggers and granted abilities.";
   return {
     name,
     cost: rule.cost ?? 0,
@@ -188,6 +212,11 @@ export function limitText(seconds: number) {
 export function featRestriction(s: State, name: string) {
   const rule = featFact(name);
   const has = (label: string) => s.effects.some((e) => e.label === label);
+  if (
+    coreFeat(name)?.requires?.toLowerCase() === "superstition instinct" &&
+    !superstition(s)
+  )
+    return "Requires the Superstition instinct and an intact anathema";
   if (enterRage(s, name)) {
     if (has("Fatigued")) return "Fatigued · cannot Rage";
     if (has("Rage")) return "Already raging";
@@ -300,7 +329,11 @@ export function recordFeat(
       !rule.traits.some((t) => t === "Exploration" || t === "Downtime")
     )
       throw Error("This feat is a benefit, not a separate action.");
-    if (!ready && op.cost !== (rule.cost ?? 0))
+    if (
+      !ready &&
+      op.cost !== (rule.cost ?? 0) &&
+      !featCosts.get(label)?.includes(op.cost)
+    )
       throw Error("Use the listed feat cost.");
   }
   if (op.detail !== "Disrupted") {
@@ -337,6 +370,13 @@ export function recordFeat(
     const points = s.pools.find((p) => p.label === "Mythic Points")!;
     diff(points.label, points.current, points.current - 1);
     points.current--;
+  }
+  if (label === "Surging Focus" && op.detail !== "Disrupted") {
+    const pool = s.pools.find((x) => x.label === "Focus Points");
+    if (pool && pool.current < pool.max) {
+      diff(pool.label, pool.current, pool.current + 1);
+      pool.current++;
+    }
   }
   const seconds = featDuration(s, label);
   if (seconds) {
@@ -438,13 +478,10 @@ const enterRage = (s: State, name: string) =>
     (name === "Wounded Rage" && hasFeat(s, name)));
 export function rageOption(s: State, name: string) {
   if (!enterRage(s, name)) return;
-  const path =
-    s.build.role === "Barbarian"
-      ? s.progress?.path
-      : s.progress?.origin?.dual?.path;
+  const path = instinctOf(s);
   const index = s.build.level >= 15 ? 2 : s.build.level >= 7 ? 1 : 0;
   const amount = [3, 7, 13][index];
-  if (path === "Fury") return { amount };
+  if (path === "Fury" || superstition(s)) return { amount };
   if (path === "Dragon")
     return { amount: [4, 8, 16][index], choice: "Use dragon breath damage" };
   if (path === "Spirit") return { amount, choice: "Deal spirit damage" };
@@ -527,5 +564,6 @@ function applyGrant(
     diff("Temporary HP", s.temp, amount);
     s.temp = amount;
     s.tempSource = source;
+    if (rage) healFromRage(s, amount, diff);
   }
 }

@@ -252,6 +252,15 @@ test("Every Player Core ritual displays its skills, secondary checks and partici
     await expect(
       dialog.getByRole("combobox", { name: / result$/ }),
     ).toHaveCount(r.assists.length);
+    if (r.id === 144) {
+      await click("Add traveler");
+      await dialog.getByLabel("Traveler 2 level").fill("3");
+      await click("Remove traveler");
+      await expect(dialog.getByLabel("Traveler 2 level")).toHaveCount(0);
+    }
+    if (r.id === 149) await dialog.getByLabel("Bonded participants").fill("4");
+    if (r.id === 155)
+      await dialog.getByLabel("Helper at destination").selectOption("1");
     if (r.id === 108) await dialog.getByLabel("Retry after failure").check();
     if (r.id === 119)
       await dialog.getByLabel("Helper at destination").selectOption("1");

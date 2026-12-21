@@ -137,7 +137,7 @@ for (let start = 0; start < spellList.length; start += 45) {
         .click();
       const dialog = page.getByRole("dialog");
       const field = dialog.getByLabel("Spell or effect");
-      for (const { label, rank } of group) {
+      for (const { label, rank, minimum } of group) {
         const rule = spellRules.get(label.toLowerCase())!;
         await field.fill(label);
         await expect(dialog.locator("a.rulesource"), label).toHaveAttribute(
@@ -170,7 +170,7 @@ for (let start = 0; start < spellList.length; start += 45) {
           await expect(
             dialog.locator(".incomingsearch select").first(),
             label,
-          ).toHaveValue(String(rank || 1));
+          ).toHaveValue(String(minimum || rank || 1));
         if (rule.variable)
           await expect(
             dialog

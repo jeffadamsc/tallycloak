@@ -61,7 +61,7 @@ import { strikes, ammoOptions } from "./strikes.ts";
 import { prepareStaff, staffCast } from "./staves.ts";
 import { hasClass } from "./dual.ts";
 import { conditions, conditionTitle, conditionValue } from "../content/play.ts";
-import { updatePet, abilitiesOf, familiarStats } from "./companions.ts";
+import { updatePet, familiarLoad, familiarStats } from "./companions.ts";
 import { fields, titles as fieldNames } from "./profile.ts";
 import { stockByName } from "../content/gear.ts";
 import {
@@ -72,6 +72,8 @@ import {
   canAmp,
   validateSpell,
   rememberSpell,
+  focusSpell,
+  effectiveRank,
 } from "./spells.ts";
 import { nextLevel, rebuild } from "./planner.ts";
 import { skillKey, type Attribute } from "../content/creation.ts";
@@ -1524,7 +1526,16 @@ export function act(previous: State, input: Op[]): Result {
               "Select the same rank for the slot and prepared spell.",
             );
         }
-        s.spells.push({ ...o.spell });
+        s.spells.push({
+          ...o.spell,
+          ...(focusSpell(o.spell.label)
+            ? {
+                rank: focusSpell(o.spell.label)!.rank
+                  ? effectiveRank(s, o.spell)
+                  : 0,
+              }
+            : {}),
+        });
         diff(o.spell.label, null, o.spell.source);
         titles.push("Added spell");
         break;
@@ -1569,11 +1580,7 @@ export function act(previous: State, input: Op[]): Result {
         const cost = o.amp ? "Focus Points" : castCost(s, sp, rank);
         if (cost) resource(cost, -1);
         if (sp.prepared) sp.spent = true;
-        diff(
-          sp.label,
-          sp.source,
-          "Cast · rank " + (rank || Math.ceil(s.build.level / 2)),
-        );
+        diff(sp.label, sp.source, "Cast · rank " + effectiveRank(s, sp, rank));
         titles.push((o.amp ? "Amped " : "Cast ") + sp.label);
         warnings.push(
           "Confirm the source, rank and any additional targets or effects.",
@@ -1582,12 +1589,12 @@ export function act(previous: State, input: Op[]): Result {
       }
       case "familiar": {
         const f = o.familiar;
-        const names = abilitiesOf(f.abilities);
+        const { names, used } = familiarLoad(s, f);
         const limit = familiarStats(s).limit;
-        if (names.length > limit)
+        if (used > limit)
           warnings.push(
             "GM override · " +
-              names.length +
+              used +
               " familiar choices exceed the usual " +
               limit +
               ". Check extra slots and innate abilities.",
@@ -1599,6 +1606,8 @@ export function act(previous: State, input: Op[]): Result {
         diff("Familiar", s.familiar?.name, f.name);
         diff("Familiar HP", s.familiar?.hp, f.hp);
         diff("Familiar maximum", s.familiar?.max, f.max);
+        if (f.form || s.familiar?.form)
+          diff("Specific familiar", s.familiar?.form ?? null, f.form ?? null);
         diff("Abilities", s.familiar?.abilities, f.abilities);
         diff("Familiar notes", s.familiar?.notes, f.notes);
         s.familiar = f;

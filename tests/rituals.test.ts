@@ -15,7 +15,7 @@ import {
 import { spellChoices, applySpell } from "../packages/domain/spell-effects.ts";
 import { degrees } from "../packages/domain/dice.ts";
 test("All Player Core rituals have ranked casting profiles, check roles and four results", () => {
-  assert.equal(rituals.length, 19);
+  assert.equal(rituals.length, 32);
   for (const r of rituals) {
     for (let rank = r.rank; rank <= 10; rank++)
       for (const skill of r.skills) {
@@ -305,4 +305,95 @@ test("Ritual costs, benefit and neutral adjustments appear in the review, and re
   );
   const frail = { ...dead, build: { ...dead.build, maxHP: 5 } };
   assert.throws(() => act(frail, [op]), /maximum HP/);
+});
+test("Player Core 2 rituals calculate expenses, duration, participants and heightening", () => {
+  assert.equal(recipe(144, 5, "Arcana", 8, false, [4, 3, 0]).cost, 80);
+  assert.throws(
+    () => recipe(144, 5, "Arcana", 8, false, [1, 2, 3, 4, 5, 6]),
+    /targets/,
+  );
+  assert.equal(recipe(145, 9, "Crafting", 20).hours, 56);
+  assert.equal(recipe(146, 10, "Arcana", 1).cost, 100000);
+  assert.deepEqual(recipe(147, 5, "Crafting", 1).assists, [
+    ["Alcohol Lore", "Crafting", "Society"],
+  ]);
+  assert.equal(recipe(148, 9, "Arcana", 18).cost, 15000);
+  assert.equal(recipe(149, 6, "Nature", 4).cost, 1200);
+  assert.equal(recipe(150, 3, "Religion", 6).assists.length, 0);
+  assert.equal(recipe(151, 6, "Occultism", 1).cost, 30);
+  assert.throws(() => recipe(152, 3, "Nature", 9), /level/);
+  assert.equal(recipe(152, 6, "Nature", 14).cost, 1750);
+  assert.equal(recipe(153, 4, "Religion", 12).cost, 300);
+  assert.equal(recipe(154, 4, "Arcana", 1).assists.length, 3);
+  assert.equal(recipe(155, 10, "Arcana", 1).cost, 10000);
+  assert.equal(recipe(156, 8, "Nature", 1).cost, 150);
+});
+test("Teleportation Circle upgrades success only with a successful Survival check at the destination", () => {
+  const s = structuredClone(sample);
+  s.build.level = 20;
+  s.rituals = [155];
+  const o: Extract<Op, { kind: "ritual" }> = {
+    kind: "ritual",
+    id: 155,
+    rank: 7,
+    skill: "Arcana",
+    target: 1,
+    face: 10,
+    modifier: 15,
+    dc: 25,
+    proficiency: 4,
+    results: ["Success", "Success"],
+  };
+  assert.equal(ritualCheck(s, o).grade, "Success");
+  assert.equal(
+    ritualCheck(s, { ...o, destination: 1 }).grade,
+    "Critical success",
+  );
+  assert.throws(() => ritualCheck(s, { ...o, destination: 0 }), /Survival/);
+});
+
+test("An incomplete new ritual entry cannot silently use another ritual's cost", () => {
+  const extra = { ...rituals[0], id: 999 };
+  rituals.push(extra);
+  try {
+    assert.throws(
+      () => recipe(extra.id, extra.rank, extra.skills[0], 1),
+      /Unknown ritual/,
+    );
+  } finally {
+    rituals.pop();
+  }
+});
+
+test("Heartbond needs at least two participants even when the player is assisting", () => {
+  const op: Extract<Op, { kind: "ritual" }> = {
+    kind: "ritual",
+    id: 149,
+    rank: 2,
+    skill: "Nature",
+    target: 1,
+    face: 8,
+    results: [],
+    assist: "Diplomacy",
+  };
+  assert.throws(() => ritualCheck(rangerSample(), op), /two participants/);
+  const check = ritualCheck(rangerSample(), { ...op, target: 2 });
+  assert.equal(check.cost, 0);
+});
+test("A Crafting ritual uses the highest mental attribute for its save DC", () => {
+  const s = rangerSample();
+  s.build.level = 20;
+  s.rituals = [147];
+  s.progress!.skills.Crafting = 4;
+  s.progress!.attributes.Int = 5;
+  const view = ritualCheck(s, {
+    kind: "ritual",
+    id: 147,
+    rank: 5,
+    skill: "Crafting",
+    target: 1,
+    face: 15,
+    results: ["Success"],
+  });
+  assert.equal(view.save, 37);
 });

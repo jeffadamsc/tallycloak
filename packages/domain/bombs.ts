@@ -9,6 +9,10 @@ import { unavailable, active } from "./turn.ts";
 import { automatic } from "./variants.ts";
 
 const types = new Map([
+  ["Blight Bomb", "poison"],
+  ["Crystal Shards", "piercing"],
+  ["Ghost Charge", "vitality"],
+  ["Dread Ampoule", "mental"],
   ["Acid flask", "acid"],
   ["Alchemist’s fire", "fire"],
   ["Bottled lightning", "electricity"],
@@ -21,13 +25,19 @@ const bombs = stock.flatMap((x) => {
   const [name, tier] = x.label.split(" (");
   const type = types.get(name);
   if (!type || !tier) return [];
-  const bonus = grades.indexOf(tier.slice(0, -1));
+  const bonus = grades.indexOf(tier.slice(0, -1).toLowerCase());
   if (bonus < 0) return [];
-  const splash = bonus + 1;
+  const splash = bonus + (type === "piercing" ? 3 : 1);
   const direct =
     type === "acid"
       ? "1"
-      : splash + (type === "sonic" ? "d4" : type === "fire" ? "d8" : "d6");
+      : bonus +
+        1 +
+        (["sonic", "poison", "piercing"].includes(type)
+          ? "d4"
+          : ["fire", "vitality"].includes(type)
+            ? "d8"
+            : "d6");
   return [
     {
       label: x.label.replace("Thunderstone", "Blasting stone"),
@@ -103,45 +113,63 @@ export function bombOutcome(
   const splash = grade === "Critical failure" ? 0 : mode.amount;
   const nearby = hit && mode.radius ? splash : 0;
   const persistent =
-    hit && ["fire", "acid"].includes(b.type)
-      ? {
-          label: b.type,
-          formula: String(b.splash * factor) + (b.type === "acid" ? "d6" : ""),
-        }
-      : undefined;
+    hit && b.type === "piercing"
+      ? { label: "bleed", formula: String(factor) }
+      : hit && b.type === "poison"
+        ? { label: "poison", formula: b.splash * factor + "d4" }
+        : hit && ["fire", "acid"].includes(b.type)
+          ? {
+              label: b.type,
+              formula:
+                String(b.splash * factor) + (b.type === "acid" ? "d6" : ""),
+            }
+          : undefined;
   const slow = [5, 10, 10, 15][b.bonus];
   const effect = !hit
     ? undefined
-    : b.type === "electricity"
-      ? { label: "Off-guard", value: 1, seconds: 6 }
-      : b.type === "cold"
-        ? {
-            label: "Frost vial",
-            value: slow,
-            seconds: 6,
-            adjustment: {
-              targets: ["Speed"],
-              amount: -slow,
-              type: "status" as const,
-            },
-          }
-        : undefined;
+    : b.type === "mental"
+      ? { label: "Frightened", value: factor, seconds: 0 }
+      : b.type === "vitality"
+        ? { label: "Enfeebled", value: b.bonus >= 2 ? 2 : 1, seconds: 6 }
+        : b.type === "electricity"
+          ? { label: "Off-guard", value: 1, seconds: 6 }
+          : b.type === "cold"
+            ? {
+                label: "Frost vial",
+                value: slow,
+                seconds: 6,
+                adjustment: {
+                  targets: ["Speed"],
+                  amount: -slow,
+                  type: "status" as const,
+                },
+              }
+            : undefined;
   const note =
     b.type === "spirit"
       ? "Only creatures with the unholy trait take damage."
-      : persistent
-        ? persistent.formula + " persistent " + b.type
-        : effect?.label === "Off-guard"
-          ? "Off-guard until the thrower’s next turn"
-          : effect
-            ? "−" +
-              slow +
-              " feet to Speeds until the end of the target’s next turn"
-            : b.dc && hit
-              ? "Within 10 feet, Fortitude DC " +
-                b.dc +
-                " or Deafened until the end of the creature’s next turn"
-              : "";
+      : b.type === "vitality"
+        ? "Only against undead or void healing. If the primary target takes damage, apply enfeebled " +
+          (b.bonus >= 2 ? 2 : 1) +
+          " until your next turn."
+        : b.type === "mental" && hit
+          ? "Frightened " + factor
+          : b.type === "piercing" && hit
+            ? factor +
+              " persistent bleed and −5 feet to Speed while bleeding. Interact to assist recovery."
+            : persistent
+              ? persistent.formula + " persistent " + b.type
+              : effect?.label === "Off-guard"
+                ? "Off-guard until the thrower’s next turn"
+                : effect
+                  ? "−" +
+                    slow +
+                    " feet to Speeds until the end of the target’s next turn"
+                  : b.dc && hit
+                    ? "Within 10 feet, Fortitude DC " +
+                      b.dc +
+                      " or Deafened until the end of the creature’s next turn"
+                    : "";
   return { factor, splash, nearby, persistent, effect, note } as const;
 }
 export function bombAttack(s: State, b: Bomb, draw = false) {

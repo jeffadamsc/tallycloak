@@ -237,3 +237,70 @@ test("A second class can grant a construct or use Witch familiar rules with its 
   delete s.progress;
   assert.equal(familiarStats(s).check, 9);
 });
+
+test("All core companions offer support, independent HP, attacks and advanced maneuvers", async () => {
+  const { animals } = await import("../packages/domain/companions.ts");
+  const s = make("Druid", "Animal");
+  assert.equal(animals.length, 16);
+  for (const name of animals) {
+    const data = sheet(s, petDefaults(name));
+    assert.ok(data.attacks.length && data.support?.length && data.source, name);
+    assert.equal(data.maneuver, undefined);
+  }
+  const drake = sheet(s, petDefaults("Riding Drake"));
+  assert.equal(drake.attributes?.Cha, 2);
+  assert.equal(drake.speed, "45 ft");
+  assert.equal(drake.checks.Intimidation, 5);
+  assert.match(
+    sheet(s, petDefaults("Scorpion")).attacks[0].damage,
+    /1d4 poison/,
+  );
+  for (const label of [
+    "Mature Animal Companion",
+    "Incredible Companion",
+    "Specialized Companion",
+  ])
+    s.progress!.feats.push({ label, level: 14, kind: "Class" });
+  for (const name of animals) assert.ok(sheet(s, petDefaults(name)).maneuver);
+  assert.match(
+    sheet(s, petDefaults("Scorpion")).attacks[0].damage,
+    /2d4 poison/,
+  );
+  assert.match(sheet(s, petDefaults("Shark")).support!, /2d8/);
+});
+test("Specific familiar costs replace innate ability counts and respect Improved Familiar", async () => {
+  const { familiarLoad, forms, abilityRules } =
+    await import("../packages/domain/companions.ts");
+  const owner = make("Druid", "Animal");
+  assert.equal(forms.size, 7);
+  assert.equal(abilityRules.size, 59);
+  const f = {
+    name: "Pip",
+    form: "Aeon Wyrd",
+    hp: 5,
+    max: 5,
+    abilities: "Speech",
+    notes: "",
+  };
+  assert.equal(familiarLoad(owner, f).used, 4);
+  owner.progress!.feats.push({
+    label: "Improved Familiar",
+    level: 6,
+    kind: "Class",
+  });
+  assert.equal(familiarLoad(owner, f).used, 2);
+  const saved = act(owner, [{ kind: "familiar", familiar: f }]).state;
+  assert.equal(saved.familiar?.form, "Aeon Wyrd");
+  assert.equal(familiarLoad(owner, { form: "Poppet", abilities: "" }).used, 0);
+  assert.ok(
+    familiarLoad(owner, {
+      form: "Spellslime",
+      abilities: "Speech",
+    }).names.includes("Tough"),
+  );
+  assert.throws(() =>
+    act(owner, [
+      { kind: "familiar", familiar: { ...f, form: "unknown form" } },
+    ]),
+  );
+});

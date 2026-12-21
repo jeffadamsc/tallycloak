@@ -1,23 +1,27 @@
 # Local spell coverage
 
-The [builder list](../packages/content/spells.ts) contains 187 spells. Each has a named prompt and an individual Archives of Nethys link in the [casting rules](../packages/content/spell-rules.ts). Both casting and incoming effects use the [same guides](../packages/content/spell-guides.ts). The individual entries were checked for base rank and traditions. The review corrected 39 tradition assignments and moved [Cleanse Affliction](https://2e.aonprd.com/Spells.aspx?ID=1467) to rank 2. It can reduce a stage before it gains counteracting at rank 3.
+The [builder list](../packages/content/spells.ts) contains 633 spells. Each has a named prompt and an individual Archives of Nethys link in the [casting rules](../packages/content/spell-rules.ts). Both casting and incoming effects use the [same guides](../packages/content/spell-guides.ts). The individual entries were checked for base rank and traditions. The review corrected 39 tradition assignments and moved [Cleanse Affliction](https://2e.aonprd.com/Spells.aspx?ID=1467) to rank 2. It can reduce a stage before it gains counteracting at rank 3.
 
 | What the guide supplies | Local spells |
 | --- | ---: |
-| Initial damage formula in the default mode | 52 |
-| Healing amount or dice in the default mode | 6 |
-| Condition suggestions by degree in the default mode | 38 |
-| Spell use menu | 29 |
+| Initial damage formula in the default mode | 103 |
+| Healing amount or dice in the default mode | 17 |
+| Condition suggestions by degree in the default mode | 58 |
+| Spell use menu | 35 |
 | Damage formula selected by degree | 2 |
-| Variable action cost | 5 |
-| Persistent damage suggestion | 8 |
-| Default mode retains manual resolution controls | 71 |
+| Variable action cost | 17 |
+| Persistent damage suggestion | 11 |
+| Default mode retains manual resolution controls | 447 |
 
 These counts overlap. A manual control supports a choice, another roll or a table ruling. A guide without that control can still require checking triggers, targets and exceptions. Each resolution handles one recipient or event.
 
-The [catalog workflows](../tests/catalog.e2e.ts) check all 187 incoming presets on desktop and phone. The [effect workflows](../tests/spell-guides.e2e.ts) exercise target selection, defense changes, Mirror Image, Sure Strike, battle form replacement, mixed damage and undo. The [action audit](action-audit.md) separately checks resource use and timing.
+The [catalog workflows](../tests/catalog.e2e.ts) check all 633 incoming presets on desktop and phone. The [effect workflows](../tests/spell-guides.e2e.ts) exercise target selection, defense changes, Mirror Image, Sure Strike, battle form replacement, mixed damage and undo. The [action audit](action-audit.md) separately checks resource use and timing. Run `npm run rules:gaps` for the per-rank, per-mode formulas and outcomes in `test-results/spell-review.json`. A spell attack uses the attacker’s result. A save uses the recipient’s result.
+
+The [expanded catalog](../packages/content/core-spells.ts) covers the additional names and [selected outcomes](../packages/content/core-outcomes.ts) from both player books. The audit counts 186 detailed defaults. Resolve any additional damage types, conditions, special recipients, sustained rounds or follow-up saves in the reminder separately.
 
 ## Playing a spell
+
+- A focus spell heightens with character level. Choose a pool that recovers on Refocus for a ranked focus spell. A focus cantrip costs no points. Base rank and minimum casting level still matter.
 
 - Choose the appropriate **Spell use** before resolving. For [Disintegrate](https://2e.aonprd.com/Spells.aspx?ID=1492), resolve the attack and Fortitude save together, enter the GM’s final damage or select the save mode for a known hit. For a critical hit the save mode takes the original degree and worsens it once for damage. Spend the cast once.
 - Resolve [Field of Life](https://2e.aonprd.com/Spells.aspx?ID=1526) and [Regenerate](https://2e.aonprd.com/Spells.aspx?ID=1648) at turn start. Apply [Wall of Thorns](https://2e.aonprd.com/Spells.aspx?ID=1752) on qualifying movement. For [Spirit Link](https://2e.aonprd.com/Spells.aspx?ID=1686), the healing amount is a ceiling. Deduct the actual transfer from the caster separately. [Revival](https://2e.aonprd.com/Spells.aspx?ID=1654) grants temporary HP to qualifying dead targets. Track those separately.
@@ -40,7 +44,7 @@ For [Sound Body](https://2e.aonprd.com/Spells.aspx?ID=1679) and [Clear Mind](htt
 
 ## Default modes with manual controls
 
-The 71 entries below keep optional manual resolution available. Several now affect the sheet directly. The links lead to the individual rules checks. Select **Apply to me** on outgoing casts only for your own character. Temporary HP remain linked to their source until replaced or removed.
+The examples below illustrate manual resolution. The generated [review table](rules-gaps.md) lists every guide that retains it. Several now affect the sheet directly. The links lead to the individual rules checks. Select **Apply to me** on outgoing casts only for your own character. Temporary HP remain linked to their source until replaced or removed.
 
 | Spell | Sheet behavior and remaining decisions |
 | --- | --- |

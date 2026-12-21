@@ -3295,3 +3295,165 @@ test("Downtime Assurance uses only proficiency and supports a private result whi
   await confirm();
   await expect(page.locator(".clock")).toContainText("Day 2");
 });
+
+test("Scorpion damage and specific familiar grants stay on the companion sheet", async ({
+  page,
+}) => {
+  const { click, confirm, dialog, review } = controls(page);
+  await openSampleCopy(page);
+  await click("Companions");
+  await click("Add companion");
+  await dialog
+    .getByRole("combobox", { name: "Type", exact: true })
+    .selectOption("Scorpion");
+  await click("Review companion");
+  await confirm();
+  const pets = page.locator(".petgrid");
+  await expect(pets).toContainText("1d4 poison");
+  await expect(pets).toContainText("1d6 persistent poison");
+  await click("Add familiar");
+  await dialog.locator("input[name=label]").fill("Thistle");
+  await dialog.getByLabel("Specific familiar").selectOption("Poppet");
+  await expect(dialog).toContainText("Included · Construct");
+  await dialog.getByLabel("Find ability").fill("Spee");
+  await click("Speech");
+  await expect(dialog).toContainText("Daily abilities · 2/");
+  await review();
+  await confirm();
+  await expect(pets).toContainText("Poppet · Construct · Flammable");
+  await click("Edit familiar");
+  await expect(dialog.getByLabel("Specific familiar")).toHaveValue("Poppet");
+  await expect(dialog.getByLabel("Selected abilities")).toHaveValue("Speech");
+});
+
+test("Core rules · companion HP, specialization, attack penalty and skill rolls belong to the pet", async ({
+  page,
+}) => {
+  const { click, dialog, confirm } = controls(page);
+  await openSampleCopy(page);
+  await click("Companions");
+  await click("Add companion");
+  await dialog
+    .getByRole("combobox", { name: "Type", exact: true })
+    .selectOption("Scorpion");
+  await dialog.getByLabel("Companion name").fill("Pip");
+  await dialog.getByLabel("Incredible growth").selectOption("Savage");
+  await dialog.getByLabel("Specialization").selectOption("Wrecker");
+  await dialog.getByLabel("Current HP").fill("8");
+  await dialog.getByLabel("Amount").fill("3");
+  await dialog.getByRole("button", { name: "Damage", exact: true }).click();
+  await expect(dialog.getByLabel("Current HP")).toHaveValue("5");
+  await dialog.getByLabel("Amount").fill("2");
+  await dialog.getByRole("button", { name: "Heal", exact: true }).click();
+  await expect(dialog.getByLabel("Current HP")).toHaveValue("7");
+  await click("Review companion");
+  await confirm();
+  const pets = page.locator(".petgrid");
+  await expect(pets).toContainText("7 /");
+  await pets
+    .getByRole("button", { name: /Pip .* attack 2/ })
+    .first()
+    .click();
+  await expect(dialog).toContainText("Pip");
+  await click("Cancel");
+  await pets.locator(".checks button").first().click();
+  await expect(dialog).toContainText("Pip");
+  await click("Cancel");
+  await click("Adjust HP");
+  await expect(dialog.getByLabel("Incredible growth")).toHaveValue("Savage");
+  await expect(dialog.getByLabel("Specialization")).toHaveValue("Wrecker");
+});
+test("Core rules · an eidolon shares both health dialogs and a construct has its own repairs", async ({
+  page,
+}) => {
+  const { click, dialog, confirm } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.build.role = "Inventor";
+    s.progress!.path = "Construct";
+    s.progress!.feats.push({
+      label: "Summoner Dedication",
+      level: 2,
+      kind: "Class",
+    });
+  });
+  await click("Companions");
+  const pets = page.locator(".petgrid");
+  await expect(pets).toContainText("Eidolon · shared HP");
+  await pets.getByRole("button", { name: "Damage", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await click("Cancel");
+  await pets.getByRole("button", { name: "Heal", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await click("Cancel");
+  await click("Damage or repair");
+  await expect(
+    dialog.getByRole("combobox", { name: "Type", exact: true }),
+  ).toBeDisabled();
+  await dialog.getByLabel("Current HP").fill("1");
+  await dialog.getByLabel("Amount").fill("4");
+  await dialog.getByRole("button", { name: "Repair", exact: true }).click();
+  await click("Review companion");
+  await confirm();
+  await expect(pets).toContainText("5 /");
+});
+test("Core rules · a chosen tradition reduces incoming damage only during Superstition Rage", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.build.role = "Barbarian";
+    s.progress!.path = "Superstition";
+    s.build.level = 9;
+    s.progress!.attributes.Con = 3;
+    s.effects.push({ label: "Rage", value: 7, until: s.time + 60 });
+  });
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Fireball");
+  await dialog.getByLabel("Save DC").fill("40");
+  await dialog.getByLabel("d20 face").fill("1");
+  await dialog.getByLabel("Damage before doubling").fill("10");
+  await expect(dialog).toContainText("20 damage · HP 71 → 51");
+  const chosen = dialog.getByLabel(/Raging Resistance/);
+  await chosen.check();
+  await expect(dialog).toContainText("14 damage · HP 71 → 57");
+  await review();
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "57");
+  await click("Undo");
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "71");
+});
+
+test("Companion limits · a witch can remove surplus abilities without losing the patron or a shared eidolon", async ({
+  page,
+}) => {
+  const { click, dialog, confirm, review } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.build.role = "Witch";
+    s.progress!.feats.push({
+      label: "Summoner Dedication",
+      level: 2,
+      kind: "Class",
+    });
+  });
+  await click("Companions");
+  await click("Edit");
+  const type = dialog.getByRole("combobox", { name: "Type", exact: true });
+  await expect(type).toHaveValue("Eidolon");
+  await expect(type).toBeDisabled();
+  await expect(
+    dialog.getByRole("button", { name: "Remove companion" }),
+  ).toHaveCount(0);
+  await click("Cancel");
+  await click("Add familiar");
+  await dialog.locator("input[name=label]").fill("Bracken");
+  await expect(dialog).toContainText("Your patron ability is separate");
+  for (const pick of ["Speech", "Flier", "Tough", "Scent"]) await click(pick);
+  await expect(dialog).toContainText("Above the usual limit");
+  await click("Scent");
+  await expect(dialog).not.toContainText("Above the usual limit");
+  await expect(dialog).toContainText("Daily abilities · 3/3");
+  await review();
+  await confirm();
+  await expect(page.locator(".petgrid")).toContainText("Bracken");
+  await expect(page.locator(".petgrid")).toContainText("Eidolon · shared HP");
+});

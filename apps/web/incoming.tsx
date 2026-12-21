@@ -1,9 +1,11 @@
+import { spellResistance } from "../../packages/domain/instinct.ts";
 import { useRecipient, useCataclysm } from "./spell-effects.tsx";
 import {
   mirrorAttack,
   cataclysmTypes,
   outcomeDamage,
 } from "../../packages/domain/spell-effects.ts";
+import { traps, hazardGuide } from "../../packages/content/gm-core.ts";
 import { damageProfile } from "../../packages/domain/spell-defense.ts";
 import {
   persistentChoice,
@@ -74,12 +76,15 @@ export function Incoming({ initial = "" }: { initial?: string }) {
   const [name, setName] = useState(initial);
   const spell = bySpellName.get(name.trim().toLowerCase());
   const profile = guideNamed(name);
-  const min = spell?.rank || 1;
+  const min = spell?.minimum || spell?.rank || 1;
   const [rank, setRank] = useState(min);
   const [actions, setActions] = useState(2);
   const [custom, setCustom] = useState(false);
   const [variant, setVariant] = useState<string>();
-  const guide = custom ? undefined : spellGuide(name, rank, actions, variant);
+  const trap = hazardGuide(name);
+  const guide = custom
+    ? undefined
+    : (trap ?? spellGuide(name, rank, actions, variant));
   const weapon =
     !!thrownGuide(name) || name.trim().toLowerCase() === "weapon attack";
   const hazard = hazards.find(
@@ -88,9 +93,12 @@ export function Incoming({ initial = "" }: { initial?: string }) {
   function select(value: string) {
     setName(value);
     setVariant(undefined);
-    setRank(bySpellName.get(value.trim().toLowerCase())?.rank || 1);
+    const selected = bySpellName.get(value.trim().toLowerCase());
+    setRank(selected?.minimum || selected?.rank || 1);
     if (
       !value.trim() ||
+      selected ||
+      hazardGuide(value) ||
       spellGuide(value, 1) ||
       thrownGuide(value) ||
       value.trim().toLowerCase() === "weapon attack"
@@ -107,12 +115,13 @@ export function Incoming({ initial = "" }: { initial?: string }) {
             choices={[
               ...spellList.map((x) => x.label),
               ...hazards,
+              ...traps.keys(),
               ...[...afflictionGuides.values()].map((g) => g.name),
               ...bombNames,
               "Weapon attack",
             ]}
             value={name}
-            placeholder="Type the name your GM gave you"
+            placeholder="Spell, hazard or other effect"
             maxLength={120}
             onValue={select}
           />
@@ -141,7 +150,7 @@ export function Incoming({ initial = "" }: { initial?: string }) {
           </label>
         )}
       </div>
-      {guide && (
+      {guide && !trap && (
         <SpellVariant
           rank={rank}
           name={name}
@@ -159,7 +168,8 @@ export function Incoming({ initial = "" }: { initial?: string }) {
           name={spell?.label || name.trim() || "Custom effect"}
           variant={variant}
           guide={guide}
-          weapon={weapon}
+          weapon={weapon || trap?.defense === "AC"}
+          trap={trap}
           rank={rank}
         />
       ) : (
@@ -167,7 +177,7 @@ export function Incoming({ initial = "" }: { initial?: string }) {
           <small>
             {name.trim()
               ? "Choose a matching spell above, or use the GM’s instructions for a custom effect."
-              : "Search a spell, Fall, Falling object or Environmental damage to see what to roll."}
+              : "Search a spell or hazard by name, or enter Fall, Falling object or Environmental damage."}
           </small>
           <div className="wrap">
             <button type="button" onClick={() => select("Weapon attack")}>
@@ -190,12 +200,14 @@ function Resolve({
   name,
   variant,
   guide,
+  trap,
   weapon,
   rank,
 }: {
   name: string;
   variant?: string;
   guide?: SpellGuide;
+  trap?: ReturnType<typeof hazardGuide>;
   weapon: boolean;
   rank: number;
 }) {
@@ -204,8 +216,9 @@ function Resolve({
     run,
   } = useApp();
   const p = damageProfile(s);
-  const recipient = useRecipient(s, guide ? name : "", rank, variant);
-  const spellKey = guide ? name.toLowerCase() : "";
+  const isSpell = !!guide && !trap;
+  const recipient = useRecipient(s, isSpell ? name : "", rank, variant);
+  const spellKey = isSpell ? name.toLowerCase() : "";
   const cataclysm = spellKey === "cataclysm";
   const overLevel =
     spellKey === "massacre" &&
@@ -262,8 +275,8 @@ function Resolve({
       option.name ===
       (chosenArmor ?? (guide?.damage || basic ? "Bulwark" : "")),
   )?.name;
-  const info = incomingCheck(s, defense, traits, reaction, !!guide, armorSave);
-  const roll = useD20(info.total, "", defense);
+  const info = incomingCheck(s, defense, traits, reaction, isSpell, armorSave);
+  const roll = useD20(info.total, String(trap?.dc ?? ""), defense);
   const save = defense !== "AC" && defense !== "None";
   const bonus = saveBenefit(s, defense, traits, armorSave);
   const incapacitation =
@@ -271,15 +284,22 @@ function Resolve({
     s.build.edition === "Remaster" &&
     !!guide &&
     /\bincapacitation\b/i.test(traits) &&
-    s.build.level > rank * 2;
+    s.build.level > (trap?.level ?? rank * 2);
   const [parts, setParts] = useState<Part[]>([]);
   const [assign, setAssign] = useState<Record<string, string>>({});
-  const tagsForDamage = effectTraits(traits + (guide ? ", spells" : ""), [
-    { type },
-    ...parts,
-    ...(mixed?.slice(1) ?? []),
-    ...(cataclysm ? cataclysmTypes.map((type) => ({ type })) : []),
-  ]);
+  const ragingResistance = isSpell ? spellResistance(s) : 0;
+  const [chosenTradition, chooseTradition] = useState(false);
+  const tagsForDamage = effectTraits(
+    traits +
+      (isSpell ? ", spells" : "") +
+      (chosenTradition && ragingResistance ? ", chosen tradition" : ""),
+    [
+      { type },
+      ...parts,
+      ...(mixed?.slice(1) ?? []),
+      ...(cataclysm ? cataclysmTypes.map((type) => ({ type })) : []),
+    ],
+  );
   const otherImmune =
     mixed?.[1] && mitigation(s, mixed[1].type, tagsForDamage).immune;
   const immuneVenom = sting && !!otherImmune;
@@ -481,7 +501,7 @@ function Resolve({
     !unavailable(s, -1, "Shield Block") && (!raising || extraBlock);
   const before =
     save &&
-    (guide ||
+    (isSpell ||
       /\b(magic|magical|arcane|divine|occult|primal|cantrip|spell)\b/i.test(
         traits,
       ))
@@ -585,10 +605,14 @@ function Resolve({
     (catRoll || !!splash || (!splashOnly && !!parts.length) || !!secondary);
   const lasting: ReturnType<typeof spellPersistent> = skip
     ? undefined
-    : (hit?.persistent ??
-      (guide && outcome
-        ? spellPersistent(name, rank, outcome, variant)
-        : undefined));
+    : trap &&
+        name.trim().toLowerCase() === "flensing blades" &&
+        (outcome === "Failure" || outcome === "Critical failure")
+      ? { label: "bleed", formula: "1d10" }
+      : (hit?.persistent ??
+        (guide && outcome
+          ? spellPersistent(name, rank, outcome, variant)
+          : undefined));
   const previous =
     lasting && s.persistent?.find((p) => p.label === lasting.label);
   const strength =
@@ -720,7 +744,7 @@ function Resolve({
         replace: true,
       });
     const detail = [
-      guide && "Rank " + rank,
+      trap ? "Hazard " + trap.level : guide && "Rank " + rank,
       resolvedImage?.loss &&
         "Mirror Image · " + originalGrade + " · lost one image",
       variant,
@@ -853,7 +877,7 @@ function Resolve({
             ...x,
             origin,
             sourceDC: origin && save && roll.dc ? +roll.dc : undefined,
-            sourceRank: origin ? rank : undefined,
+            sourceRank: origin && isSpell ? rank : undefined,
           });
       }
     if (manual && !skip && f.has("damageFormula")) ops.push(readPersistent(f));
@@ -943,11 +967,20 @@ function Resolve({
               damage.{" "}
             </b>
           )}
-          {save
-            ? "Enter the caster’s DC if known. Roll here or type the number on your die."
-            : defense === "AC"
-              ? "Use the attacker’s total or the outcome from your GM."
-              : guide.hint}
+          {trap ? (
+            <>
+              <b>Hazard {trap.level} · </b>
+              {trap.hint}
+              {trap.dc &&
+                " The printed DC is filled in. Use the GM’s DC if it differs."}
+            </>
+          ) : save ? (
+            "Enter the caster’s DC if known. Roll here or type the number on your die."
+          ) : defense === "AC" ? (
+            "Use the attacker’s total or the outcome from your GM."
+          ) : (
+            guide.hint
+          )}
         </div>
       )}
       {bomb && (
@@ -964,6 +997,17 @@ function Resolve({
             onChange={(e) => markUnholy(e.target.checked)}
           />
           I have the unholy trait
+        </label>
+      )}
+      {!!ragingResistance && showDamage && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={chosenTradition}
+            onChange={(e) => chooseTradition(e.target.checked)}
+          />
+          Cast with one of my two chosen traditions · Raging Resistance{" "}
+          {ragingResistance}
         </label>
       )}
       {suggested.immune && (
@@ -1017,7 +1061,8 @@ function Resolve({
           )}
           {incapacitation && applyBenefit && (
             <small>
-              Incapacitation · your level exceeds twice the spell rank. Improve
+              Incapacitation · your level exceeds{" "}
+              {trap ? "the hazard’s level" : "twice the spell rank"}. Improve
               the save one degree.
             </small>
           )}
@@ -1169,6 +1214,7 @@ function Resolve({
               <b>End Moon Frenzy and remove its remaining temporary HP.</b>
             )}
             {guide &&
+              !trap &&
               (guide.reminder ||
                 guide.atTable ||
                 (!guide.effects && !guide.damage)) &&
@@ -1215,7 +1261,12 @@ function Resolve({
                 result={stoneResult}
               />
             )}
-            {hit?.effect && <small>{hit.note} · Tracked for one round.</small>}
+            {hit?.effect && (
+              <small>
+                {hit.note}
+                {hit.effect.seconds ? " · Tracked for one round." : ""}
+              </small>
+            )}
             {showDamage && !guide && !bomb && (
               <label>
                 Damage type

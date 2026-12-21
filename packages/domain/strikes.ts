@@ -1,3 +1,4 @@
+import { coreWeapons, weaponProfile } from "../content/core-weapons.ts";
 import { unusable } from "./durability.ts";
 import { otherState, hasClass } from "./dual.ts";
 import { automatic } from "./variants.ts";
@@ -58,7 +59,7 @@ add("Brawling", 6, P, "Horns/Kholo jaws", "s");
 add("Brawling", 6, P, "Jaws/Beak/Spines/Tusks", "sf");
 add("Brawling", 4, P, "Ratfolk jaws/Hybrid jaws", "saf");
 add("Brawling", 6, S, "Claws", "saf");
-add("Brawling", 4, S, "Lizardfolk claws", "saf");
+add("Brawling", 4, S, "Lizardfolk claws/Talons", "saf");
 add("Ungrouped", 4, B, "Seedpod", "sr");
 add("Brawling", 4, B, "Gauntlet", "sa");
 add("Brawling", 4, P, "Spiked gauntlet", "sa");
@@ -116,6 +117,19 @@ add("Bow", 8, P, "Longbow", "r");
 add("Bow", 6, P, "Shortbow", "r");
 add("Bow", 8, P, "Composite longbow", "rp");
 add("Bow", 6, P, "Composite shortbow", "rp");
+for (const x of coreWeapons) {
+  weapons.set(x.label, {
+    die: x.die,
+    type: x.type,
+    group: x.group,
+    simple: x.training === "Simple",
+    agile: !!x.agile,
+    finesse: !!x.finesse,
+    ranged: !!x.ranged,
+    thrown: !!x.thrown,
+    propulsive: !!x.propulsive,
+  });
+}
 export const groups = [
   ...new Set(
     [...weapons.values()]
@@ -231,6 +245,8 @@ export function rankAt(
 }
 // Reload 0 means no action between shots. Capacity and repeating track individual chambers and magazine changes separately.
 function reloadCost(key: string, group: string) {
+  if (key === "Blowgun") return 1;
+  if (key === "Bola") return;
   if (group === "Bow" || key === "Air repeater") return 0;
   if (key === "Heavy crossbow") return 2;
   if (group === "Crossbow" || group === "Sling") return 1;
@@ -252,6 +268,7 @@ export function ammoOptions(s: State, type?: string) {
       : [],
   );
 }
+import { instinctOf, superstition } from "./instinct.ts";
 export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
   const p = s.progress;
   if (!p) return [];
@@ -259,14 +276,10 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
   const stats = p.attributes;
   const feat = (label: string) => p.feats.some((x) => x.label === label);
   const remaster = s.build.edition === "Remaster";
-  const instinct =
-    role === "Barbarian"
-      ? p.path
-      : p.origin?.dual?.role === "Barbarian"
-        ? p.origin.dual.path
-        : undefined;
+  const instinct = instinctOf(s);
   const bestial = remaster && instinct === "Animal" && !!active(s, "Rage");
   const natural = ["Fist"];
+  if (p.heritage === "Taloned Tengu") natural.push("Talons");
   if (p.heritage === "Hungerseed") natural.push("Horns");
   if (p.heritage === "Beastkin") natural.push("Hybrid jaws");
   if (["Razortooth Goblin", "Strongjaw Kobold"].includes(p.heritage))
@@ -339,11 +352,34 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
       : base;
     const fist = key === "Fist" && !animal,
       unarmed = !("category" in item);
+    const info = weaponProfile.get(key);
+    const familiarity =
+      (info?.ancestry &&
+        feat(
+          ({ Elf: "Elven", Dwarf: "Dwarven" } as Record<string, string>)[
+            info.ancestry
+          ] + " Weapon Familiarity",
+        )) ||
+      (info?.ancestry && feat(info.ancestry + " Weapon Familiarity"));
+    const training = (sheet: State) => {
+      if (info?.training === "Advanced" && !familiarity) {
+        return sheet.build.role === "Fighter" ? rankAt(sheet, w, false) - 1 : 0;
+      }
+      const simple =
+        w.simple ||
+        (!!familiarity && info?.training === "Martial") ||
+        (info?.ancestry === "Monk" && feat("Monastic Weaponry"));
+      return rankAt(sheet, { ...w, simple }, unarmed);
+    };
     const rank = Math.max(
-      rankAt(s, w, unarmed),
-      p.origin?.dual ? rankAt(otherState(s), w, unarmed) : 0,
+      training(s),
+      p.origin?.dual ? training(otherState(s)) : 0,
     );
-    const t = animal ? {} : (traits[key] ?? {});
+    const t = animal
+      ? {}
+      : key === "Beak" && p.heritage === "Dogtooth Tengu"
+        ? { deadly: 8 }
+        : (traits[key] ?? {});
     const canThrow = !unarmed && (w.thrown || (!w.ranged && !!t.range));
     const thrown = canThrow && (w.thrown || !!options.thrown);
     const ranged = w.ranged || thrown;
@@ -569,7 +605,19 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
       active(s, "Rage");
     const rageValue = rage && !rage.adjustment ? rage.value : 0;
     const boostedAnimal = animal && rageValue && level >= 7;
-    const amount = boostedAnimal ? (level >= 15 ? 12 : 5) : rageValue;
+    const againstCaster = rageValue > 2 && superstition(s);
+    const amount =
+      againstCaster && options.witnessedSpell
+        ? level >= 15
+          ? 16
+          : level >= 7
+            ? 8
+            : 4
+        : boostedAnimal
+          ? level >= 15
+            ? 12
+            : 5
+          : rageValue;
     const rageBonus = Math.floor(amount / (w.agile ? 2 : 1));
     const mightyRage = rageBonus > 0 && level >= 11 && hasClass(s, "Barbarian");
     const dragonRage = instinct === "Dragon" && rageValue > 2;
@@ -590,10 +638,9 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
     const components = [
       {
         amount:
-          dice +
-          extraDice +
-          "d" +
-          die +
+          (die === 1
+            ? String(dice + extraDice)
+            : dice + extraDice + "d" + die) +
           (damageBonus === 0
             ? ""
             : (damageBonus > 0 ? " + " : " − ") + Math.abs(damageBonus)),
@@ -684,6 +731,7 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
       {
         name: animal ? "Animal · " + options.animal : item.label,
         canChooseAnimal,
+        againstCaster,
         dragonRage,
         rageType,
         key,
@@ -713,16 +761,20 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
         reload: reloadCost(key, w.group),
         reloadLeft,
         ammo:
-          key === "Air repeater"
-            ? undefined
-            : (
-                {
-                  Bow: "Arrows",
-                  Crossbow: "Bolts",
-                  Firearm: "Firearm rounds",
-                  Sling: "Sling bullets",
-                } as Record<string, string>
-              )[w.group],
+          key === "Blowgun"
+            ? "Blowgun Darts"
+            : key === "Bola"
+              ? undefined
+              : key === "Air repeater"
+                ? undefined
+                : (
+                    {
+                      Bow: "Arrows",
+                      Crossbow: "Bolts",
+                      Firearm: "Firearm rounds",
+                      Sling: "Sling bullets",
+                    } as Record<string, string>
+                  )[w.group],
         attr,
         rank,
         damage: components.map((x) => x.amount + " " + x.type).join(" + "),

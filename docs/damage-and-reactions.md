@@ -14,7 +14,7 @@ A critical miss deals no splash. For an ordinary weapon miss, mark **This weapon
 
 ## Bombs
 
-Choose a carried bomb under **Overview → Equipment** to throw it, or enter its full name and grade under **Incoming effect** when targeted. Use the separate damage field for the initial amount before splash. For the 20 catalog bombs the sheet adds the listed splash automatically. It applies defenses to the combined amount for each type.
+Choose a carried bomb under **Overview → Equipment** to throw it, or enter its full name and grade under **Incoming effect** when targeted. Use the separate damage field for the initial amount before splash. For the 35 catalog bombs the sheet adds the listed splash automatically. It applies defenses to the combined amount for each type.
 
 | Source | What to check |
 | --- | --- |

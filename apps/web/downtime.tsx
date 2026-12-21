@@ -777,7 +777,9 @@ function Project({ name, item }: { name: string; item?: Stock }) {
   const total = entry.price * amount;
   const required = Math.ceil(total / 2);
   const requiresSpell =
-    !!item && (item.category === "Scrolls" || item.category === "Wands");
+    !!item &&
+    !item.spell &&
+    (item.category === "Scrolls" || item.category === "Wands");
   const feat = item ? craftFeat(item) : undefined;
   const missing = feat && !has(s, feat);
   const disputed = entry.level === 16 && (s.progress?.skills.Crafting ?? 0) < 4;
@@ -859,7 +861,10 @@ function Project({ name, item }: { name: string; item?: Stock }) {
               choices={spellList
                 .filter(
                   (x) =>
-                    x.rank && x.rank <= Number(name.match(/rank (\d+)/)?.[1]),
+                    !x.focus &&
+                    x.rank &&
+                    x.rank <=
+                      (item?.wandRank ?? Number(name.match(/rank (\d+)/)?.[1])),
                 )
                 .map((x) => x.label)}
               value={spell}

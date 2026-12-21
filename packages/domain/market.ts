@@ -65,6 +65,14 @@ export function quote(line: Line) {
   const p = line.entry ?? stockByName.get(line.id);
   if (!p) throw new Error("Unknown stock entry");
   const stockEntry = !line.entry ? stockByName.get(line.id) : undefined;
+  if (stockEntry?.daily && line.quantity !== 1)
+    throw Error("Add daily-use items individually to track each charge.");
+  if (
+    stockEntry?.spell &&
+    line.description &&
+    line.description !== stockEntry.spell
+  )
+    throw Error("This wand has a fixed spell.");
   const variant =
     stockEntry && line.material
       ? materials(stockEntry).find((x) => x.name === line.material)
@@ -78,14 +86,18 @@ export function quote(line: Line) {
   if (
     stockEntry &&
     ["Wands", "Scrolls"].includes(p.category) &&
-    !line.description
+    !line.description &&
+    !stockEntry.spell
   )
     throw new Error("Choose the spell for this purchase.");
   if (["Scrolls", "Wands"].includes(p.category) && line.description) {
     const spell = bySpellName.get(line.description.trim().toLowerCase());
-    const rank = Number(line.id.match(/rank (\d+)$/)?.[1]);
-    if (spell && (!spell.rank || spell.rank > rank))
-      throw new Error("Choose a non-cantrip spell of this rank or lower.");
+    const rank =
+      stockEntry?.wandRank ?? Number(line.id.match(/rank (\d+)$/)?.[1]);
+    if (spell && (spell.focus || !spell.rank || spell.rank > rank))
+      throw new Error(
+        "Choose a non-cantrip spell of this rank or lower. Focus spells cannot be stored.",
+      );
   }
   let price = variant?.price ?? p.price,
     level = variant?.level ?? stockEntry?.level ?? 0;
@@ -117,7 +129,7 @@ export function quote(line: Line) {
             : base;
   if (!Number.isSafeInteger(cost) || cost < 0 || cost > 1e10)
     throw new Error("Check the agreed price.");
-  const label = [line.id, line.material, line.description]
+  const label = [line.id, line.material, stockEntry?.spell ?? line.description]
     .filter(Boolean)
     .join(" · ");
   if (label.length > 140) throw new Error("Shorten the item description.");
@@ -132,6 +144,15 @@ export function quote(line: Line) {
     quantity: p.pack * line.quantity,
     equipped: false,
     ...(!line.entry ? { stockId: line.id } : {}),
+    ...(stockEntry?.daily
+      ? {
+          charges: {
+            current: stockEntry.daily,
+            max: stockEntry.daily,
+            daily: true,
+          },
+        }
+      : {}),
   };
   if (item.quantity > 99999) throw new Error("Maximum quantity is 99,999.");
   return { item, cost, level };
@@ -385,6 +406,7 @@ export function trade(
           !x.hpLost &&
           !x.reloadLeft &&
           !x.charges &&
+          !item.charges &&
           !x.runes?.length &&
           !x.notes &&
           !x.location &&

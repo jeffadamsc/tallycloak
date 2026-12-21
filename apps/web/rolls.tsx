@@ -1,3 +1,8 @@
+import {
+  assurance,
+  hasFeat,
+  luckApplies,
+} from "../../packages/domain/feat-rules.ts";
 import { Select } from "./dropdown.tsx";
 import { spellVariants } from "../../packages/content/guidance.ts";
 import type { Timing } from "../../packages/content/action-rules.ts";
@@ -12,21 +17,32 @@ import {
 } from "../../packages/domain/dice.ts";
 import { plus, type Op } from "../../packages/domain/model.ts";
 import { checkInfo, checks, type Factor } from "../../packages/domain/play.ts";
-import { costText, unavailable } from "../../packages/domain/turn.ts";
+import {
+  active,
+  costText,
+  unavailable,
+  extraReactions,
+} from "../../packages/domain/turn.ts";
 import { Field, Footer, str, useApp } from "./shared.tsx";
 import { Icon } from "./icons.tsx";
 
 export function SpellVariant({
+  rank,
   name,
   value,
   change,
 }: {
+  rank?: number;
   name: string;
   value?: string;
   change: (variant: string) => void;
 }) {
   const options = spellVariants.get(name.trim().toLowerCase());
-  if (!options) return null;
+  if (
+    !options ||
+    (name.trim().toLowerCase() === "enlarge" && rank !== undefined && rank < 6)
+  )
+    return null;
   return (
     <label>
       Spell use
@@ -78,12 +94,14 @@ export function useDice(initial = "") {
 export function Dice({
   dice,
   deadly,
+  extraLabel = "Deadly",
   title = "Dice",
   factor = 1,
   preset = false,
 }: {
   dice: ReturnType<typeof useDice>;
   deadly?: ReturnType<typeof useDice>;
+  extraLabel?: string;
   title?: string;
   factor?: Factor;
   preset?: boolean;
@@ -106,7 +124,8 @@ export function Dice({
             <b>
               {dice.formula}
               {factor === 2 ? " × 2" : factor === 0.5 ? " ÷ 2" : ""}
-              {deadly && " + " + deadly.formula + " deadly"}
+              {deadly &&
+                " + " + deadly.formula + " " + extraLabel.toLowerCase()}
             </b>
           </div>
         ) : (
@@ -140,7 +159,7 @@ export function Dice({
             </small>
             {deadly && (
               <label>
-                Deadly dice or total · added after doubling
+                {extraLabel} dice or total · added after doubling
                 <input
                   value={deadly.formula}
                   maxLength={140}
@@ -174,7 +193,9 @@ export function Dice({
       )}
       {value && deadly?.value && (
         <div className="rollresult" aria-live="polite">
-          <span>Deadly +{deadly.value.total}</span>
+          <span>
+            {extraLabel} +{deadly.value.total}
+          </span>
           <b>{scaleRoll(value.total, factor) + deadly.value.total} damage</b>
         </div>
       )}
@@ -205,12 +226,58 @@ export function DicePanel() {
     </form>
   );
 }
-export function useD20(base: number | null, initialDC = "", key = "") {
-  const [face, setFace] = useState(""),
+export function useD20(
+  base: number | null,
+  initialDC = "",
+  key = "",
+  skill?: string,
+  attackPenalty?: number,
+) {
+  const {
+    v: { state: s },
+  } = useApp();
+  const sure =
+    attackPenalty !== undefined &&
+    !!active(s, "Sure Strike") &&
+    !active(s, "Sure Strike immunity");
+  if (sure && base !== null) base -= Math.min(0, attackPenalty);
+  const [second, changeSecond] = useState("");
+  const fixed = !sure && skill && assurance(s, skill);
+  const [selected, choose] = useState<string>();
+  const assured = typeof fixed === "number" && selected === skill;
+  const [rolled, setFace] = useState(""),
     [dc, changeDC] = useState(initialDC);
   const [reported, report] = useState<Degree>();
+  type Luck = "Cat’s Luck" | "Halfling Luck";
+  const [reroll, setReroll] = useState<{
+    key: string;
+    first: number;
+    luck?: Luck;
+  }>();
+  const first = reroll?.key === key ? reroll.first : undefined;
+  const luck = first ? reroll?.luck : undefined;
+  const check = skill ?? key;
+  const face = assured
+    ? "10"
+    : sure
+      ? rolled && second
+        ? String(Math.max(+rolled, +second))
+        : ""
+      : luck === "Cat’s Luck" && rolled
+        ? String(Math.max(+rolled, first!))
+        : rolled;
+  function startReroll(luck?: Luck) {
+    setReroll({ key, first: +face, luck });
+    changeFace("");
+  }
+  function cancelReroll() {
+    if (first) changeFace(String(first));
+    setReroll(undefined);
+  }
   const changeFace = (value: string) => {
     setFace(value);
+    if (!value) changeSecond("");
+    choose(undefined);
     report(undefined);
   };
   const setDC = (value: string) => {
@@ -219,8 +286,13 @@ export function useD20(base: number | null, initialDC = "", key = "") {
   };
   const [entry, set] = useState<{ key: string; value: string }>();
   const id = key + "/" + base;
-  const modifier =
-    entry?.key === id ? entry.value : base === null ? "" : String(base);
+  const modifier = assured
+    ? String(fixed)
+    : entry?.key === id
+      ? entry.value
+      : base === null
+        ? ""
+        : String(base);
   const setModifier = (value: string) => {
     set({ key: id, value });
     report(undefined);
@@ -242,12 +314,46 @@ export function useD20(base: number | null, initialDC = "", key = "") {
       kind: "check",
       label: (reported ? label + " · " + reported : label).slice(0, 140),
       face: +face,
+      heroReroll: luck ? undefined : first,
+      luck: luck ? { feat: luck, check, dice: [first!, +rolled] } : undefined,
+      sureStrike: sure ? [+rolled, +second] : undefined,
+      assurance: assured ? skill : undefined,
       modifier: +modifier,
       dc: dc === "" ? null : +dc,
     };
   }
   return {
     face,
+    sure,
+    rolled,
+    second,
+    setSecond(value: string) {
+      changeSecond(value);
+      report(undefined);
+    },
+    fixed: typeof fixed === "number" ? fixed : undefined,
+    assured,
+    toggleAssurance() {
+      changeFace("");
+      setReroll(undefined);
+      choose(assured ? undefined : skill);
+    },
+    first,
+    luck,
+    choices:
+      !first &&
+      !sure &&
+      !assured &&
+      (grade === "Failure" || grade === "Critical failure")
+        ? (["Cat’s Luck", "Halfling Luck"] as const).filter(
+            (name) =>
+              hasFeat(s, name) &&
+              luckApplies(name, check) &&
+              !unavailable(s, 0, name, "Triggered free"),
+          )
+        : [],
+    startReroll,
+    cancelReroll,
     changeFace,
     dc,
     setDC,
@@ -264,6 +370,7 @@ export function useD20(base: number | null, initialDC = "", key = "") {
 }
 export function D20({
   roll,
+  previousRoll = false,
   dcLabel = "DC (optional)",
   required = false,
   flat = false,
@@ -275,6 +382,7 @@ export function D20({
   children,
 }: {
   roll: ReturnType<typeof useD20>;
+  previousRoll?: boolean;
   dcLabel?: string;
   required?: boolean;
   flat?: boolean;
@@ -285,7 +393,16 @@ export function D20({
   result?: string;
   children?: ReactNode;
 }) {
-  const modifier = !flat && (
+  const {
+    v: { state: s },
+  } = useApp();
+  const canReroll =
+    !previousRoll &&
+    !roll.sure &&
+    !roll.assured &&
+    !s.progress?.origin?.mythic &&
+    !!s.pools.find((p) => p.label === "Hero Points")?.current;
+  const modifier = !roll.assured && !flat && (
     <label>
       Total modifier
       <input
@@ -322,34 +439,83 @@ export function D20({
     <div className="rollbox guidedroll">
       <div className="rollheading">
         <b>{caption}</b>
-        {roll.adjusted ? (
+        {roll.assured ? (
+          <small>Assurance</small>
+        ) : roll.adjusted ? (
           <small>Adjusted</small>
         ) : (
           !flat && !roll.missing && <small>From your sheet</small>
         )}
       </div>
+      {roll.fixed !== undefined && !roll.first && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={roll.assured}
+            onChange={roll.toggleAssurance}
+          />{" "}
+          Use Assurance · {10 + roll.fixed}
+        </label>
+      )}
+      {roll.assured && (
+        <small>
+          10 + proficiency only. Ignore other bonuses and penalties. This is a
+          fortune effect.
+        </small>
+      )}
       {roll.missing && modifier}
       <div className="rollinputs">
         {!fixedDC && dc}
-        <label>
-          d20 face
-          <input
-            name="face"
-            type="number"
-            inputMode="numeric"
-            placeholder="1–20"
-            min={1}
-            max={20}
-            value={roll.face}
-            required
-            onChange={(e) => roll.changeFace(e.target.value)}
-          />
-        </label>
-        <button type="button" onClick={() => roll.changeFace(String(die(20)))}>
-          <Icon name="logo" />
-          Roll d20
-        </button>
+        {!roll.assured && (
+          <>
+            <label>
+              d20 face
+              <input
+                name="face"
+                type="number"
+                inputMode="numeric"
+                placeholder="1–20"
+                min={1}
+                max={20}
+                value={roll.sure || roll.luck ? roll.rolled : roll.face}
+                required
+                onChange={(e) => roll.changeFace(e.target.value)}
+              />
+            </label>
+            {roll.sure && (
+              <label>
+                Second d20
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  required
+                  value={roll.second}
+                  onChange={(e) => roll.setSecond(e.target.value)}
+                />
+              </label>
+            )}
+            {!previousRoll && (
+              <button
+                type="button"
+                onClick={() => {
+                  roll.changeFace(String(die(20)));
+                  if (roll.sure) roll.setSecond(String(die(20)));
+                }}
+              >
+                <Icon name="logo" />
+                {roll.sure ? "Roll twice" : "Roll d20"}
+              </button>
+            )}
+          </>
+        )}
       </div>
+      {roll.sure && (
+        <small>
+          Sure Strike · keep the higher die. Ignore circumstance penalties and
+          concealed or hidden flat checks.
+        </small>
+      )}
       {roll.ready && (
         <div className="rollresult" aria-live="polite">
           <span>
@@ -359,6 +525,41 @@ export function D20({
           {roll.grade && <strong>{result ?? roll.grade}</strong>}
         </div>
       )}
+      {!previousRoll &&
+        roll.choices.map((name) => (
+          <button
+            type="button"
+            key={name}
+            onClick={() => roll.startReroll(name)}
+          >
+            {name} · reroll once per day
+          </button>
+        ))}
+      {(canReroll || roll.luck) &&
+        (roll.first ? (
+          <div className="actionbrief">
+            <b>
+              First d20 · {roll.first} · {roll.luck ?? "Spend 1 Hero Point"}
+            </b>
+            {roll.luck === "Cat’s Luck"
+              ? "Roll again and keep the higher die."
+              : "Enter or roll the second result and keep it."}{" "}
+            Check for other fortune effects.
+            <button className="link" type="button" onClick={roll.cancelReroll}>
+              Cancel reroll
+            </button>
+          </div>
+        ) : (
+          roll.ready && (
+            <button
+              className="link"
+              type="button"
+              onClick={() => roll.startReroll()}
+            >
+              Reroll with 1 Hero Point
+            </button>
+          )
+        ))}
       {roll.ready && !roll.dc && report && (
         <ResultChoice
           kind={report}
@@ -366,11 +567,14 @@ export function D20({
           change={roll.report}
         />
       )}
-      {(explanation || (!roll.missing && modifier) || fixedDC || children) && (
+      {((!roll.assured && explanation) ||
+        (!roll.missing && modifier) ||
+        fixedDC ||
+        children) && (
         <details className="adjust">
           <summary>Roll details{!flat && " & adjustments"}</summary>
           <div>
-            {explanation && <small>{explanation}</small>}
+            {!roll.assured && explanation && <small>{explanation}</small>}
             {children}
             {!roll.missing && modifier}
             {fixedDC && dc}
@@ -419,11 +623,13 @@ export function ChooseCheck({
   change,
   optional = false,
   magic = false,
+  choices,
 }: {
   value: string;
   change: (v: string) => void;
   optional?: boolean;
   magic?: boolean;
+  choices?: string[];
 }) {
   const { v } = useApp(),
     s = v.state;
@@ -432,9 +638,9 @@ export function ChooseCheck({
       Roll type
       <Select value={value} onChange={(e) => change(e.target.value)}>
         {optional && <option value="">No check</option>}
-        <option>Custom</option>
+        {!choices && <option>Custom</option>}
         {magic && <option>Spell attack</option>}
-        {checks(s).map((name) => {
+        {(choices ?? checks(s)).map((name) => {
           const total = checkInfo(s, name).total;
           return (
             <option key={name} value={name}>
@@ -507,7 +713,9 @@ export function Cost({
                   ? "Use game time."
                   : s.turn
                     ? cost === -1
-                      ? "Uses your reaction this turn."
+                      ? extraReactions(s).some((x) => x === label)
+                        ? "Uses the extra reaction for " + label + "."
+                        : "Uses your reaction this turn."
                       : label === "Ready"
                         ? "Ends this turn."
                         : s.turn.actions - cost + " left after use."

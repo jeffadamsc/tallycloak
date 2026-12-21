@@ -1,0 +1,81 @@
+import { test as base } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
+export { expect, type Locator, type Page } from "@playwright/test";
+
+// Measure the public navigation surface independently for each viewport.
+// Record only screen identifiers and executed bundle offsets. A character's data never belongs in this report.
+export const test = base.extend({
+  page: async ({ page }, use, info) => {
+    const pages = new Set<string>(),
+      panels = new Set<string>();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.exposeFunction("reportScreen", (tab: string, panel: string) => {
+      if (tab) pages.add(tab);
+      if (panel) panels.add(panel);
+    });
+    await page.addInitScript(() => {
+      let last = "";
+      new MutationObserver(() => {
+        const tab =
+          document.querySelector("nav[aria-label=Main] [aria-current=page]")
+            ?.textContent || "";
+        const panel =
+          document.querySelector<HTMLElement>(
+            "dialog[open] [data-panel]:not([hidden])",
+          )?.dataset.panel || "";
+        if (tab + "/" + panel === last) return;
+        last = tab + "/" + panel;
+        void (
+          window as unknown as {
+            reportScreen: (tab: string, panel: string) => Promise<void>;
+          }
+        ).reportScreen(tab, panel);
+      }).observe(document, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["aria-current", "open", "hidden", "data-panel"],
+      });
+    });
+    await page.coverage.startJSCoverage({ resetOnNavigation: false });
+    await use(page);
+    const entries = await page.coverage.stopJSCoverage();
+    const scripts = entries.filter(
+      (x) => x.url.endsWith("/main.js") && x.source,
+    );
+    const source = scripts[0]?.source;
+    if (!source) throw Error("Chromium returned no Wayfinder script coverage.");
+    const bundle = createHash("sha256").update(source).digest("hex");
+    const executed: number[][] = [];
+    for (const script of scripts) {
+      // V8 ranges nest. The innermost counter determines whether code ran.
+      const hits = new Uint8Array(source.length);
+      const ranges = script.functions.flatMap((f) => f.ranges);
+      ranges.sort(
+        (a, b) => b.endOffset - b.startOffset - (a.endOffset - a.startOffset),
+      );
+      for (const { count, startOffset, endOffset } of ranges)
+        hits.fill(count ? 1 : 0, startOffset, endOffset);
+      for (let i = 0; i < hits.length; i++) {
+        if (!hits[i]) continue;
+        const start = i;
+        while (hits[i]) i++;
+        executed.push([start, i]);
+      }
+    }
+    if (errors.length) throw new Error(errors.join("\n"));
+    if (info.status === "passed")
+      writeFileSync(
+        info.outputPath("visited.json"),
+        JSON.stringify({
+          project: info.project.name,
+          bundle,
+          executed,
+          pages: [...pages],
+          panels: [...panels],
+        }),
+      );
+  },
+});

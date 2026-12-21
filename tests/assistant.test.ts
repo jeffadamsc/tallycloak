@@ -85,3 +85,80 @@ test("no model configuration disables provider calls", async () => {
     db.close();
   }
 });
+
+test("Local provider validates the tool response and sends only the active sheet projection", async (t) => {
+  const db = new Store(":memory:");
+  const v = db.create({ ...sample, notes: "PRIVATE SESSION NOTES" }, "");
+  const original = process.env.WAYFINDER_MODEL;
+  process.env.WAYFINDER_MODEL = "test-model";
+  t.after(() => {
+    db.close();
+    if (original === undefined) delete process.env.WAYFINDER_MODEL;
+    else process.env.WAYFINDER_MODEL = original;
+  });
+  let response = new Response("", { status: 503 });
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, options: RequestInit) => {
+      assert.equal(url, "http://127.0.0.1:11434/api/chat");
+      assert.equal(options.redirect, "error");
+      const data = JSON.parse(String(options.body));
+      assert.equal(data.stream, false);
+      assert.equal(data.model, "test-model");
+      assert.equal(data.tools[0].function.name, "route");
+      assert.equal(data.messages[1].content, "My defenses");
+      assert.ok(!data.messages[0].content.includes("PRIVATE SESSION NOTES"));
+      return response;
+    },
+  );
+  const send = () => ollama("My defenses", v);
+  await assert.rejects(send(), /unavailable/);
+  const call = {
+    function: { name: "route", arguments: { action: "summary" } },
+  };
+  for (const calls of [
+    [],
+    [call, call],
+    [{ function: { name: "something_else" } }],
+  ]) {
+    response = Response.json({ message: { tool_calls: calls } });
+    await assert.rejects(send(), /supported tool/);
+  }
+  response = Response.json({ message: { tool_calls: [call] } });
+  assert.deepEqual(await send(), { action: "summary" });
+});
+test("Assistant supports focus recovery, time and clarification without auto-applying proposals", async (t) => {
+  const db = new Store(":memory:");
+  t.after(() => db.close());
+  const catalog = new Catalog(db.db);
+  const v = db.create(sample, "");
+  const request = (output: unknown) =>
+    ask(db, catalog, async () => output, v.id, v.revision, "my sheet");
+  const preview = (...steps: object[]) => request({ action: "preview", steps });
+  assert.match((await request({ action: "summary" })).text, /48\/48 HP/);
+  assert.match((await request({ action: "clarify" })).text, /Which/);
+  assert.match((await request({ action: "lookup" })).text, /No matching/);
+  assert.match((await request({ action: "preview" })).text, /Which change/);
+  assert.match((await preview({ kind: "temp" })).text, /amount/);
+  assert.match(
+    (await preview({ kind: "condition", amount: 1 })).text,
+    /Which condition/,
+  );
+  assert.match(
+    (await preview({ kind: "refocus", label: "missing" })).text,
+    /separately/,
+  );
+  assert.match(
+    (await preview({ kind: "refocus" }, { kind: "advance", amount: 600 })).text,
+    /separately/,
+  );
+  const p = await preview(
+    { kind: "cast", label: "Briar Sight" },
+    { kind: "refocus" },
+    { kind: "condition", label: "Frightened", amount: 1 },
+  );
+  assert.ok(p.plan?.changes.some((c) => c.field === "Clock"));
+  assert.ok((await preview({ kind: "advance", amount: 60 })).plan);
+  assert.deepEqual(db.view(v.id).state, v.state);
+});

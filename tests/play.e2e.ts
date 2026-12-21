@@ -1,11 +1,15 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./browser.ts";
 
-async function openSampleCopy(page: Page) {
+async function openSampleCopy(
+  page: Page,
+  setup?: (s: import("../packages/domain/model.ts").State) => void,
+) {
   const { roster } = await (await page.request.get("/v1/roster")).json();
   const original = roster.findLast((x: { sample: number }) => x.sample);
   const backup = await (
     await page.request.get("/v1/backup?id=" + original.id)
   ).json();
+  setup?.(backup.events[0].state);
   backup.events[0].state.sample = false;
   backup.events[0].state.build.name = "Play test";
   await page.goto("/");
@@ -51,6 +55,55 @@ function controls(page: Page) {
   return { dialog, button, click, review, confirm, capture };
 }
 
+test("Conditions distinguish duration, severity and actions lost in manual and spell flows", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog, capture } = controls(page);
+  await openSampleCopy(page);
+  await click("Add condition");
+  const name = dialog.getByLabel("Condition or effect");
+  const amount = dialog.locator('[name="value"]');
+  await name.fill("Frightened");
+  await dialog.getByLabel("Frightened value").fill("3");
+  await name.fill("Blinded");
+  await expect(amount).toHaveCount(0);
+  await expect(dialog).toContainText("You can’t see");
+  await dialog.getByLabel("Duration").selectOption("6");
+  await capture("blinded");
+  await review();
+  await expect(dialog).toContainText("Active");
+  await expect(dialog).not.toContainText("Blinded 1");
+  await confirm();
+  const effects = page.locator(".conditions");
+  await expect(effects).toContainText("1 round left");
+  await expect(effects).not.toContainText("Blinded 1");
+  await effects.locator("button.plain").filter({ hasText: "Blinded" }).click();
+  await expect(amount).toHaveCount(0);
+  await expect(dialog.getByLabel("Duration")).toHaveValue("6");
+  await click("Cancel");
+  await click("Undo");
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Blindness");
+  await dialog.getByLabel("Save DC").fill("25");
+  await dialog.getByLabel("d20 face").fill("9");
+  await expect(dialog).toContainText("Apply Blinded · 1 min");
+  await review();
+  await confirm();
+  await expect(effects).toContainText("1 min left");
+  await click("Undo");
+  await click("Incoming effect");
+  await click("Custom effect");
+  await dialog.getByLabel("Add a condition").check();
+  await dialog.getByLabel("Condition", { exact: true }).fill("Stunned");
+  await expect(dialog.getByLabel("Total actions lost")).toBeVisible();
+  await dialog.getByLabel("Stunned for").selectOption("6");
+  await expect(amount).toHaveCount(0);
+  await review();
+  await confirm();
+  await expect(effects).toContainText("Stunned");
+  await expect(effects).not.toContainText("Stunned 1");
+});
+
 test("Private DCs, enemy attack totals and custom hazards need only the GM’s information", async ({
   page,
 }) => {
@@ -76,7 +129,15 @@ test("Private DCs, enemy attack totals and custom hazards need only the GM’s i
   await click("Incoming effect");
   await click("Weapon attack");
   await dialog.getByLabel("Attacker’s total").fill("1");
+  await expect(dialog).toContainText("Critical miss · No damage");
+  await expect(
+    dialog.getByLabel("This weapon deals splash damage"),
+  ).toHaveCount(0);
+  await dialog.getByLabel("Attacker’s total").fill("22");
   await expect(dialog).toContainText("Miss · No damage");
+  await expect(
+    dialog.getByLabel("This weapon deals splash damage"),
+  ).toBeVisible();
   await expect(dialog.locator("[name=incomingDamage]")).toHaveCount(0);
   await dialog.getByLabel("Attacker’s total").fill("99");
   await dialog.getByLabel("Damage before doubling").fill("7");
@@ -314,4 +375,1623 @@ test("Filter action types, resolve a secret check and ready a reaction at the cu
   await confirm();
   await expect(page.locator(".turnbar")).toContainText("Reaction spent");
   await expect(page.locator(".strikes")).toContainText("39 arrows");
+});
+
+test("Rest overrides apply recovery independently of the clock and preserve review and undo", async ({
+  page,
+}) => {
+  const { click, button, review, confirm, dialog, capture } = controls(page);
+  await openSampleCopy(page);
+  const hp = page.getByRole("meter");
+  const clock = page.locator(".clock");
+  await click("Damage");
+  await dialog.getByLabel("Final damage after mitigation").fill("30");
+  await click("Confirm damage");
+  await click("Filter spells");
+  await click("Cast Gravity Weapon");
+  await review();
+  await confirm();
+  await click("Time & recovery");
+  await dialog.getByRole("button", { name: "Short Rest", exact: true }).click();
+  await expect(dialog.getByLabel("Refocus")).toBeChecked();
+  await expect(dialog.getByLabel("Advance game clock")).not.toBeChecked();
+  await dialog.getByLabel("HP recovered").fill("5");
+  await capture("short-rest");
+  await review();
+  await expect(dialog).toContainText("clock unchanged");
+  await click("Edit");
+  await expect(dialog.getByLabel("HP recovered")).toHaveValue("5");
+  await review();
+  await confirm();
+  await expect(hp).toHaveAttribute("aria-valuenow", "46");
+  await expect(clock).toContainText("08:00");
+  await expect(button("Cast Gravity Weapon")).toContainText("1/1 left");
+  await click("Undo");
+  await expect(button("Cast Gravity Weapon")).toContainText("0/1 left");
+  await click("Long Rest");
+  await expect(dialog).toContainText("Natural healing");
+  const healed = Number(await dialog.getByLabel("HP recovered").inputValue());
+  expect(healed).toBeGreaterThan(0);
+  await expect(
+    dialog.getByLabel("Include daily preparations"),
+  ).not.toBeChecked();
+  await capture("long-rest");
+  await review();
+  await confirm();
+  await expect(hp).toHaveAttribute("aria-valuenow", String(41 + healed));
+  await expect(clock).toContainText("08:00");
+  await expect(button("Cast Gravity Weapon")).toContainText("0/1 left");
+  await click("Long Rest");
+  await dialog.getByLabel("Include daily preparations").check();
+  await dialog.getByLabel("Slept in armor").check();
+  await dialog.getByLabel("Advance game clock").check();
+  await expect(dialog).toContainText("9 hours");
+  await review();
+  await expect(dialog).toContainText("Fatigued");
+  await confirm();
+  await page.reload();
+  await expect(clock).toContainText("17:00");
+  await expect(page.locator(".conditions")).toContainText("Fatigued");
+  await expect(page.locator(".conditions")).not.toContainText("Gravity Weapon");
+  await click("Filter spells");
+  await expect(button("Cast Gravity Weapon")).toContainText("1/1 left");
+  await click("Undo");
+  await expect(clock).toContainText("08:00");
+  await expect(button("Cast Gravity Weapon")).toContainText("0/1 left");
+  await click("Redo");
+  await expect(clock).toContainText("17:00");
+  await click("Short Rest");
+  await expect(dialog.getByLabel("Refocus")).toHaveCount(0);
+  await dialog.getByLabel("Advance game clock").check();
+  await review();
+  await confirm();
+  await expect(clock).toContainText("17:10");
+});
+test("Temporary HP, critical knockout, Toughness, recovery roll and healing share one history", async ({
+  page,
+}) => {
+  const { click, confirm, dialog, capture } = controls(page);
+  await openSampleCopy(page);
+  await click("Temp HP");
+  await dialog.locator("[name=amount]").fill("4");
+  await click("Confirm temporary hp");
+  await click("Damage");
+  await dialog.locator("[name=amount]").fill("75");
+  await dialog.getByLabel("Knockout").selectOption("critical");
+  await expect(dialog).toContainText("DC 11 recovery check");
+  await click("Confirm damage");
+  await expect(page.locator(".conditions")).toContainText("Dying 2");
+  await expect(page.locator(".conditions")).toContainText("Unconscious");
+  await click("Recovery check · DC 11");
+  await dialog.getByLabel("d20 face").fill("20");
+  await expect(dialog).toContainText("Critical success");
+  await click("Review");
+  await expect(dialog).toContainText("Wounded");
+  await confirm();
+  await expect(page.locator(".conditions")).not.toContainText("Dying 2");
+  await click("Heal");
+  await dialog.locator("[name=amount]").fill("6");
+  await click("Confirm heal");
+  await expect(page.locator(".conditions")).not.toContainText("Unconscious");
+  await expect(page.locator(".conditions")).toContainText("Prone");
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "6");
+  await click("History");
+  await expect(page.locator("main")).toContainText("Healed 6 HP");
+  await capture("history");
+});
+
+test("Edit resources, roll dice, inspect defenses and save session notes", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page);
+  await page.locator(".defensegrid button").first().click();
+  await expect(dialog).toContainText("AC");
+  await click("Close");
+  await click("Add resource");
+  await dialog.getByLabel("Resource name").fill("Favor");
+  await dialog.getByLabel("Maximum").fill("4");
+  await review();
+  await confirm();
+  await click("Edit Favor");
+  await dialog.getByLabel("Current").fill("3");
+  await review();
+  await confirm();
+  await click("Edit Favor");
+  await expect(dialog.getByLabel("Current")).toHaveValue("3");
+  await click("Cancel");
+  await click("Roll dice");
+  await dialog.getByLabel("Roll name").fill("Hazard total");
+  await click("d12");
+  await click("Roll");
+  await expect(dialog.locator(".rollresult")).toContainText("1d12");
+  await review();
+  await confirm();
+  await click("Notes");
+  await dialog.getByLabel("Session notes").fill("Return to the ford.");
+  await review();
+  await confirm();
+  await page.reload();
+  await click("Notes");
+  await expect(dialog.getByLabel("Session notes")).toHaveValue(
+    "Return to the ford.",
+  );
+  await click("Cancel");
+  await click("History");
+  await expect(page.locator("main")).toContainText("Hazard total");
+});
+
+test("A companion and familiar can be added, edited, rolled back and reopened", async ({
+  page,
+}) => {
+  const { click, confirm, dialog, review } = controls(page);
+  await openSampleCopy(page);
+  await click("Companions");
+  await click("Add companion");
+  const name = dialog.locator('input[maxlength="100"]');
+  await name.fill("Bark");
+  await click("Review companion");
+  await confirm();
+  await click("Edit");
+  await name.fill("Sprig");
+  await click("Review companion");
+  await confirm();
+  await expect(page.locator(".petgrid")).toContainText("Sprig");
+  await click("Undo");
+  await expect(page.locator(".petgrid")).toContainText("Bark");
+  await click("Add familiar");
+  await dialog.locator("input[name=label]").fill("Birdie");
+  await click("Speech");
+  await click("Flier");
+  await review();
+  await confirm();
+  await expect(page.locator(".petgrid")).toContainText("Speech, Flier");
+  await click("Edit familiar");
+  await expect(dialog.locator("input[name=label]")).toHaveValue("Birdie");
+});
+
+test("Add a custom item, change its location, adjust coins and verify the history", async ({
+  page,
+}) => {
+  const { click, confirm, dialog } = controls(page);
+  await openSampleCopy(page);
+  await click("Inventory");
+  await click("Adjust coins");
+  await dialog.locator(".moneygrid input").first().fill("2");
+  await dialog.locator("[name=reason]").fill("Bounty");
+  await click("Review balance");
+  await confirm();
+  await click("Add item");
+  await dialog.getByLabel("Item name").fill("Field map");
+  await click("Review item");
+  await confirm();
+  await click("Manage Field map");
+  await dialog.locator("[name=location]").fill("Satchel");
+  await click("Review item");
+  await confirm();
+  await expect(page.locator("main")).toContainText("Satchel");
+  await click("Undo");
+  await expect(page.locator("main")).not.toContainText("Satchel");
+  await click("Redo");
+  await expect(page.locator("main")).toContainText("Satchel");
+});
+
+test("Character settings, advancement, level revision and spell selection", async ({
+  page,
+}) => {
+  const { click, dialog, confirm } = controls(page);
+  await openSampleCopy(page);
+  await click("Build");
+  await click("Edit build");
+  await expect(dialog.getByLabel("Character name")).toHaveValue("Play test");
+  await click("Close");
+  await click("Settings");
+  await click("Edit character");
+  await dialog.getByLabel("Character name").fill("Explorer");
+  await click("Review changes");
+  await confirm();
+  await expect(page.locator("body")).toContainText("Explorer");
+  await click("Build");
+  await click("Build character");
+  await dialog.getByLabel("Character name").fill("Morning");
+  await dialog.getByLabel("Class", { exact: true }).selectOption("Wizard");
+  await click("Review build");
+  await click("Confirm & create");
+  await click("Spells");
+  await click("Remove Force Barrage");
+  await confirm();
+  await click("Choose spells");
+  await click("Clear spells");
+  await expect(
+    dialog.getByRole("button", { name: "Review spells" }),
+  ).toBeDisabled();
+  await click("Suggest spells");
+  await click("Review spells");
+  await confirm();
+  await expect(page.locator("main")).toContainText("Force Barrage");
+});
+
+test("Local pack review, enable, search and disable", async ({ page }) => {
+  const { click, dialog } = controls(page);
+  await openSampleCopy(page);
+  await click("Settings");
+  await click("Content packs");
+  await click("Load example");
+  const source = "Table additions " + test.info().project.name;
+  const json = dialog.getByLabel("Pack JSON");
+  await json.fill((await json.inputValue()).replace("Table additions", source));
+  await click("Review pack");
+  await dialog.getByRole("checkbox").check();
+  await click("Confirm enable");
+  await expect(dialog).toContainText("Enabled");
+  await click("Close");
+  await click("Reference");
+  await page.getByLabel("Filter by source").selectOption({ label: source });
+  await expect(page.locator("main")).toContainText("Glimmer Thread");
+  await click("Settings");
+  await click("Content packs");
+  await click("Disable");
+  await click("Confirm disable");
+  await expect(
+    dialog.getByRole("button", { name: "Disable", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("Manual sheet can adopt a leveling profile and use its Constitution for rest", async ({
+  page,
+}) => {
+  const { click, dialog, confirm } = controls(page);
+  await page.goto("/");
+  await click("Switch character");
+  await click("New character");
+  await click("Blank sheet");
+  for (const [field, value] of Object.entries({
+    name: "Tansy",
+    ancestry: "Human",
+    role: "Fighter",
+    maxHP: "20",
+  }))
+    await dialog.locator('[name="' + field + '"]').fill(value);
+  await dialog.locator("[name=full]").check();
+  await click("Confirm & create");
+  await click("Build");
+  await click("Set up leveling");
+  for (const [attr, mod] of Object.entries({
+    Str: 4,
+    Dex: 1,
+    Con: 2,
+    Int: 0,
+    Wis: 1,
+    Cha: 1,
+  }))
+    await dialog.locator('[name="' + attr + '"]').fill(String(mod));
+  await dialog.getByLabel("I checked").check();
+  await click("Review profile");
+  await confirm();
+  await expect(
+    page.getByRole("button", { name: "Level up", exact: true }),
+  ).toBeVisible();
+  await click("Overview");
+  await click("Long Rest");
+  await expect(dialog.getByLabel("HP recovered")).toHaveValue("2");
+});
+
+test("Affliction saves retain their DC across stages and undo", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page);
+  await click("Incoming effect");
+  await click("Poison, disease or curse");
+  await dialog.getByLabel("Affliction name").fill("Marsh fever");
+  await dialog
+    .getByRole("combobox", { name: "Type", exact: true })
+    .selectOption("Disease");
+  await dialog.getByLabel("Highest stage").fill("3");
+  await dialog.getByLabel("Save DC").fill("22");
+  await dialog.getByLabel("d20 face").fill("1");
+  await expect(dialog).toContainText("Critical failure · Stage 2");
+  await review();
+  await confirm();
+  const tracker = page.locator(".conditions");
+  await expect(tracker).toContainText("Marsh fever · Stage 2");
+  await tracker.getByText("Marsh fever · Stage 2").click();
+  await expect(dialog).toContainText("DC 22");
+  await dialog.getByLabel("d20 face").fill("20");
+  await expect(dialog).toContainText("Affliction ends");
+  await review();
+  await confirm();
+  await expect(tracker).not.toContainText("Marsh fever");
+  await click("Undo");
+  await expect(tracker).toContainText("Marsh fever · Stage 2");
+});
+test("Fall, falling object Reflex save and GM environmental dice produce reversible damage", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page);
+  const incoming = async (name: string) => {
+    await click("Incoming effect");
+    await dialog.getByLabel("Spell or effect").fill(name);
+    await dialog.getByLabel("Spell or effect").press("Tab");
+  };
+  await incoming("Fall");
+  await dialog.getByLabel("Distance fallen").fill("20");
+  await expect(dialog).toContainText("10 damage · HP 71 → 61 · Prone");
+  await review();
+  await confirm();
+  await expect(page.locator(".conditions")).toContainText("Prone");
+  await click("Undo");
+  await incoming("Falling object");
+  await dialog.getByLabel("Damage the object").fill("40");
+  await expect(dialog).toContainText("DC 15");
+  await dialog.getByLabel("d20 face").fill("5");
+  await expect(dialog).toContainText("10 damage");
+  await review();
+  await confirm();
+  await click("Undo");
+  await incoming("Environmental damage");
+  await dialog.getByLabel("Damage type").fill("Cold");
+  await dialog.getByRole("combobox", { name: "GM’s roll" }).selectOption("4d6");
+  await click("Roll");
+  await review();
+  await expect(dialog).toContainText("4d6");
+  await confirm();
+  await click("Undo");
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "71");
+});
+
+test("Heroic Recovery stabilizes at zero without a wound, with undo", async ({
+  page,
+}) => {
+  const { click, dialog, confirm } = controls(page);
+  await openSampleCopy(page);
+  await click("Damage");
+  await dialog.locator("[name=amount]").fill("71");
+  await click("Confirm damage");
+  const hero = page.getByRole("button", {
+    name: /Heroic Recovery · spend all/,
+  });
+  await hero.click();
+  await expect(dialog).toContainText("Hero Points");
+  await confirm();
+  const tracker = page.locator(".conditions");
+  await expect(tracker).toContainText("Unconscious");
+  await expect(tracker).not.toContainText("Wounded");
+  await expect(tracker).not.toContainText("Dying 1");
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "0");
+  await click("Undo");
+  await expect(hero).toBeVisible();
+  await click("Undo");
+  await click("Damage");
+  await dialog.locator("[name=amount]").fill("71");
+  await dialog.getByLabel("Knockout").selectOption("nonlethal");
+  await click("Confirm damage");
+  await expect(tracker).toContainText("Unconscious");
+  await expect(hero).toHaveCount(0);
+});
+
+test("Private affliction DC, repeated poison and manual expiration", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm, button } = controls(page);
+  await openSampleCopy(page);
+  await click("Track an affliction");
+  await dialog.getByLabel("Affliction name").fill("Venom");
+  await dialog.getByLabel("Highest stage").fill("4");
+  await dialog.getByLabel("d20 face").fill("8");
+  await expect(button("Review")).toBeDisabled();
+  await click("Failure");
+  await review();
+  await confirm();
+  const effects = page.locator(".conditions");
+  await effects.getByText("Venom · Stage 1").click();
+  await dialog.getByLabel("New exposure").check();
+  await dialog.getByLabel("d20 face").fill("1");
+  await click("Critical failure");
+  await review();
+  await confirm();
+  await effects.getByText("Venom · Stage 3").click();
+  await click("End affliction");
+  await confirm();
+  await expect(effects).not.toContainText("Venom");
+});
+
+test("Daily charges refresh only with preparation and restore on undo", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page);
+  await click("Inventory");
+  await click("Manage Dagger");
+  await dialog.getByLabel("Track item charges").check();
+  await dialog.locator("[name=capacity]").fill("5");
+  await dialog.locator("[name=remaining]").fill("4");
+  await dialog.locator("[name=daily]").check();
+  await click("Review item");
+  await confirm();
+  await page.getByLabel("Charges for Dagger").fill("2");
+  await click("Spend charges");
+  await confirm();
+  await expect(page.locator("main")).toContainText("2/5 charges");
+  await click("Overview");
+  await click("Long Rest");
+  await review();
+  await expect(dialog).not.toContainText("Dagger charges");
+  await confirm();
+  await click("Time & recovery");
+  await dialog.getByLabel("Activity").selectOption("prepare");
+  await review();
+  await expect(dialog).toContainText("Dagger charges");
+  await confirm();
+  await click("Inventory");
+  await expect(page.locator("main")).toContainText("5/5 charges");
+  await click("Undo");
+  await expect(page.locator("main")).toContainText("2/5 charges");
+});
+
+test("Buy, equip, prepare and cast from a staff, then expire it on a declared new day", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await page.goto("/");
+  await click("Build");
+  await click("Build character");
+  await dialog.getByLabel("Character name").fill("June");
+  await dialog.getByLabel("Class", { exact: true }).selectOption("Cleric");
+  await dialog.getByLabel("Starting level").selectOption("5");
+  await click("Review build");
+  await click("Confirm & create");
+  await click("Inventory");
+  await click("Shop");
+  const item = "Staff of healing (greater)";
+  await dialog.getByLabel("Search shop").fill(item);
+  await dialog.locator(".shelfitem").first().click();
+  await dialog.getByLabel("Price for " + item).selectOption("free");
+  await click("Review cart");
+  await confirm();
+  const panel = page.locator(".staffactions");
+  await page
+    .locator(".entry")
+    .filter({ has: panel })
+    .getByRole("button", { name: "Equip", exact: true })
+    .click();
+  await confirm();
+  await panel.locator("summary").first().click();
+  await page.getByLabel("Extra charges").selectOption("1");
+  await click("Prepare staff");
+  await confirm();
+  await expect(panel).toContainText("4 charges");
+  await page.getByLabel("Staff spell").selectOption("1");
+  await click("Cast Heal");
+  await confirm();
+  await expect(panel).toContainText("3 charges");
+  await click("Undo");
+  await expect(panel).toContainText("4 charges");
+  await click("Overview");
+  await click("Long Rest");
+  await dialog.getByLabel("Include daily preparations").check();
+  await review();
+  await expect(dialog).toContainText("Expired at preparation");
+  await confirm();
+  await click("Inventory");
+  await expect(panel).not.toContainText("4 charges");
+});
+
+test("Retraining a feat records its cost and reverses downtime", async ({
+  page,
+}) => {
+  const { click, dialog, confirm } = controls(page);
+  await page.goto("/");
+  await click("Build");
+  await click("Build character");
+  await dialog.getByLabel("Character name").fill("Tarin");
+  await click("Review build");
+  await click("Confirm & create");
+  await click("Build");
+  await click("Edit build");
+  await dialog
+    .getByLabel("Class feat", { exact: true })
+    .first()
+    .selectOption("Double Slice");
+  await dialog.locator(".retraining input").first().check();
+  await dialog.locator(".retraining input[type=number][min='0']").fill("50");
+  await click("Review retraining");
+  await expect(dialog).toContainText("Double Slice");
+  await confirm();
+  await expect(page.locator("main")).toContainText("Double Slice");
+  await click("Undo");
+  await expect(page.locator("main")).toContainText("Sudden Charge");
+});
+
+test("Dispel Magic uses the casting modifier and counteract ranks without an attack penalty", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page);
+  await click("Spells");
+  await click("Add spell");
+  await dialog.locator("[name=rank]").selectOption("2");
+  await dialog.locator("[name=label]").fill("Dispel Magic");
+  await review();
+  await confirm();
+  await click("Overview");
+  await click("Filter spells");
+  await click("Cast Dispel Magic");
+  await dialog.getByLabel("Target effect DC").fill("15");
+  await dialog.getByLabel("d20 face").fill("20");
+  await expect(dialog).toContainText("Counteracts through rank 5");
+  await dialog.getByLabel("Target counteract rank").fill("6");
+  await expect(dialog).toContainText("Too strong");
+  await dialog.getByLabel("Target counteract rank").fill("4");
+  await expect(dialog).toContainText("Counteracted");
+  await review();
+  await expect(dialog).toContainText("Counteracted");
+  await confirm();
+});
+test("Hero Point rerolls replace a private save result and spend only on confirmation", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm, button } = controls(page);
+  await openSampleCopy(page);
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Slow");
+  const face = dialog.getByLabel("d20 face");
+  await face.fill("9");
+  await click("Failure");
+  await click("Reroll with 1 Hero Point");
+  await expect(face).toHaveValue("");
+  await click("Cancel reroll");
+  await expect(face).toHaveValue("9");
+  await click("Reroll with 1 Hero Point");
+  await face.fill("17");
+  await expect(button("Review")).toBeDisabled();
+  await click("Success");
+  await review();
+  await expect(dialog).toContainText("Keep second d20 · 17");
+  await expect(dialog).toContainText("Hero Points");
+  await confirm();
+  await expect(page.locator(".conditions")).toContainText("Slowed 1");
+  await click("Edit Hero Points");
+  await expect(dialog.getByLabel("Current")).toHaveValue("0");
+  await click("Cancel");
+  await click("Undo");
+  await click("Edit Hero Points");
+  await expect(dialog.getByLabel("Current")).toHaveValue("1");
+});
+
+test("Grabbed and Stupefied share one disruption roll and a failed cast consumes actions", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page);
+  await click("Spells");
+  await click("Add spell");
+  await dialog.locator("[name=label]").fill("Ignition");
+  await dialog.locator("[name=source]").fill("Test");
+  await review();
+  await confirm();
+  await click("Overview");
+  for (const label of ["Grabbed", "Stupefied"]) {
+    await click("Add condition");
+    await dialog.getByLabel("Condition or effect").fill(label);
+    await review();
+    await confirm();
+  }
+  await click("Start encounter");
+  await confirm();
+  await click("Filter spells");
+  await click("Cast Ignition");
+  await expect(dialog).toContainText("Grabbed + Stupefied · DC 6");
+  const gate = dialog.locator("[name=grip],[name=stupefied]");
+  await expect(gate).toHaveCount(1);
+  await gate.fill("1");
+  await expect(dialog).toContainText("Spell disrupted");
+  await review();
+  await confirm();
+  await expect(page.locator(".turnbar")).toContainText("1 left");
+  await click("Undo");
+  await expect(page.locator(".turnbar")).toContainText("3 left");
+});
+
+test("Spellstrike shares a single weapon roll, spends the prepared spell and recharges separately", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm, button } = controls(page);
+  await page.goto("/");
+  await click("Build");
+  await click("Build character");
+  await dialog.getByLabel("Character name").fill("Ren");
+  await dialog.getByLabel("Class", { exact: true }).selectOption("Magus");
+  await click("Review build");
+  await click("Clear spells");
+  await click("Confirm & create");
+  await click("Spells");
+  await click("Add spell");
+  await dialog.locator("[name=rank]").selectOption("1");
+  await dialog.locator("[name=label]").fill("Fear");
+  await review();
+  await confirm();
+  await click("Overview");
+  await click("Start encounter");
+  await confirm();
+  await click("Filter actions");
+  await click("Use Spellstrike");
+  const spell = dialog.getByLabel("Imbued spell");
+  const fear = await spell
+    .locator("option")
+    .filter({ hasText: /^Fear · Rank/ })
+    .first()
+    .getAttribute("value");
+  await spell.selectOption(fear!);
+  await dialog.locator("[name=face]").fill("13");
+  await dialog.locator("[name=dc]").fill("10");
+  await expect(dialog).toContainText("Will save");
+  await review();
+  await confirm();
+  await expect(page.locator(".turnbar")).toContainText("1 left");
+  await expect(page.locator(".conditions")).toContainText(
+    "Spellstrike expended",
+  );
+  await click("Use Recharge Spellstrike");
+  await review();
+  await confirm();
+  await expect(page.locator(".conditions")).not.toContainText(
+    "Spellstrike expended",
+  );
+  await click("Filter spells");
+  await expect(button("Cast Fear")).toContainText("Expended");
+  await click("Undo");
+  await click("Undo");
+  await expect(button("Cast Fear")).toContainText("Prepared");
+});
+test("Drained changes current HP independently of Build and long-term downtime includes sleep", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page);
+  await click("Add condition");
+  await dialog.getByLabel("Condition or effect").fill("Drained");
+  await dialog.getByLabel("Drained value").fill("2");
+  await review();
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuemax", "61");
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "61");
+  await click("Build");
+  await expect(page.locator("main")).toContainText("Max HP 71");
+  await click("Overview");
+  await click("Filter actions");
+  await page.getByLabel("Action type").selectOption("Downtime");
+  await click("Use Long-Term Rest");
+  await expect(dialog.locator("[name=minutes]")).toHaveValue("1440");
+  await review();
+  await confirm();
+  await expect(page.locator(".clock")).toContainText("Day 2");
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuemax", "66");
+  await expect(page.locator(".conditions")).toContainText("Drained 1");
+  await expect(page.locator(".conditions")).not.toContainText("Fatigued");
+  await click("Undo");
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuemax", "61");
+});
+
+test("Short Rest can skip Refocus or choose one of multiple depleted pools", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page);
+  await click("Start encounter");
+  await confirm();
+  await click("Short Rest");
+  await expect(dialog.getByRole("alert")).toContainText("End the encounter");
+  await dialog.getByRole("button", { name: "End encounter" }).click();
+  await confirm();
+  await click("Spend Focus Points");
+  await confirm();
+  await click("Short Rest");
+  await dialog.getByLabel("Refocus").uncheck();
+  await review();
+  await expect(dialog.locator(".diff")).not.toContainText("Focus Points");
+  await confirm();
+  await click("Add resource");
+  await dialog.getByLabel("Resource name").fill("Table focus");
+  await dialog.locator("[name=recovery]").selectOption("Refocus");
+  await review();
+  await confirm();
+  await click("Short Rest");
+  await dialog.getByLabel(/Refocus/).selectOption("Table focus");
+  await review();
+  await expect(dialog.locator(".diff")).toContainText("Table focus");
+  await expect(dialog.locator(".diff")).not.toContainText("Focus Points");
+  await confirm();
+  await click("Edit Focus Points");
+  await expect(dialog.getByLabel("Current")).toHaveValue("0");
+  await click("Cancel");
+  await click("Edit Table focus");
+  await expect(dialog.getByLabel("Current")).toHaveValue("1");
+});
+test("Long Rest requests an explicit GM total for a sheet without Constitution", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await page.goto("/");
+  await click("Switch character");
+  await click("New character");
+  await click("Blank sheet");
+  for (const [field, value] of Object.entries({
+    name: "Uma",
+    ancestry: "Elf",
+    role: "Bard",
+    maxHP: "16",
+  }))
+    await dialog.locator('[name="' + field + '"]').fill(value);
+  await dialog.locator("[name=full]").uncheck();
+  await dialog.getByLabel("Current HP").fill("4");
+  await click("Confirm & create");
+  await click("Long Rest");
+  await expect(dialog).toContainText("Constitution is missing");
+  await expect(dialog.getByLabel("HP recovered")).toHaveValue("");
+  await click("Review");
+  await expect(dialog.getByLabel("HP recovered")).toBeVisible();
+  await dialog.getByLabel("HP recovered").fill("3");
+  await review();
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "7");
+  await click("Undo");
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "4");
+});
+
+test("Persistent damage rolls once per type, assists, advances one turn, and survives reload", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog, capture } = controls(page);
+  await openSampleCopy(page);
+  await click("Add condition");
+  await dialog.getByLabel("Condition or effect").fill("Persistent Damage");
+  await expect(dialog.getByLabel("Duration")).toHaveCount(0);
+  await dialog.getByLabel("Damage type").fill("fire");
+  await dialog.getByLabel("Damage each turn").fill("1d6");
+  await review();
+  await confirm();
+  await click("Incoming effect");
+  await click("Custom effect");
+  await dialog.getByLabel("Add a condition", { exact: true }).check();
+  await dialog
+    .getByLabel("Condition", { exact: true })
+    .fill("Persistent Damage");
+  await dialog.locator('[name="damageType"]').fill("bleed");
+  await dialog.getByLabel("Damage each turn").fill("2");
+  await review();
+  await confirm();
+  await click("Start encounter");
+  await confirm();
+  await page.getByRole("button", { name: "Assist recovery" }).first().click();
+  await dialog.getByLabel("fire flat check").fill("8");
+  await click("Review assisted recovery");
+  await confirm();
+  await expect(page.locator(".turnbar")).toContainText("1 left");
+  await click("Next turn");
+  await click("Roll damage and checks");
+  await dialog.getByLabel("fire damage", { exact: true }).fill("3");
+  await dialog.getByLabel("fire flat check").fill("12");
+  await dialog.getByLabel("bleed flat check").fill("15");
+  await expect(dialog).toContainText("HP 71 → 66");
+  await capture("persistent-end-turn");
+  await click("Review next turn");
+  await confirm();
+  await page.reload();
+  await expect(page.locator(".turnbar")).toContainText("Turn 2");
+  await expect(page.locator(".conditions")).toContainText(
+    "1d6 persistent fire",
+  );
+  await expect(page.locator(".conditions")).not.toContainText(
+    "persistent bleed",
+  );
+  await click("Undo");
+  await expect(page.locator(".conditions")).toContainText("persistent bleed");
+  await click("End encounter");
+  await confirm();
+  await click("Resolve persistent damage");
+  await dialog.getByLabel("fire damage", { exact: true }).fill("5");
+  await dialog.getByLabel("fire flat check").fill("19");
+  await dialog.getByLabel("bleed flat check").fill("16");
+  await click("Review damage");
+  await confirm();
+  await expect(page.locator(".conditions")).not.toContainText(
+    "persistent fire",
+  );
+});
+test("Shield Block spends the reaction, breaks a shield and records item HP before temporary HP", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog, capture } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.items.push({
+      label: "Steel shield",
+      category: "Shields",
+      equipped: true,
+      quantity: 1,
+    });
+    s.temp = 5;
+    s.progress!.feats.push({
+      label: "Shield Block",
+      level: 3,
+      kind: "General feat",
+    });
+  });
+  await click("Start encounter");
+  await confirm();
+  await page.getByLabel("Search actions").fill("Raise a Shield");
+  await click("Use Raise a Shield");
+  await review();
+  await confirm();
+  await click("Incoming effect");
+  await click("Weapon attack");
+  await dialog.getByLabel("Attacker’s total").fill("99");
+  await dialog.getByLabel("Damage type", { exact: true }).fill("slashing");
+  await dialog.getByLabel("Damage before doubling").fill("8");
+  await dialog.getByLabel(/Shield Block/).check();
+  await expect(dialog).toContainText("Shield HP 20 → 9");
+  await expect(dialog).toContainText("HP 71 → 65");
+  await capture("shield-block");
+  await review();
+  await confirm();
+  await expect(page.locator(".turnbar")).toContainText("Reaction spent");
+  await expect(page.locator(".conditions")).not.toContainText("Raised shield");
+  await click("Inventory");
+  const item = page
+    .locator(".gear button.plain")
+    .filter({ hasText: "Steel shield" });
+  await expect(item).toContainText("9/20 HP · Broken");
+  await item.click();
+  await dialog.getByLabel("Change HP").selectOption("restore");
+  await dialog.getByLabel("HP restored").fill("11");
+  await click("Review item HP");
+  await confirm();
+  await expect(item).toContainText("20/20 HP");
+});
+test("Mixed damage uses each resistance once and allows the player to direct a shared resistance", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog, capture } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.profile = { resistances: "all damage 7, fire 4" };
+  });
+  await click("Incoming effect");
+  await click("Custom effect");
+  await dialog.getByLabel("Damage type", { exact: true }).fill("fire");
+  await dialog.getByLabel("Damage from the GM").fill("8");
+  await click("Add damage type or dice total");
+  await dialog.getByLabel("Additional type").fill("acid");
+  await dialog.getByLabel("Additional damage").fill("8");
+  await expect(dialog).toContainText("5 damage · HP 71 → 66");
+  await dialog.getByLabel(/Apply all resistance/).selectOption("fire");
+  await expect(dialog).toContainText("9 damage · HP 71 → 62");
+  await capture("mixed-damage");
+  await review();
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "62");
+});
+test("Thunderstrike separates two damage rolls and Ignition starts persistent fire on a critical hit", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.profile = { immunities: "electricity", weaknesses: "sonic 2" };
+  });
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Thunderstrike");
+  await dialog.getByLabel("Save DC").fill("21");
+  await dialog.getByLabel("d20 face").fill("6");
+  await dialog.getByLabel("sonic damage", { exact: true }).fill("3");
+  await expect(dialog).toContainText("5 damage · HP 71 → 66");
+  await review();
+  await confirm();
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Ignition");
+  await dialog.getByLabel("Attacker’s total").fill("99");
+  await dialog.getByLabel("Damage before doubling").fill("4");
+  await expect(dialog).toContainText("1d4 persistent fire");
+  await review();
+  await confirm();
+  await expect(page.locator(".conditions")).toContainText(
+    "1d4 persistent fire",
+  );
+});
+
+test("Session boundaries renew Hero Points separately while Regenerate heals only on turns", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.hp = 25;
+  });
+  await click("Time & recovery");
+  await dialog.getByLabel("Activity").selectOption("end");
+  await review();
+  await confirm();
+  await click("Time & recovery");
+  await dialog.getByLabel("Activity").selectOption("start");
+  await expect(dialog).toContainText("Hero Points · 0 → 1");
+  await review();
+  await confirm();
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Regenerate");
+  await expect(dialog).toContainText("Apply Regeneration 15");
+  await review();
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "25");
+  await click("Start encounter");
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "40");
+  await click("Damage");
+  await dialog.getByLabel("Final damage after mitigation").fill("7");
+  await dialog.getByLabel("Damage types").fill("fire");
+  await click("Confirm damage");
+  await click("Next turn");
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "33");
+  await click("Next turn");
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "48");
+});
+test("Manage a custom object's durability and direct damage", async ({
+  page,
+}) => {
+  const { click, confirm, dialog } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.items.push({ label: "Lantern frame", quantity: 1, equipped: false });
+  });
+  await click("Inventory");
+  const item = page
+    .locator(".gear button.plain")
+    .filter({ hasText: "Lantern frame" });
+  await item.click();
+  await dialog.getByText("Track object HP").click();
+  await dialog.getByLabel("Maximum HP").fill("12");
+  await dialog.getByLabel("Broken Threshold").fill("6");
+  await dialog.getByLabel("Hardness", { exact: true }).fill("3");
+  await click("Track HP");
+  await confirm();
+  await item.click();
+  await dialog.getByLabel("Before Hardness").fill("10");
+  await click("Review item HP");
+  await confirm();
+  await expect(item).toContainText("5/12 HP · Broken");
+  await click("Undo");
+  await expect(item).toContainText("12/12 HP");
+});
+
+test("Reactive Shield rechecks an incoming melee hit and the extra Shield Block survives a spent reaction", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog } = controls(page);
+  let targetAC = 0;
+  await openSampleCopy(page, (s) => {
+    s.items.push({
+      label: "Steel shield",
+      category: "Shields",
+      equipped: true,
+      quantity: 1,
+    });
+    s.progress!.feats.push(
+      ...[
+        "Reactive Shield",
+        "Shield Block",
+        "Quick Shield Block",
+        "Tactical Reflexes",
+      ].map((label) => ({ label, kind: "Class feat", level: 1 })),
+    );
+    targetAC = s.build.AC!;
+  });
+  const bar = page.locator(".turnbar");
+  await click("Start encounter");
+  await confirm();
+  await expect(bar).toContainText("Extra · Shield Block");
+  await click("Incoming effect");
+  await click("Weapon attack");
+  await dialog.getByLabel("Attacker’s total").fill(String(targetAC));
+  await dialog.getByLabel(/Reactive Shield/).check();
+  await expect(dialog).toContainText("Miss · No damage");
+  await review();
+  await confirm();
+  await expect(bar).toContainText("Reaction spent");
+  await expect(bar).toContainText("Extra · Shield Block");
+  await click("Incoming effect");
+  await click("Weapon attack");
+  await dialog.getByLabel("Attacker’s total").fill(String(targetAC + 4));
+  await dialog.getByLabel("Damage from the GM").fill("8");
+  await dialog.getByLabel(/Shield Block/).check();
+  await expect(dialog).toContainText("Shield HP 20 → 17");
+  await review();
+  await expect(dialog).toContainText("Extra reaction · Shield Block");
+  await confirm();
+  await expect(bar).not.toContainText("Extra · Shield Block");
+  await expect(bar).toContainText("Extra · Reactive Strike");
+  await click("Next turn");
+  await confirm();
+  await expect(bar).toContainText("Extra · Shield Block");
+  await expect(page.locator(".conditions")).not.toContainText("Raised shield");
+});
+
+test("Persistent alternatives validate dice, preserve the GM choice and support an ally's recovery", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.persistent = [{ label: "fire", formula: "1d4" }];
+    s.temp = 2;
+  });
+  const effects = page.locator(".conditions");
+  await click("Add condition");
+  await dialog.getByLabel("Condition or effect").fill("Persistent Damage");
+  await dialog.locator('[name="damageType"]').fill("fire");
+  const formula = dialog.getByLabel("Damage each turn");
+  await formula.fill("abc");
+  await expect(dialog.getByRole("alert")).toContainText("positive dice");
+  await formula.fill("1d6");
+  await expect(dialog).toContainText("Already taking 1d4 fire");
+  await dialog.getByLabel("The GM chose the new amount").check();
+  await review();
+  await confirm();
+  await expect(effects).toContainText("1d6 persistent fire");
+  await click("Resolve persistent damage");
+  await dialog.getByLabel("fire damage", { exact: true }).fill("7");
+  await dialog.getByLabel("fire flat check").fill("4");
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByLabel("fire damage", { exact: true }).fill("2");
+  await expect(dialog).toContainText("Temporary HP absorbs 2");
+  await click("Cancel");
+  await click("Assist recovery");
+  await dialog.getByLabel("Who helps?").selectOption("ally");
+  await click("Roll flat check");
+  await dialog.getByLabel("fire flat check").fill("10");
+  await dialog.getByLabel("Recovery DC").fill("10");
+  await expect(dialog).toContainText("Ends");
+  await click("Review assisted recovery");
+  await confirm();
+  await expect(effects).not.toContainText("persistent fire");
+  await click("Undo");
+  await click("End persistent fire");
+  await confirm();
+  await expect(effects).not.toContainText("persistent fire");
+});
+test("Custom durations retain rounds and regeneration sources through edits", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog } = controls(page);
+  await openSampleCopy(page);
+  const effects = page.locator(".conditions");
+  await click("Add condition");
+  await dialog.getByLabel("Condition or effect").fill("Regeneration");
+  await dialog.getByLabel("Suppressed by damage types").fill("cold, fire");
+  await dialog.locator("[name=value]").fill("8");
+  await dialog.getByLabel("Duration").selectOption("rounds");
+  await dialog
+    .getByRole("spinbutton", { name: "Rounds", exact: true })
+    .fill("3");
+  await review();
+  await confirm();
+  const effect = effects
+    .locator("button.plain")
+    .filter({ hasText: "Regeneration" });
+  await effect.click();
+  await expect(dialog.getByLabel("Suppressed by damage types")).toHaveValue(
+    "cold, fire",
+  );
+  await expect(
+    dialog.getByRole("spinbutton", { name: "Seconds", exact: true }),
+  ).toHaveValue("18");
+  await dialog
+    .getByRole("spinbutton", { name: "Minutes", exact: true })
+    .fill("2");
+  await dialog
+    .getByRole("spinbutton", { name: "Seconds", exact: true })
+    .fill("24");
+  await review();
+  await confirm();
+  await page.reload();
+  await effect.click();
+  await expect(
+    dialog.getByRole("spinbutton", { name: "Minutes", exact: true }),
+  ).toHaveValue("2");
+  await expect(
+    dialog.getByRole("spinbutton", { name: "Seconds", exact: true }),
+  ).toHaveValue("24");
+  await expect(dialog.locator("[name=value]")).toHaveValue("8");
+});
+test("Critical-only and splash amounts apply once and removal recalculates the preview", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog } = controls(page);
+  await openSampleCopy(page);
+  await click("Incoming effect");
+  await click("Weapon attack");
+  await dialog.getByLabel("Attacker’s total").fill("99");
+  await dialog.getByLabel("Damage type", { exact: true }).fill("piercing");
+  await dialog.getByLabel("Damage before doubling").fill("4");
+  await click("Add damage type or dice total");
+  await dialog.getByLabel("Additional type").fill("fire");
+  await dialog.getByLabel("Additional damage").fill("3");
+  await expect(dialog).toContainText("HP 71 → 57");
+  for (const mode of ["critical", "splash"]) {
+    await dialog.getByLabel("Damage rule").selectOption(mode);
+    await expect(dialog).toContainText("HP 71 → 60");
+    if (mode === "critical") {
+      await dialog.getByLabel("Attacker’s total").fill("23");
+      await expect(dialog).toContainText("HP 71 → 67");
+      await expect(dialog).toContainText("Critical only · excluded");
+      await dialog.getByLabel("Attacker’s total").fill("99");
+    }
+  }
+  await click("Remove part");
+  await expect(dialog).toContainText("HP 71 → 63");
+  await review();
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "63");
+});
+
+test("Bomb Strikes spend the draw, throw and one item per attempt, including a miss", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm, capture, button } = controls(page);
+  const label = "Alchemist’s fire (moderate)";
+  await openSampleCopy(page, (s) => {
+    s.items.push({
+      label,
+      category: "Consumables",
+      quantity: 3,
+      equipped: false,
+    });
+  });
+  await click("Start encounter");
+  await confirm();
+  await click("Filter equipment");
+  await click("Use " + label);
+  await expect(dialog).toContainText("Draw and throw · 2 actions");
+  await dialog.getByLabel("d20 face").fill("17");
+  await click("Critical hit");
+  await dialog.getByText("Enter a physical total or change dice").click();
+  await dialog.getByLabel("Damage dice").fill("8");
+  await click("Roll");
+  await expect(dialog).toContainText("Target · 18 fire including splash");
+  await expect(dialog).toContainText("4 persistent fire");
+  await capture("bomb-strike");
+  await review();
+  await expect(dialog).toContainText("4 persistent fire");
+  await confirm();
+  await expect(page.locator(".turnbar")).toContainText("1 left");
+  await expect(button("Use " + label)).toContainText("2 left");
+  await click("Use " + label);
+  await expect(dialog).toContainText("Not enough actions");
+  await dialog.getByLabel("Already in hand").check();
+  await dialog.getByLabel("d20 face").fill("6");
+  await click("Critical miss");
+  await expect(dialog).toContainText("Critical miss · no damage");
+  await click("Miss");
+  await expect(dialog).toContainText("Target only · 2 fire splash");
+  await review();
+  await confirm();
+  await expect(button("Use " + label)).toContainText("1 left");
+  await click("Undo");
+  await expect(button("Use " + label)).toContainText("2 left");
+});
+test("Incoming bombs apply splash once, attach persistent damage and prefill secondary saves", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm, capture } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.profile = { resistances: "acid 1" };
+  });
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Acid flask (moderate)");
+  await click("Critical miss");
+  await expect(dialog).toContainText("Critical miss · No damage");
+  await click("Miss");
+  await expect(dialog).toContainText("1 damage · HP 71 → 70");
+  await expect(dialog).not.toContainText("Track 2d6 persistent");
+  await click("Critical hit");
+  await expect(dialog).toContainText("3 damage · HP 71 → 68");
+  await expect(dialog).toContainText("Track 4d6 persistent acid");
+  await review();
+  await confirm();
+  await expect(page.locator(".conditions")).toContainText(
+    "4d6 persistent acid",
+  );
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Blasting stone (moderate)");
+  await click("Hit");
+  await expect(dialog.getByLabel("Fortitude DC")).toHaveValue("20");
+  await dialog.getByLabel("d20 face").fill("1");
+  await dialog.getByLabel("Damage from the GM").fill("4");
+  await expect(dialog).toContainText("Apply Deafened");
+  await expect(dialog).toContainText("6 damage · HP 68 → 62");
+  await capture("incoming-stone");
+  await review();
+  await confirm();
+  await page.reload();
+  await expect(page.locator(".conditions")).toContainText("Deafened");
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "62");
+});
+test("Critical-hit immunity applies to weapon hits and leaves critical save failures unchanged", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.profile = { immunities: "critical hits" };
+  });
+  await click("Incoming effect");
+  await click("Weapon attack");
+  await click("Critical hit");
+  await expect(dialog).toContainText("Normal damage · immune to critical hits");
+  await dialog.getByLabel("Damage from the GM").fill("8");
+  await expect(dialog).toContainText("8 damage · HP 71 → 63");
+  await click("Miss");
+  await dialog.getByLabel("This weapon deals splash damage").check();
+  await dialog.getByLabel("Damage type", { exact: true }).fill("fire");
+  await dialog.getByLabel("Splash to target").fill("3");
+  await expect(dialog).toContainText("3 damage · HP 71 → 68");
+  await review();
+  await confirm();
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Fireball");
+  await dialog.getByLabel("Save DC").fill("28");
+  await dialog.getByLabel("d20 face").fill("1");
+  await dialog.getByLabel("Damage before doubling").fill("10");
+  await expect(dialog).toContainText("20 damage · HP 68 → 48");
+  await review();
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "48");
+});
+
+test("Bomber can protect allies, and incoming cold and electricity affect the sheet", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  const label = "Frost vial (lesser)";
+  await openSampleCopy(page, (s) => {
+    s.build.role = "Alchemist";
+    s.progress!.path = "Bomber";
+    s.progress!.attributes.Int = 4;
+    s.progress!.feats.push({
+      label: "Quick Bomber",
+      level: 1,
+      kind: "Class feat",
+    });
+    s.items.push({
+      label,
+      category: "Consumables",
+      quantity: 1,
+      equipped: false,
+    });
+  });
+  await click("Filter equipment");
+  await click("Use " + label);
+  await expect(dialog).toContainText("Quick Bomber · 1 action");
+  await dialog.getByLabel("Splash on a hit").selectOption("1");
+  await dialog.getByLabel("d20 face").fill("12");
+  await click("Hit");
+  await click("Roll");
+  await expect(dialog).toContainText("Only the target takes splash");
+  await review();
+  await expect(dialog).toContainText("4 cold splash to target only");
+  await confirm();
+  for (const [bomb, condition] of [
+    [label, "Frost vial"],
+    ["Bottled lightning (lesser)", "Off-guard"],
+  ]) {
+    await click("Incoming effect");
+    await dialog.getByLabel("Spell or effect").fill(bomb);
+    await click("Hit");
+    await dialog.getByLabel("Damage from the GM").fill("2");
+    await expect(dialog).toContainText("Apply " + condition);
+    await review();
+    await confirm();
+    await expect(page.locator(".conditions")).toContainText(condition);
+  }
+});
+
+test("Wand overcharging breaks on ten and destroys on nine, repair preserves daily use", async ({
+  page,
+}) => {
+  const { click, confirm } = controls(page);
+  const label = "Magic wand · rank 1 · Heal";
+  await openSampleCopy(page, (s) => {
+    s.items.push({
+      label,
+      category: "Wands",
+      stockId: "Magic wand · rank 1",
+      quantity: 1,
+      equipped: false,
+    });
+  });
+  await click("Inventory");
+  const wand = page.locator(".gear").filter({ hasText: label });
+  await click("Use wand");
+  await confirm();
+  const open = async (n: string) => {
+    const details = wand.locator("details");
+    if (!(await details.evaluate((el) => el.hasAttribute("open"))))
+      await details.locator("summary").click();
+    await wand.getByLabel("d20 face").fill(n);
+    await click("Review overcharge");
+    await confirm();
+  };
+  await open("10");
+  await expect(wand).toContainText("Broken");
+  await click("Record repair");
+  await confirm();
+  await expect(wand).toContainText("Overcharged today");
+  await click("Undo");
+  await expect(wand).toContainText("Broken");
+  await click("Undo");
+  await open("9");
+  await expect(wand).toHaveCount(0);
+  await click("Undo");
+  await expect(wand).toContainText("Expended");
+});
+test("Investment slots persist through stowing and reset only at preparation", async ({
+  page,
+}) => {
+  const { click, dialog, confirm, review } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.items.push({ label: "Tide ring", quantity: 1, equipped: true });
+  });
+  await click("Inventory");
+  const main = page.locator("main");
+  await click("Manage Tide ring");
+  await dialog.getByLabel("Invested", { exact: true }).check();
+  await click("Review item");
+  await confirm();
+  await expect(main).toContainText("2 active · 2 / 10 today");
+  await page.getByLabel("Item status").selectOption("Invested");
+  await expect(page.locator(".gear")).toHaveCount(2);
+  const ring = page.locator(".gear").filter({ hasText: "Tide ring" });
+  await ring.getByRole("button", { name: "Stow" }).click();
+  await confirm();
+  await expect(ring).toHaveCount(0);
+  await expect(main).toContainText("1 active · 2 / 10 today");
+  await click("Overview");
+  await click("Long Rest");
+  await review();
+  await confirm();
+  await click("Inventory");
+  await expect(main).toContainText("1 active · 2 / 10 today");
+  await click("Overview");
+  await click("Time & recovery");
+  await dialog.getByLabel("Activity").selectOption("prepare");
+  await review();
+  await confirm();
+  await click("Inventory");
+  await expect(main).toContainText("1 active · 1 / 10 today");
+});
+
+test("Persistent damage shows immunity, weakness and resistance before committing the combined hit", async ({
+  page,
+}) => {
+  const { click, dialog, confirm } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.profile = {
+      immunities: "fire",
+      weaknesses: "cold 4",
+      resistances: "acid 3",
+    };
+    s.persistent = [
+      { label: "fire", formula: "1d6" },
+      { label: "cold", formula: "2" },
+      { label: "acid", formula: "5" },
+    ];
+  });
+  await click("Resolve persistent damage");
+  await click("Roll damage and checks");
+  await expect(dialog).toContainText("Rolled");
+  for (const type of ["fire", "cold", "acid"])
+    await dialog.getByLabel(type + " flat check").fill("15");
+  await expect(dialog).toContainText("Immune · Ends");
+  await expect(dialog).toContainText("6 damage · Weakness 4");
+  await expect(dialog).toContainText("2 damage · Resistance 3");
+  await expect(dialog).toContainText("8 damage · HP 71 → 63");
+  await click("Review damage");
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "63");
+  await expect(page.locator(".conditions")).not.toContainText("persistent");
+});
+test("Bomb attacks on an unbuilt sheet ask for the modifier and preserve a private AC", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm, button } = controls(page);
+  const label = "Frost vial (lesser)";
+  await openSampleCopy(page, (s) => {
+    delete s.progress;
+    s.items.push({
+      label,
+      category: "Consumables",
+      quantity: 2,
+      equipped: false,
+    });
+  });
+  await click("Filter equipment");
+  await click("Use " + label);
+  await expect(dialog.getByLabel("Total modifier")).toHaveValue("");
+  await dialog.getByLabel("Total modifier").fill("8");
+  await dialog.getByLabel("d20 face").fill("7");
+  await expect(button("Review")).toBeDisabled();
+  await click("Miss");
+  await review();
+  await confirm();
+  await expect(button("Use " + label)).toContainText("1 left");
+});
+
+test("Elixir bonuses drive only the relevant affliction saves until they expire", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  const antidote = "Antidote (lesser)",
+    elixir = "Elixir of life (major)";
+  await openSampleCopy(page, (s) => {
+    s.hp = 48;
+    for (const label of [antidote, elixir])
+      s.items.push({
+        label,
+        category: "Consumables",
+        equipped: false,
+        quantity: 2,
+      });
+  });
+  await click("Filter equipment");
+  await click("Use " + antidote);
+  await expect(dialog).toContainText(
+    "+2 item bonus to Fortitude against poison for 6 hours",
+  );
+  await review();
+  await confirm();
+  await expect(page.locator(".conditions")).toContainText(antidote);
+  await click("Use " + elixir);
+  await expect(dialog).toContainText(
+    "+3 item bonus to saves against poison and disease",
+  );
+  await dialog.getByText("Enter a physical total or change dice").click();
+  await dialog.getByLabel("Healing dice").fill("19");
+  await click("Roll");
+  await review();
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "67");
+  const check = async (poison: number, disease: number) => {
+    await click("Incoming effect");
+    await click("Poison, disease or curse");
+    await expect(dialog).toContainText("Fortitude +" + poison);
+    await dialog
+      .getByRole("combobox", { name: "Type", exact: true })
+      .selectOption("Disease");
+    await expect(dialog).toContainText("Fortitude +" + disease);
+    await click("Cancel");
+  };
+  await check(14, 14);
+  await click("Short Rest");
+  await dialog.getByLabel("Advance game clock").check();
+  await review();
+  await confirm();
+  await check(13, 11);
+  await click("Undo");
+  await check(14, 14);
+});
+test("Holy water restricts incoming damage to unholy characters and uses an outgoing simple Strike", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.items.push({
+      label: "Holy water",
+      category: "Consumables",
+      quantity: 1,
+      equipped: false,
+    });
+  });
+  await click("Filter equipment");
+  await click("Use Holy water");
+  await expect(dialog).toContainText(
+    "Only creatures with the unholy trait take damage",
+  );
+  await dialog.getByLabel("Already in hand").check();
+  await dialog.getByLabel("d20 face").fill("8");
+  await click("Hit");
+  await click("Roll");
+  await expect(dialog).toContainText("spirit including splash");
+  await review();
+  await confirm();
+  await click("Incoming effect");
+  await dialog.getByLabel("Spell or effect").fill("Holy water");
+  await expect(dialog).toContainText("Holy water cannot damage you");
+  await expect(dialog.getByLabel("Attacker’s total")).toHaveCount(0);
+  await dialog.getByLabel("I have the unholy trait").check();
+  await click("Critical hit");
+  await dialog.getByLabel("Damage before doubling").fill("5");
+  await expect(dialog).toContainText("11 damage · HP 71 → 60");
+  await review();
+  await confirm();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "60");
+});
+
+test("Heavy crossbow spends one bolt on a miss and a split reload survives a turn and undo", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog, capture } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.items[0] = {
+      label: "Heavy crossbow",
+      category: "Weapons",
+      equipped: true,
+      quantity: 1,
+    };
+    s.items[2] = {
+      label: "Bolts",
+      category: "Ammunition",
+      equipped: false,
+      quantity: 6,
+    };
+  });
+  await click("Use Hunted Shot");
+  await expect(dialog).toContainText("Reload 0");
+  await click("Close");
+  await click("Start encounter");
+  await confirm();
+  const strikes = page.locator(".strikes");
+  await page.getByRole("button", { name: /^Heavy crossbow attack 1/ }).click();
+  await expect(dialog).toContainText("Reload for 2 actions");
+  await dialog.getByLabel("Target AC").fill("30");
+  await dialog.getByLabel("d20 face").fill("1");
+  await review();
+  await expect(dialog).toContainText("Unloaded");
+  await confirm();
+  await expect(strikes).toContainText("5 bolts");
+  await click("Reload Heavy crossbow");
+  await dialog.getByLabel(/Spend 1 action now/).check();
+  await capture("heavy-crossbow");
+  await review();
+  await confirm();
+  await page.reload();
+  await expect(strikes).toContainText("Reload · 1 action");
+  await click("Next turn");
+  await confirm();
+  await click("Reload Heavy crossbow");
+  await review();
+  await confirm();
+  await expect(
+    page.getByRole("button", { name: /^Heavy crossbow attack 1/ }),
+  ).toBeVisible();
+  await expect(strikes).toContainText("5 bolts");
+  await click("Undo");
+  await expect(strikes).toContainText("Reload · 1 action");
+});
+
+test("Grabbed can disrupt an initial sling reload and costs one action without firing", async ({
+  page,
+}) => {
+  const { click, review, confirm, dialog } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.items[0] = {
+      label: "Sling",
+      category: "Weapons",
+      equipped: true,
+      quantity: 1,
+    };
+    s.effects.push({ label: "Grabbed", value: 1, until: null });
+  });
+  await click("Start encounter");
+  await confirm();
+  await page.getByRole("button", { name: /^Sling attack 1/ }).click();
+  await click("Load before firing");
+  await dialog.getByLabel(/Grabbed · DC 5/).fill("4");
+  await expect(dialog).toContainText("Disrupted");
+  await review();
+  await confirm();
+  await expect(page.getByLabel("2 actions left")).toBeVisible();
+  await click("Reload Sling");
+  await click("Roll d20");
+  await dialog.getByLabel(/Grabbed · DC 5/).fill("5");
+  await review();
+  await confirm();
+  await expect(
+    page.getByRole("button", { name: /^Sling attack 1/ }),
+  ).toBeVisible();
+  await expect(page.getByLabel("1 action left")).toBeVisible();
 });

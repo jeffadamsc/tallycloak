@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./browser.ts";
 test("play, import, change characters, undo, reload, restore", async ({
   page,
 }, info) => {

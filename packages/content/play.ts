@@ -1,8 +1,9 @@
 // Short prompts for the table. No rule text or source HTML is embedded.
+import { elixirProtection } from "../domain/elixirs.ts";
 export const conditions = new Map<string, string>([
   [
     "Blinded",
-    "Check other precise senses before rolling Perception. Account for difficult terrain.",
+    "You can’t see. Sight-only Perception checks critically fail. If vision is your only precise sense, apply −4 status to Perception. Normal terrain is difficult. You’re immune to visual effects, and Blinded overrides Dazzled.",
   ],
   [
     "Broken",
@@ -26,7 +27,7 @@ export const conditions = new Map<string, string>([
   ["Doomed", "Lower the dying threshold by this amount."],
   [
     "Drained",
-    "Apply the Constitution penalty. Adjust HP and maximum HP separately.",
+    "Each point lowers Constitution checks and reduces current and maximum HP by your level. Reducing Drained restores capacity only.",
   ],
   ["Dying", "Resolve recovery checks and the death threshold before acting."],
   [
@@ -44,7 +45,10 @@ export const conditions = new Map<string, string>([
   ],
   ["Fleeing", "Choose a route away from the threat."],
   ["Friendly", "Track the creature’s attitude toward a particular person."],
-  ["Frightened", "Penalizes checks and DCs. Check reduction at turn end."],
+  [
+    "Frightened",
+    "Subtract this number from checks and DCs. It usually drops by 1 at the end of each turn.",
+  ],
   ["Grabbed", "Off-guard and immobilized. Check manipulation and Escape."],
   ["Helpful", "Record whom the creature is willing to assist."],
   [
@@ -80,7 +84,10 @@ export const conditions = new Map<string, string>([
     "Penalizes checks and DCs. Check retching and consumption restrictions.",
   ],
   ["Slowed", "Reduce actions regained by the listed value."],
-  ["Stunned", "Resolve lost actions before applying slowed."],
+  [
+    "Stunned",
+    "Lose the listed number of actions in total, or lose all actions for a specified duration.",
+  ],
   [
     "Stupefied",
     "Penalizes mental checks and DCs. Check the casting flat check.",
@@ -94,6 +101,75 @@ export const conditions = new Map<string, string>([
   ["Unnoticed", "The observer is unaware of the creature’s presence."],
   ["Wounded", "Account for this value when gaining dying."],
 ]);
+
+const conditionNames = new Map(
+  Array.from(conditions.keys(), (name) => [name.toLowerCase(), name]),
+);
+const valueLabels = new Map([
+  ["Clumsy", "Dexterity penalty"],
+  ["Doomed", "Reduction to dying threshold"],
+  ["Drained", "Drained value"],
+  ["Dying", "Dying value"],
+  ["Enfeebled", "Strength penalty"],
+  ["Frightened", "Frightened value"],
+  ["Persistent Damage", "Damage per turn (fixed amount)"],
+  ["Sickened", "Sickened value"],
+  ["Slowed", "Actions lost each turn"],
+  ["Stunned", "Total actions lost"],
+  ["Stupefied", "Mental attribute penalty"],
+  ["Wounded", "Wounded value"],
+]);
+const flags = new Set([
+  "averted gaze",
+  "gravity weapon",
+  "haste",
+  "heroism",
+  "raised shield",
+  "scouting",
+  "shield cooldown",
+  "soothed",
+  "spellstrike expended",
+]);
+export function conditionName(label: string) {
+  return conditionNames.get(label.trim().toLowerCase());
+}
+
+// Unvalued conditions use 1 for active and 0 for removal in existing saves.
+export function valueLabel(label: string, timed = false) {
+  const key = label.trim().toLowerCase();
+  if (
+    !key ||
+    elixirProtection(label) ||
+    flags.has(key) ||
+    (key === "stunned" && timed)
+  )
+    return;
+  if (key === "regeneration" || key === "fast healing")
+    return "HP restored at turn start";
+  if (key === "shield spell") return "Shield Hardness";
+  const name = conditionName(label);
+  return name ? valueLabels.get(name) : "Value";
+}
+
+export function conditionValue(label: string, value: number, timed: boolean) {
+  if (!valueLabel(label, timed)) return "Active";
+  if (label.toLowerCase() === "shield spell") return "Hardness " + value;
+  return String(value);
+}
+
+export function conditionTitle(label: string, value: number, timed = false) {
+  if (!valueLabel(label, timed)) return label;
+  return label + " " + conditionValue(label, value, timed);
+}
+
+export function durationText(seconds: number) {
+  if (!seconds) return "Until removed";
+  if (seconds % 60 === 0) return seconds / 60 + " min";
+  if (seconds % 6 === 0 && seconds < 60)
+    return seconds === 6 ? "1 round" : seconds / 6 + " rounds";
+  return seconds + " seconds";
+}
+
 export const activities = new Map<string, string>([
   ["Aid", "Reaction · Check preparation and the ally’s triggering check."],
   ["Crawl", "1 action · Move while prone."],

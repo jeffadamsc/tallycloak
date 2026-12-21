@@ -1,4 +1,29 @@
+import {
+  patientTracker,
+  temporaryGrant,
+  rageOption,
+  featDC,
+  featOutcome,
+  limitText,
+  hasFeat,
+} from "../../packages/domain/feat-rules.ts";
+import { useRecipient, useCataclysm } from "./spell-effects.tsx";
+import {
+  casterGuide,
+  outcomeDamage,
+} from "../../packages/domain/spell-effects.ts";
+import {
+  counteractGuide,
+  counteractResult,
+} from "../../packages/domain/counteract.ts";
+import { elixirProtection } from "../../packages/domain/elixirs.ts";
+import { thrownGuide } from "../../packages/domain/bombs.ts";
+import { BombStrike } from "./bomb.tsx";
+import { currentMaxHP } from "../../packages/domain/health.ts";
+import { recoveryInfo } from "../../packages/domain/knockout.ts";
+import { restHealing } from "../../packages/domain/recovery.ts";
 import { Select, SuggestInput } from "./dropdown.tsx";
+import { conditionTitle, durationText } from "../../packages/content/play.ts";
 import { useState } from "react";
 import {
   actionOutcome,
@@ -9,8 +34,14 @@ import {
 } from "../../packages/content/guidance.ts";
 import { degrees, die, type Degree } from "../../packages/domain/dice.ts";
 import type { Item } from "../../packages/domain/economy.ts";
+import {
+  durability,
+  durabilityText,
+  unusable,
+} from "../../packages/domain/durability.ts";
 import { expendable } from "../../packages/domain/market.ts";
 import {
+  modifierText,
   plus,
   type Op,
   type Spell,
@@ -40,8 +71,24 @@ import {
   useDice,
 } from "./rolls.tsx";
 import { Footer, useApp, type DialogState } from "./shared.tsx";
+import {
+  strikeFeats,
+  strikeEligibility,
+} from "../../packages/domain/strike-feats.ts";
+import { mythicCost } from "../../packages/domain/feat-rules.ts";
+import { paired } from "../../packages/domain/paired.ts";
+import { PairedActivity } from "./paired.tsx";
 import { useStrike } from "./strike.tsx";
 import { Staff } from "./staves.tsx";
+import {
+  Craft,
+  CreateForgery,
+  DCSuggestion,
+  EarnIncome,
+  Repair,
+  Subsist,
+  TreatDisease,
+} from "./downtime.tsx";
 
 export function spellStatus(s: State, sp: Spell, rank = sp.rank, amp = false) {
   const label = amp ? "Focus Points" : castCost(s, sp, rank);
@@ -72,6 +119,8 @@ export function spellStatus(s: State, sp: Spell, rank = sp.rank, amp = false) {
   };
 }
 export function itemStatus(x: Item) {
+  const hp = durabilityText(x);
+  if (hp && (unusable(x) || x.category === "Shields")) return hp;
   if (x.charges)
     return (
       x.charges.current +
@@ -187,8 +236,36 @@ function Gear({ index }: { index: number }) {
           ? { kind: "use", index }
           : undefined;
   const weapon = strikes(s).findIndex((y) => y.itemIndex === index);
+  if (unusable(x) || x.broken) {
+    return (
+      <>
+        <b>
+          {x.label} · {itemStatus(x)}
+        </b>
+        {durability(x)?.hp === 0 ? (
+          <small>A destroyed item can’t be repaired.</small>
+        ) : (
+          <button
+            type="button"
+            onClick={() => open("Use action", "Repair/" + index)}
+          >
+            Repair with Crafting
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => open("Manage item", String(index))}
+        >
+          Manage item
+        </button>
+      </>
+    );
+  }
+  const bomb =
+    x.category === "Consumables" &&
+    op?.kind === "use" &&
+    thrownGuide(x.stockId ?? x.label);
   const blocked =
-    x.broken ||
     (wand && (x.overcharged || x.quantity !== 1)) ||
     (staff && (!x.staff || !selected || !x.equipped));
   return (
@@ -292,6 +369,8 @@ function Gear({ index }: { index: number }) {
           </small>
           <button onClick={() => go("Inventory")}>Open inventory</button>
         </>
+      ) : bomb ? (
+        <BombStrike index={index} bomb={bomb} />
       ) : (
         <Resolve
           key={choice}
@@ -299,6 +378,11 @@ function Gear({ index }: { index: number }) {
           equipment
           rank={rank}
           op={op}
+          protection={
+            op?.kind === "use"
+              ? elixirProtection(x.stockId ?? x.label)
+              : undefined
+          }
           healing={healingDice(x.stockId ?? x.label)}
           disabled={
             !!(
@@ -333,6 +417,23 @@ export function UseAction({ panel }: { panel: DialogState }) {
   if (panel.name === "Cast spell") return <Cast selection={panel.label!} />;
   if (panel.name === "Use equipment")
     return <Gear index={Number(panel.label)} />;
+  if (panel.label === "Recover from persistent damage" && s.persistent?.length)
+    return (
+      <button type="button" onClick={() => open("Persistent damage")}>
+        Resolve persistent damage
+      </button>
+    );
+  if (s.build.edition === "Remaster") {
+    if (panel.label === "Earn Income") return <EarnIncome />;
+    if (panel.label === "Craft") return <Craft />;
+    if (panel.label === "Create Forgery") return <CreateForgery />;
+    if (panel.label === "Subsist") return <Subsist />;
+    if (panel.label === "Treat Disease") return <TreatDisease />;
+    if (panel.label === "Repair" || panel.label === "Quick Repair")
+      return <Repair />;
+  }
+  if (panel.label?.startsWith("Repair/"))
+    return <Repair index={Number(panel.label.slice(7))} />;
   const actions = actionList(s);
   const readied = panel.label === "Readied action" ? s.turn?.ready : undefined;
   const sub =
@@ -341,7 +442,8 @@ export function UseAction({ panel }: { panel: DialogState }) {
       (a) =>
         a.name.toLowerCase() === readied.action.toLowerCase() &&
         (a.cost === 1 || a.cost === 0) &&
-        !a.timing,
+        !a.timing &&
+        !a.benefit,
     );
   const action = readied
     ? {
@@ -357,36 +459,84 @@ export function UseAction({ panel }: { panel: DialogState }) {
             "Confirm that the trigger occurred and the action is still available."),
       }
     : actions.find((a) => a.name === panel.label);
+  if (action && !readied && paired.has(action.name))
+    return <PairedActivity action={action} />;
+  if (action?.benefit) {
+    const skill = action.name.match(/^Assurance \((.+)\)$/)?.[1];
+    return (
+      <>
+        <b>{action.name}</b>
+        <p>{action.hint}</p>
+        <small>Benefit · No separate action cost</small>
+        {skill && (
+          <button type="button" onClick={() => open("Roll check", skill)}>
+            Check {skill}
+          </button>
+        )}
+        <a target="_blank" rel="noreferrer" href={action.source}>
+          Read the feat rules
+        </a>
+      </>
+    );
+  }
   if (action?.name === "Spellstrike" && !readied)
     return <Spellstrike action={action} />;
   const name = action?.name;
-  const mode =
-    readied && name?.toLowerCase() === "strike"
+  const weaponFeat =
+    !readied && name && strikeFeats.has(name) ? name : undefined;
+  const mode = weaponFeat
+    ? "feat:" + weaponFeat
+    : readied && name?.toLowerCase() === "strike"
       ? "ready"
-      : name === "Sudden Charge"
-        ? "charge"
-        : name === "Reactive Strike"
-          ? "reaction"
-          : name === "Hunter’s Aim"
-            ? "aim"
-            : name === "Hunted Shot" || name === "Flurry of Blows"
-              ? "pair"
-              : undefined;
+      : !readied && name?.startsWith("Vicious Swing")
+        ? name === "Vicious Swing"
+          ? "vicious"
+          : "mauler"
+        : !readied && name === "Exacting Strike"
+          ? "exacting"
+          : name === "Sudden Charge"
+            ? "charge"
+            : name === "Reactive Strike"
+              ? "reaction"
+              : name === "Hunter’s Aim"
+                ? "aim"
+                : name === "Flurry of Blows"
+                  ? "flurry"
+                  : name === "Hunted Shot"
+                    ? "pair"
+                    : undefined;
   const number =
-    mode === "reaction"
+    mode === "reaction" || weaponFeat === "Disrupt Prey"
       ? 0
       : Math.min(2, readied?.attacks ?? s.turn?.attacks ?? 0);
+  const snapshot =
+    mode === "reaction" &&
+    s.progress?.feats.some((f) => f.label === "Snap Shot");
   const options = mode
-    ? strikes(s, mode === "pair" || mode === "aim")
+    ? strikes(
+        s,
+        mode === "pair" || mode === "aim" || weaponFeat === "Disrupt Prey",
+        {
+          thrown: mode === "aim",
+          distance: snapshot ? 5 : undefined,
+          vicious: mode === "vicious" || mode === "mauler",
+        },
+      )
         .map((a, i) => ({ a, i }))
         .filter(({ a }) =>
-          mode === "ready"
-            ? true
-            : mode === "reaction" || mode === "charge"
-              ? !a.ranged
-              : name === "Flurry of Blows"
-                ? !a.weapon
-                : a.ranged,
+          weaponFeat
+            ? strikeEligibility(weaponFeat, a)
+            : mode === "ready" || mode === "exacting"
+              ? true
+              : mode === "reaction"
+                ? !a.ranged || (snapshot && a.weapon && !a.reloadLeft)
+                : mode === "charge" || mode === "vicious" || mode === "mauler"
+                  ? !a.ranged
+                  : name === "Flurry of Blows"
+                    ? !a.weapon
+                    : a.ranged &&
+                      (name !== "Hunted Shot" ||
+                        (a.reload === 0 && (!a.repeating || a.shots >= 2))),
         )
     : [];
   return (
@@ -395,7 +545,7 @@ export function UseAction({ panel }: { panel: DialogState }) {
       {name === "Retraining" && (
         <button onClick={() => go("Build")}>Open Build to retrain</button>
       )}
-      {name === "Shield Block" && (
+      {(name === "Shield Block" || name === "Reactive Shield") && (
         <button onClick={() => open("Incoming effect", "Weapon attack")}>
           Resolve incoming attack
         </button>
@@ -403,6 +553,11 @@ export function UseAction({ panel }: { panel: DialogState }) {
       {mode && !!options.length && (
         <>
           <p>{action?.hint}</p>
+          {snapshot && (
+            <small>
+              Snap Shot permits a ranged weapon against an adjacent target.
+            </small>
+          )}
           {options.map(({ a, i }) => (
             <button
               key={i}
@@ -411,7 +566,7 @@ export function UseAction({ panel }: { panel: DialogState }) {
               }
             >
               {a.name} · {plus(a.attacks[number])}
-              {mode === "pair"
+              {mode === "pair" || mode === "flurry"
                 ? " / " + plus(a.attacks[Math.min(2, number + 1)])
                 : mode === "aim"
                   ? " before aim"
@@ -422,13 +577,21 @@ export function UseAction({ panel }: { panel: DialogState }) {
           <small>Choose a weapon to roll and spend the cost together.</small>
         </>
       )}
+      {name === "Hunted Shot" && !options.length && (
+        <small role="alert">
+          Equip a ranged weapon with Reload 0 for Hunted Shot. You need two
+          shots.
+        </small>
+      )}
       {mode === "charge" && (
         <small>
           Use the form below if you finish the movement without making the
           Strike.
         </small>
       )}
-      {(!mode || !options.length || mode === "charge") && (
+      {(!mode ||
+        (!options.length && name !== "Hunted Shot") ||
+        mode === "charge") && (
         <Resolve name={action?.name ?? "Custom action"} action={action} />
       )}
     </>
@@ -561,6 +724,7 @@ type Props = {
   disabled?: boolean;
   action?: Activity;
   healing?: string;
+  protection?: ReturnType<typeof elixirProtection>;
   strike?: ReturnType<typeof useStrike>;
 };
 function Resolve(props: Props) {
@@ -570,6 +734,7 @@ function Resolve(props: Props) {
       {props.rank &&
         (!props.strike || props.spell?.label.toLowerCase() === "ignition") && (
           <SpellVariant
+            rank={props.rank}
             name={props.spell?.label ?? props.name}
             value={variant}
             change={setVariant}
@@ -588,6 +753,7 @@ function ResolveForm({
   disabled,
   action,
   healing,
+  protection,
   strike,
   variant,
 }: Props & { variant?: string }) {
@@ -600,14 +766,16 @@ function ResolveForm({
     action?.cost ?? (rank ? (spellGuide(name, rank)?.actions ?? 2) : 1),
   );
   const guide = rank
-    ? spellGuide(
+    ? casterGuide(
+        s,
         spell?.label ?? name,
         rank,
         strike ? 1 : cost > 0 ? cost : 2,
         variant,
       )
     : undefined;
-  const custom = !guide && !healing && (!action || action.chooseCost);
+  const custom =
+    !guide && !healing && !protection && (!action || action.chooseCost);
   const [addRoll, setAddRoll] = useState(!equipment || !!rank);
   const [manualDefense, setDefense] = useState<Defense>(strike ? "AC" : "None");
   const [basic, toggleBasic] = useState(false);
@@ -617,13 +785,19 @@ function ResolveForm({
   const targetRoll = save && !spellFailed;
 
   const magic = rank ? castingInfo(s, spell) : undefined;
+  const spellName = (spell?.label ?? name).toLowerCase();
+  const counteract =
+    rank && !strike ? counteractGuide(spellName, rank) : undefined;
+  const [targetRank, setTargetRank] = useState("");
   const [check, select] = useState(
-    action?.check ??
-      (!strike && guide?.defense === "AC"
-        ? "Spell attack"
-        : name === "Strike"
-          ? "Custom"
-          : ""),
+    counteract
+      ? "Counteract"
+      : (action?.check ??
+          (!strike && guide?.defense === "AC"
+            ? "Spell attack"
+            : name === "Strike"
+              ? "Custom"
+              : "")),
   );
   const [timing, setTiming] = useState(
     action?.timing ?? (guide?.minutes ? ("Exploration" as const) : undefined),
@@ -648,9 +822,18 @@ function ResolveForm({
   const [target, setTarget] = useState<Degree | "">("");
   const [self, apply] = useState(
     !!healing ||
+      !!protection ||
       [
+        "kip up",
+        "hop up",
+        "raise symbol",
+        "shed tail",
+        "bon mot",
+        "delay trap",
+        "shake it off",
         "shield",
         "gravity weapon",
+        "sure strike",
         "raise a shield",
         "drop prone",
         "stand",
@@ -670,6 +853,7 @@ function ResolveForm({
     guide
       ? guide.traits.includes("manipulate")
       : !!op ||
+          !!action?.traits?.includes("Manipulate") ||
           [
             "Interact",
             "Release",
@@ -699,23 +883,36 @@ function ResolveForm({
   const [map, setMap] = useState(Math.min(2, s.turn?.attacks ?? 0));
   const isAttack =
     !!strike || check === "Spell attack" || action?.attack || manualAttack;
-  const info =
-    check === "Spell attack"
+  const info = counteract
+    ? {
+        total: magic?.counteract ?? null,
+        explanation:
+          "Spellcasting attribute and proficiency plus current check penalties. Include specific counteract modifiers. No multiple attack penalty.",
+      }
+    : check === "Spell attack"
       ? {
           total: magic?.attack ?? null,
           explanation: magic?.attackText ?? "Enter your spell attack modifier.",
         }
       : checkInfo(s, check);
   const mod =
-    info.total === null ? null : info.total - (isAttack ? map * 5 : 0);
+    info.total === null
+      ? null
+      : info.total -
+        (isAttack ? map * 5 : 0) -
+        (name === "Legendary Negotiation" || name === "Legendary Negotiator"
+          ? 5
+          : 0);
   const roll = useD20(
     mod,
     name === "Recovery check"
-      ? String(10 + (active(s, "Dying")?.value ?? 1))
+      ? String(active(s, "Dying") ? recoveryInfo(s).dc : 11)
       : action?.dc
         ? String(action.dc)
         : "",
     check,
+    gm || strike || rank ? undefined : check,
+    check === "Spell attack" && !strike ? 0 : undefined,
   );
   const grade = gm
     ? undefined
@@ -723,23 +920,69 @@ function ResolveForm({
       ? target || undefined
       : (strike?.grade ?? (check ? roll.grade : undefined));
   const outcome =
-    action && grade
-      ? actionOutcome(name, grade, s.progress?.skills[check])
-      : undefined;
-  const factor = spellFailed
-    ? 0
-    : guide
-      ? spellFactor(guide, grade)
-      : damageFactor(
-          check === "Spell attack" ? "AC" : defense,
-          save && basic,
+    counteract && rank && grade
+      ? counteractResult(
+          rank,
           grade,
-        );
-  const medicine = name === "Battle Medicine" || name === "Treat Wounds";
-  const rest =
-    name === "Long-Term Rest" && !!s.progress
-      ? 2 * s.build.level * Math.max(1, s.progress.attributes.Con)
+          targetRank === "" ? undefined : +targetRank,
+          spellName === "sound body" || spellName === "clear mind",
+        )
+      : action && grade
+        ? (featOutcome(s, name, grade) ??
+          actionOutcome(name, grade, s.progress?.skills[check]))
+        : undefined;
+  const recipient = useRecipient(
+    s,
+    guide && !strike ? spellName : "",
+    rank ?? 0,
+    variant,
+    !counteract ||
+      !grade ||
+      !targetRank ||
+      !!outcome?.startsWith("Counteracted"),
+  );
+  const [fortitude, setFortitude] = useState<Degree | "">("");
+  const followUp =
+    spellName === "disintegrate" &&
+    rank &&
+    defense === "AC" &&
+    (grade === "Success" || grade === "Critical success")
+      ? spellGuide(
+          "Disintegrate",
+          rank,
+          2,
+          grade === "Critical success"
+            ? "Save after critical hit"
+            : "Save after hit",
+        )
       : undefined;
+  const extended =
+    name === "Treat Wounds" &&
+    +minutes >= 60 &&
+    (grade === "Success" || grade === "Critical success");
+  const factor = extended
+    ? 2
+    : spellFailed
+      ? 0
+      : followUp && fortitude
+        ? spellFactor(followUp, fortitude)
+        : guide
+          ? spellFactor(guide, grade)
+          : damageFactor(
+              check === "Spell attack" ? "AC" : defense,
+              save && basic,
+              grade,
+            );
+  const medicine = name === "Battle Medicine" || name === "Treat Wounds";
+  const [patient, setPatient] = useState("");
+  const patientName = medicine ? (self ? "Self" : patient.trim()) : "";
+  const tracker = patientTracker(s, name, patientName);
+  const nightHealing = name === "Long-Term Rest" ? restHealing(s) : undefined;
+  const rest =
+    nightHealing !== undefined && timed && +minutes === 1440
+      ? nightHealing * 2
+      : undefined;
+  const dayRest = self && rest !== undefined;
   const harm = medicine && grade === "Critical failure";
   const healFormula =
     healing ??
@@ -751,16 +994,59 @@ function ResolveForm({
       : harm
         ? "1d8"
         : healFormula ||
-          guide?.damage ||
+          (followUp && fortitude
+            ? followUp.damage
+            : outcomeDamage(guide, grade)) ||
           (name === "Trip" && grade === "Critical success" ? "1d6" : "");
   const dice = useDice(preset);
-  const effects = targetRoll && target ? (guide?.effects?.(target) ?? []) : [];
+  const cataclysm = useCataclysm(variant, factor, !!active(s, "Fiery Body"));
+  const cat = !!guide && spellName === "cataclysm" && !!factor;
+  const miss =
+    guide?.attackDC && grade === "Critical failure" && variant !== "Reposition";
+  const mishap = miss
+    ? {
+        label: variant === "Disarm" ? "Off-guard" : "Prone",
+        value: 1,
+        seconds: variant === "Disarm" ? 6 : 0,
+      }
+    : undefined;
+  const effects =
+    grade && !spellFailed && !disrupted && (targetRoll || defense === "AC")
+      ? (guide?.effects?.(grade) ?? [])
+      : [];
+  const describeEffect = (x: (typeof effects)[number]) =>
+    x.adjustment
+      ? x.label + " · " + modifierText(x.adjustment)
+      : conditionTitle(x.label, x.value, !!x.seconds);
+  const [restoreCaster, setRestoreCaster] = useState(false);
+  const personalHealing =
+    rank && s.hp < currentMaxHP(s) && !strike
+      ? spellName === "harm" &&
+        guide?.damage &&
+        s.progress?.feats.some((f) => f.label === "Sap Life")
+        ? "Sap Life · I am living and damaged a living target"
+        : spellName === "heal" &&
+            guide?.healing &&
+            cost < 3 &&
+            !self &&
+            s.progress?.feats.some((f) => f.label === "Communal Healing")
+          ? "Communal Healing · I am another willing living creature in range"
+          : undefined
+      : undefined;
   const canHeal =
     !!rest || (!!healFormula && !!dice.value && dice.value.total > 0);
   const buff =
+    protection?.effect ||
     (action && outcomeEffect(s, name, grade, restraint)) ||
-    (rank || action ? selfEffect(s, name, rank) : undefined);
+    mishap ||
+    (guide
+      ? recipient.buff
+      : rank || action
+        ? selfEffect(s, name, rank)
+        : undefined);
   const hint =
+    (counteract && guide ? guide.hint : counteract) ??
+    protection?.hint ??
     action?.hint ??
     guide?.hint ??
     (rank
@@ -771,17 +1057,28 @@ function ResolveForm({
   const canBuff = buff && !!(buff.value || active(s, buff.label));
   const canPay = !pool || !!s.pools.find((p) => p.label === pool)?.current;
 
-  const healingAmount = rest ?? (canHeal ? dice.value!.total : 0);
+  const healingAmount =
+    rest ?? (canHeal ? dice.value!.total * (extended ? 2 : 1) : 0);
   const sickened = !!(
     s.build.edition === "Remaster" &&
     active(s, "Sickened") &&
-    healing
+    (healing || protection)
   );
   const restrictedByBonds =
     bound &&
     (manipulate || isAttack) &&
     !["Escape", "Force Open"].includes(name);
-  const restriction = unavailable(s, cost, label, timing);
+  const [replaceTemp, setReplaceTemp] = useState(false);
+  const [instinct, useInstinct] = useState(false);
+  const rage = action && rageOption(s, name);
+  const grant = action && temporaryGrant(s, name);
+  const restriction =
+    unavailable(s, cost, label, timing) ||
+    (guide?.traits.includes("concentrate") &&
+    active(s, "Rage") &&
+    !active(s, "Moment of Clarity")
+      ? "Cannot concentrate during Rage"
+      : "");
   const usesTrigger = ready || (timing === "Triggered free" && !action?.timing);
   const hiddenCheck = gm && action?.secret && !!check;
   const trained = !!(check && s.progress?.skills[check]);
@@ -797,35 +1094,47 @@ function ResolveForm({
   const [exception, allowException] = useState(false);
   const [eligible, confirmEligibility] = useState(false);
   const confirmSpell = !!strike && !guide;
-  const skillChoice = [
-    "Aid",
-    "Escape",
-    "Recall Knowledge",
-    "Arrest a Fall",
-    "Identify Magic",
-    "Recognize Spell",
-    "Decipher Writing",
-    "Subsist",
-    "Earn Income",
-    "Learn a Spell",
-    "Investigate",
-  ].includes(name);
-  const difficulty = (
-    {
-      Trip: "Target Reflex DC",
-      Disarm: "Target Reflex DC",
-      Grapple: "Target Fortitude DC",
-      Reposition: "Target Fortitude DC",
-      Shove: "Target Fortitude DC",
-      Demoralize: "Target Will DC",
-      Feint: "Target Perception DC",
-      "Tumble Through": "Target Reflex DC",
-      Retch: "Source DC",
-      Escape: "Escape DC",
-    } as Record<string, string>
-  )[name];
+  const skillChoice =
+    [
+      "Aid",
+      "Escape",
+      "Recall Knowledge",
+      "Arrest a Fall",
+      "Identify Magic",
+      "Recognize Spell",
+      "Magus’s Analysis",
+      "Divine Disharmony",
+      "Decipher Writing",
+      "Subsist",
+      "Earn Income",
+      "Learn a Spell",
+      "Investigate",
+    ].includes(name) ||
+    (name === "Treat Wounds" && hasFeat(s, "Natural Medicine"));
+  const difficulty = counteract
+    ? "Target effect DC"
+    : (featDC[name] ??
+      (
+        {
+          Trip: "Target Reflex DC",
+          Disarm: "Target Reflex DC",
+          Grapple: "Target Fortitude DC",
+          Reposition: "Target Fortitude DC",
+          Shove: "Target Fortitude DC",
+          Demoralize: "Target Will DC",
+          Feint: "Target Perception DC",
+          "Tumble Through": "Target Reflex DC",
+          "Shake It Off": "Source DC",
+          Retch: "Source DC",
+          Escape: "Escape DC",
+        } as Record<string, string>
+      )[name]);
   const fixedDc = (!!action?.dc && !medicine) || name === "Recovery check";
-  const needsDC = medicine || name === "Retch" || timing === "Automatic";
+  const needsDC =
+    medicine ||
+    name === "Shake It Off" ||
+    name === "Retch" ||
+    timing === "Automatic";
   const chooseCheck = (
     <ChooseCheck
       value={check}
@@ -833,6 +1142,7 @@ function ResolveForm({
         select(x);
         roll.changeFace("");
       }}
+      choices={name === "Treat Wounds" ? ["Medicine", "Nature"] : undefined}
       optional={!action?.check}
       magic={!!rank}
     />
@@ -858,7 +1168,7 @@ function ResolveForm({
       }
     />
   );
-  const spending = !op && s.pools.length > 0 && (
+  const spending = !op && !mythicCost.has(name) && s.pools.length > 0 && (
     <label>
       Resource
       <Select value={pool} onChange={(e) => spend(e.target.value)}>
@@ -896,13 +1206,20 @@ function ResolveForm({
               blockTraining && exception ? "Training exception" : "",
               outcome,
               targetRoll && target ? defense + " · " + target : "",
-              effects.map((x) => x.label + " " + x.value).join(", "),
+              followUp && fortitude && "Fortitude · " + fortitude,
+              cat &&
+                cataclysm.complete &&
+                cataclysm.parts.map((x) => x.type + " " + x.amount).join(", "),
+              effects.map(describeEffect).join(", "),
             ]
               .filter(Boolean)
               .join(" · ");
         ops.push({
           kind: "activity",
           label: label.trim(),
+          patient: patientName || undefined,
+          instinct: rage?.choice && instinct ? true : undefined,
+          replaceTemp: grant && replaceTemp ? true : undefined,
           cost,
           timing,
           trigger: usesTrigger ? trigger : undefined,
@@ -932,7 +1249,8 @@ function ResolveForm({
         if (!disrupted) {
           if (strike) ops.push(...strike.ops(0, ""));
           if (check && !hiddenCheck) ops.push(roll.op(check));
-          if (timed && +minutes > 0)
+          if (dayRest) ops.push({ kind: "longTermRest" });
+          else if (timed && +minutes > 0)
             ops.push({ kind: "advance", seconds: 60 * Number(minutes) });
           if (factor && !hiddenCheck)
             ops.push(
@@ -947,7 +1265,9 @@ function ResolveForm({
                 factor,
               ),
             );
-          if (self && canBuff && buff) {
+          if (cat && cataclysm.complete) ops.push(...cataclysm.ops);
+          if (self && guide && !mishap) ops.push(...recipient.ops);
+          else if (self && canBuff && buff) {
             const old = active(s, buff.label);
             if (
               !old ||
@@ -956,6 +1276,8 @@ function ResolveForm({
             )
               ops.push({ kind: "condition", ...buff });
           }
+          if (restoreCaster && personalHealing && rank)
+            ops.push({ kind: "heal", amount: rank });
           if (self && harm && dice.value && dice.value.total > 0)
             ops.push({ kind: "damage", amount: dice.value.total });
           if (
@@ -970,7 +1292,7 @@ function ResolveForm({
               value: 0,
               seconds: 0,
             });
-          if (self && canHeal && s.hp < s.build.maxHP)
+          if (!dayRest && self && canHeal && s.hp < currentMaxHP(s))
             ops.push({ kind: "heal", amount: healingAmount });
         }
         run(ops);
@@ -994,11 +1316,56 @@ function ResolveForm({
             {s.turn && !timed && cost > 0 && !restriction
               ? " · " + (s.turn.actions - cost) + " left after use"
               : ""}
+            {mythicCost.has(name) && " · Spend 1 Mythic Point"}
             {pool && " · Spend 1 " + pool}
           </b>
         )}
         <span>{hint}</span>
+        {action?.source && (
+          <small>
+            {action.frequency ? limitText(action.frequency) + " · " : ""}
+            {action.traits?.length ? action.traits.join(" · ") + " · " : ""}
+            <a href={action.source} target="_blank" rel="noreferrer">
+              Feat rules
+            </a>
+          </small>
+        )}
       </div>
+      {rage && (
+        <small>
+          Rage · +{rage.choice && !instinct ? 2 : rage.amount} melee damage for
+          up to 1 minute. Halve for agile attacks.
+        </small>
+      )}
+      {rage?.choice && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={instinct}
+            onChange={(e) => useInstinct(e.target.checked)}
+          />
+          {rage.choice} · +{rage.amount}
+        </label>
+      )}
+      {!!grant?.amount &&
+        (s.temp ? (
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={replaceTemp}
+              onChange={(e) => setReplaceTemp(e.target.checked)}
+            />
+            Replace {s.temp} temporary HP with {grant.amount} from{" "}
+            {grant.source}
+          </label>
+        ) : (
+          <small>
+            Gain {grant.amount} temporary HP from {grant.source}.
+          </small>
+        ))}
+      {rage && !grant?.amount && (
+        <small>Rage is available again. Temporary HP cannot refresh yet.</small>
+      )}
       {restriction && <small role="alert">{restriction}</small>}
       {guide?.variable && !strike && (
         <label>
@@ -1036,7 +1403,9 @@ function ResolveForm({
         </small>
       )}
       {name === "Raise a Shield" && !buff && (
-        <small>Equip a shield in Inventory to apply its AC bonus.</small>
+        <small>
+          Equip an intact shield in Inventory to apply its AC bonus.
+        </small>
       )}
       {ready && (
         <>
@@ -1125,11 +1494,66 @@ function ResolveForm({
         </label>
       )}
       {medicine && (
-        <small>
-          Medicine · trained DC 15, expert DC 20 (+10 HP), master DC 30 (+30),
-          legendary DC 40 (+50). Check patient immunity. Critical failure deals
-          1d8.
-        </small>
+        <>
+          {!self && (
+            <label>
+              Patient name (optional)
+              <input
+                value={patient}
+                maxLength={80}
+                placeholder="Name to track immunity"
+                onChange={(e) => setPatient(e.target.value)}
+              />
+            </label>
+          )}
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={self}
+              onChange={(e) => apply(e.target.checked)}
+            />
+            Treat myself · apply the result and track immunity
+          </label>
+          {self && canHeal && (
+            <small>
+              HP {s.hp} → {Math.min(currentMaxHP(s), s.hp + healingAmount)}
+              {name === "Treat Wounds" && active(s, "Wounded")
+                ? " · Remove Wounded"
+                : ""}
+            </small>
+          )}
+          {tracker &&
+            (tracker.remaining ? (
+              <small role="alert">
+                This patient is immune to {name} for{" "}
+                {Math.ceil(tracker.remaining / 60)} more minutes.
+              </small>
+            ) : (
+              <small>
+                {tracker.label} ·{" "}
+                {tracker.seconds === 86400
+                  ? "24 hours"
+                  : tracker.seconds / 60 +
+                    " minutes from the start of treatment"}
+              </small>
+            ))}
+          {name === "Treat Wounds" &&
+            (grade === "Success" || grade === "Critical success") && (
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={extended}
+                  onChange={(e) => setMinutes(e.target.checked ? "60" : "10")}
+                />
+                Continue treatment for an hour · double healing
+              </label>
+            )}
+          <small>
+            {check} · trained DC 15, expert DC 20 (+10 HP), master DC 30 (+30),
+            legendary DC 40 (+50). Check patient immunity. Critical failure
+            deals 1d8.
+          </small>
+        </>
       )}
       {sickened && (
         <small role="alert">
@@ -1239,21 +1663,35 @@ function ResolveForm({
                   ))}
                 </Select>
               </label>
-              {effects.length > 0 && (
-                <b className="outcome">
-                  {effects
-                    .map(
-                      (x) =>
-                        "Target gains " +
-                        x.label +
-                        " " +
-                        x.value +
-                        (x.seconds ? " for " + x.seconds + "s" : ""),
-                    )
-                    .join(" · ")}
-                </b>
-              )}
             </>
+          )}
+          {followUp && (
+            <label>
+              Target Fortitude save {magic ? " · DC " + magic.dc : ""} before
+              hit adjustment
+              <Select
+                value={fortitude}
+                onChange={(e) => setFortitude(e.target.value as Degree | "")}
+              >
+                <option value="">Resolve at the table</option>
+                {degrees.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </Select>
+            </label>
+          )}
+          {cat && cataclysm.controls}
+          {effects.length > 0 && (
+            <b className="outcome">
+              {effects
+                .map(
+                  (x) =>
+                    "Target gains " +
+                    describeEffect(x) +
+                    (x.seconds ? " for " + durationText(x.seconds) : ""),
+                )
+                .join(" · ")}
+            </b>
           )}
           {!guide && magic && (
             <small>
@@ -1306,7 +1744,9 @@ function ResolveForm({
                 needsDC
                   ? (difficulty ?? "DC")
                   : check === "Spell attack"
-                    ? "Target AC (optional)"
+                    ? guide?.attackDC
+                      ? "Target " + guide.attackDC + " DC (optional)"
+                      : "Target AC (optional)"
                     : (difficulty ?? "DC") + " (optional)"
               }
               flat={check === "Flat check"}
@@ -1318,6 +1758,12 @@ function ResolveForm({
                     : undefined
               }
             >
+              {action &&
+                !fixedDc &&
+                !needsDC &&
+                !isAttack &&
+                !difficulty &&
+                check !== "Flat check" && <DCSuggestion apply={roll.setDC} />}
               {isAttack && (
                 <label>
                   Attack number
@@ -1333,6 +1779,23 @@ function ResolveForm({
                 </label>
               )}
             </D20>
+          )}
+          {counteract && (
+            <label>
+              Target counteract rank (optional)
+              <input
+                type="number"
+                value={targetRank}
+                onChange={(e) => setTargetRank(e.target.value)}
+                min={0}
+                max={99}
+              />
+              <small>
+                Use the target spell’s rank. For other effects, halve their
+                level and round up, minimum 0. Leave blank to see the highest
+                rank you can counteract.
+              </small>
+            </label>
           )}
           {outcome && <b className="outcome">{outcome}</b>}
           {factor === 0 ? (
@@ -1360,7 +1823,7 @@ function ResolveForm({
               factor={factor}
             />
           ) : (
-            (custom || guide?.atTable) && (
+            (custom || (guide?.atTable && !counteract)) && (
               <details className="adjust">
                 <summary>Include a dice roll</summary>
                 <div>
@@ -1369,28 +1832,46 @@ function ResolveForm({
               </details>
             )
           )}
-          {(healFormula || canBuff || harm || rest) && (
+          {name === "Long-Term Rest" && !rest && (
+            <small>
+              Record time only. Automatic long-term recovery requires a known
+              Constitution and a full day of 1,440 minutes.
+            </small>
+          )}
+          {!medicine &&
+            (healFormula || canBuff || recipient.available || harm || rest) && (
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={self}
+                  onChange={(e) => apply(e.target.checked)}
+                />
+                Apply to me{" "}
+                {canBuff && buff
+                  ? " · " +
+                    (buff.value
+                      ? conditionTitle(buff.label, buff.value, !!buff.seconds)
+                      : "Remove " + buff.label)
+                  : ""}
+                {canHeal
+                  ? " · HP " +
+                    s.hp +
+                    " → " +
+                    Math.min(s.hp + healingAmount, currentMaxHP(s))
+                  : healFormula
+                    ? " · Roll to include healing"
+                    : ""}
+              </label>
+            )}
+          {self && guide && recipient.controls}
+          {personalHealing && (
             <label className="row">
               <input
                 type="checkbox"
-                checked={self}
-                onChange={(e) => apply(e.target.checked)}
+                checked={restoreCaster}
+                onChange={(e) => setRestoreCaster(e.target.checked)}
               />
-              Apply to me{" "}
-              {canBuff && buff
-                ? " · " +
-                  (buff.value
-                    ? buff.label + " " + buff.value
-                    : "Remove " + buff.label)
-                : ""}
-              {canHeal
-                ? " · HP " +
-                  s.hp +
-                  " → " +
-                  Math.min(s.hp + healingAmount, s.build.maxHP)
-                : healFormula
-                  ? " · Roll to include healing"
-                  : ""}
+              {personalHealing} · regain {rank} HP
             </label>
           )}
           {healFormula && self && !canHeal && (
@@ -1460,6 +1941,7 @@ function ResolveForm({
           !canPay ||
           !!restriction ||
           (confirmSpell && !eligible) ||
+          !!tracker?.remaining ||
           !!restrictedByBonds ||
           chooseCost ||
           (blockTraining && !exception) ||

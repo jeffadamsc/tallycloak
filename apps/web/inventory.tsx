@@ -1,3 +1,8 @@
+import {
+  durability,
+  durabilityText,
+  unusable,
+} from "../../packages/domain/durability.ts";
 import { Select, SuggestInput } from "./dropdown.tsx";
 import { Staff } from "./staves.tsx";
 import { spellList } from "../../packages/content/spells.ts";
@@ -17,6 +22,7 @@ import {
 } from "../../packages/domain/economy.ts";
 import {
   heldBulk,
+  investments,
   expendable,
   quote,
   returns,
@@ -199,7 +205,8 @@ export function Inventory() {
         <div className="balances">
           <span>Total · {moneyText(s.copper)}</span>
           <span>
-            Invested · {s.items.filter((x) => x.invested).length} / 10
+            Invested · {investments(s).active} active · {investments(s).used} /{" "}
+            {investments(s).limit} today
           </span>
           <span>
             Bulk · {Math.floor(light / 10)}
@@ -280,8 +287,15 @@ export function Inventory() {
               <small>
                 {[
                   x.equipped ? "Equipped" : x.location || "Stowed",
-                  x.invested ? "Invested" : "",
+                  x.invested
+                    ? "Invested"
+                    : x.equipped &&
+                        x.category === "Armor" &&
+                        x.runes?.some((r) => /Resilient|Shadow/i.test(r))
+                      ? "Invest in Manage item to activate magic"
+                      : "",
                   x.broken ? "Broken" : "",
+                  durabilityText(x),
                   x.charges
                     ? x.charges.current +
                       "/" +
@@ -829,7 +843,9 @@ function Sale({ item, index }: { item: Item; index: number }) {
   const { run } = useApp(),
     [entered, setEntered] = useState(false),
     [mode, setMode] = useState<"standard" | "full" | "custom" | "drop">(
-      item.price === undefined || item.broken ? "custom" : "standard",
+      item.price === undefined || unusable(item) || item.broken
+        ? "custom"
+        : "standard",
     ),
     [quantity, setQty] = useState(1),
     [value, set] = useState(zero);
@@ -870,13 +886,13 @@ function Sale({ item, index }: { item: Item; index: number }) {
         >
           <option
             value="standard"
-            disabled={item.price === undefined || item.broken}
+            disabled={item.price === undefined || unusable(item) || item.broken}
           >
             Standard sale · half value except treasure and materials
           </option>
           <option
             value="full"
-            disabled={item.price === undefined || item.broken}
+            disabled={item.price === undefined || unusable(item) || item.broken}
           >
             Full list value
           </option>
@@ -931,6 +947,133 @@ function Activate({ item, index }: { item: Item; index: number }) {
         Spend charges
       </button>
     </div>
+  );
+}
+function ObjectHP({ item, index }: { item: Item; index: number }) {
+  const { run, open } = useApp();
+  const d = durability(item);
+  const [hit, setHit] = useState("");
+  const [restore, setRestore] = useState(false);
+  const [max, setMax] = useState("");
+  const [bt, setBt] = useState("");
+  const [hardness, setHardness] = useState("");
+  if (item.quantity !== 1) return null;
+  const delta = d ? (restore ? +hit : -Math.max(0, +hit - d.hardness)) : 0;
+  return (
+    <details className="adjust" open={!!d}>
+      <summary>{durabilityText(item) ?? "Track object HP"}</summary>
+      <div>
+        {!d ? (
+          <>
+            <small>
+              Use the values from the item or material, including any upgrades.
+            </small>
+            <div className="pair">
+              <label>
+                Maximum HP
+                <input
+                  type="number"
+                  min={1}
+                  max={99999}
+                  value={max}
+                  onChange={(e) => setMax(e.target.value)}
+                />
+              </label>
+              <label>
+                Broken Threshold
+                <input
+                  type="number"
+                  min={0}
+                  max={99999}
+                  value={bt}
+                  onChange={(e) => setBt(e.target.value)}
+                />
+              </label>
+            </div>
+            <label>
+              Hardness
+              <input
+                type="number"
+                min={0}
+                max={99999}
+                value={hardness}
+                onChange={(e) => setHardness(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={+max <= +bt || bt === "" || hardness === ""}
+              onClick={() =>
+                run({
+                  kind: "durability",
+                  index,
+                  stats: { max: +max, bt: +bt, hardness: +hardness },
+                })
+              }
+            >
+              Track HP
+            </button>
+          </>
+        ) : (
+          <>
+            <small>
+              Hardness {d.hardness} · Broken at {d.bt} HP or less
+            </small>
+            {d.hp === 0 ? (
+              <small>A destroyed item cannot be repaired.</small>
+            ) : (
+              <>
+                {d.hp < d.max && (
+                  <button
+                    type="button"
+                    onClick={() => open("Use action", "Repair/" + index)}
+                  >
+                    Repair with Crafting
+                  </button>
+                )}
+                <div className="pair">
+                  <label>
+                    Change HP
+                    <Select
+                      value={restore ? "restore" : "damage"}
+                      onChange={(e) => {
+                        setRestore(e.target.value === "restore");
+                        setHit("");
+                      }}
+                    >
+                      <option value="damage">Direct damage</option>
+                      <option value="restore">Restore HP</option>
+                    </Select>
+                  </label>
+                  <label>
+                    {restore ? "HP restored" : "Before Hardness"}
+                    <input
+                      type="number"
+                      value={hit}
+                      min={0}
+                      max={99999}
+                      onChange={(e) => setHit(e.target.value)}
+                    />
+                  </label>
+                </div>
+                {hit !== "" && (
+                  <small>
+                    {d.hp} → {Math.min(d.max, Math.max(0, d.hp + delta))} HP
+                  </small>
+                )}
+                <button
+                  type="button"
+                  disabled={!delta || (restore && d.hp === d.max)}
+                  onClick={() => run({ kind: "itemHP", index, delta })}
+                >
+                  Review item HP
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </details>
   );
 }
 function Manage({ item, index }: { item: Item; index: number }) {
@@ -1027,6 +1170,7 @@ function Manage({ item, index }: { item: Item; index: number }) {
       }}
     >
       <Field name="label" title="Item" value={item.label} />
+      <ObjectHP item={item} index={index} />
       <div className="pair">
         <label>
           Category

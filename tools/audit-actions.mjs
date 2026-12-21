@@ -1,5 +1,7 @@
 // Local reachability and execution checks. Published rules and remaining manual decisions are in docs/action-audit.md.
 import assert from "node:assert/strict";
+import { grantedActions } from "../packages/content/feat-facts.ts";
+import { mythicCost, featReminder } from "../packages/domain/feat-rules.ts";
 import { classes } from "../packages/content/creation.ts";
 import { records } from "../packages/content/catalog.ts";
 import { conditions } from "../packages/content/play.ts";
@@ -10,6 +12,7 @@ import {
 } from "../packages/content/guidance.ts";
 import { spellList } from "../packages/content/spells.ts";
 import { stock } from "../packages/content/gear.ts";
+import { batch } from "../packages/domain/model.ts";
 import { act, effectInfo } from "../packages/domain/engine.ts";
 import {
   actionList,
@@ -27,9 +30,38 @@ import { strikes } from "../packages/domain/strikes.ts";
 import { expendable } from "../packages/domain/market.ts";
 import { sample } from "../packages/test-fixtures/sample.ts";
 import { rangerSample } from "../packages/test-fixtures/ranger.ts";
+import { elixirProtection } from "../packages/domain/elixirs.ts";
+import { thrownGuide, throwBomb } from "../packages/domain/bombs.ts";
 
 const common = actionList(sample).filter((a) => !featureActions.has(a.name));
 console.log("Shared actions and prompts", common.length);
+const encounter = { kind: "mode", mode: "Encounter" };
+const variable = new Set(common.filter((a) => a.chooseCost).map((a) => a.name));
+assert.deepEqual(
+  variable,
+  new Set(["Lie", "Cast a Spell", "Activate an Item"]),
+);
+// Exercise a complete turn or exploration log through the same operation
+// schema as preview. The resource-specific paths below supply their own costs.
+function resolve(s, activity, other = [], minutes = 0) {
+  const ops = batch.parse([
+    ...(minutes ? [] : [encounter]),
+    ...other,
+    activity,
+    ...(minutes ? [{ kind: "advance", seconds: minutes * 60 }] : []),
+  ]);
+  const result = act(s, ops).state;
+  assert.equal(result.time, s.time + minutes * 60, activity.label);
+  if (!minutes) {
+    assert.equal(
+      result.turn.actions,
+      3 - Math.max(0, activity.cost),
+      activity.label,
+    );
+    assert.equal(result.turn.reaction, activity.cost !== -1, activity.label);
+  }
+  return result;
+}
 for (const [type, rows] of Object.entries(Object.groupBy(common, actionType))) {
   console.log("  " + type, rows.length);
   for (const a of rows) {
@@ -40,7 +72,15 @@ for (const [type, rows] of Object.entries(Object.groupBy(common, actionType))) {
       cost: a.cost,
       timing: a.timing,
     };
-    if (a.chooseCost) continue;
+    if (a.chooseCost) {
+      if (a.name === "Lie") {
+        assert.equal(a.secret, true);
+        assert.equal(a.check, "Deception");
+        for (const cost of [1, 2, 3]) resolve(sample, { ...action, cost });
+        resolve(sample, { ...action, cost: 0, timing: "Exploration" }, [], 1);
+      }
+      continue;
+    }
     const outside = a.timing === "Exploration" || a.timing === "Downtime";
     const ops = outside ? [] : [{ kind: "mode", mode: "Encounter" }];
     if (a.name === "Ready")
@@ -80,24 +120,95 @@ for (const role of Object.keys(classes)) {
 console.log("Class and level combinations", builds);
 const sheet = rangerSample();
 const feats = records.filter((r) => r.kind.toLowerCase().endsWith(" feat"));
-let specific = 0;
+let specific = 0,
+  activated = 0,
+  benefits = 0;
+const byTiming = {};
+function exercise(s, row) {
+  assert.ok(row.source && row.hint && !row.chooseCost, row.name);
+  const timing = actionType(row);
+  byTiming[timing] = (byTiming[timing] ?? 0) + 1;
+  if (row.benefit) {
+    benefits++;
+    return;
+  }
+  const state = structuredClone(s);
+  if (row.name === "Tough Cookie") state.hp = 1;
+  if (row.traits?.includes("Rage"))
+    state.effects.push({ label: "Rage", value: 2, until: state.time + 60 });
+  if (mythicCost.has(row.name)) {
+    state.pools = [
+      { label: "Mythic Points", max: 3, current: 3, recovery: "Manual" },
+      ...state.pools.filter((p) => p.label !== "Hero Points"),
+    ];
+    state.progress.origin.mythic = true;
+  }
+  const outside = ["Exploration", "Downtime"].includes(timing);
+  if (!outside) {
+    state.mode = "Encounter";
+    state.turn = {
+      number: 1,
+      attacks: row.traits?.includes("Press") ? 1 : 0,
+      actions: 3,
+      reaction: true,
+    };
+  }
+  const activity = {
+    kind: "activity",
+    label: row.name,
+    cost: row.cost,
+    timing: row.timing,
+  };
+  const result = act(state, [activity]).state;
+  if (!outside) {
+    assert.equal(result.turn.actions, 3 - Math.max(0, row.cost), row.name);
+    assert.equal(result.turn.reaction, row.cost !== -1, row.name);
+  }
+  if (row.frequency)
+    assert.ok(
+      result.effects.some((e) => e.label === "Used · " + row.name),
+      row.name,
+    );
+  if (mythicCost.has(row.name))
+    assert.equal(result.pools[0].current, 2, row.name);
+  activated++;
+}
 for (const feat of feats) {
   const s = {
     ...sheet,
     progress: {
       ...sheet.progress,
-      feats: [{ label: feat.name, kind: feat.kind, level: 1 }],
+      feats: [{ label: feat.name, kind: "Skill", level: 1 }],
     },
   };
   const row = actionList(s).find((a) => a.name === feat.name);
   assert.ok(row, feat.name);
-  if (!row.chooseCost) specific++;
+  if (featReminder(feat.name)) specific++;
+  exercise(s, row);
 }
 console.log(
   "Feat records surfaced when selected",
   feats.length,
-  "with named action guidance",
+  "with individual reminders",
   specific,
+);
+assert.equal(specific, feats.length);
+for (const [name, { parent }] of grantedActions) {
+  const s = structuredClone(sheet);
+  s.progress.feats = [{ label: parent, kind: "Class", level: 1 }];
+  exercise(
+    s,
+    actionList(s).find((a) => a.name === name),
+  );
+}
+console.log(
+  benefits,
+  "benefits and",
+  activated,
+  "exercised activations including",
+  grantedActions.size,
+  "separate grants",
+  byTiming,
 );
 console.log(
   "Named feature prompts including class grants",
@@ -112,28 +223,68 @@ for (const name of conditions.keys()) {
     assert.ok(Number.isFinite(checkInfo(s, check).total), name + " " + check);
 }
 console.log("Conditions applied and checked", conditions.size);
-let detailed = 0;
+let detailed = 0,
+  castScenarios = 0;
 for (const { label, rank } of spellList) {
-  const s = {
-    ...sheet,
-    spells: [{ label, rank, cost: null, source: "Audit" }],
-  };
-  const result = act(s, [{ kind: "cast", index: 0 }]);
-  assert.ok(result.summary.includes(label), label);
   const guide = spellGuide(label, rank || 1);
-  assert.ok(guide, label);
+  assert.ok(guide?.source && guide.traits && guide.defense, label);
+  const pool = {
+    label: "Audit · Rank " + rank,
+    current: 1,
+    max: 1,
+    recovery: "Daily",
+  };
+  for (const cost of guide.variable ?? [guide.actions]) {
+    const timing = guide.minutes ? "Exploration" : undefined;
+    const activity = { kind: "activity", label, cost, timing };
+    for (const prepared of rank ? [false, true] : [false]) {
+      const s = {
+        ...sheet,
+        spells: [
+          {
+            label,
+            rank,
+            cost: rank ? pool.label : null,
+            source: "Audit",
+            prepared,
+          },
+        ],
+        pools: rank ? [pool] : [],
+      };
+      const cast = { kind: "cast", index: 0 };
+      const result = resolve(s, activity, [cast], guide.minutes);
+      if (rank) {
+        assert.equal(result.pools[0].current, 0, label);
+        assert.equal(!!result.spells[0].spent, prepared, label);
+        assert.throws(
+          () => act(result, [cast]),
+          prepared ? /expended/ : /must stay between 0 and 1/,
+          label,
+        );
+      } else {
+        assert.equal(result.pools.length, 0, label);
+        assert.doesNotThrow(() => act(result, [cast]), label);
+      }
+      castScenarios++;
+    }
+  }
   if (!guide.atTable) detailed++;
 }
 console.log(
-  "Spell records cast without a pool and checked for timing and defense presets",
+  "Spell records checked for timing, defense, slots, prepared copies and repeat casts",
   spellList.length,
+  "cast scenarios",
+  castScenarios,
   "with detailed guidance",
   detailed,
   "with effects resolved at the table",
   spellList.length - detailed,
 );
 let uses = 0,
-  heals = 0;
+  heals = 0,
+  thrownCount = 0,
+  protectiveCount = 0,
+  consumables = 0;
 for (const { label, category } of stock) {
   const item = {
     label,
@@ -143,10 +294,44 @@ for (const { label, category } of stock) {
     equipped: false,
   };
   if (!expendable(item)) continue;
-  const result = act({ ...sheet, items: [item] }, [{ kind: "use", index: 0 }]);
-  assert.equal(result.state.items[0].quantity, 1, label);
+  const result = resolve(
+    { ...sheet, items: [item] },
+    { kind: "activity", label, cost: 1 },
+    [{ kind: "use", index: 0 }],
+  );
+  assert.equal(result.items[0].quantity, 1, label);
   uses++;
   if (healingDice(label)) heals++;
+  if (category !== "Consumables") continue;
+  consumables++;
+  const dose = elixirProtection(label);
+  if (dose) {
+    const result = act({ ...sheet, items: [item] }, [
+      { kind: "use", index: 0 },
+      { kind: "condition", ...dose.effect },
+    ]).state;
+    assert.equal(result.items[0].quantity, 1, label);
+    assert.equal(
+      result.effects.find((x) => x.label === label)?.until,
+      result.time + dose.effect.seconds,
+      label,
+    );
+    protectiveCount++;
+  }
+  assert.ok(healingDice(label) || dose || thrownGuide(label), label);
+  if (thrownGuide(label)) {
+    const s = { ...sheet, items: [item] };
+    for (const degree of [
+      "Critical failure",
+      "Failure",
+      "Success",
+      "Critical success",
+    ]) {
+      const used = act(s, throwBomb(s, 0, degree, true)).state;
+      assert.equal(used.items[0].quantity, 1, label + " " + degree);
+    }
+    thrownCount++;
+  }
 }
 console.log(
   "Stock entries classified",
@@ -155,4 +340,10 @@ console.log(
   uses,
   "healing formulas",
   heals,
+  "timed protective effects",
+  protectiveCount,
+  "splash weapons tested at four degrees",
+  thrownCount,
+  "items in the Consumables category",
+  consumables,
 );

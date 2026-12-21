@@ -73,6 +73,21 @@ async function mount() {
     );
     button.click();
     await tick();
+    // Click handlers can finish after React's next render on a loaded machine.
+    const rendered = {
+      "Confirm damage": () => !d.querySelector("dialog"),
+      "Review level up": () =>
+        d.getElementById("dialogtitle")?.textContent === "Confirm changes",
+      "Review pack": () => scope().querySelector('input[type="checkbox"]'),
+      "Confirm enable": () => scope().textContent.includes("Enabled"),
+    }[name];
+    if (rendered)
+      for (
+        let n = 0;
+        n < 100 && !rendered() && !scope().querySelector(".error");
+        n++
+      )
+        await tick();
     // A confirmed change can still be saving when the next control is requested.
     if (name === "Confirm")
       for (
@@ -1439,4 +1454,36 @@ test("Spellstrike spends a prepared spell, two actions and two attack steps with
   await click("Undo");
   await click("Undo");
   assert.match(spell(), /Prepared/);
+});
+
+test("Rest overrides display Constitution, allow GM healing, and guard encounters", async (t) => {
+  const { d, w, click, scope, hp, tick, fill } = await mount();
+  t.after(() => w.close());
+  await click("Damage");
+  fill("[name=amount]", 30);
+  await tick();
+  await click("Confirm damage");
+  assert.equal(hp(), 41);
+  await click("Short Rest");
+  fill("input[type=number]", 4);
+  await tick();
+  await click("Review");
+  assert.match(scope().textContent, /clock unchanged/);
+  await click("Confirm");
+  assert.equal(hp(), 45);
+  await click("Long Rest");
+  const healing = Number(scope().querySelector("input[type=number]").value);
+  assert.ok(healing > 0);
+  assert.match(scope().textContent, /Natural healing/);
+  await click("Review");
+  await click("Confirm");
+  assert.equal(hp(), 45 + healing);
+  assert.match(d.querySelector(".clock").textContent, /08:00/);
+  await click("Undo");
+  assert.equal(hp(), 45);
+  await click("Start encounter");
+  await click("Confirm");
+  await click("Long Rest");
+  assert.match(scope().textContent, /End the encounter/);
+  assert.equal(scope().querySelector("input[type=number]"), null);
 });

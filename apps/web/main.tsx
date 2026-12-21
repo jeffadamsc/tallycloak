@@ -1,3 +1,7 @@
+import { Persistent } from "./persistent.tsx";
+import { Travel } from "./travel.tsx";
+import { Affliction } from "./affliction.tsx";
+import { Rest } from "./rest.tsx";
 import { Incoming } from "./incoming.tsx";
 import { DicePanel } from "./rolls.tsx";
 import { UseAction } from "./use-action.tsx";
@@ -61,7 +65,7 @@ function Modal({
           ? "planmodal"
           : title === "Shop"
             ? "wide shopdialog"
-            : title === "Incoming effect"
+            : title === "Incoming effect" || title === "Travel & hazards"
               ? "wide threatdialog"
               : [
                     "Choose spells",
@@ -115,6 +119,15 @@ function Content({ panel }: { panel: DialogState }) {
         </>
       );
     }
+    case "Short Rest":
+    case "Long Rest":
+      return <Rest night={panel.name === "Long Rest"} />;
+    case "Persistent damage":
+      return <Persistent label={panel.label} />;
+    case "Travel & hazards":
+      return <Travel initial={panel.label} />;
+    case "Affliction":
+      return <Affliction label={panel.label} />;
     case "Incoming effect":
       return <Incoming initial={panel.label} />;
     case "Roll dice":
@@ -527,13 +540,15 @@ function App() {
               ? "Confirm changes"
               : panel?.name === "Roll check" &&
                   panel.label?.startsWith("strike/")
-                ? "Weapon attack"
+                ? panel.label.endsWith("/reload")
+                  ? "Reload weapon"
+                  : "Weapon attack"
                 : panel!.name
           }
           error={error}
         >
           {panel && (
-            <div hidden={!!plan} key={panel.name}>
+            <div hidden={!!plan} data-panel={panel.name} key={panel.name}>
               <Content panel={panel} />
             </div>
           )}

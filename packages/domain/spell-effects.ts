@@ -1,0 +1,364 @@
+import {
+  counteractConditions,
+  effect,
+  formStats,
+  spellGuide,
+  spellVariants,
+  type Effect,
+  type SpellGuide,
+} from "../content/spell-guides.ts";
+import type { Degree } from "./dice.ts";
+import type { Op, State } from "./model.ts";
+import { currentMaxHP } from "./health.ts";
+import { active } from "./turn.ts";
+import { fullRefocus, fastRecovery, restHealing } from "./recovery.ts";
+import { selfEffect } from "./play.ts";
+import { currentForm, frenzyHP } from "./spell-defense.ts";
+import { spontaneous } from "./spells.ts";
+
+export function casterGuide(
+  s: State,
+  name: string,
+  rank: number,
+  actions = 2,
+  variant?: string,
+) {
+  const guide = spellGuide(name, rank, actions, variant);
+  if (!guide) return;
+  const key = name.toLowerCase().trim();
+  const feat =
+    key === "heal"
+      ? "Healing Hands"
+      : key === "harm"
+        ? "Harming Hands"
+        : undefined;
+  if (feat && s.progress?.feats.some((f) => f.label === feat)) {
+    if (guide.healing) guide.healing = guide.healing.replace("d8", "d10");
+    if (guide.damage) guide.damage = guide.damage.replace("d8", "d10");
+    guide.hint = feat + " · use d10s. " + guide.hint;
+  }
+  if (
+    guide.type === "fire" &&
+    guide.damage &&
+    active(s, "Fiery Body") &&
+    key !== "fiery body"
+  ) {
+    guide.damage = guide.damage.replace(
+      /^(\d+)d/,
+      (_, dice) => String(+dice + 1) + "d",
+    );
+    guide.hint = "Fiery Body adds one fire die. " + guide.hint;
+  }
+  const has = (label: string) =>
+    s.progress?.feats.some((x) => x.label === label);
+  if (
+    guide.defense !== "None" &&
+    guide.defense !== "AC" &&
+    has("Irresistible Magic")
+  )
+    guide.hint += " Lower the target’s status bonus against magic by 1.";
+  if (key === "heal" && guide.damage && has("Panic the Dead")) {
+    guide.effects = (g) =>
+      g === "Failure"
+        ? [effect("Frightened")]
+        : g === "Critical failure"
+          ? [effect("Frightened"), effect("Fleeing", 1, 6)]
+          : [];
+    guide.hint += " Panic the Dead affects even mindless undead.";
+  }
+  if (key === "heal" && guide.healing && actions < 3 && has("Communal Healing"))
+    guide.hint +=
+      " Choose another willing living creature in range to recover " +
+      rank +
+      " HP.";
+  if (key === "harm" && guide.damage && has("Sap Life"))
+    guide.hint +=
+      " If living, gain " +
+      rank +
+      " HP once when Harm damages a living creature.";
+  if ((key === "heal" || key === "harm") && actions === 3) {
+    if (has("Directed Channel")) guide.hint += " You can use a 60-foot cone.";
+    if (has("Selective Energy"))
+      guide.hint += " You can exclude up to five creatures.";
+  }
+  if (guide.healing && has("Resurrectionist"))
+    guide.hint +=
+      " Healing a dying or revived target grants fast healing 5 for one minute or until unconscious.";
+  return guide;
+}
+export function outcomeDamage(guide?: SpellGuide, grade?: Degree) {
+  return guide?.damage ?? (grade ? guide?.damageByDegree?.[grade] : undefined);
+}
+export const cataclysmTypes = [
+  "acid",
+  "cold",
+  "electricity",
+  "fire",
+  "bludgeoning",
+];
+export function cataclysmParts(position: string | undefined, values: number[]) {
+  return cataclysmTypes.map((type, i) => ({
+    type,
+    amount: (values[i] ?? 0) * (i === 4 && position === "Swimming" ? 2 : 1),
+  }));
+}
+export function spellBuff(
+  s: State,
+  name: string,
+  rank: number,
+  variant?: string,
+) {
+  const key = name.trim().toLowerCase();
+  if (spellGuide(key, rank, 2, variant)?.defense !== "None") return;
+  const buff = selfEffect(s, name, rank);
+  if (!buff) return;
+  if (key === "fiery body" && variant === "Contact") return;
+  if (key === "sure strike" && active(s, "Sure Strike immunity")) return;
+  if (key === "resist energy") {
+    const options = spellVariants.get(key)!;
+    const type = variant && options.includes(variant) ? variant : options[0];
+    return { ...buff, label: buff.label + " · " + type, value: rank };
+  }
+  return buff;
+}
+type Choice = { value: string; label: string; op: Op };
+export function spellChoices(
+  s: State,
+  name: string,
+  rank: number,
+  canCounteract = true,
+) {
+  const options: Choice[] = [];
+  const key = name.trim().toLowerCase();
+  if (
+    (key === "runic weapon" && rank >= 1) ||
+    (key === "ghostly weapon" && rank >= 3)
+  ) {
+    const prefix = key === "runic weapon" ? "Runic Weapon" : "Ghostly Weapon";
+    for (const item of s.items) {
+      if (
+        !item.quantity ||
+        !item.equipped ||
+        !["Weapons", "Staves"].includes(item.category ?? "")
+      )
+        continue;
+      const label = prefix + " · " + item.label;
+      if (
+        label.length > 140 ||
+        s.items.filter((x) => x.label === item.label).length > 1
+      )
+        continue;
+      const current = active(s, label);
+      const seconds = key === "runic weapon" ? 60 : 300;
+      if (
+        current &&
+        (current.value > rank ||
+          (current.value === rank &&
+            (current.until ?? Infinity) >= s.time + seconds))
+      )
+        continue;
+      options.push({
+        value: item.label,
+        label: item.label,
+        op: { kind: "condition", ...effect(label, rank, seconds) },
+      });
+    }
+  }
+  if (key === "divine inspiration" && rank >= 8) {
+    s.spells.forEach((sp, index) => {
+      if (
+        sp.prepared &&
+        sp.spent &&
+        sp.rank >= 1 &&
+        sp.rank <= 6 &&
+        sp.cost &&
+        s.pools.some((p) => p.label === sp.cost && p.current < p.max)
+      )
+        options.push({
+          value: "spell:" + index,
+          label: sp.label + " · rank " + sp.rank + " · copy " + (index + 1),
+          op: { kind: "restorePrepared", index },
+        });
+    });
+    for (const pool of s.pools) {
+      const match = pool.label.match(/^(.+) · Rank ([1-6])$/);
+      if (
+        match &&
+        spontaneous(match[1]) &&
+        pool.recovery === "Daily" &&
+        pool.current < pool.max &&
+        !s.spells.some((x) => x.prepared && x.cost === pool.label)
+      )
+        options.push({
+          value: "slot:" + pool.label,
+          label: pool.label,
+          op: { kind: "resource", label: pool.label, delta: 1 },
+        });
+    }
+  }
+  if (key === "cleanse affliction" && rank >= 2)
+    for (const a of s.afflictions ?? []) {
+      if (a.stage > 1 && !a.cleansed)
+        options.push({
+          value: "reduce:" + a.label,
+          label: a.label + " · reduce stage " + a.stage + " → " + (a.stage - 1),
+          op: { kind: "cleanse", label: a.label },
+        });
+      if (canCounteract && rank >= (a.type === "Curse" ? 4 : 3))
+        options.push({
+          value: "cure:" + a.label,
+          label: a.label + " · confirmed counteracted",
+          op: { kind: "endAffliction", label: a.label },
+        });
+    }
+  if (
+    canCounteract &&
+    rank >= 2 &&
+    (key === "clear mind" || key === "sound body")
+  ) {
+    const eligible = counteractConditions(key, rank);
+    for (const e of s.effects)
+      if (eligible.includes(e.label.toLowerCase()))
+        options.push({
+          value: e.label,
+          label: e.label + " · confirmed counteracted",
+          op: { kind: "condition", ...effect(e.label, 0) },
+        });
+  }
+  return options;
+}
+export function spellTemp(name: string, rank: number) {
+  const key = name.toLowerCase().trim();
+  if (key === "moon frenzy") return frenzyHP(rank);
+  if (key === "metamorphosis") return 40;
+  return formStats(key, rank)?.hp ?? 0;
+}
+export function applySpell(
+  s: State,
+  name: string,
+  rank: number,
+  variant?: string,
+  choice?: string,
+  replaceTemp = false,
+): Op[] {
+  const key = name.trim().toLowerCase();
+  const ops: Op[] = [];
+  const buff = spellBuff(s, name, rank, variant);
+  const condition = (x: Effect) => ops.push({ kind: "condition", ...x });
+  if (buff) {
+    const old = active(s, buff.label);
+    if (old && old.value > buff.value && key !== "enlarge") return [];
+    const form = currentForm(s);
+    if (form && form.key !== key && formStats(key, rank))
+      condition(effect(form.label, 0));
+    if (
+      !old ||
+      old.value < buff.value ||
+      (old.value === buff.value &&
+        old.until !== null &&
+        (!buff.seconds || old.until < s.time + buff.seconds))
+    )
+      condition(buff);
+    const hp = spellTemp(key, rank);
+    if (
+      hp &&
+      (hp > s.temp ||
+        replaceTemp ||
+        (s.tempSource === form?.label &&
+          s.tempSource !== undefined &&
+          form?.key !== key)) &&
+      (hp !== s.temp || s.tempSource !== buff.label)
+    )
+      ops.push({ kind: "temp", amount: hp, source: buff.label });
+  }
+  if (key === "enlarge" && buff) {
+    const damage = rank >= 4 && !(rank >= 6 && variant === "Large") ? 4 : 2;
+    const existing = active(s, "Enlarge");
+    if (
+      !existing ||
+      existing.value < damage ||
+      (existing.value === damage &&
+        existing.until !== null &&
+        existing.until < s.time + 300)
+    )
+      condition(effect("Enlarge", damage, 300));
+  }
+  if (key === "stabilize" && s.hp === 0 && active(s, "Dying"))
+    condition(effect("Dying", 0));
+  if (
+    key === "moment of renewal" &&
+    rank >= 8 &&
+    !active(s, "Moment of Renewal immunity")
+  ) {
+    const drained = fastRecovery(s) ? 2 : 1;
+    for (const [label, amount] of [
+      ["Doomed", 1],
+      ["Drained", drained],
+      ["Fatigued", Infinity],
+      ["Wounded", s.hp === currentMaxHP(s) ? Infinity : 0],
+    ] as const) {
+      const old = active(s, label);
+      if (old && amount)
+        condition({
+          ...effect(
+            old.label,
+            Math.max(0, old.value - amount),
+            old.until ? old.until - s.time : 0,
+          ),
+          adjustment: old.adjustment,
+        });
+    }
+    const healing = restHealing(s);
+    if (healing && s.hp < currentMaxHP(s, drained))
+      ops.push({ kind: "heal", amount: 2 * healing });
+    condition(effect("Moment of Renewal immunity", 1, 86400));
+  }
+  if (key === "divine inspiration" && rank >= 8) {
+    const focus = s.pools.find(
+      (p) => p.recovery === "Refocus" && p.current < p.max,
+    );
+    if (focus)
+      ops.push({
+        kind: "resource",
+        label: focus.label,
+        delta: fullRefocus(s) ? focus.max - focus.current : 1,
+      });
+  }
+  const selected =
+    choice && spellChoices(s, name, rank).find((x) => x.value === choice);
+  if (selected) ops.push(selected.op);
+  return ops;
+}
+
+// A miss destroys an image without triggering an attack's ordinary failure
+// effects. Reuse that attack's no-effect row, preserving the rolled result in the log.
+export function mirrorAttack(s: State, grade?: Degree, die?: number) {
+  const images = active(s, "Mirror Image");
+  if (!images || images.value > 3 || !grade || grade === "Critical failure")
+    return;
+  const sides = images.value === 3 ? 4 : 6;
+  const needsRoll = grade !== "Failure";
+  const loses =
+    grade === "Failure" || (!!die && die > sides / (images.value + 1));
+  const loss: Op | undefined = loses
+    ? {
+        kind: "condition",
+        label: images.label,
+        value: images.value - 1,
+        seconds: images.until ? images.until - s.time : 0,
+      }
+    : undefined;
+  return {
+    sides,
+    needsRoll,
+    loss,
+    grade:
+      needsRoll && !die
+        ? undefined
+        : !loses
+          ? grade
+          : grade === "Critical success"
+            ? ("Success" as const)
+            : ("Critical failure" as const),
+  };
+}

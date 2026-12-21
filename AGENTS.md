@@ -1,16 +1,16 @@
 # Repository Guidelines
 
-This workspace has no source files, build configuration, or Git history yet. Use the following defaults for initial contributions. Update this guide as the project takes shape.
+Wayfinder is a local Pathfinder 2e player character builder and state tracker. Keep this guide current as the project changes.
 
 ## Project Structure
 
-Keep project documentation and shared configuration at the root. When adding the first module, follow the chosen framework’s directory layout. If it has no preferred layout, use `src/` for source code, `tests/` for automated tests, and `assets/` for static resources. Create directories only when they have content.
+Keep React UI in `apps/web`, HTTP handlers in `apps/api`, rules and state transitions in `packages/domain`, and the built-in catalog in `packages/content`. Shared configuration lives at the root. Use `docs/` for audits, `tools/` for build and verification scripts, and `tests/` for automated checks. Keep live rosters, imported backups, build outputs and generated reports out of Git.
 
 ## Build, Test, and Local Development
 
-No build, test, or local run commands are configured. When introducing a toolchain, document prerequisites and the exact commands to install dependencies, run locally, build, and test in `README.md`. Verify each command from the project root in a clean checkout.
+Use Node 24.12+ and `npm ci` from the root. Run `npm start` for the local app and `npm run build` for the browser bundle. See `README.md` for the macOS launcher, isolated DOM prerequisites and Chromium runtimes. Keep commands documented and verify setup changes in a clean checkout.
 
-Once Git is initialized, run `git diff --cached --check` before committing to catch whitespace errors and conflict markers in staged changes.
+Run `git diff --cached --check` before committing to catch whitespace errors and conflict markers in staged changes.
 
 ## Coding Style and Naming
 
@@ -18,7 +18,7 @@ Use the language’s standard indentation and naming conventions. Commit any sha
 
 ## Testing
 
-Follow the test runner’s discovery rules. Mirror source module names in test filenames so contributors can locate related tests. Include a regression test for each bug fix. No coverage threshold is configured.
+Follow the test runner’s discovery rules. Mirror source module names in test filenames so contributors can locate related tests. Include a regression test for each bug fix. Run `npm run check` and `npm run test:coverage` for TypeScript, formatting and Node checks. Use `npm run test:ui`, `npm run e2e` and `npm run e2e:coverage` for browser changes. For rules work, run `node tools/audit-actions.mjs`, `npm run rules:gaps` and `npm run coverage`. Document remaining exceptions in the player audit. The package scripts and CI workflow specify coverage thresholds.
 
 ## Commits and Pull Requests
 

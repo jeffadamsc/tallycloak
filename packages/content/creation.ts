@@ -900,7 +900,7 @@ export const ancestryGates: Record<string, [string, number][]> = {
     ["Reckless Abandon", 17],
   ],
   Halfling: [
-    ["Halfling Ingenuity", 1],
+    ["Halfling Ingenuity", 5],
     ["Unfettered Halfling", 1],
     ["Watchful Halfling", 1],
     ["Distracting Shadows", 1],
@@ -1065,7 +1065,7 @@ const supplemental: Record<string, Record<number, string[]>> = {
     4: ["Parting Shot"],
     8: ["Disorienting Opening"],
     10: ["Tactical Reflexes"],
-    18: ["Overwhelming Blow"],
+    16: ["Overwhelming Blow"],
     20: ["Weapon Supremacy", "Boundless Reprisals"],
   },
   Ranger: {
@@ -1302,7 +1302,7 @@ const skillChoicesByRank: Record<string, string[][]> = {
     ["Group Impression", "No Cause for Alarm"],
     ["Glad-Hand"],
     ["Shameless Request"],
-    ["Legendary Negotiator"],
+    ["Legendary Negotiation"],
   ],
   Intimidation: [
     ["Quick Coercion"],
@@ -1459,7 +1459,7 @@ Object.assign(classes, {
     ["Nature"],
     3,
     "First element",
-    "Weapon Infusion/Kinetic Activation/Versatile Blasts/Elemental Familiar",
+    "Weapon Infusion/Versatile Blasts/Elemental Familiar",
     0,
     [9],
     [1, 7, 15],
@@ -1687,6 +1687,7 @@ const expansionFeats: Record<string, Record<number, string>> = {
     14: "Soaring Armor/Paragon Companion",
   },
   Kineticist: {
+    2: "Kinetic Activation",
     4: "Safe Elements/Command Elemental",
     6: "Counter Element/Two-Element Infusion",
     8: "Elemental Overlap",
@@ -1699,9 +1700,9 @@ const expansionFeats: Record<string, Record<number, string>> = {
   Magus: {
     2: "Force Fang/Expansive Spellstrike/Spirit Sheath",
     4: "Distracting Spellstrike/Devastating Spellstrike/Recharging Flurry/Starlit Eyes/Exploding Bullet",
-    6: "Reactive Strike/Spell Swipe",
-    8: "Runic Impression/Dimensional Disappearance/Fused Staff",
-    10: "Split Spellstrike/Killshot’s Report",
+    6: "Reactive Strike",
+    8: "Runic Impression/Spell Swipe/Fused Staff",
+    10: "Split Spellstrike/Killshot’s Report/Dimensional Disappearance",
     12: "Magic Sense",
   },
   Necromancer: {

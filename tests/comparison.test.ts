@@ -67,3 +67,50 @@ test("compare stacks by quantity and prepared copies by rank", () => {
   assert.equal(same.find((x) => x.field === "Rank 1 slots")?.incoming, "3");
   assert.equal(same.find((x) => x.field === "Gear · Torch")?.incoming, "3");
 });
+
+test("Import retains legal Lore and feat ranks, flags invalid advancement data and compares focus", async () => {
+  const { checkImport } = await import("../packages/importers/pathbuilder.ts");
+  const s = rangerSample();
+  const input = {
+    name: "Ivy",
+    maxHP: 52,
+    ancestry: "Human",
+    class: "Ranger",
+    level: 5,
+    focusPoints: 3,
+    lores: [
+      ["River Lore", 4],
+      ["Hunting", 2],
+      ["Fishing", 10],
+    ],
+    feats: [
+      ["Toughness", null, "General", 3],
+      ["Late", null, "General", 6],
+      [null],
+      ["  "],
+      ["Custom"],
+    ],
+  };
+  const report = readBuild(JSON.stringify(input));
+  const rows = compareBuild(s, report);
+  assert.equal(rows.find((x) => x.field === "River Lore")?.incoming, "Expert");
+  assert.equal(
+    rows.find((x) => x.field === "Hunting Lore")?.incoming,
+    "Trained",
+  );
+  assert.ok(
+    !rows.find((x) => x.field === "Fishing Lore" || x.field === "Feat · Late"),
+  );
+  assert.equal(rows.find((x) => x.field === "Feat · Toughness")?.incoming, "3");
+  assert.equal(rows.find((x) => x.field === "Focus capacity")?.incoming, "3");
+  assert.equal(
+    report.state.candidate?.feats.find((x) => x.label === "Custom")?.kind,
+    "Imported",
+  );
+  assert.throws(() => checkImport(s, ""), /advancement/);
+  assert.equal(checkImport(report.state, JSON.stringify(input)).sample, false);
+  const invalid = readBuild(
+    JSON.stringify({ ...input, heritage: "x".repeat(300) }),
+  );
+  assert.ok(invalid.warnings.some((w) => w.includes("advancement choices")));
+});

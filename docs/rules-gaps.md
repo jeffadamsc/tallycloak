@@ -1,0 +1,29 @@
+# Pathfinder 2e rules review queue
+
+Use this list with the [chapter audit](player-rules-audit.md), including its GM Core rows, and the [action audit](action-audit.md). Both audits describe player decisions and the remaining exceptions within each topic. Run `npm run rules:gaps` to regenerate `test-results/rules-review.json` and the readable tables in `test-results/rules-review.md`. The tables list manual spell defaults, consumables, shared actions, feature prompts, weapon reloads and feat timing and separate grants. The queue includes every built-in catalog row with reference, context, catalog status and review task, plus every supported class at levels 1 through 20. It excludes user-installed packs. Separate rows preserve repeated feats available through different classes. Spell rows include the direct rules link, defense, traits, casting costs, variants, available default formulas, effect guidance and a `manualDefault` flag. Weapon rows include ammunition, reload actions and capacity where tracked. Class levels link to their class tables. Search links are leads for review and do not establish a rules check. The current 3,610 checks consist of 2,904 catalog rows, 580 class levels, 95 shared actions, 18 named feature prompts and 13 additional grants. A row can have several independent effects. A prompt, a selectable feat, a legal build or a successful UI visit alone cannot close that row.
+
+## Changes verified in this pass
+
+- [Defenses](save-benefits.md) cover automatic degree changes across the supported class profiles and dual-class pairs. [Spell guides](spell-coverage.md) now cover the names, base ranks and traditions of every listed spell. The 71 entries with a manual default require additional adjudication or rolls.
+- [Damage and recovery](damage-and-reactions.md) cover typed and persistent damage, turn-start healing, session points, shield durability, extra reactions and daily investment slots.
+- [Alchemical bombs](damage-and-reactions.md#bombs) cover all 20 shop records, all four results, consumption, incoming splash, selected Bomber choices and follow-up effects.
+- [Elixirs and holy water](damage-and-reactions.md#elixirs-and-holy-water) cover timed poison and disease defenses, overlap with other item bonuses and the unholy target restriction. All 34 entries in the Consumables category have effect guidance.
+- [Weapon profiles](weapons.md) cover ammunition, magazines, separate barrels, reload progress, conditional bonuses and critical damage. Verify grip changes, hand requirements and special ammunition at the table.
+- [Feat guidance](feat-coverage.md) separates 534 benefits from 364 activations and 13 additional grants. Three local names lack individual source confirmation and one entry uses a playtest source. Review individual effects separately from the cost checks.
+- [Travel and hazards](environment.md) include exploration activities, movement, exposure, fatigue, aquatic combat and breath. Check changing conditions and effects that depend on other travelers separately.
+- [Work and treatment](downtime.md) cover the task check, money, progress, time and selected item and affliction effects.
+
+## Open work by family
+
+- Checks and combat. Audit conditional proficiency, conflicting fortune effects, substitutions, secret checks, reach, targets, action compression, hands, subordinate actions, special reactions, initiative and surprise.
+- Damage and recovery. Check nearby creatures, feat-specific splash, overlapping exceptions, older persistent entries, source-specific ongoing effects, unlisted materials, special repairs, dropping gear, natural waking, death, return to life and competing fortune effects.
+- Effects. Check simultaneous sources, stacking and expiry relative to other turns, affliction timing and symptoms, counteract eligibility, secondary saves and party targets.
+- Exploration and hazards. Check terrain, sizes, movement, mounts, flight, breath, light, detection by observer, cover, lines of effect, navigation, watches, interrupted rest, exposure and hazard countermeasures.
+- Downtime and wealth. Check task-specific DC exceptions, formula ownership, multi-session projects, services, party expenses, retraining, rewards and settlement restrictions.
+- Creation and advancement. Independently check tables, ancestry and heritage options, religious commitments, languages, prerequisites, class DCs, resources and exceptions, all selectable feats, dedication restrictions and imports.
+- Companions. Check minion commands, shared HP and actions, evolutions, movement, specializations, familiars, equipment and additional profiles.
+- Equipment. Check draw, free hands, reload exceptions, action-combining feats, special ammunition, nested storage, invested limits over time, materials, rune transfers, item effects, staves, attachments, expiry, intelligent items, curses, artifacts and relics.
+- Spellcasting. Check each rank, choice, tradition, casting cost, secondary effect, target, area, sustain, duration, heightening, suppression and rituals.
+- GM systems with player effects. Check optional advancement and stamina rules, mythic and variant combinations, planar effects, vehicles, leadership, influence, reputation, chases, infiltration, duels, point thresholds and group timing.
+- Publication coverage. Reconcile each supported entry and missing options against book, printing, current errata, organized play, setting books, adventures and supplements. The catalog cannot enumerate absent publications. Track separately which legacy options still apply. Keep GM-only world and encounter construction out of scope.
+- Verification. Exercise success, refusal, undo, reload and divergent choices in the Node, DOM and browser suites. The [coverage snapshot](player-rules-audit.md#verification-snapshot) identifies the measured scope. A GM supplying an opponent's DC, a scene fact or an adjudicated exception is an input. Missing computation from known facts is a gap.

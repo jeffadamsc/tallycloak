@@ -2,58 +2,8 @@ import { createContext, useContext, type ReactNode } from "react";
 import type { View, Preview, Roster } from "../../packages/storage/store.ts";
 import type { Op, Selector } from "../../packages/domain/model.ts";
 import { Icon, type IconName } from "./icons.tsx";
-export const pages = [
-  "Overview",
-  "Build",
-  "Spells",
-  "Inventory",
-  "Companions",
-  "Reference",
-  "History",
-] as const;
-export type Page = (typeof pages)[number];
-export type Panel =
-  | "Characters"
-  | "New character"
-  | "Import JSON"
-  | "Restore backup"
-  | "Settings"
-  | "Character sheet"
-  | "Content packs"
-  | "Edit character"
-  | "Damage"
-  | "Heal"
-  | "Temporary HP"
-  | "Condition"
-  | "New resource"
-  | "Edit resource"
-  | "Time & recovery"
-  | "Add companion"
-  | "Edit companion"
-  | "Familiar"
-  | "Notes"
-  | "Character details"
-  | "Choose spells"
-  | "Add spell"
-  | "Add item"
-  | "Shop"
-  | "Manage item"
-  | "Sell item"
-  | "Build character"
-  | "Revise build"
-  | "Plan ahead"
-  | "Advancement profile"
-  | "Level up"
-  | "Experience"
-  | "Coins"
-  | "Statistic"
-  | "Incoming effect"
-  | "Roll dice"
-  | "Use action"
-  | "Use equipment"
-  | "Cast spell"
-  | "Roll check"
-  | "Assistant";
+import type { Page, Panel } from "./navigation.ts";
+export { pages, type Page, type Panel } from "./navigation.ts";
 export type DialogState = { name: Panel; label?: string; stat?: Selector };
 export type Directory = { roster: Roster; model: string | null };
 type AppContext = {

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./browser.ts";
 test("build, shop, make change, sell and advance with XP", async ({
   page,
 }, info) => {
@@ -135,11 +135,17 @@ test("search all reference pages and prepare an archetype spell", async ({
   await modal.locator("input[name=label]").fill("Force Barrage");
   await click("Review");
   await click("Confirm");
-  await expect(page.getByText("Force Barrage", { exact: true })).toBeVisible();
+  // The Witch can also know Force Barrage via the occult tradition.
+  const wizard = page
+    .getByRole("heading", { name: "Wizard · Rank 1", exact: true })
+    .locator("..");
+  const prepared = wizard.getByText("Force Barrage", { exact: true });
+  await expect(prepared).toBeVisible();
+  await expect(wizard).toContainText("Prepared · Wizard · Rank 1");
   await click("Undo");
-  await expect(page.getByText("Force Barrage", { exact: true })).toHaveCount(0);
+  await expect(prepared).toHaveCount(0);
   await click("Redo");
-  await expect(page.getByText("Force Barrage", { exact: true })).toBeVisible();
+  await expect(prepared).toBeVisible();
 });
 test("spellbook, resource expansion, character details and reversals", async ({
   page,

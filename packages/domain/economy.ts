@@ -77,7 +77,15 @@ const name = z
   .regex(/^[^<>\x00-\x1f]+$/);
 const count = z.number().int().min(0).max(99999);
 const quantity = count.min(1);
+export const objectStats = z
+  .object({ max: quantity, bt: count, hardness: count })
+  .strict()
+  .refine((d) => d.bt < d.max, "Broken Threshold must be below maximum HP.");
 const properties = {
+  reloadLeft: quantity.max(3).optional(),
+  shotsLeft: count.max(6).optional(),
+  hpLost: quantity.optional(),
+  durability: objectStats.optional(),
   category: cat.optional(),
   price: unit.optional(),
   bulk: z.number().int().min(0).max(9999).optional(),

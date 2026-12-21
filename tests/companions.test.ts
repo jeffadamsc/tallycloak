@@ -108,3 +108,30 @@ test("import familiar ability objects and several distinct pets without conflati
   assert.equal(sheet(state, companions(state)[0]).hp, 11);
   assert.equal(state.hp, 0);
 });
+
+test("Eidolon wound edits cannot drift away from the summoner's HP", () => {
+  const owner = assemble(recommend({ name: "Rin", role: "Summoner" }), []);
+  const pet = companions(owner)[0];
+  assert.equal(pet.template, "Eidolon");
+  const s = act(owner, [{ kind: "damage", amount: 3 }]).state;
+  assert.equal(sheet(s, pet).hp, s.hp);
+  assert.throws(
+    () =>
+      act(s, [{ kind: "companion", index: 0, data: { ...pet, wounds: 1 } }]),
+    /shared HP/,
+  );
+  assert.throws(
+    () =>
+      act(make("Fighter", ""), [{ kind: "companion", index: 0, data: pet }]),
+    /shared HP/,
+  );
+});
+
+test("A saved eidolon suppresses the generated default for a Summoner", () => {
+  const owner = make("Summoner", "Beast");
+  owner.companions = [petDefaults("Eidolon", "Wisp")];
+  assert.deepEqual(
+    companions(owner).map((x) => x.name),
+    ["Wisp"],
+  );
+});

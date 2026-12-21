@@ -24,15 +24,18 @@ mkdirSync(".data", { recursive: true, mode: 0o700 });
 const store = new Store(process.env.WAYFINDER_DB || ".data/wayfinder.sqlite");
 const catalog = new Catalog(store.db);
 const packRequest = packStore(store, catalog);
-const saves = store.roster();
-if (
-  !saves.length ||
-  (!saves.some((x) => x.sample && x.editable) &&
-    saves.some((x) => x.sample && !store.view(x.id).state.progress))
-) {
-  // A stable receipt keeps the starter idempotent across restarts and leaves prior saves intact.
-  store.create(rangerSample(), "", "starter-ranger-2");
+export function ensureStarter(store: Store) {
+  const saves = store.roster();
+  if (
+    !saves.length ||
+    (!saves.some((x) => x.sample && x.editable) &&
+      saves.some((x) => x.sample && !store.view(x.id).state.progress))
+  ) {
+    // A stable receipt keeps the starter idempotent across restarts and leaves prior saves intact.
+    store.create(rangerSample(), "", "starter-ranger-2");
+  }
 }
+ensureStarter(store);
 const id = z.string().uuid(),
   revision = z.number().int().positive();
 const active = z.object({ actor: id, revision });
@@ -251,10 +254,19 @@ export const server = createServer(async (req, res) => {
     res.end(JSON.stringify({ error }));
   }
 });
-if (import.meta.main)
-  server.listen(port, "127.0.0.1", () => {
+export function startServer(
+  openOnStart = process.env.WAYFINDER_OPEN === "1" &&
+    process.platform === "darwin",
+  launch: (
+    command: string,
+    args: string[],
+    options: { stdio: "ignore" },
+  ) => void = spawn,
+) {
+  return server.listen(port, "127.0.0.1", () => {
     const url = "http://" + host + "/";
     console.log("Wayfinder running at " + url + " · Press Control-C to stop");
-    if (process.env.WAYFINDER_OPEN === "1" && process.platform === "darwin")
-      spawn("/usr/bin/open", [url], { stdio: "ignore" });
+    if (openOnStart) launch("/usr/bin/open", [url], { stdio: "ignore" });
   });
+}
+if (import.meta.main) startServer();

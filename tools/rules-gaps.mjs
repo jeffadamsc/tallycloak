@@ -1,0 +1,437 @@
+// Every local record stays in the review queue until its individual rules are verified.
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { elixirProtection } from "../packages/domain/elixirs.ts";
+import { thrownGuide } from "../packages/domain/bombs.ts";
+import { featFact, grantedActions } from "../packages/content/feat-facts.ts";
+import {
+  featActivity,
+  featReminder,
+  mythicCost,
+} from "../packages/domain/feat-rules.ts";
+import { paired } from "../packages/domain/paired.ts";
+import { strikeFeats } from "../packages/domain/strike-feats.ts";
+import { records } from "../packages/content/catalog.ts";
+import {
+  featureActions,
+  healingDice,
+  spellGuide,
+} from "../packages/content/guidance.ts";
+import { spellVariants } from "../packages/content/spell-guides.ts";
+import { spellList } from "../packages/content/spells.ts";
+import { actionList, actionType } from "../packages/domain/play.ts";
+import { sample } from "../packages/test-fixtures/sample.ts";
+import { classes } from "../packages/content/creation.ts";
+import { rangerSample } from "../packages/test-fixtures/ranger.ts";
+import { strikes } from "../packages/domain/strikes.ts";
+
+// Inspect what the actual Overview would offer with each weapon equipped.
+const holder = rangerSample();
+function weaponProfile(record) {
+  if (record.kind !== "Equipment" || !record.detail.startsWith("Weapons ·"))
+    return;
+  const item = {
+    label: record.name,
+    quantity: 1,
+    category: "Weapons",
+    equipped: true,
+  };
+  const attack = strikes({ ...holder, items: [item] }).find(
+    (x) => x.itemIndex === 0,
+  );
+  return {
+    supported: !!attack,
+    group: attack?.group,
+    ammo: attack?.ammo,
+    reload: attack?.reload,
+    capacity: attack?.capacity || undefined,
+  };
+}
+
+const guides = new Map(
+  spellList.map((s) => [s.label, spellGuide(s.label, s.rank || 1)]),
+);
+const profiles = new Map(
+  records.filter((r) => r.kind === "Class").map((r) => [r.name, r.url]),
+);
+function review({ kind, name, status }) {
+  if (kind === "Spell")
+    return guides.get(name)?.atTable
+      ? "Resolve effect at table"
+      : "Check outcomes, targets, heightened effects and exceptions";
+  if (kind.endsWith(" feat"))
+    return featFact(name)?.cost === null
+      ? "Check requirements, automatic bonuses and separately granted abilities"
+      : "Verify trigger, subordinate checks, target effects and all four degrees";
+  if (kind === "Class feature")
+    return featureActions.has(name)
+      ? "Check prompt, trigger, cost, duration and exceptions"
+      : "Classify passive benefits, granted actions, gates and costs";
+  if (kind === "Equipment")
+    return thrownGuide(name)
+      ? "Check splash, follow-up saves, thrower choices and exceptions"
+      : elixirProtection(name)
+        ? "Verify the save type, item bonus, expiration and eligibility"
+        : healingDice(name)
+          ? "Verify healing, traits and exclusions"
+          : "Check use, bonuses, depletion, activation, damage and repair";
+  if (kind === "Condition")
+    return "Verify sources, stacking, removal, duration and affected rolls";
+  return status === "Manual"
+    ? "Manual resolution"
+    : "Check eligibility, effects and exceptions";
+}
+const queue = records.map((r) => {
+  const feat = r.kind.endsWith(" feat");
+  const role =
+    r.kind === "Class feat" ? r.detail.split(" · ")[0] : holder.build.role;
+  const fact = feat && featFact(r.name, role);
+  const row = feat
+    ? featActivity({ ...holder, build: { ...holder.build, role } }, r.name)
+    : undefined;
+  if (feat) {
+    assert.ok(
+      fact && row && featReminder(r.name),
+      "Missing feat profile " + r.name,
+    );
+    assert.equal(fact.level, r.level, r.detail + " " + r.name);
+  }
+  const guide = r.kind === "Spell" ? guides.get(r.name) : undefined;
+  const item = r.kind === "Equipment";
+  const thrown = item && thrownGuide(r.name);
+  const protection = item && elixirProtection(r.name);
+  return {
+    kind: r.kind,
+    name: r.name,
+    edition: r.edition,
+    level: r.level,
+    context: r.detail,
+    source: row?.source ?? guide?.source ?? r.url,
+    ...(item
+      ? {
+          healing: healingDice(r.name),
+          protection: protection?.summary,
+          seconds: protection?.effect.seconds,
+          thrown: thrown || undefined,
+        }
+      : {}),
+    ...(r.kind === "Spell"
+      ? {
+          defense: guide?.defense,
+          costs: guide?.variable ?? [guide?.actions],
+          minutes: guide?.minutes,
+          variants: spellVariants.get(r.name.toLowerCase()),
+          damage: guide?.damage,
+          damageByDegree: guide?.damageByDegree,
+          healing: guide?.healing,
+          traits: guide?.traits,
+          manualDefault: !!guide?.atTable,
+          baseEffect: guide?.hint,
+        }
+      : {}),
+    reference: r.page,
+    catalogStatus: r.status,
+    weapon: weaponProfile(r),
+    ...(row
+      ? {
+          namedPrompt: !!featReminder(r.name),
+          timing: actionType(row),
+          check: row.check,
+          cost: row.benefit ? undefined : row.cost,
+          minutes: row.minutes,
+          usageSeconds: row.frequency,
+          traits: row.traits,
+          resource: mythicCost.has(r.name) ? "Mythic Points" : undefined,
+          usesStrike:
+            paired.has(r.name) ||
+            strikeFeats.has(r.name) ||
+            [
+              "Hunted Shot",
+              "Vicious Swing",
+              "Vicious Swing (Mauler)",
+              "Sudden Charge",
+              "Hunter’s Aim",
+              "Exacting Strike",
+              "Reactive Strike",
+            ].includes(r.name),
+          baseEffect: row.hint,
+          sourceStatus: row.source.includes("/Search.aspx")
+            ? "Unverified name"
+            : row.source.includes("Playtest")
+              ? "Playtest"
+              : "Individual link",
+          grants: [...grantedActions]
+            .filter(([, grant]) => grant.parent === r.name)
+            .map(([name]) => name),
+        }
+      : {}),
+    review: review(r),
+  };
+});
+for (const name of Object.keys(classes))
+  for (let level = 1; level <= 20; level++)
+    queue.push({
+      kind: "Level",
+      name,
+      level,
+      source: profiles.get(name),
+      review:
+        "Check advancement, options, proficiencies and grants against class table",
+    });
+for (const row of actionList(sample).filter((a) => !featureActions.has(a.name)))
+  queue.push({
+    kind: "Shared action",
+    name: row.name,
+    timing: actionType(row),
+    check: row.check,
+    dc: row.dc,
+    context: row.hint,
+    secret: row.secret,
+    trained: row.trained,
+    review: "Verify timing, checks, costs, restrictions and all four outcomes",
+  });
+for (const [name, row] of featureActions)
+  queue.push({
+    kind: "Feature prompt",
+    name,
+    timing: actionType({ ...row, name }),
+    check: row.check,
+    context: row.hint,
+    review: "Verify source, trigger, secondary rolls and consumable resources",
+  });
+for (const [name, { parent }] of grantedActions) {
+  const a = featActivity(holder, name);
+  queue.push({
+    kind: "Granted action",
+    name,
+    context: parent,
+    source: a.source,
+    timing: actionType(a),
+    cost: a.cost,
+    traits: a.traits,
+    usageSeconds: a.frequency,
+    baseEffect: a.hint,
+    review: "Check the parent benefit, equipment, trigger and target",
+  });
+}
+// Repeated feat names in different classes must remain distinguishable.
+const ids = new Set();
+for (const row of queue) {
+  const id = JSON.stringify([
+    row.kind,
+    row.name,
+    row.level,
+    row.context,
+    row.reference,
+  ]);
+  assert.ok(!ids.has(id), "Duplicate review task " + id);
+  ids.add(id);
+  if (row.kind === "Spell")
+    assert.ok(
+      guides.has(row.name) && row.source.includes("Spells.aspx?ID="),
+      row.name,
+    );
+  if (row.kind === "Level") assert.ok(row.source, row.name);
+}
+mkdirSync("test-results", { recursive: true });
+writeFileSync(
+  "test-results/rules-review.json",
+  JSON.stringify(queue, null, 2) + "\n",
+);
+console.log("Review queue by family (includes partially automated entries)");
+for (const [kind, rows] of Object.entries(Object.groupBy(queue, (r) => r.kind)))
+  console.log(kind, rows.length);
+console.log(
+  "Spells relying on table adjudication",
+  queue.filter((r) => r.manualDefault).length,
+);
+console.log(queue.length, "checks in test-results/rules-review.json");
+
+const heading = (label, items) => "## " + label + " (" + items.length + ")";
+const manual = queue.filter((r) => r.manualDefault);
+const consumables = queue.filter(
+  (r) => r.kind === "Equipment" && r.context.startsWith("Consumables ·"),
+);
+const printed = [
+  "# Wayfinder rules review",
+  "",
+  "This report covers the built-in catalog. The complete list, including class levels and individual feat records, is in [rules-review.json](rules-review.json). For chapter gaps and GM rules affecting characters, see the [player audit](../docs/player-rules-audit.md).",
+  "",
+  heading("Spells with manual resolution controls in the default mode", manual),
+  "",
+  "The guide may cover only the first step. Review other modes, timing, heightening, area effects and secondary rolls against the linked source.",
+  "",
+  "| Spell | Rank | Defense | Current guidance |",
+  "| --- | --- | --- | --- |",
+  ...manual.map(
+    (row) =>
+      "| [" +
+      row.name +
+      "](" +
+      row.source +
+      ") | " +
+      (row.level || "Cantrip") +
+      " | " +
+      row.defense +
+      " | " +
+      row.baseEffect.replaceAll("|", "\\|") +
+      " |",
+  ),
+  "",
+  heading("Consumable effects", consumables),
+  "",
+  "See [item use and remaining exceptions](../docs/damage-and-reactions.md). A successful attack still requires checking the target’s traits and defenses.",
+  "",
+  "| Item | Initial hit or healing | Additional effect |",
+  "| --- | --- | --- |",
+  ...consumables.map(
+    (row) =>
+      "| " +
+      row.name +
+      " | " +
+      (row.healing
+        ? row.healing + " healing"
+        : row.thrown
+          ? row.thrown.direct + " " + row.thrown.type
+          : "—") +
+      " | " +
+      (row.protection
+        ? row.protection + " · " + row.seconds / 60 + " min"
+        : row.thrown
+          ? "Splash " + row.thrown.splash + " · " + row.review
+          : row.review) +
+      " |",
+  ),
+];
+for (const kind of ["Shared action", "Feature prompt"]) {
+  const rows = queue.filter((r) => r.kind === kind);
+  printed.push(
+    "",
+    heading(
+      kind === "Shared action" ? "Shared action checks" : "Feature prompts",
+      rows,
+    ),
+    "",
+    "Verify access, action cost, prerequisites, degree effects and resource use. The initial check can depend on the choice of target or approach.",
+    "",
+    "| Action | Timing | Initial check | Guidance |",
+    "| --- | --- | --- | --- |",
+    ...rows.map(
+      (row) =>
+        "| " +
+        row.name +
+        " | " +
+        row.timing +
+        " | " +
+        [
+          row.check || "—",
+          row.dc ? "DC " + row.dc : "",
+          row.secret ? "secret" : "",
+          row.trained ? "trained" : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") +
+        " | " +
+        (row.context ?? "").replaceAll("|", "\\|") +
+        " |",
+    ),
+  );
+}
+const ranged = queue.filter(
+  (r) => r.weapon?.ammo || r.weapon?.group === "Firearm",
+);
+printed.push(
+  "",
+  heading("Weapon loading and ammunition", ranged),
+  "",
+  "Check hands, availability and exceptions using the [reload guide](../docs/action-audit.md#reload). Zero means loading happens as part of the shot. Capacity counts shots before replenishing a magazine or reloading multiple chambers. See [weapon profiles](../docs/weapons.md) for rotating chambers and multi-action reloads.",
+  "",
+  "| Weapon | Ammunition | Reload actions | Capacity |",
+  "| --- | --- | --- | --- |",
+  ...ranged.map(
+    (r) =>
+      "| " +
+      r.name +
+      " | " +
+      (r.weapon.ammo ?? "Manual") +
+      " | " +
+      (r.weapon.reload ?? "Manual") +
+      " | " +
+      (r.weapon.capacity ?? "—") +
+      " |",
+  ),
+);
+const featRows = queue.filter((r) => r.namedPrompt !== undefined);
+const withoutPrompt = featRows.filter(
+  (r) => r.sourceStatus !== "Individual link",
+);
+console.log(
+  "Feat profile totals",
+  Object.fromEntries(
+    Object.entries(Object.groupBy(featRows, (r) => r.timing)).map(
+      ([label, rows]) => [label, rows.length],
+    ),
+  ),
+);
+console.log(
+  "Profiles with a frequency",
+  featRows.filter((r) => r.usageSeconds).length,
+);
+console.log(
+  "Feats with a search or playtest link",
+  withoutPrompt.map((r) => r.name).join(", "),
+);
+printed.push(
+  "",
+  heading("Feat profiles", featRows),
+  "",
+  "The [feat audit](../docs/feat-coverage.md) explains how to read this table. Each row still requires verification of prerequisites and individual exceptions.",
+  "",
+  "| Feat | Context | Timing | Check | Grants |",
+  "| --- | --- | --- | --- | --- |",
+  ...featRows.map(
+    (r) =>
+      "| [" +
+      r.name +
+      "](" +
+      r.source +
+      ") | " +
+      r.context.replaceAll("|", "\\|") +
+      " | " +
+      r.timing +
+      " | " +
+      (r.check ?? "—") +
+      " | " +
+      (r.grants.join(", ") || "—") +
+      " |",
+  ),
+);
+printed.push(
+  "",
+  heading("Unverified names and playtest entries", withoutPrompt),
+  "",
+  "Check names, publication status and table approval before using these entries.",
+);
+for (const [kind, rows] of Object.entries(
+  Object.groupBy(withoutPrompt, (r) => r.kind),
+)) {
+  printed.push(
+    "",
+    "### " + kind + " (" + rows.length + ")",
+    "",
+    "| Feat | Eligibility to check |",
+    "| --- | --- |",
+    ...rows.map(
+      (r) =>
+        "| [" +
+        r.name +
+        "](" +
+        r.source +
+        ") | " +
+        r.context.replaceAll("|", "\\|") +
+        " |",
+    ),
+  );
+}
+writeFileSync("test-results/rules-review.md", printed.join("\n") + "\n");
+console.log("Review tables in test-results/rules-review.md");

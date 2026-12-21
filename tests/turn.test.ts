@@ -178,3 +178,145 @@ test("Refocus is a ten-minute activity outside combat", () => {
   assert.throws(() => act(hero, [start, recover]), /End the encounter/);
   assert.equal(act(hero, [recover]).state.time, hero.time + 600);
 });
+
+test("Quick Shield Block and Tactical Reflexes only cover their own triggers and refresh per turn", async () => {
+  const { unavailable, extraReactions } =
+    await import("../packages/domain/turn.ts");
+  const s = rangerSample();
+  s.progress!.feats.push(
+    ...["Quick Shield Block (Bastion)", "Tactical Reflexes"].map((label) => ({
+      label,
+      kind: "Class feat",
+      level: 10,
+    })),
+  );
+  const current = act(s, [start]).state;
+  const block = { ...reaction, label: "Shield Block" };
+  const strike = { ...reaction, label: "Reactive Strike" };
+  assert.deepEqual(extraReactions(current), [
+    "Shield Block",
+    "Reactive Strike",
+  ]);
+  const t = act(current, [block]).state;
+  assert.equal(t.turn!.reaction, true);
+  assert.deepEqual(extraReactions(t), ["Reactive Strike"]);
+  const u = act(t, [reaction]).state;
+  assert.equal(unavailable(u, -1, "Reactive Strike"), "");
+  assert.equal(unavailable(u, -1, "Shield Block"), "Reaction spent");
+  assert.throws(() => act(u, [block]), /Reaction spent/);
+  const v = act(u, [strike]).state;
+  assert.throws(() => act(v, [strike]), /Reaction spent/);
+  assert.deepEqual(
+    extraReactions(act(v, [next]).state),
+    extraReactions(current),
+  );
+  assert.deepEqual(
+    extraReactions(act(v, [{ kind: "mode", mode: "Exploration" }]).state),
+    [],
+  );
+});
+test("A restricted extra reaction keeps Ready intact, and Reactive Shield uses a real held shield", async () => {
+  const { selfEffect, actionList } = await import("../packages/domain/play.ts");
+  const s = rangerSample();
+  s.progress!.feats.push(
+    ...["Reactive Shield", "Quick Shield Block"].map((label) => ({
+      label,
+      kind: "Class feat",
+      level: 1,
+    })),
+  );
+  assert.equal(
+    actionList(s).find((a) => a.name === "Reactive Shield")?.cost,
+    -1,
+  );
+  const ready: Op = {
+    kind: "activity",
+    cost: 2,
+    label: "Ready",
+    readyAction: "Step",
+    trigger: "foe moves",
+  };
+  const t = act(s, [
+    start,
+    ready,
+    { ...reaction, label: "Shield Block" },
+  ]).state;
+  assert.equal(t.turn?.ready?.action, "Step");
+  assert.equal(selfEffect(t, "Reactive Shield"), undefined);
+  t.items.push({
+    label: "Buckler",
+    quantity: 1,
+    equipped: true,
+    category: "Shields",
+  });
+  assert.equal(selfEffect(t, "Reactive Shield")?.adjustment?.amount, 1);
+});
+
+test("Durations and invalid timing costs are separate from the combat budget", async () => {
+  const { actionCost, extraReactions } =
+    await import("../packages/domain/turn.ts");
+  assert.equal(actionCost(0, "Exploration"), "Exploration");
+  assert.equal(actionCost(0, "Exploration", 10), "Exploration · 10 min");
+  assert.equal(actionCost(0, "Downtime", 120), "Downtime · 2 h");
+  const s = act(rangerSample(), [start]).state;
+  assert.deepEqual(extraReactions({ ...s, progress: undefined }), []);
+  assert.throws(
+    () => act(s, [{ ...action, timing: "Triggered free" }]),
+    /timing/,
+  );
+  assert.throws(
+    () => act(s, [{ kind: "activity", label: "Ready", cost: 2 }]),
+    /trigger/,
+  );
+  const ready = act(s, [
+    {
+      kind: "activity",
+      label: "Ready",
+      cost: 2,
+      readyAction: "Stride",
+      trigger: "Bell",
+    },
+  ]).state;
+  assert.throws(() => act(ready, [action]), /ended/);
+  assert.throws(
+    () =>
+      act(s, [
+        {
+          kind: "activity",
+          label: "Return from Delay",
+          cost: 0,
+          timing: "Triggered free",
+        },
+      ]),
+    /No delayed turn/,
+  );
+});
+test("Confusion, Spellstrike expenditure and a critical Escape failure restrict only the relevant choices", () => {
+  const s = act(rangerSample(), [start]).state;
+  const escape = { ...action, label: "Escape" };
+  const t = act(s, [{ ...escape, failedEscape: true }]).state;
+  assert.throws(() => act(t, [escape]), /Escape again next turn/);
+  assert.equal(act(t, [next, escape]).state.turn?.actions, 2);
+  assert.throws(
+    () => act(s, [condition("Confused"), reaction]),
+    /no reactions/,
+  );
+  assert.throws(
+    () => act(s, [{ ...action, label: "Recharge Spellstrike" }]),
+    /Already charged/,
+  );
+  assert.throws(
+    () =>
+      act(s, [
+        condition("Spellstrike expended"),
+        { ...action, label: "Spellstrike", cost: 2 },
+      ]),
+    /Recharge Spellstrike/,
+  );
+  const legacy = rangerSample();
+  legacy.build.edition = "Legacy";
+  assert.equal(
+    act(legacy, [condition("Slowed", 2), start]).state.turn?.actions,
+    3,
+  );
+});

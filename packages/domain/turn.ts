@@ -1,10 +1,11 @@
+import { featFact } from "../content/feat-facts.ts";
+import { featRestriction, recordFeat } from "./feat-rules.ts";
 import type { Timing } from "../content/action-rules.ts";
 import type { Op, State } from "./model.ts";
 import type { Diff } from "./market.ts";
 
-export function active(s: State, label: string) {
-  return s.effects.find((x) => x.label.toLowerCase() === label.toLowerCase());
-}
+import { active } from "./health.ts";
+export { active };
 export function costText(cost: number) {
   return cost === -1
     ? "Reaction"
@@ -24,7 +25,25 @@ function canUseHaste(label: string) {
   return label === "Strike" || label === "Stride";
 }
 function flourish(label: string) {
-  return ["Hunted Shot", "Flurry of Blows", "Sudden Charge"].includes(label);
+  return (
+    !!featFact(label)?.traits.includes("Flourish") ||
+    ["Hunted Shot", "Flurry of Blows", "Sudden Charge"].includes(label)
+  );
+}
+type Extra = "Shield Block" | "Reactive Strike";
+export function extraReactions(s: State): Extra[] {
+  const t = s.turn;
+  if (!t || s.build.edition !== "Remaster") return [];
+  const feats = s.progress?.feats.map((f) => f.label) ?? [];
+  const choices: Extra[] = [];
+  if (
+    feats.some((f) =>
+      ["Quick Shield Block", "Quick Shield Block (Bastion)"].includes(f),
+    )
+  )
+    choices.push("Shield Block");
+  if (feats.includes("Tactical Reflexes")) choices.push("Reactive Strike");
+  return choices.filter((x) => !t.spentExtras?.includes(x));
 }
 export function unavailable(
   s: State,
@@ -34,6 +53,8 @@ export function unavailable(
 ) {
   const t = s.turn;
   if (timing === "Automatic") return "";
+  const limitation = featRestriction(s, label);
+  if (limitation) return limitation;
   if (s.build.edition === "Remaster") {
     const disabled = ["Stunned", "Unconscious", "Dying", "Petrified"].find(
       (x) => active(s, x),
@@ -56,7 +77,8 @@ export function unavailable(
   if (label === "Return from Delay" && !t.delayed) return "No delayed turn";
   if (label === "Escape" && t.escapeFailed) return "Escape again next turn";
   if (flourish(label) && t.flourish) return "Flourish already used";
-  if (cost === -1 && !t.reaction) return "Reaction spent";
+  if (cost === -1 && !t.reaction && !extraReactions(s).some((x) => x === label))
+    return "Reaction spent";
   if (cost > t.actions) return "Not enough actions";
   if (t.haste && cost > 0 && cost === t.actions && !canUseHaste(label))
     return "Save one action for Strike or Stride";
@@ -112,6 +134,7 @@ export function spend(
   const reason = unavailable(s, cost, label, timing);
   if (reason) throw Error(reason);
   const t = s.turn;
+  if (timing !== "Automatic") recordFeat(s, op, diff);
   if (t && timing !== "Automatic") {
     if (label === "Delay" || label === "Return from Delay") {
       if (timing !== "Triggered free")
@@ -141,11 +164,17 @@ export function spend(
       t.actions = 0;
       delete t.haste;
     } else if (cost === -1) {
-      diff("Reaction", "Ready", "Spent");
-      t.reaction = false;
-      if (t.ready) {
-        diff("Readied action", t.ready.action, "Ended");
-        delete t.ready;
+      const bonus = extraReactions(s).find((x) => x === label);
+      if (bonus) {
+        (t.spentExtras ??= []).push(bonus);
+        diff("Extra reaction · " + bonus, "Ready", "Spent");
+      } else {
+        diff("Reaction", "Ready", "Spent");
+        t.reaction = false;
+        if (t.ready) {
+          diff("Readied action", t.ready.action, "Ended");
+          delete t.ready;
+        }
       }
     } else if (timing !== "Triggered free") {
       t.begun = true;

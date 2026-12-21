@@ -6,6 +6,7 @@ import {
   propose,
   recommend,
   nextLevel,
+  secondClass,
 } from "../packages/domain/planner.ts";
 import { suggestMagic } from "../packages/domain/spells.ts";
 import { strikes } from "../packages/domain/strikes.ts";
@@ -165,4 +166,63 @@ test("imported caster slots support preparation with the matching staff", async 
   );
   const ready = run({ ...state, hp: 29 }, { kind: "prepareStaff", index: 0 });
   assert.equal(ready.items[0].staff?.charges, 2);
+});
+
+test("Charging a staff with a specific prepared copy never spends a different slot", () => {
+  const s = start("Cleric", staff);
+  const slot = "Cleric · Rank 2";
+  const copy = s.spells.findLastIndex((x) => x.cost === slot && x.prepared);
+  assert.ok(copy >= 0);
+  const op = { kind: "prepareStaff", index: 0, copy } as const;
+  assert.throws(() => run(s, op), /Choose a slot/);
+  assert.throws(
+    () => run(s, { ...op, slot: "Cleric · Rank 1" }),
+    /available prepared spell/,
+  );
+  const ready = run(s, { ...op, slot });
+  assert.ok(ready.spells[copy].spent);
+  assert.equal(ready.spells.filter((x) => x.spent).length, 1);
+  const stowed = run(ready, { kind: "equip", index: 0 });
+  assert.throws(
+    () => run(stowed, { kind: "staffCast", index: 0, rank: 2, label: "Heal" }),
+    /Equip/,
+  );
+});
+
+test("Staff eligibility uses both traditions, excludes unrecognized sources and requires a single carried staff", async () => {
+  const { staffSlots, staffOptions } =
+    await import("../packages/domain/staves.ts");
+  const s = assemble(
+    recommend({ name: "Rae", role: "Wizard", dual: secondClass("Cleric") }),
+    [],
+  );
+  const slots = staffSlots(s);
+  assert.deepEqual(
+    new Set(slots.map((x) => x.tradition)),
+    new Set(["Arcane", "Divine"]),
+  );
+  const manual = {
+    ...s,
+    candidate: undefined,
+    progress: undefined,
+    pools: [{ ...slots[0].pool, label: "Unlisted · Rank 2" }],
+  };
+  assert.deepEqual(staffSlots(manual), []);
+  s.items = [
+    {
+      label: "Staff of healing",
+      category: "Staves",
+      equipped: false,
+      quantity: 1,
+    },
+  ];
+  assert.ok(staffOptions(s, 0).some((x) => x.label === "Heal"));
+  s.items[0].location = "Storage";
+  assert.deepEqual(staffOptions(s, 0), []);
+  delete s.items[0].location;
+  s.items[0].quantity = 2;
+  assert.deepEqual(staffOptions(s, 0), []);
+  s.items[0].quantity = 1;
+  s.items[0].label = "Unlisted staff";
+  assert.deepEqual(staffOptions(s, 0), []);
 });

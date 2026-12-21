@@ -104,3 +104,128 @@ test("packs cannot override the base rules, reference unknown classes or carry e
       call("review-pack", { data: { ...data, entries: [entry] } }),
     );
 });
+
+test("Supplementary rules register together, survive catalog reload and roll back invalid cross-references", async () => {
+  const { Store } = await import("../packages/storage/store.ts");
+  const { Catalog } = await import("../packages/content/catalog.ts");
+  const { packStore } = await import("../packages/storage/packs.ts");
+  const { classes, ancestries, backgrounds, generalFeats, skillFeats } =
+    await import("../packages/content/creation.ts");
+  const { weapons } = await import("../packages/domain/strikes.ts");
+  const store = new Store(":memory:");
+  const catalog = new Catalog(store.db);
+  const pack = packStore(store, catalog);
+  const caster = {
+    kind: "Class",
+    name: "Cloudwright",
+    hp: 6,
+    keys: ["Int"],
+    skills: ["Arcana"],
+    armor: 0,
+    extra: 2,
+    starter: ["Cloudburst"],
+    training: Array.from({ length: 6 }, () => [1]),
+    slots: 2,
+    tradition: "Arcane",
+    paths: ["Shower"],
+  };
+  const background = {
+    kind: "Background",
+    name: "Sky scribe",
+    options: ["Dex", "Int"],
+    skill: "Arcana",
+    lore: "Forecast",
+    feat: "Sign Clouds",
+  };
+  const tool = {
+    ...data.entries[2],
+    name: "Storm blade",
+    category: "Weapons",
+    weapon: { group: "Sword", die: 6, type: "slashing" },
+  };
+  const entries = [
+    caster,
+    background,
+    tool,
+    { kind: "Heritage", name: "Mist Human", ancestry: "Human" },
+    {
+      kind: "Ancestry feat",
+      name: "Walk the wind",
+      ancestry: "Human",
+      level: 5,
+    },
+    { kind: "General feat", name: "Watch the sky", level: 3 },
+    {
+      kind: "Skill feat",
+      name: "Sign Clouds",
+      skill: "Arcana",
+      rank: 1,
+      level: 1,
+    },
+  ];
+  const bundle = { ...data, title: "Weather", entries };
+  try {
+    const review = pack("review-pack", { data: bundle }) as {
+      digest: string;
+      data: unknown;
+    };
+    assert.equal(Object.hasOwn(classes, "Cloudwright"), false);
+    const command = { ...review, confirm: true };
+    pack("install-pack", command);
+    assert.equal(classes.Cloudwright.slots, 2);
+    assert.ok(ancestries.Human.heritages.includes("Mist Human"));
+    assert.ok(generalFeats.includes("Watch the sky"));
+    assert.equal(skillFeats["Sign Clouds"][0], "Arcana");
+    assert.equal(backgrounds["Sky scribe"].lore, "Forecast");
+    assert.equal(weapons.get("Storm blade")?.die, 6);
+    const loaded = packStore(store, catalog);
+    assert.ok(
+      catalog.allRecords.some(
+        (r) => r.name === "Storm blade" && r.page.includes("Weather"),
+      ),
+    );
+    assert.throws(
+      () =>
+        loaded("toggle-pack", { ...command, confirm: false, enabled: false }),
+      /Confirm/,
+    );
+    store.db.exec(
+      "CREATE TEMP TRIGGER prevent_toggle BEFORE UPDATE ON content_packs BEGIN SELECT RAISE(ABORT, 'Simulated write failure'); END",
+    );
+    assert.throws(
+      () => loaded("toggle-pack", { ...command, enabled: false }),
+      /Simulated write failure/,
+    );
+    assert.ok(weapons.has("Storm blade"));
+    assert.deepEqual(loaded("packs", {}), [
+      { data: review.data, digest: review.digest, enabled: true },
+    ]);
+    assert.equal(
+      store.db.prepare("SELECT enabled FROM content_packs").get()?.enabled,
+      1,
+    );
+    store.db.exec("DROP TRIGGER prevent_toggle");
+    loaded("toggle-pack", { ...command, enabled: false });
+    assert.ok(!weapons.has("Storm blade"));
+    assert.throws(
+      () => loaded("review-pack", { data: bundle }),
+      /Already installed/,
+    );
+    for (const entry of [
+      { ...data.entries[0], boosts: ["Dex"] },
+      { ...caster, slots: 1 },
+      { ...background, lore: "Bad/Name" },
+      { kind: "Heritage", name: "Rain", ancestry: "Unlisted" },
+      { ...tool, category: "Tools" },
+      { ...tool, weapon: { ...tool.weapon, group: "Unlisted" } },
+    ])
+      assert.throws(() =>
+        loaded("review-pack", {
+          data: { ...data, title: "Invalid", entries: [entry] },
+        }),
+      );
+    assert.ok(!classes.Cloudwright);
+  } finally {
+    store.db.close();
+  }
+});

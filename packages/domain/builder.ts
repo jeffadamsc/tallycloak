@@ -1,3 +1,4 @@
+import { currentMaxHP } from "./health.ts";
 import { roles, otherProgress, otherOrigin } from "./dual.ts";
 import { paths as classPaths } from "../content/creation.ts";
 import { mixed } from "../content/heritages.ts";
@@ -493,7 +494,7 @@ function oneClassStats(s: State, p: Progress, level: number) {
   const suit = item?.stockId ? stockByName.get(item.stockId)?.armor : undefined;
   const rune = (family: string) =>
     automatic(p, level, family) ??
-    item?.runes
+    (family === "Resilient" && !item?.invested ? undefined : item?.runes)
       ?.map((n) => stockByName.get(n)?.rune)
       .find((r) => r?.family === family)?.tier ??
     0;
@@ -1108,7 +1109,7 @@ export function advance(
   s.build.level = level;
   adjustBuild(start, s, diff);
   if (d.heal && s.hp > 0) {
-    const hp = s.hp + s.build.maxHP - start.build.maxHP;
+    const hp = Math.max(0, s.hp + currentMaxHP(s) - currentMaxHP(start));
     diff("Current HP", s.hp, hp);
     s.hp = hp;
   }

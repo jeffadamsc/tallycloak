@@ -14,13 +14,16 @@
     "build": "node tools/build.mjs",
     "compare": "node tools/compare.mjs",
     "coverage": "node tools/coverage.mjs",
+    "rules:gaps": "node tools/rules-gaps.mjs",
     "start": "npm run build && node apps/api/server.ts",
     "dev": "node tools/build.mjs --watch",
     "test": "node --test tests/*.test.ts",
     "test:ui": "npm run build && node --test tests/ui.test.mjs",
     "check": "tsc -p tsconfig.json --noEmit && prettier --check apps packages tests tools",
     "format": "prettier --write apps packages tests tools",
-    "e2e": "npm run build && node tools/e2e.ts"
+    "e2e": "npm run build && node tools/e2e.ts",
+    "test:coverage": "node --experimental-test-coverage --test-coverage-lines=97 --test-coverage-branches=90 --test-coverage-functions=94 --test-coverage-include=\"packages/**/*.ts\" --test-coverage-include=\"apps/api/**/*.ts\" --test-coverage-exclude=\"packages/test-fixtures/**\" --test tests/*.test.ts",
+    "e2e:coverage": "node tools/ui-coverage.mjs"
   },
   "dependencies": {
     "react": "18.3.1",

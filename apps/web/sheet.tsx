@@ -1,3 +1,5 @@
+import { currentMaxHP } from "../../packages/domain/health.ts";
+import { conditionTitle } from "../../packages/content/play.ts";
 import { OtherClassStats } from "./spells.tsx";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
@@ -74,7 +76,7 @@ export function Sheet({ s }: { s: State }) {
       </div>
       <p>
         <b>
-          HP {s.hp} / {b.maxHP} · Temp {s.temp}{" "}
+          HP {s.hp} / {currentMaxHP(s)} · Temp {s.temp}{" "}
         </b>
         {magic &&
           s.progress &&
@@ -117,9 +119,7 @@ export function Sheet({ s }: { s: State }) {
           {join(
             s.effects.map(
               (x) =>
-                x.label +
-                " " +
-                x.value +
+                conditionTitle(x.label, x.value, !!x.until) +
                 (x.adjustment ? " · " + modifierText(x.adjustment) : ""),
             ),
           )}

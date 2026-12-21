@@ -21,20 +21,50 @@ Open http://127.0.0.1:4173/ using that exact address. Override the port with `PO
 2. Review any unknown fields and enter confirmed totals from your sheet. Choose starting values or explicitly select full HP and resources. Each new import gets a separate save.
 3. Use **Overview** to play with current HP, defenses, attributes, conditions and resources. Choose **Build → Edit baseline** for permanent totals. Build also holds character creation, advancement and future plans.
 4. Click a resource name to edit its capacity or recovery policy. In **Spells → Add spell**, choose a rank to select its available pool. Check **Prepare one copy** for each daily preparation. Spontaneous casters can share a rank pool. Resolve eligibility and effects at the table.
-5. Click the clock for time and recovery. The clock never advances from real time. The app tracks individual timelines. Rest and daily preparations are separate actions.
+5. Click the clock for time and recovery. The clock never advances from real time. The app tracks individual timelines. Use **Short Rest** or **Long Rest** when the GM declares a break. Daily preparations are optional.
 6. Use **Undo** and **Redo**, or ⌘/Ctrl Z and ⌘/Ctrl Shift Z outside inputs. A new action clears the redo branch. History retains prior events. A stale preview requires refreshing and reviewing again.
+
+## Rest and recovery
+
+Use the buttons in **Overview → Session tools** or **Time & recovery**. Both are GM overrides. Neither moves the clock unless you check **Advance game clock**. Review the proposed changes, confirm once and use **Undo** to reverse the complete rest.
+
+- **Short Rest** represents a ten-minute break. An eligible Remaster focus pool can regain one point through [Refocus](https://2e.aonprd.com/Actions.aspx?ID=2621). Uncheck it if you did something else. Enter any healing approved by the GM. A break alone grants no HP.
+- **Long Rest** represents a [full night](https://2e.aonprd.com/Rules.aspx?ID=2443). The default healing is level times Constitution modifier, with a minimum multiplier of 1. [Fast Recovery](https://2e.aonprd.com/Feats.aspx?ID=5148) doubles it. Enter the GM’s total when the modifier is missing or the table uses a different amount. A full night reduces Drained and Doomed and ordinarily removes Fatigued. Select **Slept in armor** for poor rest.
+- **Include daily preparations** resets daily pools, eligible focus pools, spent prepared copies and daily item uses. Previous staff charges expire. Leave this unchecked to prepare later from the clock. A declared night allows one preparation even when game time stays still. Short Rest never refreshes daily uses.
+- A timed break advances 10 minutes. A timed night advances 8 hours, plus 1 hour for included preparations. The clock drives unrelated timers. Wounded clears after resting at full HP. For an entire day and night use **Actions → Downtime → Long-Term Rest**.
+
+## Incoming effects and recovery rolls
+
+- Under **Time & recovery**, select **Start session** for the initial Hero Point or **End session** to clear unspent points. These controls work independently of rests.
+- Choose **Add condition → Persistent Damage**. Enter a type and dice such as `1d6` or a fixed amount. **Next turn** resolves the damage and a separate flat check for each type. Outside combat, use **Resolve persistent damage**. The [damage guide](docs/damage-and-reactions.md) explains assisted recovery, mixed damage, regeneration, reactions and shield repairs.
+- In **Incoming effect**, each [local spell](docs/spell-coverage.md) has a named guide. The [save guide](docs/save-benefits.md) explains degree changes, armor choices and conditional bonuses. Use **Add damage type or dice total** to split a hit before applying defenses.
+
+- At 0 HP, review the knockout type. For Remaster characters the sheet tracks Unconscious, Prone, Dying and Wounded. Use the recovery check at turn start or **Heroic Recovery** when eligible. Confirm death, exceptions and initiative with the GM.
+- For a d20 check, **Reroll with 1 Hero Point** keeps the second roll and spends the point in the same confirmation. Check competing fortune effects first. A rest leaves Hero Points alone.
+- **Track an affliction** records a staged poison, disease or curse. Enter the highest stage and the save listed by its source. If the DC is private, roll and choose the result the GM gives you. Reopen the entry in **Conditions & effects** for the next save. Apply its symptoms, damage and intervals from the source.
+- Type **Fall**, **Falling object** or **Environmental damage** into **Incoming effect** for their specific rules. Resolve any reaction before entering a remaining fall distance.
+
+See the [player rules audit](docs/player-rules-audit.md) for rule sources, test evidence and the remaining manual decisions.
 
 ## Playing from Overview
 
 - Search **Actions** by name or choose a filter. Select **Checks → Arcana** or click **Perception** to see the current modifier and its sources. Enter the d20 face or roll it in the app. Add a DC to see the degree of success. For **Roll dice**, damage and healing, enter a formula such as `2d6 + 1d4 + 3` or a physical total, then select **Roll** to include it in the record.
 - Use **Start encounter** to track actions, reactions and successive attacks. **Next turn** advances six game seconds, refreshes the turn and updates timed effects. **End encounter** returns to exploration. You can use the same tools without turn tracking.
+- In **Conditions & effects**, choose **Add condition**. Blinded and Prone only need a duration. Select **Until removed** if there is no fixed end time. For a numbered condition like Frightened 2, enter 2. Stunned can cost a total number of actions or prevent acting for a duration. Each round on the game clock lasts six seconds.
 - Select a weapon. During an encounter the attack bonus already includes the current multiple attack penalty. Enter target AC if known, then roll or type the d20 face. If AC is private, tell the GM your total and select the result. A hit reveals the damage roll. Check **Roll details & adjustments** for the calculation and **Change ammunition** to change the source.
+- Use **Actions → Action type → Benefits** to find passive [feat guidance](docs/feat-coverage.md). Search for an ability by name to use it. Review the cost, modifiers, remaining uses and any target instructions before confirming.
+- For **Treat Wounds** or **Battle Medicine**, choose yourself or enter the patient’s name to track immunity. Use the same name next time.
+- Open **Travel & hazards** for [travel pace, movement, weather and underwater encounters](docs/environment.md).
+- Single-shot weapons start loaded. If yours starts empty, choose **Load before firing**. After firing, select **Reload** where the attack buttons were. The [weapon guide](docs/weapons.md) covers action costs, interruptions, barrel counts and magazines.
 - **Spells** shows prepared copies and remaining uses. For a spell such as **Fear**, ask the target for the displayed save against your spell DC and record the result. **Equipment** shows carried items, quantities, charges and refill rules. For a healing potion, roll the healing or enter a total and choose **Apply to me** to update HP with the inventory change.
+- Under **Equipment**, choose a bomb or holy water to make a Strike. For antidotes, antiplague and elixirs of life, **Apply to me** starts the [timed save bonus](docs/damage-and-reactions.md#elixirs-and-holy-water). Leave it unchecked when administering a dose to someone else.
 - Choose **Incoming effect** and type the name the GM announced. Listed spells start at their base rank, or rank 1 for a cantrip. Change the rank if heightened. **Fireball** selects your Reflex modifier. Enter the caster’s DC if known, roll and follow the damage prompt. If the GM keeps the DC private, report your total and select the result. **Fear** suggests conditions based on your Will save. For **Weapon attack**, enter the attacker’s total against your AC or select the GM’s result.
 - When **Spell use** appears, choose what happened. For example, change **Heal** to **Undead target** to see the Fortitude save and vitality damage. Use **Custom effect** for an unlisted hazard or spell, **Damage** for an already resolved amount and **Custom action** for a custom cost, resource, check, dice or notes.
 - **Review** shows rolls, costs and changes together. **Edit** returns to the inputs. **Confirm** saves the event, and **Undo** reverses it as a unit. Outgoing target effects are recorded in the log. Keep other creatures’ HP and conditions at the table.
 
 Use **Actions → Action type** to find single actions, activities, free actions, exploration and downtime. Choose **Reactions** for triggers. Ready records the action and trigger. Delay pauses the turn until you return. The [action audit](docs/action-audit.md) lists tested rules and manual rulings.
+
+[Downtime](docs/downtime.md) includes Earn Income, Craft, Subsist, Treat Disease and Create Forgery. Find Repair under Exploration or on a damaged item in Inventory. Review the wallet, elapsed time and resulting changes together.
 
 ## Building and advancing
 
@@ -86,6 +116,8 @@ The sheet and local reference search work offline. Source links require a connec
 
 ## Development
 
+Use `npm run rules:gaps` for the itemized [rules review queue](docs/rules-gaps.md). It writes `test-results/rules-review.json` and a readable `test-results/rules-review.md` with tables of manual spell defaults, consumables, shared actions, feature prompts, weapon loading, feat guidance and granted actions. The JSON also lists spell costs, variants, default formulas and individual source status. The [chapter audit](docs/player-rules-audit.md) separates installed content checks from missing options and player-facing GM rules.
+
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Watch frontend and server source. Refresh the browser after changes. |
@@ -93,11 +125,13 @@ The sheet and local reference search work offline. Source links require a connec
 | `npm run check` | Strict TypeScript and Prettier checks. |
 | `npm run format` | Apply Prettier. |
 | `npm test` | Run domain, importer, SQLite, HTTP handler and fake-provider tests. |
-| `node tools/audit-actions.mjs` | Check action timing, class progressions, feats, conditions, spell routing and item use. |
+| `npm run test:coverage` | Run the Node suite with API and package coverage. CI checks minimums of 97% lines, 90% branches and 94% functions. |
+| `node tools/audit-actions.mjs` | Check timing and resources for shared actions, class progression, feats, conditions, prepared and spontaneous casting, cantrips and item use. |
 | `npm run coverage` | Check catalog paging, starting attributes, builds through level 20, equipment and spell defaults in memory. |
 | `npm run compare -- backup.json pathbuilder.json` | Read two local files and list supported field differences. |
 | `npm run test:ui` | Test the built React bundle against isolated in-memory rosters using jsdom. |
 | `npm run e2e` | Run Chromium at desktop and phone viewport sizes against an in-memory server on port 4182. |
+| `npm run e2e:coverage` | After the full browser run, check all declared tabs and dialogs in both viewports and report mapped UI line coverage. |
 
 ### Running Chromium
 
@@ -111,6 +145,10 @@ npm run e2e
 ```
 
 The container has no external network or live character database access. It writes screenshots and failure traces to `test-results/docker/results/`. Set `WAYFINDER_E2E_RUNTIME=native` or `WAYFINDER_E2E_RUNTIME=docker` to select a runtime. Selecting a browser channel with `WAYFINDER_TEST_BROWSER` defaults to native execution.
+
+The [catalog workflows](tests/catalog.e2e.ts) exercise the timing filters, condition-specific fields and incoming defenses for every local entry in those groups. They check what the interface displays for each choice. The play, spell, feat, downtime and environment workflows test outcomes, persistence and undo.
+
+Run `npm run e2e:coverage -- test-results/docker/results` to read only Docker reports. The default report folder is `test-results`. Rebuild and rerun the full browser suite if the bundle changes. The report rejects mismatched bundle hashes and exits unsuccessfully if a declared page or panel was missed. It includes a per-file count of lines reached in the production web bundle based on Chromium execution ranges and the local source map. Each line counts once when any mapped code ran. Use `WAYFINDER_MISSING=rest.tsx npm run e2e:coverage` to list uncovered mappings for a particular component. Use `WAYFINDER_MISSING=all npm run e2e:coverage -- test-results/docker/results` for a line-by-line report across all components in the Docker run. A visited screen or executed line can still contain untested behavior.
 
 ### DOM tests
 

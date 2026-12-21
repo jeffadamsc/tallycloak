@@ -17,6 +17,8 @@ Rule checks use individual class and archetype pages linked from [rules coverage
 
 The [play prompts](../packages/content/play.ts), [school options](../packages/content/curricula.ts), [versatile heritages](../packages/content/heritages.ts) and [mythic choices](../packages/content/mythic.ts) use original short labels, reminders and selected mechanical facts. See the individual sources in [rules coverage](rules-coverage.md). The [Pathbuilder release notes](https://pathbuilder2e.com/patchnotes.html?v=77) inform feature comparisons only.
 
+The [feat fact table](../packages/content/feat-facts.ts) links individual mechanical profiles to Archives of Nethys where identified. The associated timing, cost and effect prompts are local summaries. The [feat audit](feat-coverage.md) distinguishes three unconfirmed names and a playtest option from individual published links. The [chapter audit](player-rules-audit.md) includes character-facing GM rules and documents remaining source checks.
+
 ## Before importing external packs
 
 Review [Paizo licenses](https://paizo.com/licenses), [ORC](https://paizo.com/orclicense), [Community Use update](https://paizo.com/blog/updates-on-the-community-use-policy-and-fan-content-policy), [Fan Content](https://paizo.com/licenses/fancontent) and [Compatibility](https://paizo.com/licenses/compatibility) for the actual intended use. Keep OGL, ORC, code licenses and art permissions separate. No clearance for external pack distribution is assumed.

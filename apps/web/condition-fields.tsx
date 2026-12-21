@@ -1,0 +1,157 @@
+import { PersistentFields } from "./persistent.tsx";
+import { useState } from "react";
+import {
+  conditionName,
+  conditions,
+  valueLabel,
+} from "../../packages/content/play.ts";
+import { Select, SuggestInput } from "./dropdown.tsx";
+import { Num, num, str } from "./shared.tsx";
+
+const durations = new Map([
+  ["0", "Until removed"],
+  ["6", "1 round"],
+  ["60", "1 minute"],
+  ["600", "10 minutes"],
+  ["rounds", "Set number of rounds"],
+  ["custom", "Set minutes and seconds"],
+]);
+
+export function readCondition(form: FormData, field: "label" | "condition") {
+  const input = str(form, field);
+  const label = conditionName(input) ?? input;
+  const duration = str(form, "duration");
+  const seconds =
+    duration === "rounds"
+      ? num(form, "rounds") * 6
+      : duration === "custom"
+        ? num(form, "minutes") * 60 + num(form, "seconds")
+        : Number(duration);
+  return {
+    label,
+    value: form.has("value") ? num(form, "value") : 1,
+    seconds,
+    ...(form.has("suppressors")
+      ? { suppressors: str(form, "suppressors") }
+      : {}),
+  };
+}
+
+export function ConditionFields({
+  field,
+  initial = "",
+  value,
+  seconds = 0,
+  suppressors,
+}: {
+  field: "label" | "condition";
+  initial?: string;
+  value?: number;
+  seconds?: number;
+  suppressors?: string;
+}) {
+  const [label, setLabel] = useState(initial);
+  const [duration, setDuration] = useState(
+    durations.has(String(seconds)) ? String(seconds) : "custom",
+  );
+  const [minutes, setMinutes] = useState(Math.floor(seconds / 60));
+  const name = conditionName(label);
+  const title = valueLabel(label, duration !== "0");
+  const stunned = name === "Stunned";
+  return (
+    <>
+      <label>
+        {field === "label" ? "Condition or effect" : "Condition"}
+        <SuggestInput
+          required
+          readOnly={value !== undefined}
+          name={field}
+          value={label}
+          onValue={setLabel}
+          choices={[...conditions.keys(), "Fast Healing", "Regeneration"]}
+          placeholder="Choose or type a name"
+          maxLength={140}
+        />
+      </label>
+      {name && <small>{conditions.get(name)}</small>}
+      {name === "Persistent Damage" && value === undefined ? (
+        <PersistentFields />
+      ) : (
+        !!label.trim() && (
+          <>
+            <label>
+              {stunned ? "Stunned for" : "Duration"}
+              <Select
+                name="duration"
+                value={duration}
+                onChange={(e) => setDuration(e.target.value)}
+              >
+                {Array.from(durations, ([id, text]) => (
+                  <option key={id} value={id}>
+                    {stunned && id === "0" ? "A number of actions" : text}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            {duration === "rounds" && (
+              <Num title="Rounds" name="rounds" min={1} value={2} />
+            )}
+            {duration === "custom" && (
+              <div className="pair">
+                <label>
+                  Minutes
+                  <input
+                    name="minutes"
+                    type="number"
+                    min={0}
+                    max={525600}
+                    required
+                    defaultValue={minutes}
+                    onChange={(e) => setMinutes(+e.target.value)}
+                  />
+                </label>
+                <Num
+                  name="seconds"
+                  title="Seconds"
+                  min={minutes ? 0 : 1}
+                  value={seconds % 60}
+                  max={minutes === 525600 ? 0 : 59}
+                />
+              </div>
+            )}
+            {name === "Blinded" && (
+              <small>
+                Use the duration given by the spell or effect. Leave it until
+                removed if no end time is given.
+              </small>
+            )}
+            {label.toLowerCase() === "regeneration" && (
+              <label>
+                Suppressed by damage types
+                <input
+                  name="suppressors"
+                  defaultValue={suppressors ?? "acid, fire"}
+                  required
+                  maxLength={140}
+                />
+                <small>
+                  For Regenerate use acid and fire. For other sources, enter the
+                  types separated by commas.
+                </small>
+              </label>
+            )}
+            {title && (
+              <Num
+                key={title}
+                title={title}
+                name="value"
+                min={1}
+                value={value ?? 1}
+              />
+            )}
+          </>
+        )
+      )}
+    </>
+  );
+}

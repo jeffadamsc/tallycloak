@@ -27,7 +27,16 @@ export function die(sides: number) {
 }
 
 // A small additive grammar. Stored faces are replayed and checked against their own die sizes.
+export function rollRange(formula: string) {
+  return {
+    min: evaluate(formula, undefined, -1).total,
+    max: evaluate(formula, undefined, 1).total,
+  };
+}
 export function rollDice(formula: string, supplied?: number[]) {
+  return evaluate(formula, supplied);
+}
+function evaluate(formula: string, supplied?: number[], bound?: number) {
   const clean = formula.toLowerCase().replace(/−/g, "-").replace(/\s+/g, "");
   const terms = clean.match(/[+-]?(?:\d*d\d+|\d+)/g);
   if (
@@ -54,7 +63,13 @@ export function rollDice(formula: string, supplied?: number[]) {
     if (count < 1 || count + faces.length > 100 || sides < 2 || sides > 100)
       throw Error("Roll up to 100 dice, d2 through d100.");
     for (let i = 0; i < count; i++) {
-      const face = supplied ? supplied[faces.length] : die(sides);
+      const face = bound
+        ? sign === bound
+          ? sides
+          : 1
+        : supplied
+          ? supplied[faces.length]
+          : die(sides);
       if (!Number.isInteger(face) || face < 1 || face > sides)
         throw Error("Missing or invalid d" + sides + " result.");
       faces.push(face);

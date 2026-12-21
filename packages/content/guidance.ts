@@ -21,6 +21,10 @@ export type Activity = Requirements & {
   cost: number;
   check?: string;
   attack?: boolean;
+  benefit?: boolean;
+  source?: string;
+  traits?: string[];
+  frequency?: number;
 };
 const extra = new Map<string, Omit<Activity, "name">>();
 function add(
@@ -391,6 +395,13 @@ export const featureActions = new Map<string, Omit<Activity, "name">>([
     {
       cost: -1,
       hint: "A foe in reach moves, leaves a square while moving, manipulates or makes a ranged attack. Make a melee Strike without multiple attack penalty. A critical hit can disrupt manipulation.",
+    },
+  ],
+  [
+    "Reactive Shield",
+    {
+      cost: -1,
+      hint: "When an enemy hits with a melee Strike, raise your held shield. Recheck the triggering hit against the higher AC.",
     },
   ],
   [

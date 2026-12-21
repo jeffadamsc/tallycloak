@@ -11,6 +11,8 @@ const ctx = await context({
   external: ["/valley.png"],
   outdir: "dist",
   minify: !watch,
+  sourcemap: watch ? false : "external",
+  sourcesContent: false,
   define: { "process.env.NODE_ENV": watch ? '"development"' : '"production"' },
 });
 if (watch) {

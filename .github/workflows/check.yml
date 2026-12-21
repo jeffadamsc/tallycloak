@@ -13,7 +13,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - run: npm test
+      - run: npm run test:coverage
+      - run: node tools/audit-actions.mjs
+      - run: npm run rules:gaps
       - run: npm run coverage
       - name: Test local UI flows
         run: |
@@ -21,3 +23,4 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" npm run test:ui
       - run: npx playwright install chromium
       - run: npm run e2e
+      - run: npm run e2e:coverage

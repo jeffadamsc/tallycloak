@@ -1,3 +1,4 @@
+import { rollRange } from "./dice.ts";
 import { timings } from "../content/action-rules.ts";
 import { companion } from "./companions.ts";
 import { profile } from "./profile.ts";
@@ -9,7 +10,14 @@ import {
   foundation,
   progressionOps,
 } from "./progression.ts";
-import { purse, amount, marketOps, inventoryItem } from "./economy.ts";
+import { durability } from "./durability.ts";
+import {
+  objectStats,
+  purse,
+  amount,
+  marketOps,
+  inventoryItem,
+} from "./economy.ts";
 import { z } from "zod";
 
 export const label = z
@@ -105,7 +113,14 @@ export function modifierText(value: z.infer<typeof adjustment>) {
     : undefined;
 }
 const effect = z
-  .object({ label, value: positive, until: clock.nullable(), adjustment })
+  .object({
+    label,
+    value: positive,
+    until: clock.nullable(),
+    adjustment,
+    suppressors: label.optional(),
+    suppressedUntil: clock.optional(),
+  })
   .strict();
 const bookEntry = z
   .object({ label, source: label, rank: count.max(10) })
@@ -133,18 +148,73 @@ const familiar = z
   })
   .strict()
   .refine((f) => f.hp <= f.max, "Familiar HP exceeds maximum");
+const afflictionSource = z
+  .object({
+    label,
+    type: z.enum(["Disease", "Poison", "Curse"]),
+    save: z.enum(["Fortitude", "Reflex", "Will"]),
+    dc: count.nullable(),
+    maxStage: positive.max(100),
+    virulent: z.boolean(),
+  })
+  .strict();
+export type AfflictionSource = z.infer<typeof afflictionSource>;
+const affliction = afflictionSource
+  .extend({
+    stage: positive,
+    success: z.literal(true).optional(),
+    cleansed: z.literal(true).optional(),
+  })
+  .refine((a) => a.stage <= a.maxStage, "Stage exceeds the final stage");
+const damageType = label.max(40).toLowerCase();
+const ongoing = z
+  .object({
+    label: damageType,
+    multiplier: z.literal(2).optional(),
+    formula: label.refine((f) => {
+      try {
+        const { min, max } = rollRange(f);
+        return min > 0 && max <= 99999;
+      } catch {
+        return false;
+      }
+    }, "Use a positive damage amount or dice such as 1d6."),
+  })
+  .strict();
+const flatCheck = { face: positive.max(20), dc: positive.max(100) };
+const ticks = z
+  .array(
+    z
+      .object({
+        label: damageType,
+        ...flatCheck,
+        faces: z.array(positive.max(100)).max(100).optional(),
+        amount: positive.optional(),
+      })
+      .strict(),
+  )
+  .min(1)
+  .max(32);
 export const frame = z
   .object({
     build: buildSchema,
     hp: count,
     temp: count,
+    tempSource: label.optional(),
     mode: z.enum(modes),
     turn: z
       .object({
         number: positive,
         actions: count.max(4),
         reaction: z.boolean(),
+        spentExtras: z
+          .array(z.enum(["Shield Block", "Reactive Strike"]))
+          .max(2)
+          .optional(),
         attacks: count,
+        diagonals: count.optional(),
+        breathSave: z.literal(true).optional(),
+        castHoldingBreath: z.literal(true).optional(),
         delayed: z.boolean().optional(),
         ready: z
           .object({ action: label, trigger: label, attacks: count })
@@ -159,8 +229,35 @@ export const frame = z
       .strict()
       .optional(),
     time: clock,
+    air: z
+      .object({
+        rounds: count,
+        saves: count.max(100),
+        priorUnconscious: z.literal(true).optional(),
+      })
+      .strict()
+      .optional(),
+    journey: z
+      .object({
+        minutes: clock,
+        wake: clock.optional(),
+        activity: label,
+        hustle: count,
+        exposure: label,
+        partial: count.max(59),
+        end: clock,
+      })
+      .strict()
+      .optional(),
     pools: z.array(pool).max(120),
     effects: z.array(effect).max(80),
+    spentInvestments: count.optional(),
+    persistent: z
+      .array(ongoing.extend({ assisted: z.literal(true).optional() }))
+      .min(1)
+      .max(32)
+      .optional(),
+    afflictions: z.array(affliction).max(80).optional(),
     spells: z.array(spell).max(500),
     spellbook: z.array(bookEntry).max(1000).optional(),
     items: z.array(inventoryItem).max(500),
@@ -186,6 +283,10 @@ export const frame = z
     staffUntil: clock.optional(),
     vialSeconds: seconds.optional(),
     lastRest: clock.nullable(),
+    lastWake: clock.optional(),
+    // A GM-declared night can end at the same clock time as the previous
+    // preparation. Its single preparation is consumed explicitly.
+    preparationPending: z.literal(true).optional(),
     notes: z.string().max(5000),
     sample: z.boolean(),
   })
@@ -214,7 +315,12 @@ export const frame = z
       c.addIssue({ code: "custom", message: "Wallet total mismatch" });
     if (s.hp > s.build.maxHP)
       c.addIssue({ code: "custom", message: "HP exceeds maximum" });
-    for (const list of [s.pools, s.effects]) {
+    for (const list of [
+      s.pools,
+      s.effects,
+      s.afflictions ?? [],
+      s.persistent ?? [],
+    ]) {
       const names = list.map((x) => x.label.toLowerCase());
       if (new Set(names).size !== names.length)
         c.addIssue({
@@ -241,6 +347,14 @@ export const frame = z
       )
     )
       c.addIssue({ code: "custom", message: "Missing spell resource" });
+    if (
+      s.items.some(
+        (x) =>
+          (x.durability && x.quantity !== 1) ||
+          (x.hpLost && (durability(x)?.hp ?? -1) < 0),
+      )
+    )
+      c.addIssue({ code: "custom", message: "Invalid item durability." });
     if (s.effects.some((e) => e.until !== null && e.until <= s.time))
       c.addIssue({ code: "custom", message: "Expired condition" });
   });
@@ -251,11 +365,65 @@ const command = <K extends string, S extends z.ZodRawShape>(
   shape: S,
 ) => z.object({ kind: z.literal(kind), ...shape }).strict();
 export const operation = z.discriminatedUnion("kind", [
-  command("nextTurn", {}),
+  command("journey", {
+    activity: label,
+    minutes: positive.max(1440),
+    temperature: signed.min(-4).max(4),
+    rain: z.boolean().optional(),
+    soaked: z.boolean().optional(),
+    coldGear: z.boolean().optional(),
+    hustleLimit: positive.optional(),
+    detail: z.string().trim().max(600).optional(),
+  }),
+  command("breath", {
+    event: z.enum([
+      "Hold",
+      "Restore",
+      "Speak",
+      "Lose",
+      "Round",
+      "Exert",
+      "Save",
+    ]),
+    rounds: positive.optional(),
+    grade: z
+      .enum(["Critical failure", "Failure", "Success", "Critical success"])
+      .optional(),
+  }),
+  command("affliction", {
+    source: afflictionSource,
+    grade: z.enum([
+      "Critical failure",
+      "Failure",
+      "Success",
+      "Critical success",
+    ]),
+    exposure: z.boolean(),
+  }),
+  command("endAffliction", { label }),
+  command("persistent", { ...ongoing.shape, replace: z.boolean().optional() }),
+  command("assistPersistent", {
+    label: damageType,
+    ...flatCheck,
+    self: z.boolean(),
+  }),
+  command("endPersistent", { label: damageType }),
+  command("persistentTick", { rolls: ticks }),
+  command("nextTurn", { rolls: ticks.optional() }),
+  command("reload", {
+    strike: count,
+    rotate: z.literal(true).optional(),
+    split: z.boolean().optional(),
+    face: positive.max(20).optional(),
+  }),
   command("activity", {
     label,
     cost: z.number().int().min(-1).max(3),
     attacks: count.max(3).optional(),
+    patient: label.max(80).optional(),
+    replaceTemp: z.literal(true).optional(),
+    instinct: z.literal(true).optional(),
+    diagonals: count.optional(),
     timing: z.enum(timings).optional(),
     trigger: label.optional(),
     readyAction: label.optional(),
@@ -270,17 +438,57 @@ export const operation = z.discriminatedUnion("kind", [
       .union([z.literal(0), z.literal(0.5), z.literal(1), z.literal(2)])
       .optional(),
   }),
-  command("damage", { amount: positive }),
+  command("damage", {
+    amount: positive,
+    types: z.array(label).max(12).optional(),
+    ferocity: z.literal(true).optional(),
+    impact: z.enum(["critical", "nonlethal", "manual"]).optional(),
+  }),
+  command("session", { phase: z.enum(["start", "end"]) }),
+  command("heroicRecovery", {}),
+  command("longTermRest", {}),
   command("heal", { amount: positive }),
-  command("temp", { amount: count }),
+  command("temp", { amount: count, source: label.optional() }),
+  command("restorePrepared", { index: count }),
+  command("cleanse", { label }),
   command("resource", { label, delta: signed }),
   command("addPool", { pool }),
   command("updatePool", { pool }),
   command("removePool", { label }),
-  command("condition", { label, value: count, seconds, adjustment }),
-  command("advance", { seconds: seconds.min(1) }),
+  command("condition", {
+    label,
+    value: count,
+    seconds,
+    adjustment,
+    suppressors: label.optional(),
+  }),
+  command("advance", {
+    seconds: seconds.min(1),
+    downtime: z.literal(true).optional(),
+  }),
+  command("durability", { index: count, stats: objectStats }),
+  command("itemHP", {
+    index: count,
+    delta: z
+      .number()
+      .int()
+      .min(-99999)
+      .max(99999)
+      .refine((n) => n !== 0),
+  }),
   command("mode", { mode: z.enum(modes) }),
   command("refocus", { label }),
+  command("shortRest", {
+    advance: z.boolean(),
+    healing: count,
+    focus: label.optional(),
+  }),
+  command("longRest", {
+    advance: z.boolean(),
+    healing: count.optional(),
+    prepare: z.boolean(),
+    poorRest: z.boolean().optional(),
+  }),
   command("rest", { seconds: seconds.min(1), healing: count }),
   command("prepare", {
     seconds: seconds.min(1),
@@ -348,7 +556,26 @@ export const operation = z.discriminatedUnion("kind", [
     face: positive.max(20),
     modifier: signed,
     mythic: z.boolean().optional(),
-    ammo: z.object({ strike: count, index: count }).strict().optional(),
+    heroReroll: positive.max(20).optional(),
+    luck: z
+      .object({
+        feat: z.enum(["Cat’s Luck", "Halfling Luck"]),
+        check: label,
+        dice: z.tuple([positive.max(20), positive.max(20)]),
+      })
+      .strict()
+      .optional(),
+    sureStrike: z.tuple([positive.max(20), positive.max(20)]).optional(),
+    assurance: label.optional(),
+    thrown: count.optional(),
+    ammo: z
+      .object({
+        strike: count,
+        index: count.optional(),
+        both: z.literal(true).optional(),
+      })
+      .strict()
+      .optional(),
     dc: count.nullable(),
   }),
 ]);

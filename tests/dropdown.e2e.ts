@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "./browser.ts";
 
 async function activate(control: Locator) {
   if (test.info().project.use.hasTouch) await control.tap();

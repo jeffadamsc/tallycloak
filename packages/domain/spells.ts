@@ -48,10 +48,20 @@ export function spellChoices(s: State, rank: number) {
         (x.source === role + " · Repertoire" && role === "Sorcerer") ||
         (rank > 0 && x.cost === pool?.label && !x.grant)),
   );
+  const fey =
+    role === "Druid" && p?.feats.some((x) => x.label === "Fey Caller");
+  const rites =
+    role === "Witch" &&
+    p?.feats.some((x) => x.label === "Rites of Transfiguration");
   const allowed = spellList.filter(
     (x) =>
       tradition &&
-      x.traditions.includes(tradition) &&
+      (x.traditions.includes(tradition) ||
+        (fey &&
+          ["Illusory Disguise", "Illusory Object", "Illusory Scene"].includes(
+            x.label,
+          )) ||
+        (rites && x.label === "Cursed Metamorphosis")) &&
       (rank ? x.rank > 0 && x.rank <= rank : x.rank === 0),
   );
   if (role === "Wizard")

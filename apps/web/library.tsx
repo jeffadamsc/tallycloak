@@ -1,3 +1,4 @@
+import { limitText } from "../../packages/domain/feat-rules.ts";
 import { Select } from "./dropdown.tsx";
 import { strikes, ammoOptions } from "../../packages/domain/strikes.ts";
 import { ranks } from "../../packages/content/creation.ts";
@@ -12,6 +13,7 @@ import {
 } from "../../packages/domain/play.ts";
 import {
   costText,
+  extraReactions,
   actionCost,
   unavailable,
 } from "../../packages/domain/turn.ts";
@@ -127,22 +129,35 @@ export function ActionLibrary() {
     matches("Refocus") &&
     s.pools.some((x) => x.recovery === "Refocus");
   const skills = include("Checks") ? checks(s).filter((x) => matches(x)) : [];
+  const matchWeapon = (x: (typeof weapons)[number]) =>
+    matches("Strike " + x.name) ||
+    ((!!x.reload || !!x.reloadLeft || (x.shots < x.capacity && !x.repeating)) &&
+      matches("Reload " + x.name));
   const canStrike =
     include("Actions") &&
     typeMatches("Single actions") &&
-    weapons.some((x) => matches("Strike " + x.name));
+    weapons.some(matchWeapon);
   const turn = s.turn;
-  const special = actions.filter((a) => featureActions.has(a.name));
-  const standard = actions.filter((a) => !featureActions.has(a.name));
+  const special = actions.filter(
+    (a) => !a.benefit && (featureActions.has(a.name) || !!a.source),
+  );
+  const benefits = actions.filter((a) => a.benefit);
+  const standard = actions.filter(
+    (a) => !a.benefit && !a.source && !featureActions.has(a.name),
+  );
   function showActions(list: typeof actions) {
     return list.map((a) => {
-      const status = a.chooseCost
-        ? ""
-        : unavailable(s, a.cost, a.name, a.timing);
-      const cost = a.chooseCost
-        ? "Variable"
-        : actionCost(a.cost, a.timing, a.minutes);
+      const status =
+        a.benefit || a.chooseCost
+          ? ""
+          : unavailable(s, a.cost, a.name, a.timing);
+      const cost = a.benefit
+        ? "Benefit"
+        : a.chooseCost
+          ? "Variable"
+          : actionCost(a.cost, a.timing, a.minutes);
       const details = [
+        a.frequency ? limitText(a.frequency) : "",
         a.trained ? "Trained" : "",
         a.secret ? "Secret" : "",
         a.hint,
@@ -155,7 +170,7 @@ export function ActionLibrary() {
           icon={a.cost === -1 ? "undo" : "bolt"}
           title={a.name}
           detail={details}
-          action={a.cost === -1 ? "React with" : "Use"}
+          action={a.benefit ? "View" : a.cost === -1 ? "React with" : "Use"}
           cost={status || cost}
           muted={!!status}
           click={() => {
@@ -194,7 +209,10 @@ export function ActionLibrary() {
             <b>Turn {turn.number}</b>
             <span
               className="turnpips"
-              aria-label={turn.actions + " actions left"}
+              aria-label={
+                turn.actions +
+                (turn.actions === 1 ? " action left" : " actions left")
+              }
             >
               {Array.from({ length: Math.max(turn.actions, 3) }, (_, i) => (
                 <i key={i} className={i < turn.actions ? "ready" : ""} />
@@ -204,6 +222,9 @@ export function ActionLibrary() {
             <span className={turn.reaction ? "ready" : ""}>
               {unavailable(s, -1) || "Reaction ready"}
             </span>
+            {extraReactions(s).map((name) => (
+              <small key={name}>Extra · {name}</small>
+            ))}
             {turn.haste && <small>1 for Strike or Stride</small>}
             {turn.delayed && (
               <button onClick={() => open("Use action", "Return from Delay")}>
@@ -220,7 +241,11 @@ export function ActionLibrary() {
             )}
             <button
               title="Advance six seconds and refresh actions and reaction"
-              onClick={() => run({ kind: "nextTurn" })}
+              onClick={() =>
+                s.persistent?.length
+                  ? open("Persistent damage")
+                  : run({ kind: "nextTurn" })
+              }
             >
               Next turn
             </button>
@@ -290,6 +315,7 @@ export function ActionLibrary() {
               "Exploration",
               "Downtime",
               "Automatic",
+              "Benefits",
               "Variable",
             ].map((t) => (
               <option key={t}>{t}</option>
@@ -327,12 +353,19 @@ export function ActionLibrary() {
             )}
             {weapons.map(
               (strike, i) =>
-                matches("Strike " + strike.name) && (
+                matchWeapon(strike) && (
                   <div key={i} className="row strike">
                     <div className="grow">
                       <b>{strike.name}</b>
                       <small>
                         {ranks[strike.rank]} · {strike.attr} · {strike.damage}
+                        {strike.range && " · " + strike.range + " ft."}
+                        {!!strike.capacity &&
+                          " · " +
+                            strike.shots +
+                            "/" +
+                            strike.capacity +
+                            " loaded"}
                         {strike.ammo &&
                           " · " +
                             ammoOptions(s, strike.ammo).reduce(
@@ -344,37 +377,57 @@ export function ActionLibrary() {
                       </small>
                     </div>
                     <div className="row">
-                      {strike.attacks.map((bonus, j) =>
-                        s.turn && Math.min(2, s.turn.attacks) !== j ? null : (
-                          <button
-                            key={j}
-                            className={
-                              s.turn && Math.min(2, s.turn.attacks) === j
-                                ? "suggested"
-                                : ""
-                            }
-                            disabled={!!unavailable(s, 1, "Strike")}
-                            aria-label={
-                              strike.name +
-                              " attack " +
-                              (j + 1) +
-                              " " +
-                              plus(bonus)
-                            }
-                            onClick={() =>
-                              open(
-                                "Roll check",
-                                "strike/" +
-                                  i +
-                                  "/" +
-                                  j +
-                                  (hunted ? "/prey" : ""),
-                              )
-                            }
-                          >
-                            {plus(bonus)}
-                          </button>
-                        ),
+                      {strike.reloadLeft ||
+                      ((strike.reload ||
+                        (strike.shots < strike.capacity &&
+                          !strike.repeating)) &&
+                        needle.startsWith("reload")) ? (
+                        <button
+                          aria-label={"Reload " + strike.name}
+                          onClick={() =>
+                            open("Roll check", "strike/" + i + "/0/reload")
+                          }
+                        >
+                          {strike.rotate ? "Rotate or reload" : "Reload"} ·{" "}
+                          {costText(
+                            strike.capacity
+                              ? 1
+                              : (strike.reloadLeft ?? strike.reload!),
+                          )}
+                        </button>
+                      ) : (
+                        strike.attacks.map((bonus, j) =>
+                          s.turn && Math.min(2, s.turn.attacks) !== j ? null : (
+                            <button
+                              key={j}
+                              className={
+                                s.turn && Math.min(2, s.turn.attacks) === j
+                                  ? "suggested"
+                                  : ""
+                              }
+                              disabled={!!unavailable(s, 1, "Strike")}
+                              aria-label={
+                                strike.name +
+                                " attack " +
+                                (j + 1) +
+                                " " +
+                                plus(bonus)
+                              }
+                              onClick={() =>
+                                open(
+                                  "Roll check",
+                                  "strike/" +
+                                    i +
+                                    "/" +
+                                    j +
+                                    (hunted ? "/prey" : ""),
+                                )
+                              }
+                            >
+                              {plus(bonus)}
+                            </button>
+                          ),
+                        )
                       )}
                     </div>
                   </div>
@@ -510,6 +563,14 @@ export function ActionLibrary() {
               {filter === "Reactions" ? "Reactions" : "General actions & feats"}
             </div>
             {showActions(standard)}
+          </>
+        )}
+        {benefits.length > 0 && (
+          <>
+            <div className="grouphead">
+              Feat benefits <span>Always available or conditional</span>
+            </div>
+            {showActions(benefits)}
           </>
         )}
         {refocus && (

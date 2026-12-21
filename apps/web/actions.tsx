@@ -1,9 +1,13 @@
+import { currentMaxHP } from "../../packages/domain/health.ts";
+import { restHealing } from "../../packages/domain/recovery.ts";
+import { RestButtons } from "./rest.tsx";
 import { Select, SuggestInput } from "./dropdown.tsx";
 import { D20, ChooseCheck, useD20 } from "./rolls.tsx";
 import { checkInfo } from "../../packages/domain/play.ts";
 import { StrikeRoll } from "./strike.tsx";
 import { DailyStaff } from "./staves.tsx";
-import { conditions } from "../../packages/content/play.ts";
+import { readPersistent } from "./persistent.tsx";
+import { ConditionFields, readCondition } from "./condition-fields.tsx";
 import { course } from "../../packages/content/curricula.ts";
 import { FamiliarPicks } from "./companions.tsx";
 import { companions, sheet } from "../../packages/domain/companions.ts";
@@ -314,11 +318,10 @@ function opFrom(panel: DialogState, f: FormData): Op {
         },
       };
     case "Condition":
+      if (f.has("damageFormula")) return readPersistent(f);
       return {
         kind: "condition",
-        label,
-        value: n("value"),
-        seconds: n("minutes") * 60 + n("seconds"),
+        ...readCondition(f, "label"),
         ...(text("adjust")
           ? {
               adjustment: {
@@ -372,6 +375,8 @@ function opFrom(panel: DialogState, f: FormData): Op {
     case "Time & recovery": {
       const kind = text("activity"),
         seconds = n("duration") * n("unit");
+      if (kind === "start" || kind === "end")
+        return { kind: "session", phase: kind };
       if (kind === "rest") return { kind, seconds, healing: n("healing") };
       if (kind === "prepare")
         return {
@@ -403,6 +408,9 @@ function Clock({ initial }: { initial?: string }) {
       <b>
         {timeText(s.time)} · {s.mode}
       </b>
+      <div className="wrap">
+        <RestButtons />
+      </div>
       <label>
         Activity
         <Select
@@ -415,11 +423,31 @@ function Clock({ initial }: { initial?: string }) {
           {s.build.edition === "Remaster" && !s.turn && pools.length > 0 && (
             <option value="refocus">Refocus</option>
           )}
+          {!s.pools.some((p) => p.label === "Mythic Points") && (
+            <>
+              <option value="start">Start session</option>
+              <option value="end">End session</option>
+            </>
+          )}
           <option value="rest">Overnight rest</option>
           <option value="prepare">Daily preparations</option>
         </Select>
       </label>
-      {a === "mode" ? (
+      {a === "start" || a === "end" ? (
+        <div className="resolution">
+          <b>
+            Hero Points ·{" "}
+            {s.pools.find((x) => x.label === "Hero Points")?.current ?? 0} →{" "}
+            {a === "start" ? 1 : 0}
+          </b>
+          <small>
+            {a === "start"
+              ? "Start with 1 Hero Point. Record additional GM awards in Resources."
+              : "Unspent Hero Points expire at session end."}{" "}
+            The in-game clock and daily resources stay unchanged.
+          </small>
+        </div>
+      ) : a === "mode" ? (
         <label>
           Mode
           <Select name="mode" defaultValue={s.mode}>
@@ -466,7 +494,11 @@ function Clock({ initial }: { initial?: string }) {
             </label>
           </div>
           {a === "rest" && (
-            <Num title="HP recovered · GM total" name="healing" value={0} />
+            <Num
+              title="HP recovered · GM total"
+              name="healing"
+              value={restHealing(s) ?? 0}
+            />
           )}
           {a === "prepare" && <DailyStaff />}
           {a === "prepare" && (
@@ -511,7 +543,12 @@ function Check({ panel }: { panel: DialogState }) {
     v.state.pools.find((x) => x.label === "Mythic Points")?.current ?? 0;
   const modifier =
     rewrite && mythic !== null ? mythic : (bonus ?? r?.total ?? info.total);
-  const roll = useD20(modifier, "", skill + selected);
+  const roll = useD20(
+    modifier,
+    "",
+    skill + selected,
+    initiativeRoll || pet || rewrite ? undefined : selected,
+  );
   return (
     <form
       onSubmit={(e) => {
@@ -643,6 +680,13 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
   const [input, change] = useState(""),
     [plan, setPlan] = useState<Preview>(),
     [error, fail] = useState("");
+  const [impact, setImpact] = useState("");
+  const [types, setTypes] = useState("");
+  const knockout =
+    name === "Damage" &&
+    v.state.build.edition === "Remaster" &&
+    +input > v.state.temp &&
+    +input >= v.state.hp + v.state.temp;
   const kind = name === "Damage" ? "damage" : name === "Heal" ? "heal" : "temp";
   useEffect(() => {
     let mounted = true;
@@ -654,7 +698,21 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
       api<Preview>("preview", {
         actor: v.id,
         revision: v.revision,
-        ops: [{ kind, amount: +input }],
+        ops: [
+          {
+            kind,
+            amount: +input,
+            ...(types.trim()
+              ? {
+                  types: types
+                    .split(",")
+                    .map((t) => t.trim())
+                    .filter(Boolean),
+                }
+              : {}),
+            impact: (knockout && impact) || undefined,
+          },
+        ],
       })
         .then((p) => {
           if (mounted) setPlan(p);
@@ -666,7 +724,7 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
     return () => {
       mounted = false;
     };
-  }, [input, v, kind]);
+  }, [input, v, kind, knockout, impact, types]);
   return (
     <form
       onSubmit={(e) => {
@@ -678,7 +736,7 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
       }}
     >
       <p>
-        {v.state.build.name} · {v.state.hp} / {v.state.build.maxHP} HP ·{" "}
+        {v.state.build.name} · {v.state.hp} / {currentMaxHP(v.state)} HP ·{" "}
         {v.state.temp} temporary
       </p>
       <label>
@@ -702,6 +760,41 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
           }}
         />
       </label>
+      {kind === "damage" &&
+        v.state.effects.some(
+          (x) => x.label.toLowerCase() === "regeneration",
+        ) && (
+          <label>
+            Damage types
+            <input
+              value={types}
+              placeholder="Example, acid, slashing"
+              onChange={(e) => {
+                setTypes(e.target.value);
+                setPlan(undefined);
+              }}
+            />
+            <small>Include any type that suppresses regeneration.</small>
+          </label>
+        )}
+      {knockout && (
+        <label>
+          Knockout
+          <Select
+            value={impact}
+            onChange={(e) => {
+              setImpact(e.target.value);
+              setPlan(undefined);
+              fail("");
+            }}
+          >
+            <option value="">Lethal damage</option>
+            <option value="critical">Critical hit or critical failure</option>
+            <option value="nonlethal">Nonlethal damage</option>
+            <option value="manual">GM handles conditions</option>
+          </Select>
+        </label>
+      )}
       <div role="status">
         {error ||
           plan?.changes.map((c) => (
@@ -735,32 +828,13 @@ export function ActionForm({ panel }: { panel: DialogState }) {
     case "Condition":
       body = (
         <>
-          <label>
-            Condition or effect
-            <SuggestInput
-              required
-              readOnly={!!current}
-              name="label"
-              defaultValue={current?.label ?? panel.label}
-              choices={Array.from(conditions.keys())}
-              placeholder="Choose or type a name"
-              maxLength={140}
-            />
-          </label>
-          <Num title="Value" name="value" min={1} value={current?.value || 1} />
-          <div className="pair">
-            <Num
-              name="minutes"
-              title="Minutes"
-              value={Math.floor(duration / 60)}
-            />
-            <Num
-              name="seconds"
-              title="Seconds"
-              value={duration % 60}
-              max={59}
-            />
-          </div>
+          <ConditionFields
+            field="label"
+            initial={current?.label ?? panel.label}
+            value={current?.value}
+            suppressors={current?.suppressors}
+            seconds={duration}
+          />
           <label className="row">
             <input
               type="checkbox"
@@ -825,11 +899,6 @@ export function ActionForm({ panel }: { panel: DialogState }) {
               </small>
             </div>
           )}
-          <small>
-            Zero duration stays until removed. Check the effect on your sheet
-            and resolve unlisted effects manually. A matching name replaces its
-            prior value.
-          </small>
         </>
       );
       break;

@@ -276,6 +276,9 @@ test("replacing a dedication spell feat removes the matching pools and protects 
     levels,
   };
   const label = "Wizard · Rank 1";
+  const changed = structuredClone(s);
+  changed.pools.find((x) => x.label === label)!.max = 4;
+  assert.throws(() => act(changed, [edit]), /custom pool/);
   const removed = act(s, [edit]).state;
   assert.equal(
     removed.pools.some((x) => x.label === label),
@@ -285,6 +288,23 @@ test("replacing a dedication spell feat removes the matching pools and protects 
     { ...edit, levels: s.progress!.journal.map((j) => j.selection!) },
   ]).state;
   assert.equal(restored.pools.find((x) => x.label === label)?.max, 1);
+  const overfilled = structuredClone(removed);
+  overfilled.spells.push(
+    ...["Fear", "Grease"].map((labelSpell) => ({
+      label: labelSpell,
+      rank: 1,
+      cost: label,
+      source: "Wizard",
+      prepared: true,
+    })),
+  );
+  assert.throws(
+    () =>
+      act(overfilled, [
+        { ...edit, levels: s.progress!.journal.map((j) => j.selection!) },
+      ]),
+    /assigned/,
+  );
   s.spells.push({
     label: "Fear",
     rank: 1,
@@ -585,4 +605,42 @@ test("Incredible Initiative only affects initiative and can use a different skil
     skillCheck(s, "Stealth")!.total + 2,
   );
   assert.equal(initiative(s, "Bad skill"), null);
+});
+
+test("Advancement rejects invented archetypes and invalid signature or spell selections", async () => {
+  const { learn, toggleSignature, magicChoices } =
+    await import("../packages/domain/spells.ts");
+  const s = assemble(
+    recommend({ name: "Asha", role: "Fighter", freeArchetype: true }),
+    [],
+  );
+  const step = propose(s);
+  step.choices.Archetype = "Imaginary Dedication";
+  assert.throws(() => nextLevel(s, step), /archetype/i);
+  assert.throws(() => learn(s, 1, ["Heal"], () => {}), /spellcaster/);
+  assert.throws(
+    () =>
+      toggleSignature(
+        s,
+        { label: "Heal", source: "Manual", rank: 1, cost: null },
+        () => {},
+      ),
+    /spontaneous/,
+  );
+  const wizard = hero("Wizard");
+  assert.ok(magicChoices(wizard, { rank: 1, labels: [] }).options.length);
+});
+test("Changing investigator methodology removes the former daily vials", async () => {
+  const old = hero("Investigator", "Alchemical Sciences");
+  const newBuild = recommend({
+    name: "Test",
+    role: "Investigator",
+    path: "Empiricism",
+    reviewed: true,
+  });
+  const result = act(old, [
+    { kind: "rebuild", reviewed: true, levels: [], origin: newBuild },
+  ]);
+  assert.ok(old.pools.some((x) => x.label === "Versatile vials"));
+  assert.ok(!result.state.pools.some((x) => x.label === "Versatile vials"));
 });

@@ -196,7 +196,8 @@ test("Defense bonuses from Avert Gaze and Soothe require matching traits", () =>
     })),
   ).state;
   const base = checkInfo(s, "Will").total!;
-  assert.equal(incomingCheck(s, "Will", "fear", "").total, base);
+  // Fear also carries the emotion and mental traits.
+  assert.equal(incomingCheck(s, "Will", "fear", "").total, base + 2);
   assert.equal(incomingCheck(s, "Will", "visual", "").total, base + 2);
   assert.equal(incomingCheck(s, "Will", "visual, mental", "").total, base + 4);
 });

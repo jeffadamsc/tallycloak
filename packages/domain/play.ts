@@ -1,3 +1,12 @@
+import { grantedActions } from "../content/feat-facts.ts";
+import { featActivity, hasFeat, mythicSelections } from "./feat-rules.ts";
+import { heldShield, durability } from "./durability.ts";
+import {
+  greaterSaveBenefit,
+  reflexArmorOptions,
+  saveModifiers,
+  saveOutcome,
+} from "./save-benefits.ts";
 import { requirements } from "../content/action-rules.ts";
 import { active } from "./turn.ts";
 import { ranks, skillKey } from "../content/creation.ts";
@@ -8,16 +17,31 @@ import {
   extraActions,
   featureActions,
   saves,
+  spellSelfEffect,
   type Activity,
   type Defense,
   type SpellGuide,
 } from "../content/guidance.ts";
 import { casting } from "./builder.ts";
 import { degrees, scaleRoll, type Degree } from "./dice.ts";
-import { defenses, penalties, skillCheck, stats, stack } from "./engine.ts";
+import {
+  defenses,
+  includedItem,
+  penalties,
+  skillCheck,
+  stats,
+  stack,
+} from "./engine.ts";
 import { plus, type Op, type State, type Spell } from "./model.ts";
 import { spellSource } from "./spells.ts";
-import { sheetProfile } from "./profile.ts";
+
+export {
+  greaterSaveBenefit,
+  hasBravery,
+  reflexArmorOptions,
+  saveBenefit,
+  saveBenefitHint,
+} from "./save-benefits.ts";
 
 export const checks = (s: State) => [
   ...new Set([
@@ -38,26 +62,44 @@ export function explain(base: string, applied: Mod[], suppressed: Mod[] = []) {
     ),
   ].join(" · ");
 }
-export function checkInfo(s: State, name: string, contextual: Mod[] = []) {
+export function checkInfo(
+  s: State,
+  name: string,
+  contextual: Mod[] = [],
+  armor?: string,
+) {
   if (name === "Flat check")
     return { total: 0, explanation: "Roll an unmodified d20." };
   const key = (["AC", "Perception", ...saves] as const).find((x) => x === name);
   if (key) {
     const v = stats(s, key);
     const d = defenses(s).find((x) => x.name === key);
+    const replacement =
+      key === "Reflex" && armor
+        ? reflexArmorOptions(s).find((option) => option.name === armor)
+        : undefined;
+    const delta = d && replacement ? replacement.value - d.ability : 0;
     const baseline = d
-      ? d.attr +
+      ? (replacement?.name ?? d.attr) +
         " " +
-        plus(d.ability) +
+        plus(replacement?.value ?? d.ability) +
         " · " +
         ranks[d.rank] +
         " " +
         plus(d.proficiency) +
         (d.adjustment ? " · Other " + plus(d.adjustment) : "")
       : "Baseline " + (v.base ?? "unknown");
-    const mods = stack([...v.applied, ...contextual]);
+    const item = includedItem(s, key);
+    const mods = stack([
+      ...v.applied,
+      ...contextual.map((m) =>
+        m.type === "item" && m.value > 0
+          ? { ...m, value: Math.max(0, m.value - item) }
+          : m,
+      ),
+    ]);
     return {
-      total: v.base === null ? null : v.base + mods.total,
+      total: v.base === null ? null : v.base + delta + mods.total,
       explanation: explain(baseline, mods.applied, [
         ...v.suppressed,
         ...mods.suppressed,
@@ -100,6 +142,7 @@ export function castingInfo(s: State, spell?: Spell) {
     dc = penalties(s, attr, "Spell DC");
   return {
     attack: value.spell + atk.total,
+    counteract: value.spell + penalties(s, attr, "check").total,
     dc: value.dc + dc.total,
     attackText: explain(
       role +
@@ -175,7 +218,10 @@ export function actionList(s: State) {
       cost: -1,
       hint: s.turn.ready.action + " · " + s.turn.ready.trigger,
     });
-  const grants = new Set(s.progress?.feats.map((x) => x.label) ?? []);
+  const grants = new Set([
+    ...(s.progress?.feats.map((x) => x.label) ?? []),
+    ...mythicSelections(s),
+  ]);
   for (const role of [s.build.role, s.progress?.origin?.dual?.role]) {
     if (!role) continue;
     for (let n = 1; n <= s.build.level; n++) {
@@ -187,9 +233,13 @@ export function actionList(s: State) {
   if (s.progress?.heritage === "Ancient-Blooded Dwarf")
     grants.add("Call on Ancient Blood");
   if (grants.has("Spellstrike")) grants.add("Recharge Spellstrike");
+  for (const [action, { parent }] of grantedActions)
+    if (grants.has(parent)) grants.add(action);
   for (const name of grants) {
     const guide = featureActions.get(name);
-    if (guide) list.set(name, { name, ...guide });
+    const feat = featActivity(s, name);
+    if (guide) list.set(name, { ...feat, name, ...guide, benefit: false });
+    else if (feat && !list.has(name)) list.set(name, feat);
     else if (!list.has(name))
       list.set(name, {
         name,
@@ -198,10 +248,19 @@ export function actionList(s: State) {
         hint: "Recorded feat · Check whether it grants an action or applies passively. Choose any costs and rolls.",
       });
   }
+  if (hasFeat(s, "Quick Jump"))
+    for (const label of ["High Jump", "Long Jump"]) {
+      const jump = list.get(label);
+      if (jump) {
+        jump.cost = 1;
+        jump.hint = "Quick Jump · Skip the initial Stride. " + jump.hint;
+      }
+    }
   return [...list.values()].map((a) => ({ ...requirements(a.name), ...a }));
 }
 
 export function actionType(action: Activity) {
+  if (action.benefit) return "Benefits";
   if (action.timing === "Triggered free") return "Free actions";
   if (action.timing) return action.timing;
   if (action.chooseCost) return "Variable";
@@ -234,13 +293,46 @@ export function outcomeEffect(
     if (name === "Disarm" && !active(s, "Off-guard"))
       return effect("Off-guard", 1, 6);
   }
-  if (name === "Retch" && success) {
+  if (name === "Bon Mot") {
+    if (grade === "Critical failure")
+      return {
+        ...effect("Bon Mot", 1, 60),
+        adjustment: {
+          targets: ["Perception", "Will"],
+          type: "status",
+          amount: -2,
+        },
+      };
+    if (success && active(s, "Bon Mot")) return effect("Bon Mot", 0);
+  }
+  if (
+    name === "Delay Trap" &&
+    grade === "Critical failure" &&
+    !active(s, "Off-guard")
+  )
+    return effect("Off-guard", 1, 6);
+  if (
+    (name === "Retch" && success) ||
+    (name === "Shake It Off" && grade && grade !== "Critical failure")
+  ) {
     const old = active(s, "Sickened");
     if (old)
       return {
         ...effect(
           old.label,
-          Math.max(0, old.value - (grade === "Critical success" ? 2 : 1)),
+          Math.max(
+            0,
+            old.value -
+              (name === "Shake It Off"
+                ? grade === "Critical success"
+                  ? 3
+                  : success
+                    ? 2
+                    : 1
+                : grade === "Critical success"
+                  ? 2
+                  : 1),
+          ),
           old.until ? old.until - s.time : 0,
         ),
         adjustment: old.adjustment,
@@ -297,19 +389,18 @@ export function selfEffect(
       case "gravity weapon":
         return effect("Gravity Weapon", 1, 60);
     }
-    return;
+    return spellSelfEffect(name, rank);
   }
   switch (name) {
+    case "Reactive Shield":
     case "Raise a Shield": {
-      const shield = s.items.find(
-        (x) => x.category === "Shields" && x.equipped,
-      );
+      const shield = heldShield(s);
       if (!shield) return;
       return {
         ...effect("Raised shield", 1, 6),
         adjustment: {
           targets: ["AC"],
-          amount: shield.stockId === "Buckler" ? 1 : 2,
+          amount: (shield.stockId ?? shield.label) === "Buckler" ? 1 : 2,
           type: "circumstance",
         },
       };
@@ -329,6 +420,15 @@ export function selfEffect(
       return effect("Averted gaze", 1, 6);
     case "Drop Prone":
       return effect("Prone");
+    case "Raise Symbol":
+      return {
+        ...effect("Raised symbol", 1, 6),
+        adjustment: { targets: ["Saves"], type: "circumstance", amount: 2 },
+      };
+    case "Shed Tail":
+      return effect("Grabbed", 0);
+    case "Hop Up":
+    case "Kip Up":
     case "Stand":
       return effect("Prone", 0);
   }
@@ -352,41 +452,10 @@ export function spellFactor(guide: SpellGuide, grade?: Degree): Factor {
 }
 
 export function shieldHardness(s: State) {
-  const shield = s.items.find((x) => x.category === "Shields" && x.equipped);
-  if (!shield || shield.material || shield.runes?.length) return;
-  switch (shield.stockId ?? shield.label) {
-    case "Wooden shield":
-    case "Buckler":
-      return 3;
-    case "Steel shield":
-    case "Tower shield":
-      return 5;
-  }
+  const shield = heldShield(s);
+  return shield && durability(shield)?.hardness;
 }
-// Only suggest unambiguous entries. Qualifiers, exceptions and mixed damage require review.
-export function mitigation(s: State, type: string, traits: string) {
-  const p = sheetProfile(s);
-  const entries = (value?: string) =>
-    (value ?? "")
-      .toLowerCase()
-      .split(/[,;\n]/)
-      .map((x) => x.trim())
-      .filter(Boolean);
-  const amount = (value?: string) =>
-    Math.max(
-      0,
-      ...entries(value).map((x) => {
-        const m = x.match(/^([a-z -]+?)\s+(\d{1,5})$/);
-        return m && m[1] === type.trim().toLowerCase() ? Number(m[2]) : 0;
-      }),
-    );
-  const keywords = [type.trim().toLowerCase(), ...entries(traits)];
-  return {
-    resistance: amount(p.resistances),
-    weakness: amount(p.weaknesses),
-    immune: entries(p.immunities).find((x) => keywords.includes(x)),
-  };
-}
+export { mitigation } from "./damage.ts";
 export function incomingDamage(
   raw: number,
   factor: Factor,
@@ -401,42 +470,6 @@ export function incomingDamage(
   return { scaled, mitigated, final: Math.max(0, mitigated - block) };
 }
 
-export function saveBenefit(s: State, defense: Defense, traits: string) {
-  const level = s.build.level;
-  const has = (role: string, n: number) =>
-    level >= n &&
-    (s.build.role === role || s.progress?.origin?.dual?.role === role);
-  if (s.build.edition !== "Remaster") return;
-  if (defense === "AC" || defense === "None") return;
-  if (defense === "Reflex" && has("Rogue", 13)) return "Greater Rogue Reflexes";
-  if (defense === "Reflex" && has("Ranger", 15))
-    return "Greater Natural Reflexes";
-  if (
-    s.progress?.heritage === "Death Warden Dwarf" &&
-    /\b(void|undead)\b/i.test(traits)
-  )
-    return "Death Warden Dwarf";
-  if (
-    s.progress?.feats.some((f) => f.label === "Forlorn") &&
-    /\bemotion\b/i.test(traits) &&
-    !(has("Fighter", 3) && /\bfear\b/i.test(traits))
-  )
-    return "Forlorn";
-  if (defense === "Will") {
-    if (has("Fighter", 3) && /\bfear\b/i.test(traits)) return "Bravery";
-    if (has("Rogue", 17)) return "Agile Mind";
-    if (has("Cleric", 9)) return "Resolute Faith";
-  }
-  if (defense === "Reflex") {
-    if (has("Ranger", 7)) return "Natural Reflexes";
-    if (has("Rogue", 7)) return "Evasive Reflexes";
-    if (has("Fighter", 15)) return "Tempered Reflexes";
-  }
-  if (defense === "Fortitude") {
-    if (has("Ranger", 11)) return "Warden’s Endurance";
-    if (has("Fighter", 9)) return "Battle Hardened";
-  }
-}
 export function resolveSave(
   defense: Defense,
   basic: boolean,
@@ -445,21 +478,20 @@ export function resolveSave(
   incapacitation = false,
   guide?: SpellGuide,
 ) {
-  const greater = benefit?.startsWith("Greater");
+  const save = defense !== "AC" && defense !== "None";
   const outcome =
-    incapacitation && grade
-      ? degrees[Math.min(3, degrees.indexOf(grade) + 1)]
-      : benefit && grade === "Success"
-        ? "Critical success"
-        : greater && grade === "Critical failure"
-          ? "Failure"
-          : grade;
-  const factor =
-    greater && grade === "Failure"
-      ? 0.5
-      : guide
-        ? spellFactor(guide, outcome)
-        : damageFactor(defense, basic, outcome);
+    save && grade ? saveOutcome(grade, benefit, incapacitation) : grade;
+  const base = guide
+    ? spellFactor(guide, outcome)
+    : damageFactor(defense, basic, outcome);
+  // Greater defenses halve damage only for a rolled failure. A converted
+  // critical failure uses the ordinary failure row, including any special scaling.
+  const halve =
+    save &&
+    grade === "Failure" &&
+    outcome === grade &&
+    greaterSaveBenefit(benefit);
+  const factor: Factor = halve && base === 1 ? 0.5 : base;
   return { outcome, factor };
 }
 
@@ -468,23 +500,15 @@ export function incomingCheck(
   defense: Defense,
   traits: string,
   reaction: string,
+  spell = false,
+  armor?: string,
 ) {
   if (defense === "AC" || defense === "None" || s.build.edition !== "Remaster")
     return checkInfo(s, defense);
-  const contextual: Mod[] = [];
-  if (active(s, "Averted gaze") && /\bvisual\b/i.test(traits))
-    contextual.push({ source: "Averted gaze", type: "circumstance", value: 2 });
-  if (active(s, "Soothed") && /\bmental\b/i.test(traits))
-    contextual.push({ source: "Soothe", type: "status", value: 2 });
-  if (
-    s.progress?.feats.some((f) => f.label === "Forlorn") &&
-    /\bemotion\b/i.test(traits)
-  )
-    contextual.push({ source: "Forlorn", type: "circumstance", value: 1 });
-  if (
-    reaction === "Call on Ancient Blood" &&
-    s.progress?.heritage === "Ancient-Blooded Dwarf"
-  )
-    contextual.push({ source: reaction, type: "circumstance", value: 1 });
-  return checkInfo(s, defense, contextual);
+  return checkInfo(
+    s,
+    defense,
+    saveModifiers(s, defense, traits, reaction, spell),
+    armor,
+  );
 }

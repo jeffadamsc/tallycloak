@@ -1,0 +1,121 @@
+import { formStats } from "../content/spell-guides.ts";
+import type { State } from "./model.ts";
+import { active } from "./turn.ts";
+import { sheetProfile } from "./profile.ts";
+
+// Keep temporary defenses out of editable profile data.
+export function damageProfile(s: State) {
+  const p = { ...sheetProfile(s) };
+  if (s.build.edition !== "Remaster") return p;
+  function add(
+    key: "resistances" | "weaknesses" | "immunities",
+    value: string,
+  ) {
+    p[key] = [p[key], value].filter(Boolean).join(", ");
+  }
+  for (const { label } of s.progress?.feats ?? []) {
+    if (label === "Poison Resistance")
+      add("resistances", "poison " + Math.floor(s.build.level / 2));
+    if (label === "Sanguine Mastery")
+      add("resistances", "bleed " + Math.floor(s.build.level / 2));
+  }
+  for (const e of s.effects) {
+    const key = e.label.toLowerCase(),
+      rank = e.value;
+    const energy = key.match(
+      /^resist energy · (acid|cold|electricity|fire|sonic)$/,
+    );
+    if (energy)
+      add(
+        "resistances",
+        energy[1] + " " + (rank >= 7 ? 15 : rank >= 4 ? 10 : 5),
+      );
+    switch (key) {
+      case "aquatic combat":
+        add("resistances", "acid 5, fire 5");
+        break;
+      case "oaken resilience": {
+        const tier = Math.floor(rank / 2);
+        add(
+          "resistances",
+          "piercing " + 2 * tier + ", bludgeoning " + 2 * tier,
+        );
+        add("weaknesses", "fire " + 3 * tier);
+        break;
+      }
+      case "mountain resilience":
+        if (rank >= 4)
+          add(
+            "resistances",
+            "physical " +
+              5 * (Math.floor(rank / 2) - 1) +
+              " (except adamantine)",
+          );
+        break;
+      case "energy aegis":
+        add(
+          "resistances",
+          [
+            "acid",
+            "cold",
+            "electricity",
+            "fire",
+            "force",
+            "sonic",
+            "vitality",
+            "void",
+          ]
+            .map((x) => x + " " + (rank >= 9 ? 10 : 5))
+            .join(", "),
+        );
+        break;
+      case "flicker":
+        if (rank >= 4)
+          add(
+            "resistances",
+            "all " + (5 + 3 * Math.floor((rank - 4) / 2)) + " (except force)",
+          );
+        break;
+      case "pest form":
+        add("weaknesses", "physical 5");
+        break;
+      case "fiery body":
+        add("immunities", "fire");
+        add("weaknesses", "cold 5, water 5");
+        add("resistances", "precision 10");
+        break;
+      case "moon frenzy":
+        add("weaknesses", "silver " + frenzyHP(rank));
+        break;
+      case "frostbite":
+        add("weaknesses", "bludgeoning " + rank);
+        break;
+    }
+  }
+  return p;
+}
+export function frenzyHP(rank: number) {
+  return rank >= 10 ? 20 : rank >= 6 ? 10 : 5;
+}
+export function currentForm(s: State) {
+  if (s.build.edition !== "Remaster") return;
+  for (let i = s.effects.length - 1; i >= 0; i--) {
+    const { label, value } = s.effects[i];
+    const key = label.toLowerCase();
+    const form = formStats(key, value);
+    if (form) return { key, label, ...form };
+  }
+}
+export function mysticArmor(s: State) {
+  const rank = active(s, "Mystic Armor")?.value;
+  if (
+    !rank ||
+    s.build.edition !== "Remaster" ||
+    s.items.some((x) => x.equipped && x.category === "Armor")
+  )
+    return;
+  return {
+    ac: rank >= 10 ? 3 : rank >= 6 ? 2 : 1,
+    saves: rank >= 10 ? 3 : rank >= 8 ? 2 : rank >= 4 ? 1 : 0,
+  };
+}

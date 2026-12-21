@@ -48,3 +48,20 @@ test("versatile heritage effects preserve the ancestry HP, speed and better sens
     "Fire 1",
   );
 });
+
+test("Ancestry HP replacements and Crafting requirements are checked on creation", () => {
+  for (const [ancestry, heritage, hp] of [
+    ["Orc", "Hold-Scarred Orc", 12],
+    ["Goblin", "Unbreakable Goblin", 10],
+  ] as const) {
+    const d = start(heritage, ancestry);
+    const s = assemble(d, []);
+    assert.equal(
+      s.build.maxHP,
+      hp + s.progress!.hpPerLevel + s.progress!.attributes.Con,
+    );
+  }
+  const d = start("Strongjaw Kobold", "Kobold");
+  d.choices.Ancestry = "Snare Setter";
+  assert.throws(() => assemble(d, []), /Crafting/);
+});

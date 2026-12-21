@@ -13,10 +13,59 @@ import {
 } from "../packages/domain/play.ts";
 import { degrees } from "../packages/domain/dice.ts";
 import { spellGuide, healingDice } from "../packages/content/guidance.ts";
-import { activities } from "../packages/content/play.ts";
+import {
+  activities,
+  conditions,
+  conditionTitle,
+  valueLabel,
+} from "../packages/content/play.ts";
 import { rangerSample } from "../packages/test-fixtures/ranger.ts";
 import { sample } from "../packages/test-fixtures/sample.ts";
 import { assemble, recommend } from "../packages/domain/planner.ts";
+
+test("Only numbered conditions, fixed persistent damage and custom amounts display a number", () => {
+  assert.deepEqual(
+    [...conditions.keys()].filter((name) => valueLabel(name)),
+    [
+      "Clumsy",
+      "Doomed",
+      "Drained",
+      "Dying",
+      "Enfeebled",
+      "Frightened",
+      "Persistent Damage",
+      "Sickened",
+      "Slowed",
+      "Stunned",
+      "Stupefied",
+      "Wounded",
+    ],
+  );
+  assert.equal(conditionTitle("Blinded", 1), "Blinded");
+  assert.equal(conditionTitle("prone", 2), "prone");
+  assert.equal(conditionTitle("Stunned", 2), "Stunned 2");
+  assert.equal(conditionTitle("Stunned", 1, true), "Stunned");
+  assert.equal(conditionTitle("Slowed", 2, true), "Slowed 2");
+  assert.equal(
+    conditionTitle("Shield spell", 5, true),
+    "Shield spell Hardness 5",
+  );
+  assert.equal(conditionTitle("Custom counter", 3), "Custom counter 3");
+  const added = act(rangerSample(), [
+    { kind: "condition", label: "Blinded", value: 1, seconds: 6 },
+  ]);
+  assert.equal(added.summary, "Blinded");
+  assert.equal(
+    added.changes.find((c) => c.field === "Blinded")?.after,
+    "Active",
+  );
+  const expired = act(added.state, [{ kind: "advance", seconds: 6 }]);
+  assert.equal(
+    expired.changes.find((c) => c.field === "Blinded")?.before,
+    "Active",
+  );
+  assert.ok(!expired.state.effects.some((e) => e.label === "Blinded"));
+});
 
 test("Action browser includes basic, skill and character actions and reactions", () => {
   const list = actionList(sample);
@@ -138,4 +187,66 @@ test("Self effects distinguish spells from ordinary actions and use the cast ran
   assert.equal(selfEffect(s, "Shield", 3)?.value, 10);
   assert.equal(selfEffect(s, "Heroism", 6)?.adjustment?.amount, 2);
   assert.equal(selfEffect(s, "Stand")?.value, 0);
+});
+
+import { checks, castingInfo, medicineDice } from "../packages/domain/play.ts";
+import {
+  defenses,
+  skillCheck,
+  rewriteModifier,
+  effectInfo,
+} from "../packages/domain/engine.ts";
+test("Missing values stay unknown and neither nonexistent pools nor empty changes create an entry", () => {
+  const s = rangerSample();
+  s.build.Will = null;
+  s.build.Speed = null;
+  assert.equal(defenses(s).find((x) => x.name === "Will")!.adjustment, null);
+  assert.match(
+    actionList(s).find((x) => x.name === "Stride")!.hint,
+    /your Speed/,
+  );
+  assert.equal(rewriteModifier(s, "Will"), null);
+  assert.equal(rewriteModifier(sample, "Stealth"), null);
+  assert.equal(incomingDamage(0, 2, false, 6, 0, 0).final, 0);
+  assert.throws(
+    () => act(s, [{ kind: "resource", label: "Absent pool", delta: -1 }]),
+    /Unknown resource/,
+  );
+  assert.throws(
+    () => act({ ...s, hp: s.build.maxHP }, [{ kind: "heal", amount: 4 }]),
+    /No change/,
+  );
+  assert.match(effectInfo("Antidote (lesser)", 1, "Remaster"), /poison/i);
+  assert.equal(medicineDice("Success", 15), "2d8");
+  assert.equal(medicineDice("Critical success", 15), "4d8");
+});
+test("Esoteric Lore uses Charisma and mythic checks without level retain skill potency", () => {
+  const s = assemble(recommend({ role: "Thaumaturge", name: "Aster" }), []);
+  const p = s.progress!;
+  p.origin!.withoutLevel = true;
+  p.origin!.mythic = true;
+  p.origin!.automaticBonus = true;
+  p.potency = { "Esoteric Lore": 2 };
+  assert.equal(skillCheck(s, "Esoteric Lore")!.attr, "Cha");
+  assert.match(checkInfo(s, "Esoteric Lore").explanation, /Potency \+2/);
+  assert.equal(rewriteModifier(s, "Esoteric Lore"), 10 + p.attributes.Cha + 2);
+  assert.equal(
+    skillCheck(s, "Arcana")!.base,
+    p.attributes.Int + skillCheck(s, "Arcana")!.trained,
+  );
+  s.build.Will = null;
+  assert.equal(rewriteModifier(s, "Will"), null);
+});
+test("Magus uses Intelligence to cast and receives its recharge action. Ancestry grants still surface alongside class actions", () => {
+  const s = assemble(recommend({ role: "Magus", name: "Fen" }), []);
+  assert.match(castingInfo(s)!.attackText, /Int /);
+  s.progress!.heritage = "Ancient-Blooded Dwarf";
+  const list = actionList(s).map((x) => x.name);
+  assert.ok(list.includes("Recharge Spellstrike"));
+  assert.ok(list.includes("Call on Ancient Blood"));
+  const p = s.progress!;
+  p.skills["Forge Lore"] = 1;
+  assert.ok(
+    checks({ ...s, candidate: p, progress: undefined }).includes("Forge Lore"),
+  );
 });

@@ -182,6 +182,21 @@ test("property runes use potency slots and affect equipped bonuses", async () =>
   assert.match(strikes(state)[0].damage, /1d6 fire/);
   assert.equal(
     skillCheck(state, "Stealth")!.total,
+    skillCheck(s, "Stealth")!.total,
+  );
+  const invested = act(state, [
+    {
+      kind: "manage",
+      index: 1,
+      category: "Armor",
+      location: "Carried",
+      label: "Leather armor",
+      notes: "",
+      invested: true,
+    },
+  ]).state;
+  assert.equal(
+    skillCheck(invested, "Stealth")!.total,
     skillCheck(s, "Stealth")!.total + 1,
   );
   assert.throws(
@@ -263,6 +278,11 @@ test("nested containers count contents once, enforce outer capacity and reject c
     move(1, "Backpack"),
     move(2, "Adventurer’s pack"),
   ]).state;
+  assert.throws(
+    () =>
+      act(nested, [{ kind: "dispose", index: 0, mode: "drop", quantity: 1 }]),
+    /Empty this container/,
+  );
   const bags = heldBulk(nested).storage;
   assert.equal(bags[0].used, base.items[1].bulk! + 10);
   assert.equal(bags[1].used, 10);
@@ -278,4 +298,66 @@ test("nested containers count contents once, enforce outer capacity and reject c
     () => act(nested, [{ ...move(2, "Adventurer’s pack"), bulk: 40 }]),
     /capacity/,
   );
+});
+
+test("Broken gear cannot be equipped, consumed or etched, and sales without list prices require an explicit total", async () => {
+  const { returns } = await import("../packages/domain/market.ts");
+  const item = {
+    label: "Knife",
+    quantity: 1,
+    equipped: false,
+    durability: { hardness: 4, max: 10, bt: 5 },
+    hpLost: 5,
+  };
+  const s = { ...sample, items: [item] };
+  assert.throws(() => act(s, [{ kind: "equip", index: 0 }]), /Repair/);
+  assert.throws(() => act(s, [{ kind: "use", index: 0 }]), /Repair/);
+  assert.throws(
+    () =>
+      act(s, [
+        { kind: "etch", index: 0, rune: "Weapon potency +1", mode: "free" },
+      ]),
+    /Repair/,
+  );
+  assert.equal(returns(item, 1, "custom", 14), 14);
+  assert.throws(() => returns(item, 1, "custom"), /total/);
+  assert.throws(
+    () => returns({ ...item, hpLost: 1 }, 1, "standard"),
+    /list value/,
+  );
+  assert.throws(
+    () => returns({ ...item, hpLost: 1, broken: true }, 1, "full"),
+    /wand/,
+  );
+});
+test("A broken weapon disappears from Strikes and repairing it restores the weapon", async () => {
+  const { strikes } = await import("../packages/domain/strikes.ts");
+  const { rangerSample } = await import("../packages/test-fixtures/ranger.ts");
+  const s = rangerSample();
+  s.items = [
+    {
+      stockId: "Dagger",
+      label: "Dagger",
+      category: "Weapons",
+      quantity: 1,
+      equipped: true,
+      durability: { hardness: 4, max: 10, bt: 5 },
+    },
+  ];
+  const broken = act(s, [{ kind: "itemHP", index: 0, delta: -5 }]).state;
+  assert.equal(strikes(broken).length, strikes(s).length - 1);
+  assert.deepEqual(
+    strikes(act(broken, [{ kind: "itemHP", index: 0, delta: 1 }]).state),
+    strikes(s),
+  );
+});
+
+test("One armor, shield or weapon must be split from a stack before equipping", () => {
+  for (const category of ["Armor", "Shields", "Weapons"] as const) {
+    const s = {
+      ...sample,
+      items: [{ label: "Twin", category, quantity: 2, equipped: false }],
+    };
+    assert.throws(() => act(s, [{ kind: "equip", index: 0 }]), /Split one/);
+  }
 });

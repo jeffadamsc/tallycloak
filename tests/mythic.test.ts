@@ -58,3 +58,24 @@ test("Rewrite Fate replaces proficiency on a skill or save, spends once and reje
   );
   assert.throws(() => act(spent, [op]));
 });
+
+import { actionList } from "../packages/domain/play.ts";
+test("Mythic feats chosen during advancement appear in play and consume exactly one point", () => {
+  const base = start(),
+    d = propose(base);
+  d.features!["Mythic feat"] = "We’ve Met Before";
+  const s = nextLevel(base, d);
+  const row = actionList(s).find((a) => a.name === "We’ve Met Before");
+  assert.equal(row?.cost, 1);
+  const use = { kind: "activity", label: row!.name, cost: 1 } as const;
+  const after = act(s, [use]).state;
+  assert.equal(
+    after.pools.find((p) => p.label === "Mythic Points")?.current,
+    2,
+  );
+  assert.throws(() => act(after, [use, use, use]), /Mythic Point/);
+  assert.equal(
+    after.pools.find((p) => p.label === "Mythic Points")?.current,
+    2,
+  );
+});

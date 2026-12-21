@@ -1,3 +1,4 @@
+import { currentMaxHP } from "./health.ts";
 import { z } from "zod";
 import type { State } from "./model.ts";
 import type { Diff } from "./market.ts";
@@ -217,7 +218,7 @@ export function sheet(s: State, pet: Pet): Sheet {
   if (t === "Eidolon")
     return {
       stage: "Eidolon · shared HP",
-      max: s.build.maxHP,
+      max: currentMaxHP(s),
       hp: s.hp,
       attacks: [],
       checks: {},

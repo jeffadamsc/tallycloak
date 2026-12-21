@@ -1,3 +1,4 @@
+import { unusable } from "./durability.ts";
 import { bySpellName } from "../content/spells.ts";
 import { stockByName, materials, isProperty } from "../content/gear.ts";
 import {
@@ -135,6 +136,16 @@ export function quote(line: Line) {
   if (item.quantity > 99999) throw new Error("Maximum quantity is 99,999.");
   return { item, cost, level };
 }
+export function investments(s: State) {
+  const active = s.items.filter((x) => x.invested).length;
+  return {
+    active,
+    used: active + (s.spentInvestments ?? 0),
+    limit: s.progress?.feats.some((x) => x.label === "Incredible Investiture")
+      ? 12
+      : 10,
+  };
+}
 export function returns(
   item: Item,
   q: number,
@@ -142,6 +153,8 @@ export function returns(
   custom?: number,
 ) {
   if (mode === "drop") return 0;
+  if (unusable(item) && mode !== "custom")
+    throw Error("Confirm a custom sale value for damaged gear.");
   if (item.broken && mode !== "custom")
     throw Error("Repair the wand first or confirm a custom sale value.");
   if (mode === "custom") {
@@ -368,6 +381,9 @@ export function trade(
         (x) =>
           !x.equipped &&
           !x.invested &&
+          !x.durability &&
+          !x.hpLost &&
+          !x.reloadLeft &&
           !x.charges &&
           !x.runes?.length &&
           !x.notes &&
@@ -400,6 +416,13 @@ export function trade(
   const item = s.items[o.index];
   if (!item || !item.quantity) throw new Error("Item no longer available");
   const label = item.label;
+  if (
+    unusable(item) &&
+    (o.kind === "use" ||
+      o.kind === "etch" ||
+      (o.kind === "equip" && !item.equipped))
+  )
+    throw Error("Repair this item before using it.");
   if (o.kind === "manage") {
     const { split, kind, index, capacity, remaining, daily, ...edits } = o;
     if (split && split >= item.quantity)
@@ -507,8 +530,14 @@ export function trade(
             : x[key];
       diff(key, fmt(item), fmt(updated));
     }
-    if (s.items.filter((x) => x.invested).length > 10)
-      throw new Error("Standard investment limit is 10 items.");
+    if (
+      updated.invested &&
+      !item.invested &&
+      investments(s).used > investments(s).limit
+    )
+      throw Error(
+        "Daily investment limit is " + investments(s).limit + " items.",
+      );
     return "Edited " + label;
   }
   if (o.kind === "etch") {

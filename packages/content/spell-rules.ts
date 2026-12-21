@@ -52,7 +52,7 @@ record(
 record("Sigil", 1673, 2, "None", "cantrip, concentrate, manipulate");
 record(
   "Needle Darts",
-  0,
+  1375,
   2,
   "AC",
   "attack, cantrip, concentrate, manipulate, metal",
@@ -87,7 +87,7 @@ record(
   "AC",
   "attack, cantrip, concentrate, manipulate",
 );
-record("Warp Step", 0, 2, "None", "cantrip, concentrate, manipulate");
+record("Warp Step", 2583, 2, "None", "cantrip, concentrate, manipulate");
 record(
   "Void Warp",
   1745,
@@ -291,7 +291,13 @@ record(
   "None",
   "concentrate, manipulate, summon",
 );
-record("Protector Tree", 0, 2, "None", "concentrate, manipulate, plant, wood");
+record(
+  "Protector Tree",
+  2015,
+  2,
+  "None",
+  "concentrate, manipulate, plant, wood",
+);
 record("Enfeeble", 1513, 2, "Fortitude", "concentrate, manipulate");
 record("Dispel Magic", 1493, 2, "None", "concentrate, manipulate");
 record("Darkness", 1480, 3, "None", "concentrate, darkness, manipulate");
@@ -335,7 +341,7 @@ record(
 record("Invisibility", 1577, 2, "None", "illusion, manipulate, subtle");
 record(
   "Mirror Image",
-  0,
+  197,
   2,
   "None",
   "concentrate, illusion, manipulate, visual",
@@ -390,7 +396,7 @@ record(
   "concentrate, manipulate, plant, wood",
 );
 record("Speak with Animals", 1680, 2, "None", "concentrate, manipulate");
-record("Revealing Light", 0, 2, "Reflex", "concentrate, light, manipulate");
+record("Revealing Light", 1653, 2, "Reflex", "concentrate, light, manipulate");
 record("Fireball", 1530, 2, "basic Reflex", "concentrate, fire, manipulate");
 record(
   "Lightning Bolt",
@@ -527,7 +533,7 @@ record(
   "air, cold, concentrate, manipulate",
 );
 record("Wall of Stone", 1751, 3, "None", "concentrate, earth, manipulate");
-record("Elemental Form", 0, 2, "None", "concentrate, manipulate, polymorph");
+record("Elemental Form", 1510, 2, "None", "concentrate, manipulate, polymorph");
 record("Control Water", 1473, 2, "Fortitude", "concentrate, manipulate, water");
 record(
   "Toxic Cloud",
@@ -697,7 +703,7 @@ record(
 record("Volcanic Eruption", 1746, 2, "Reflex", "concentrate, fire, manipulate");
 record(
   "Visions of Danger",
-  0,
+  2040,
   3,
   "basic Will",
   "auditory, concentrate, illusion, manipulate, visual",
@@ -830,5 +836,5 @@ record(
   "None",
   "concentrate, manipulate, polymorph",
 );
-record("Primal Herd", 0, 2, "None", "concentrate, manipulate, polymorph");
+record("Primal Herd", 2014, 2, "None", "concentrate, manipulate, polymorph");
 record("Indestructibility", 1573, 2, "None", "concentrate, manipulate");

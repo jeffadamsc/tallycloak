@@ -1,9 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { act } from "../packages/domain/engine.ts";
-import { rollDice, degree } from "../packages/domain/dice.ts";
+import { rollDice, degree, die } from "../packages/domain/dice.ts";
 import { sample } from "../packages/test-fixtures/sample.ts";
 
+test("Reject impossible, fractional and oversized dice before rolling", () => {
+  for (const sides of [1, 2.5, 101])
+    assert.throws(() => die(sides), /d2 through d100/);
+});
 test("Physical totals are valid events even when healing and the roll have the same value", () => {
   const previous = { ...sample, hp: 5 };
   const { state, changes } = act(previous, [

@@ -1,4 +1,10 @@
+import { persistentText } from "../../packages/domain/persistent.ts";
+import { airCheck } from "../../packages/domain/environment.ts";
+import { currentMaxHP } from "../../packages/domain/health.ts";
+import { recoveryInfo } from "../../packages/domain/knockout.ts";
+import { RestButtons } from "./rest.tsx";
 import { Select } from "./dropdown.tsx";
+import { conditionTitle, durationText } from "../../packages/content/play.ts";
 import { sheetProfile } from "../../packages/domain/profile.ts";
 import { SpellButtons, OtherClassStats } from "./spells.tsx";
 import { suggestMagic } from "../../packages/domain/spells.ts";
@@ -30,6 +36,7 @@ export function Dashboard() {
   const { v, open, run, go } = useApp(),
     s = v.state;
   const profile = sheetProfile(s);
+  const { dying, dc, points, threshold } = recoveryInfo(s);
   return (
     <div className="dashboard">
       <Card
@@ -46,7 +53,7 @@ export function Dashboard() {
         <div className="life">
           <strong>
             {s.hp}
-            <span> / {s.build.maxHP}</span>
+            <span> / {currentMaxHP(s)}</span>
           </strong>
           <div
             className="meter"
@@ -54,9 +61,13 @@ export function Dashboard() {
             aria-label="Hit Points"
             aria-valuenow={s.hp}
             aria-valuemin={0}
-            aria-valuemax={s.build.maxHP}
+            aria-valuemax={currentMaxHP(s)}
           >
-            <div style={{ width: (100 * s.hp) / s.build.maxHP + "%" }} />
+            <div
+              style={{
+                width: (100 * s.hp) / Math.max(1, currentMaxHP(s)) + "%",
+              }}
+            />
           </div>
         </div>
         <div className="trio">
@@ -78,6 +89,40 @@ export function Dashboard() {
             click={() => open("Temporary HP")}
           />
         </div>
+        {!s.hp && s.build.edition === "Remaster" && (
+          <div className="actionbrief">
+            {dying ? (
+              <>
+                <b>
+                  Dying {dying} · Death at {threshold}
+                </b>
+                {dying >= threshold ? (
+                  <strong>Resolve death or an exception with the GM.</strong>
+                ) : (
+                  <button onClick={() => open("Use action", "Recovery check")}>
+                    Recovery check · DC {dc}
+                  </button>
+                )}
+                {!!points && (
+                  <button onClick={() => run({ kind: "heroicRecovery" })}>
+                    Heroic Recovery · spend all {points} Hero Points
+                  </button>
+                )}
+                {!!points && (
+                  <small>
+                    At turn start or when dying would increase, stabilize
+                    without increasing Wounded.
+                  </small>
+                )}
+              </>
+            ) : (
+              <small>
+                At 0 HP, confirm with the GM when you can wake up. Use Heal to
+                record regained HP.
+              </small>
+            )}
+          </div>
+        )}
       </Card>
       <Card
         title="Defenses & senses"
@@ -120,6 +165,21 @@ export function Dashboard() {
           })}
         </div>
         <div className="wrap senses">
+          {s.build.edition === "Remaster" && (
+            <button className="link" onClick={() => open("Travel & hazards")}>
+              Travel &amp; hazards
+            </button>
+          )}
+          {s.air && (
+            <button
+              className="link"
+              onClick={() => open("Travel & hazards", "Breath")}
+            >
+              {s.air.rounds
+                ? "Air · " + s.air.rounds + " rounds"
+                : "Suffocating · DC " + airCheck(s).dc}
+            </button>
+          )}
           {s.build.Perception !== null && (
             <button
               className="link"
@@ -174,49 +234,101 @@ export function Dashboard() {
             />
           }
         >
-          {s.effects.length ? (
-            s.effects.map((e) => (
-              <div className="row effect" key={e.label}>
-                <div className="tile">
-                  <Icon name="ghost" size={22} />
+          {s.effects.length
+            ? s.effects.map((e) => (
+                <div className="row effect" key={e.label}>
+                  <div className="tile">
+                    <Icon name="ghost" size={22} />
+                  </div>
+                  <button
+                    className="plain grow"
+                    onClick={() => open("Condition", e.label)}
+                  >
+                    <b>{conditionTitle(e.label, e.value, !!e.until)}</b>
+                    {!!e.suppressedUntil && e.suppressedUntil > s.time && (
+                      <small>Suppressed through your next turn</small>
+                    )}
+                    {e.until && (
+                      <small>
+                        {durationText(e.until - s.time)} left · Until{" "}
+                        {timeText(e.until)}
+                      </small>
+                    )}
+                    <small>
+                      {[
+                        effectInfo(e.label, e.value, s.build.edition),
+                        modifierText(e.adjustment),
+                      ]
+                        .filter(
+                          (x) =>
+                            x && (!e.adjustment || x !== "Manual tracking"),
+                        )
+                        .join(" · ")}
+                    </small>
+                  </button>
+                  <Action
+                    label={"Remove " + e.label}
+                    icon="close"
+                    click={() =>
+                      run({
+                        kind: "condition",
+                        label: e.label,
+                        value: 0,
+                        seconds: 0,
+                      })
+                    }
+                  />
                 </div>
+              ))
+            : !s.persistent?.length &&
+              !s.afflictions?.length && <p>No active conditions or effects.</p>}
+          {s.persistent?.map((x) => (
+            <div className="row effect" key={x.label}>
+              <div className="grow">
+                <b>
+                  {persistentText(x)} persistent {x.label}
+                </b>
+                <small>End of turn · DC 15 flat check</small>
                 <button
-                  className="plain grow"
-                  onClick={() => open("Condition", e.label)}
+                  className="link"
+                  disabled={x.assisted}
+                  onClick={() => open("Persistent damage", "assist/" + x.label)}
                 >
-                  <b>
-                    {e.label}{" "}
-                    {e.label.toLowerCase() === "off-guard" ? "" : e.value}
-                  </b>
-                  <small>
-                    {[
-                      effectInfo(e.label, e.value, s.build.edition),
-                      modifierText(e.adjustment),
-                    ]
-                      .filter(
-                        (x) => x && (!e.adjustment || x !== "Manual tracking"),
-                      )
-                      .join(" · ")}
-                    {e.until ? " · Until " + timeText(e.until) : ""}
-                  </small>
+                  {x.assisted ? "Assisted this round" : "Assist recovery"}
                 </button>
-                <Action
-                  label={"Remove " + e.label}
-                  icon="close"
-                  click={() =>
-                    run({
-                      kind: "condition",
-                      label: e.label,
-                      value: 0,
-                      seconds: 0,
-                    })
-                  }
-                />
               </div>
-            ))
-          ) : (
-            <p>No active conditions or effects.</p>
+              <Action
+                label={"End persistent " + x.label}
+                icon="close"
+                click={() => run({ kind: "endPersistent", label: x.label })}
+              />
+            </div>
+          ))}
+          {s.persistent?.length && (
+            <button onClick={() => open("Persistent damage")}>
+              {s.turn
+                ? "Resolve damage & end turn"
+                : "Resolve persistent damage"}
+            </button>
           )}
+          {s.afflictions?.map((a) => (
+            <button
+              key={a.label}
+              className="plain grow"
+              onClick={() => open("Affliction", a.label)}
+            >
+              <b>
+                {a.label} · Stage {a.stage}
+              </b>
+              <small>
+                {a.type} · {a.save} save{a.dc !== null ? " DC " + a.dc : ""}
+                {a.success ? " · 1 success" : ""}
+              </small>
+            </button>
+          ))}
+          <button className="link" onClick={() => open("Affliction")}>
+            Track an affliction
+          </button>
         </Card>
         <Card
           title="Resources"
@@ -306,6 +418,7 @@ export function Dashboard() {
       </Card>
       <Card title="Session tools" icon="bolt" className="quick">
         <div className="wrap">
+          <RestButtons />
           <Button
             text="Time & recovery"
             icon="clock"

@@ -208,3 +208,76 @@ test("starting funds, optional gear, and higher-level creation use the same prev
     }),
   );
 });
+
+test("Revising Initiate Warden reconciles focus resources and preserves custom pools", async () => {
+  const { recommend, assemble } = await import("../packages/domain/planner.ts");
+  const original = recommend({
+    name: "Warden",
+    role: "Ranger",
+    reviewed: true,
+  });
+  const change = {
+    ...original,
+    choices: { ...original.choices, Class: "Initiate Warden" },
+  };
+  const op = {
+    kind: "rebuild" as const,
+    origin: change,
+    levels: [],
+    reviewed: true as const,
+  };
+  const start = assemble(original, []);
+  const focus = act(start, [op]).state;
+  assert.ok(focus.spells.some((x) => x.label === "Gravity Weapon"));
+  assert.equal(focus.pools.find((x) => x.label === "Focus Points")?.current, 1);
+  const undo = { ...op, origin: original };
+  const ordinary = act(focus, [undo]).state;
+  assert.equal(
+    ordinary.pools.some((x) => x.label === "Focus Points"),
+    false,
+  );
+  focus.pools.find((x) => x.label === "Focus Points")!.max = 2;
+  const custom = act(focus, [undo]);
+  assert.equal(
+    custom.state.pools.find((x) => x.label === "Focus Points")?.max,
+    2,
+  );
+  assert.ok(custom.warnings.some((x) => x.includes("Custom focus")));
+});
+test("Starting kits distinguish gunslinger weapons and high-level permanent item grants", async () => {
+  const { itemGrants, suggestions } =
+    await import("../packages/domain/starting.ts");
+  const { recommend } = await import("../packages/domain/planner.ts");
+  const d = recommend({ role: "Gunslinger" });
+  assert.equal(itemGrants(1), "");
+  assert.equal(itemGrants(3), "1 × level 2, 2 × level 1");
+  assert.equal(
+    itemGrants(9),
+    "1 × level 8, 2 × level 7, 1 × level 6, 2 × level 5",
+  );
+  assert.ok(
+    suggestions({ ...d, path: "Drifter" }).some((x) => x.label === "Rapier"),
+  );
+  assert.ok(
+    suggestions({ ...d, path: "Pistolero" }).some((x) => x.label === "Dagger"),
+  );
+});
+
+test("A rebuild previews both values of a changed level feature", async () => {
+  const { recommend, assemble, propose } =
+    await import("../packages/domain/planner.ts");
+  const origin = recommend({ role: "Exemplar", name: "Sky" });
+  const second = propose(assemble(origin, []));
+  const third = propose(assemble(origin, [second]));
+  const s = assemble(origin, [second, third]);
+  const replacement = {
+    ...third,
+    features: { ...third.features, "Root epithet": "The Radiant" },
+  };
+  const { changes } = act(s, [
+    { kind: "rebuild", origin, levels: [second, replacement], reviewed: true },
+  ]);
+  const change = changes.find((x) => x.field === "Level 3 Root epithet");
+  assert.equal(change?.before, third.features!["Root epithet"]);
+  assert.equal(change?.after, "The Radiant");
+});

@@ -1,3 +1,4 @@
+import { variantList, applyPotency } from "../packages/domain/variants.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -6,7 +7,7 @@ import {
   propose,
   nextLevel,
 } from "../packages/domain/planner.ts";
-import { ancestries } from "../packages/content/creation.ts";
+import { ancestries, backgroundInfo } from "../packages/content/creation.ts";
 import { skillCheck } from "../packages/domain/engine.ts";
 import { casting, levelStats } from "../packages/domain/builder.ts";
 import { strikes } from "../packages/domain/strikes.ts";
@@ -82,4 +83,38 @@ test("proficiency without level and automatic bonuses apply to the same checks a
     assert.equal(s.build[key], base[key] + 3, key);
   assert.deepEqual(Object.values(q.potency!).sort(), [1, 1, 2, 2, 3, 3]);
   assert.match(strikes(s).at(-1)!.damage, /^4d/);
+});
+
+test("Variant summaries expose all selected build rules and validate apex timing and restricted Lore", () => {
+  const s = start();
+  const origin = s.progress!.origin!;
+  assert.deepEqual(variantList(), []);
+  assert.deepEqual(variantList(origin), [
+    "Gradual Attribute Boosts",
+    "Ancestry Paragon",
+    "Proficiency without Level",
+    "Automatic Bonus Progression",
+  ]);
+  assert.match(
+    variantList({
+      ...origin,
+      dual: {
+        role: "Wizard",
+        key: "Int",
+        path: "School of Battle Magic",
+        skills: ["Arcana"],
+        boost: true,
+      },
+    }).join(", "),
+    /Dual Class · Wizard School of Battle Magic/,
+  );
+  assert.throws(
+    () =>
+      applyPotency(s.progress!, 2, { ...propose(s), apex: "Str" }, () => {}),
+    /level 17/,
+  );
+  assert.throws(
+    () => backgroundInfo({ background: "Guard", lore: "Underground" }),
+    /eligible background Lore/,
+  );
 });

@@ -319,3 +319,26 @@ test("skill checks combine proficiency and attributes with the active state", ()
   assert.equal(skillCheck(frightened, "Warfare Lore")?.total, 1);
   assert.equal(skillCheck(frightened, "Unlisted"), null);
 });
+
+test("Confirmed custom class levels warn about manual increases and use confirmed HP", () => {
+  const s = createHero(fighter);
+  s.build.role = "Trail Warden";
+  const p = s.progress!;
+  p.source = "confirmed";
+  delete p.origin;
+  const after = act(s, [
+    {
+      kind: "levelUp",
+      data: {
+        ...next,
+        method: "milestone",
+        choices: { ...next.choices, Class: "Custom · Alpine Tracker" },
+      },
+    },
+  ]);
+  assert.match(after.warnings.join(" "), /Custom class/);
+  assert.equal(
+    after.state.build.maxHP,
+    s.build.maxHP + p.hpPerLevel + p.attributes.Con,
+  );
+});

@@ -1,3 +1,4 @@
+import { currentMaxHP } from "../domain/health.ts";
 import { z } from "zod";
 import type { Store, View, Preview } from "../storage/store.ts";
 import type { Catalog, Note } from "../content/catalog.ts";
@@ -133,7 +134,7 @@ export async function ask(
       [
         s.build.name,
         timeText(s.time),
-        s.hp + "/" + s.build.maxHP + " HP · " + s.temp + " temporary",
+        s.hp + "/" + currentMaxHP(s) + " HP · " + s.temp + " temporary",
         ...s.pools.map((p) => p.label + " " + p.current + "/" + p.max),
         ...selectors.map((k) => k + " " + (stats(s, k).total ?? "—")),
       ].join("\n"),

@@ -1,3 +1,4 @@
+import { currentMaxHP } from "./health.ts";
 import { otherOrigin, roles, hasClass } from "./dual.ts";
 import { boosted, recommendPotency, variantKeys } from "./variants.ts";
 import { nextLanguage } from "./profile.ts";
@@ -443,7 +444,7 @@ export function propose(s: State, boosts?: Attribute[]): Advancement {
     choices,
     language: learn ? nextLanguage(s) : undefined,
     notes: "",
-    heal: s.hp === s.build.maxHP,
+    heal: s.hp === currentMaxHP(s),
     perfection,
     reviewed: true,
   };
@@ -590,7 +591,7 @@ export function rebuild(
   const hp = s.hp
     ? Math.max(
         1,
-        Math.min(s.build.maxHP, s.hp + s.build.maxHP - prev.build.maxHP),
+        Math.min(currentMaxHP(s), s.hp + currentMaxHP(s) - currentMaxHP(prev)),
       )
     : 0;
   diff("HP", s.hp, hp);

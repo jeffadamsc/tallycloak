@@ -71,3 +71,61 @@ test("Blessed One focus, Acrobat scaling and Beastmaster growth update the sheet
   ranger = take(ranger, "Mature Beastmaster Companion");
   assert.equal(sheet(ranger, companions(ranger)[0]).stage, "Mature · Wolf");
 });
+
+test("Dedication spellcasting uses the chosen tradition skill and Blessed Spell requires slots", async () => {
+  const { validateArchetype } =
+    await import("../packages/domain/archetypes.ts");
+  const s = hero();
+  const p = s.progress!;
+  const choice = propose(s);
+  choice.choices.Archetype = "Witch Dedication";
+  choice.dedicationSkills = ["Nature"];
+  p.journal.push({ level: 2, selection: choice } as (typeof p.journal)[number]);
+  for (const label of ["Witch Dedication", "Basic Witch Spellcasting"])
+    p.feats.push({ level: 4, kind: "Archetype", label });
+  p.skills.Nature = 2;
+  p.skills.Arcana = 3;
+  const check = () =>
+    validateArchetype("Expert Witch Spellcasting", "Fighter", p, 12);
+  assert.throws(check, /master in Nature/);
+  p.skills.Nature = 3;
+  assert.ok(check());
+  p.feats = p.feats.filter((x) => x.kind !== "Archetype");
+  for (const label of ["Blessed One Dedication", "Mercy"])
+    p.feats.push({ level: 6, kind: "Archetype", label });
+  assert.throws(
+    () => validateArchetype("Blessed Spell", "Fighter", p, 8),
+    /spell slots/,
+  );
+  assert.ok(validateArchetype("Blessed Spell", "Wizard", p, 8));
+});
+test("Beastmaster grants Heal Animal once and armor dedications alter proficiency by prior training", async () => {
+  const { levelStats } = await import("../packages/domain/builder.ts");
+  const { grants } = await import("../packages/domain/grants.ts");
+  const s = hero();
+  s.progress!.skills.Nature = 1;
+  const second = take(s, "Beastmaster Dedication");
+  const fourth = take(nextLevel(second, propose(second)), "Heal Animal");
+  grants(fourth);
+  assert.equal(
+    fourth.spells.filter((x) => x.label === "Heal Animal").length,
+    1,
+  );
+  for (const [role, armor, feat] of [
+    ["Wizard", "Breastplate", "Champion Dedication"],
+    ["Ranger", "Full plate", "Guardian Dedication"],
+  ]) {
+    const a = hero(role);
+    a.items.push({
+      category: "Armor",
+      stockId: armor,
+      label: armor,
+      quantity: 1,
+      equipped: true,
+    });
+    const p = a.progress!;
+    const ac = levelStats(a, p, 2).AC;
+    p.feats.push({ kind: "Archetype", label: feat, level: 2 });
+    assert.equal(levelStats(a, p, 2).AC, ac + 4);
+  }
+});

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { View, Preview } from "../packages/storage/store.ts";
 process.env.WAYFINDER_DB = ":memory:";
 process.env.PORT = "4183";
-const { server } = await import("../apps/api/server.ts");
+const { server, ensureStarter } = await import("../apps/api/server.ts");
 const host = "127.0.0.1:4183";
 function request<T>(path: string, data?: object, origin = "http://" + host) {
   return new Promise<{ status: number; body: T }>((resolve) => {
@@ -94,4 +94,217 @@ test("loopback request handler protects imports, confirmations and cancellation"
   });
   assert.notEqual(restored.id, v.id);
   assert.deepEqual(restored.state, accepted.state);
+});
+
+test("The API validates rest requests, supports explicit GM overrides and reverses the complete change", async () => {
+  const raw = JSON.stringify({
+    build: {
+      name: "Ada",
+      level: 3,
+      class: "Fighter",
+      ancestry: "Human",
+      maxHP: 24,
+    },
+  });
+  const {
+    body: { state },
+  } = await request<{ state: View["state"] }>("import", { raw });
+  const { body: v } = await request<View>("create", {
+    raw,
+    state: { ...state, hp: 5 },
+    key: randomUUID(),
+    confirm: true,
+  });
+  const context = { actor: v.id, revision: v.revision };
+  const preview = (op: object) =>
+    request<Preview>("preview", { ...context, ops: [op] });
+  const op = { kind: "longRest", advance: false, prepare: true, healing: 6 };
+  assert.equal((await preview({ ...op, advance: 1 })).status, 400);
+  assert.equal((await preview({ ...op, healing: -4 })).status, 400);
+  assert.equal(
+    (await request("assistant", { ...context, consent: false })).status,
+    400,
+  );
+  const { body: p } = await preview(op);
+  assert.ok(p.changes.some((c) => c.field === "HP"));
+  const { body: t } = await request<View>("confirm", {
+    key: p.id,
+    confirm: true,
+  });
+  assert.equal(t.state.hp, 11);
+  assert.equal(t.state.time, state.time);
+  assert.equal((await preview(op)).status, 409);
+  const { body: undo } = await request<View>("reverse", {
+    actor: t.id,
+    revision: t.revision,
+    direction: "undo",
+    key: randomUUID(),
+  });
+  assert.deepEqual(undo.state, v.state);
+});
+
+test("The server rejects unknown routes and incorrect read or write methods", async () => {
+  assert.equal((await request("roster", {})).status, 403);
+  assert.equal((await request("preview")).status, 403);
+  assert.equal((await request("unknown-route", {})).status, 400);
+});
+test("The HTTP preview, approval, history and undo keep a persistent roll and session note atomic", async () => {
+  const {
+    body: { roster },
+  } = await request<{ roster: { id: string }[] }>("roster");
+  const { body: view } = await request<View>("view?id=" + roster[0].id);
+  const state = view.state;
+  const { body: plan } = await request<Preview>("preview", {
+    actor: view.id,
+    revision: view.revision,
+    ops: [
+      { kind: "notes", notes: "Fire in round 3" },
+      { kind: "persistent", label: "fire", formula: "1d6" },
+      {
+        kind: "persistentTick",
+        rolls: [{ label: "fire", faces: [3], face: 15, dc: 15 }],
+      },
+    ],
+  });
+  assert.ok(plan.id);
+  assert.deepEqual(
+    (await request<View>("view?id=" + view.id)).body.state,
+    state,
+  );
+  const { body: after } = await request<View>("confirm", {
+    key: plan.id,
+    confirm: true,
+  });
+  assert.equal(after.state.notes, "Fire in round 3");
+  assert.equal(after.state.persistent, undefined);
+  assert.equal(after.state.hp, state.hp - Math.max(0, 3 - state.temp));
+  const undo = await request<View>("reverse", {
+    direction: "undo",
+    actor: after.id,
+    revision: after.revision,
+    key: randomUUID(),
+  });
+  assert.deepEqual(undo.body.state, state);
+});
+
+test("Static routes serve only the app assets, cache images and deny unlisted paths", async (t) => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } =
+    await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "wayfinder-static-"));
+  const old = process.cwd();
+  t.after(() => {
+    process.chdir(old);
+    rmSync(dir, { recursive: true, force: true });
+  });
+  process.chdir(dir);
+  mkdirSync("dist");
+  async function get(url: string) {
+    return new Promise<{
+      status: number;
+      headers: Record<string, string>;
+      body: string;
+    }>((resolve) => {
+      const req = Object.assign(Readable.from([]), {
+        url,
+        method: "GET",
+        headers: { host },
+      });
+      const headers: Record<string, string> = {};
+      const response = {
+        statusCode: 200,
+        setHeader(k: string, v: string) {
+          headers[k] = v;
+        },
+        writeHead(status: number) {
+          this.statusCode = status;
+          return this;
+        },
+        end(message?: Buffer) {
+          resolve({
+            status: this.statusCode,
+            headers,
+            body: message?.toString() ?? "",
+          });
+        },
+      };
+      server.emit("request", req, response);
+    });
+  }
+  for (const [file, mime] of [
+    ["index.html", "text/html"],
+    ["main.css", "text/css"],
+    ["main.js", "text/javascript"],
+    ["elara.png", "image/png"],
+    ["valley.png", "image/png"],
+  ]) {
+    writeFileSync("dist/" + file, file);
+    const response = await get(
+      file === "index.html" ? "/" : "/" + file + "?v=1",
+    );
+    assert.equal(response.status, 200);
+    assert.equal(response.body, file);
+    assert.equal(response.headers["Content-Type"], mime + "; charset=utf-8");
+    assert.equal(
+      response.headers["Cache-Control"],
+      file.endsWith("png") ? "private,max-age=86400" : "no-store",
+    );
+    assert.equal(response.headers["X-Content-Type-Options"], "nosniff");
+  }
+  writeFileSync("dist/main.js.map", "internal");
+  for (const path of ["/main.js.map", "/index.html", "/other"])
+    assert.equal((await get(path)).status, 404);
+});
+test("Opening an old roster backfills one editable sample without replacing earlier saves", async (t) => {
+  const { Store } = await import("../packages/storage/store.ts");
+  const { sample } = await import("../packages/test-fixtures/sample.ts");
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const old = store.create({ ...sample, sample: true }, "");
+  for (let i = 0; i < 2; i++) {
+    ensureStarter(store);
+    assert.equal(store.roster().length, 2);
+    assert.equal(
+      store.roster().filter((s) => s.editable && s.sample).length,
+      1,
+    );
+    assert.deepEqual(store.view(old.id).state, old.state);
+  }
+});
+
+test("Startup binds only loopback and the opt-in opener receives the local URL after listen", async (t) => {
+  const { startServer } = await import("../apps/api/server.ts");
+  const launched: string[][] = [];
+  const launch = (
+    command: string,
+    args: string[],
+    options: { stdio: "ignore" },
+  ) => {
+    assert.equal(options.stdio, "ignore");
+    launched.push([command, ...args]);
+  };
+  const callbacks: Array<() => void> = [];
+  t.mock.method(
+    server,
+    "listen",
+    (port: number, address: string, callback: () => void) => {
+      assert.equal(address, "127.0.0.1");
+      assert.equal(port, 4183);
+      callbacks.push(callback);
+      return server;
+    },
+  );
+  const messages: string[] = [];
+  t.mock.method(console, "log", (line: string) => messages.push(line));
+  startServer(false, launch);
+  assert.equal(messages.length, 0);
+  callbacks[0]();
+  assert.equal(launched.length, 0);
+  startServer(true, launch);
+  assert.equal(launched.length, 0);
+  callbacks[1]();
+  assert.deepEqual(launched, [["/usr/bin/open", "http://127.0.0.1:4183/"]]);
+  assert.equal(messages.length, 2);
+  assert.match(messages[1], /http:\/\/127\.0\.0\.1:4183\//);
 });

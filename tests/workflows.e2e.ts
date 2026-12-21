@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./browser.ts";
 test("Find a class, choose a mixed heritage, review magical treasure and plan an additional level", async ({
   page,
 }, info) => {

@@ -162,3 +162,29 @@ test("Assistant supports focus recovery, time and clarification without auto-app
   assert.ok((await preview({ kind: "advance", amount: 60 })).plan);
   assert.deepEqual(db.view(v.id).state, v.state);
 });
+
+test("An unconfirmed AC stays unknown in both the sheet summary and a reference lookup", async () => {
+  const db = new Store(":memory:");
+  const catalog = new Catalog(db.db);
+  const state = structuredClone(sample);
+  state.build.AC = null;
+  const v = db.create(state, "");
+  const summary = await ask(
+    db,
+    catalog,
+    async () => ({ action: "summary" }),
+    v.id,
+    1,
+    "Show my sheet",
+  );
+  assert.match(summary.text, /AC —/);
+  const lookup = await ask(
+    db,
+    catalog,
+    async () => ({ action: "lookup", query: "flat-footed" }),
+    v.id,
+    1,
+    "Look up flat-footed",
+  );
+  assert.match(lookup.text, /Current AC unconfirmed/);
+});

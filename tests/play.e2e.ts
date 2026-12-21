@@ -2345,3 +2345,170 @@ test("Retch uses Spider Venom’s DC, removes Sickened and preserves the venom s
   await expect(tracker).toContainText("Clumsy 1");
   await expect(tracker).toContainText("Spider Venom · Stage 2");
 });
+
+test("Blind-Fight bypasses concealment and lowers the hidden target check", async ({
+  page,
+}) => {
+  const { click, dialog } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.effects.push({ label: "Dazzled", value: 1, until: null });
+    s.progress!.feats.push({
+      kind: "Class feat",
+      level: 8,
+      label: "Blind-Fight",
+    });
+  });
+  await click("Shortbow attack 1 +14");
+  await expect(dialog).toContainText("Blind-Fight ignores this flat check");
+  await expect(dialog.getByLabel("d20 face")).toBeVisible();
+  await dialog
+    .getByRole("combobox", { name: "Target visibility" })
+    .selectOption("Hidden");
+  await expect(dialog.getByLabel("d20 face")).toHaveCount(0);
+  await dialog.getByLabel("Hidden · DC 5 flat check").fill("5");
+  await expect(dialog.getByLabel("d20 face")).toBeVisible();
+});
+
+test("Virulent disease rejects duplicate entry and tracks consecutive successes through undo", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm, button } = controls(page);
+  const { sourceFor, guideNamed } =
+    await import("../packages/content/affliction-guides.ts");
+  await openSampleCopy(page, (s) => {
+    s.afflictions = [
+      { ...sourceFor(guideNamed("Sewer Haze")!), stage: 1, due: s.time },
+    ];
+  });
+  const tracker = page.locator(".conditions");
+  await click("Track an affliction");
+  await dialog.getByLabel("Affliction name").fill("Sewer Haze");
+  await expect(dialog.getByRole("alert")).toContainText("Already active");
+  await expect(dialog.getByLabel("d20 face")).toHaveCount(0);
+  await expect(button("Review")).toHaveCount(0);
+  await click("Open active affliction");
+  await expect(dialog).toContainText("Sewer Haze · Stage 1");
+  await dialog.getByLabel("d20 face").fill("14");
+  await expect(dialog).toContainText("another success in a row");
+  await review();
+  await confirm();
+  await expect(tracker).toContainText("1 success");
+  await tracker.getByText("Sewer Haze · Stage 1").click();
+  await dialog.getByLabel("GM called for the next save now").check();
+  await dialog.getByLabel("d20 face").fill("14");
+  await expect(dialog).toContainText("Affliction ends");
+  await review();
+  await confirm();
+  await expect(tracker).not.toContainText("Sewer Haze");
+  await click("Undo");
+  await expect(tracker).toContainText("1 success");
+});
+
+for (const benefit of ["Strong-Blooded Dwarf", "Fast Recovery"]) {
+  test(
+    benefit + " removes two stages of an ordinary poison on a success",
+    async ({ page }) => {
+      const { dialog, review, confirm } = controls(page);
+      const { sourceFor, guideNamed } =
+        await import("../packages/content/affliction-guides.ts");
+      await openSampleCopy(page, (s) => {
+        if (benefit === "Strong-Blooded Dwarf") s.progress!.heritage = benefit;
+        else
+          s.progress!.feats.push({
+            level: 1,
+            kind: "General feat",
+            label: benefit,
+          });
+        s.afflictions = [
+          {
+            ...sourceFor(guideNamed("Giant Scorpion Venom")!),
+            stage: 2,
+            due: s.time,
+          },
+        ];
+      });
+      const tracker = page.locator(".conditions");
+      await tracker.getByText("Giant Scorpion Venom · Stage 2").click();
+      await dialog.getByLabel("d20 face").fill("13");
+      await expect(dialog).toContainText(benefit);
+      await expect(dialog).toContainText("Success · Affliction ends");
+      await review();
+      await confirm();
+      await expect(tracker).not.toContainText("Giant Scorpion Venom");
+    },
+  );
+}
+
+test("Poison expires at its limit in combat without requesting another save", async ({
+  page,
+}) => {
+  const { click, dialog, confirm } = controls(page);
+  const { sourceFor, guideNamed } =
+    await import("../packages/content/affliction-guides.ts");
+  await openSampleCopy(page, (s) => {
+    s.afflictions = [
+      {
+        ...sourceFor(guideNamed("Giant Scorpion Venom")!),
+        stage: 1,
+        due: s.time + 6,
+        expires: s.time + 6,
+      },
+    ];
+  });
+  await click("Start encounter");
+  await confirm();
+  const tracker = page.locator(".conditions");
+  await tracker.getByText("Giant Scorpion Venom · Stage 1").click();
+  await expect(dialog).toContainText("Effect ends in 1 round");
+  await expect(dialog).toContainText("Advance turns to progress the clock");
+  await expect(dialog.getByLabel("d20 face")).toHaveCount(0);
+  await click("Cancel");
+  await click("Next turn");
+  await confirm();
+  await expect(tracker).not.toContainText("Giant Scorpion Venom");
+});
+
+test("Curse details identify a lost skill rank and distinguish initiative from slashing damage", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm } = controls(page);
+  const { sourceFor, guideNamed } =
+    await import("../packages/content/affliction-guides.ts");
+  await openSampleCopy(page, (s) => {
+    s.profile = { ...s.profile, immunities: "confused" };
+    s.afflictions = [
+      {
+        ...sourceFor(guideNamed("Theft of Thought")!),
+        stage: 1,
+        skill: "Athletics",
+      },
+      { ...sourceFor(guideNamed("Sellsword's Folly")!), stage: 1, triggers: 1 },
+      {
+        ...sourceFor(guideNamed("Nightmare Fever")!),
+        stage: 3,
+        triggers: 1,
+        due: s.time + 86400,
+      },
+    ];
+  });
+  const tracker = page.locator(".conditions");
+  await tracker.getByText("Theft of Thought · Active").click();
+  await expect(dialog).toContainText(
+    "Athletics · Proficiency reduced by one rank",
+  );
+  await click("Cancel");
+  await tracker.getByText("Sellsword's Folly · Active").click();
+  await expect(dialog).toContainText("After combat initiative");
+  await expect(dialog).toContainText("Immune to Confused");
+  await dialog.getByLabel("d20 face").fill("1");
+  await review();
+  await confirm();
+  await expect(tracker).not.toContainText("Confused");
+  await tracker.getByText("Nightmare Fever · Stage 3").click();
+  await expect(dialog).toContainText("After slashing damage");
+  await dialog.getByLabel("d20 face").fill("1");
+  await review();
+  await confirm();
+  await expect(tracker).toContainText("Frightened 2");
+  await expect(tracker).not.toContainText("Will save due");
+});

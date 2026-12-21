@@ -1,6 +1,6 @@
 # Afflictions in Overview
 
-Open **Incoming effect** and type a name. You can also use **Track an affliction** in **Conditions & effects**. Choose the exact name to fill the save, DC, onset, stage limits and relevant traits. For an unlisted source or a GM variant, use the manual form. If the GM keeps the DC private, enter the d20 and report the result the GM gives you.
+Open **Incoming effect** and type a name. You can also use **Track an affliction** in **Conditions & effects**. Choose the exact name to fill the save, DC, onset, stage limits and relevant traits. If the name is already active, choose **Open active affliction** to continue from its current stage. For an unlisted source or a GM variant, use the manual form. If the GM keeps the DC private, enter the d20 and report the result the GM gives you.
 
 ## At the table
 
@@ -14,6 +14,7 @@ The [Player Core affliction rules](https://2e.aonprd.com/Rules.aspx?ID=2389) and
 
 ## Related character state
 
+- [King’s Sleep](https://2e.aonprd.com/Equipment.aspx?ID=3338) accumulates Drained on failed saves. If immunity blocks Drained at onset, that increase is discarded. Losing immunity before a later successful save cannot bring it back.
 - Retch uses the save DC from the strongest current affliction source for Sickened. An ordinary success reduces the value by one and a critical success by two. The next stage can impose it again. Arsenic, malaria and scarlet fever prevent reducing Sickened while affected.
 - A named source keeps its own duration. Select **Track a separate source** when adding a condition manually. For example, if a curse gives Enfeebled 2 and a venom gives Enfeebled 1, removing the curse leaves Enfeebled 1. The stronger value applies while both last. See the [conditions appendix](https://2e.aonprd.com/Conditions.aspx).
 - [Blinded](https://2e.aonprd.com/Conditions.aspx?ID=59) affects visual immunity, Perception, terrain and targeting. [Dazzled](https://2e.aonprd.com/Conditions.aspx?ID=65) can conceal targets. Enter an alternate precise sense in the Senses field, for example `Tremorsense (precise)`. Confirm its range and whether it works against the chosen target.

@@ -51,3 +51,26 @@ test("Losing the final class focus spell preserves a pool that still pays for an
   grants(s);
   assert.ok(!s.pools.some((x) => x.label === cost));
 });
+
+test("Improved Familiar Attunement grants a familiar, and Blessed Sacrifice supplies its focus spell", async () => {
+  const { pathFeats } = await import("../packages/domain/grants.ts");
+  const d = recommend({ name: "Arden", role: "Wizard" });
+  assert.ok(
+    pathFeats({ ...d, thesis: "Improved Familiar Attunement" }).includes(
+      "Familiar",
+    ),
+  );
+  const s = assemble(recommend({ name: "Arden", role: "Fighter" }), []);
+  for (const label of ["Blessed One Dedication", "Blessed Sacrifice"])
+    s.progress!.feats.push({ label, level: 4, kind: "Archetype" });
+  grants(s);
+  grants(s);
+  assert.deepEqual(
+    s.spells.filter((x) => x.cost === "Focus Points").map((x) => x.label),
+    ["Lay on Hands", "Protector’s Sacrifice"],
+  );
+  delete s.progress;
+  const before = structuredClone(s);
+  grants(s);
+  assert.deepEqual(s, before);
+});

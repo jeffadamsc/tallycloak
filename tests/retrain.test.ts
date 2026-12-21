@@ -51,3 +51,17 @@ test("retrain an initial skill and reject replacing prerequisite skills", () => 
   assert.ok(swap("Stealth").state.progress!.skills.Religion);
   assert.throws(() => swap("Medicine"), /Medicine|trained|skill/i);
 });
+
+test("Retraining cannot create extra slots or fill gaps in an incomplete journal", async () => {
+  const { retraining } = await import("../packages/domain/retrain.ts");
+  assert.throws(() => retraining(s, origin, []), /original guided/);
+  assert.throws(
+    () => retraining(s, origin, [{ ...step, choices: {} }]),
+    /same slot/,
+  );
+  assert.throws(
+    () =>
+      retraining(s, { ...origin, trained: origin.trained.slice(1) }, [step]),
+    /same number of skills/,
+  );
+});

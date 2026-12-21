@@ -135,3 +135,105 @@ test("A saved eidolon suppresses the generated default for a Summoner", () => {
     ["Wisp"],
   );
 });
+
+test("Specialties distinguish trained animal checks from a construct's separate upgrades", async () => {
+  const { specializations } = await import("../packages/domain/companions.ts");
+  const s = make("Druid", "Animal");
+  s.build.level = 14;
+  for (const label of [
+    "Mature Animal Companion",
+    "Incredible Companion",
+    "Specialized Companion",
+  ])
+    s.progress!.feats.push({ label, level: 14, kind: "Class" });
+  const pet = petDefaults("Wolf");
+  pet.growth = "Savage";
+  for (const specialty of specializations) {
+    const x = sheet(s, { ...pet, specialty });
+    assert.ok(x.stage.endsWith(specialty));
+    assert.match(x.attacks[0].damage, /^3d8/);
+    if (specialty === "Bully") assert.equal(x.attributes!.Cha, 3);
+    if (specialty === "Daredevil")
+      assert.equal(x.checks.Acrobatics, x.attributes!.Dex + 20);
+    if (specialty === "Wrecker")
+      assert.equal(x.checks.Athletics, x.attributes!.Str + 20);
+    if (specialty === "Racer") {
+      assert.match(x.speed!, /10 ft/);
+      assert.equal(x.checks.Fortitude, x.attributes!.Con + 22);
+    }
+    if (specialty === "Tracker")
+      assert.equal(x.checks.Survival, x.attributes!.Wis + 20);
+  }
+  const construct = make("Inventor", "Construct");
+  for (const [label, tier] of [
+    ["Advanced Construct Companion", "Advanced"],
+    ["Incredible Construct Companion", "Incredible"],
+    ["Paragon Companion", "Paragon"],
+  ]) {
+    construct.progress!.feats.push({ label, level: 1, kind: "Class" });
+    const x = sheet(construct, companions(construct)[0]);
+    assert.equal(x.stage, tier + " · Construct");
+  }
+});
+
+test("Build changes preserve a downed companion and require resolving conflicting companions", async () => {
+  const { reconcilePets } = await import("../packages/domain/companions.ts");
+  const s = make("Fighter", "");
+  s.progress!.feats.push({
+    label: "Cavalier Dedication",
+    level: 2,
+    kind: "Archetype",
+  });
+  const mount = companions(s)[0];
+  assert.equal(mount.template, "Horse");
+  s.companions = [{ ...mount, wounds: sheet(s, mount).max }];
+  assert.throws(
+    () => act(s, [{ kind: "companion", index: 2, data: mount }]),
+    /Unknown companion/,
+  );
+  assert.throws(
+    () => act(s, [{ kind: "companion", index: 1, data: null }]),
+    /Unknown companion/,
+  );
+  assert.throws(
+    () => act(s, [{ kind: "companion", index: 1, data: petDefaults("Wolf") }]),
+    /one active/,
+  );
+  const next = structuredClone(s);
+  next.build.level++;
+  next.progress!.feats.pop();
+  const warnings: string[] = [];
+  reconcilePets(next, s, () => {}, warnings);
+  assert.match(warnings.join(" "), /retained companions/);
+  assert.equal(sheet(next, companions(next)[0]).hp, 0);
+  const inventor = make("Inventor", "Construct");
+  assert.throws(
+    () => act(inventor, [{ kind: "companion", index: 0, data: mount }]),
+    /build/,
+  );
+});
+
+test("A second class can grant a construct or use Witch familiar rules with its own key attribute", async () => {
+  const { secondClass } = await import("../packages/domain/planner.ts");
+  const { familiarStats } = await import("../packages/domain/companions.ts");
+  const s = make("Fighter", "");
+  const p = s.progress!;
+  p.origin!.dual = secondClass("Inventor", "Construct");
+  assert.equal(companions(s)[0].template, "Construct");
+  p.origin!.dual = secondClass("Witch");
+  p.attributes.Int = 5;
+  assert.deepEqual(familiarStats(s), { limit: 3, check: 6 });
+  delete p.origin!.dual;
+  p.origin!.withoutLevel = true;
+  assert.equal(sheet(s, petDefaults("Wolf")).checks.Perception, 3);
+  p.origin!.thesis = "Improved Familiar Attunement";
+  s.build.role = "Wizard";
+  p.key = "Int";
+  p.feats.push({ label: "Enhanced Familiar", level: 2, kind: "Class" });
+  s.build.level = 6;
+  assert.deepEqual(familiarStats(s), { limit: 6, check: 5 });
+  s.build.role = "Magus";
+  assert.equal(familiarStats(s).check, 5);
+  delete s.progress;
+  assert.equal(familiarStats(s).check, 9);
+});

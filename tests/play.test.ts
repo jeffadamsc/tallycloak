@@ -250,3 +250,20 @@ test("Magus uses Intelligence to cast and receives its recharge action. Ancestry
     checks({ ...s, candidate: p, progress: undefined }).includes("Forge Lore"),
   );
 });
+
+test("Checks include imported Lore exactly once and a second class contributes its own actions", async () => {
+  const { durationText } = await import("../packages/content/play.ts");
+  const { secondClass } = await import("../packages/domain/planner.ts");
+  const s = rangerSample();
+  s.progress!.origin!.dual = secondClass("Fighter");
+  assert.ok(actionList(s).some((x) => x.name === "Reactive Strike"));
+  s.progress!.skills["Forest Lore"] = 1;
+  s.candidate = s.progress;
+  delete s.progress;
+  assert.equal(checks(s).filter((x) => x === "Forest Lore").length, 1);
+  delete s.candidate;
+  assert.ok(checks(s).includes("Perception"));
+  assert.ok(!checks(s).includes("Forest Lore"));
+  assert.equal(durationText(86400), "1 day");
+  assert.equal(durationText(3 * 86400), "3 days");
+});

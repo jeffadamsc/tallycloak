@@ -281,3 +281,40 @@ test("A rebuild previews both values of a changed level feature", async () => {
   assert.equal(change?.before, third.features!["Root epithet"]);
   assert.equal(change?.after, "The Radiant");
 });
+
+test("Editing keeps original advancement rules, pending boosts and zero HP", async () => {
+  const { recommend, propose, nextLevel, rebuild } =
+    await import("../packages/domain/planner.ts");
+  const origin = recommend({
+    name: "Lea",
+    role: "Fighter",
+    ancestry: "Human",
+    alternate: true,
+  });
+  const s = createHero(origin);
+  const edit = (d: Creation) => rebuild(s, d, [], () => {}, []);
+  assert.throws(() => edit({ ...origin, role: "Wizard" }), /current class/);
+  assert.throws(
+    () => edit({ ...origin, automaticBonus: true }),
+    /original variant/,
+  );
+  assert.throws(
+    () => edit({ ...origin, freeArchetype: true }),
+    /original archetype/,
+  );
+  const levels = [];
+  let pc = createHero(origin);
+  pc.xp = 1000;
+  assert.equal(propose(pc).method, "xp");
+  delete pc.xp;
+  for (let i = 2; i <= 5; i++) {
+    const step = propose(pc);
+    levels.push(step);
+    pc = nextLevel(pc, step);
+  }
+  pc.hp = 0;
+  const changes = new Map<string, [unknown, unknown]>();
+  rebuild(pc, origin, levels, (k, a, b) => changes.set(k, [a, b]), []);
+  assert.equal(pc.hp, 0);
+  assert.deepEqual(changes.get("Str"), ["4 pending", "4 pending"]);
+});

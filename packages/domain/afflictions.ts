@@ -126,9 +126,18 @@ export function applyStage(
         amount: result.final,
         types: result.lines.filter((x) => x.amount).map((x) => x.type),
       });
-    if ([32, 37, 120, 121].includes(a.profile ?? 0))
+    if (
+      a.profile === 32 ||
+      a.profile === 37 ||
+      a.profile === 120 ||
+      a.profile === 121
+    )
       a.unhealable = (a.unhealable ?? 0) + before - s.hp;
   }
+  // An immunity at onset consumes the pending drain as well. It must never
+  // carry over to a later save when the immunity might no longer apply.
+  const delayedDrain = a.delayedDrain;
+  delete a.delayedDrain;
   for (const [label, value] of Object.entries(t.effects)) {
     if (mitigation(s, label, "").immune) {
       warnings.push("Immune to " + label + ".");
@@ -142,9 +151,8 @@ export function applyStage(
     );
     const next =
       a.profile === 3338
-        ? (prior?.value ?? 0) + (a.delayedDrain ?? (failed ? value : 0))
+        ? (prior?.value ?? 0) + (delayedDrain ?? (failed ? value : 0))
         : Math.max(value, prior?.value ?? 0);
-    delete a.delayedDrain;
     if (!next) continue;
     if (prior) {
       prior.value = next;

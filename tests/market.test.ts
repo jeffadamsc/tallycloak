@@ -361,3 +361,113 @@ test("One armor, shield or weapon must be split from a stack before equipping", 
     assert.throws(() => act(s, [{ kind: "equip", index: 0 }]), /Split one/);
   }
 });
+
+test("Individual purchases enforce quantity, price, description and spell requirements", () => {
+  const line = { id: "Longsword", quantity: 1, mode: "list" as const };
+  assert.throws(() => quote({ ...line, id: "Unknown stock" }), /Unknown stock/);
+  assert.throws(() => quote({ ...line, mode: "custom" }), /agreed price/);
+  assert.throws(
+    () => quote({ ...line, description: "x".repeat(139) }),
+    /Shorten/,
+  );
+  assert.throws(
+    () => quote({ ...line, id: "Arrows", quantity: 10000 }),
+    /Maximum quantity/,
+  );
+  assert.throws(
+    () => quote({ ...line, id: "Staff of healing", quantity: 2 }),
+    /one staff/,
+  );
+  assert.throws(
+    () =>
+      quote({
+        ...line,
+        id: "Magic wand · rank 1",
+        quantity: 2,
+        description: "Heal",
+      }),
+    /individually/,
+  );
+  assert.throws(
+    () => quote({ ...line, id: "Scroll · rank 1" }),
+    /Choose the spell/,
+  );
+});
+
+test("Staves, special metals and armor allow different rune combinations", async () => {
+  const { fitsRune, runeCost } = await import("../packages/domain/market.ts");
+  assert.equal(fitsRune("Staves", stockByName.get("Striking")?.rune), true);
+  assert.equal(fitsRune("Staves", stockByName.get("Flaming")?.rune), false);
+  const line = { id: "Longsword", quantity: 1, mode: "list" as const };
+  assert.throws(
+    () =>
+      quote({
+        ...line,
+        id: "Full plate",
+        runes: ["Armor potency +1", "Shadow"],
+      }),
+    /light or medium/,
+  );
+  assert.throws(
+    () => quote({ ...line, runes: ["Flaming"] }),
+    /property rune slots/,
+  );
+  assert.deepEqual(
+    quote({ ...line, material: "Orichalcum · high", runes: ["Flaming"] }).item
+      .runes,
+    ["Flaming"],
+  );
+  const old = {
+    label: line.id,
+    quantity: 1,
+    equipped: true,
+    category: "Weapons" as const,
+  };
+  assert.equal(runeCost(old, "Weapon potency +1").cost, 3500);
+  assert.throws(
+    () => runeCost({ ...old, quantity: 2 }, "Weapon potency +1"),
+    /single compatible/,
+  );
+});
+
+test("Packed equipment, worn armor and spent investments protect the daily loadout", async () => {
+  const { investments, expendable, returns } =
+    await import("../packages/domain/market.ts");
+  const { rangerSample } = await import("../packages/test-fixtures/ranger.ts");
+  const s = rangerSample();
+  const item = (id: string) => quote({ id, quantity: 1, mode: "free" }).item;
+  s.items = [
+    item("Backpack"),
+    { ...item("Torch"), location: "Backpack" },
+    { ...item("Leather armor"), equipped: true },
+    item("Full plate"),
+  ];
+  assert.ok(expendable({ ...s.items[1], stockId: undefined }));
+  assert.throws(() => act(s, [{ kind: "equip", index: 1 }]), /container/);
+  assert.throws(() => act(s, [{ kind: "equip", index: 3 }]), /current armor/);
+  assert.throws(
+    () => act(s, [{ kind: "equip", index: 4 }]),
+    /no longer available/,
+  );
+  s.spentInvestments = 2;
+  s.progress!.feats.push({
+    label: "Incredible Investiture",
+    level: 1,
+    kind: "General",
+  });
+  assert.deepEqual(investments(s), { used: 2, active: 0, limit: 12 });
+  const old = { label: "Gem", price: 33, quantity: 1, equipped: false };
+  assert.equal(returns(old, 1, "drop"), 0);
+  assert.equal(returns(old, 1, "standard"), 16);
+  assert.throws(
+    () =>
+      act(s, [
+        {
+          kind: "wallet",
+          action: "set",
+          coins: { pp: 10000001, gp: 0, sp: 0, cp: 0 },
+        },
+      ]),
+    /Coin limit/,
+  );
+});

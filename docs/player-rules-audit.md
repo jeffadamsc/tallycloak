@@ -60,20 +60,23 @@ The core chapters do not enumerate every player option. Additional rules identif
 
 ## Verification snapshot
 
-The suite passed 442 Node tests and 30 DOM tests. All 151 Chromium workflows passed on both desktop and phone in one run. We matched the 302 distinct passing results to Playwright discovery and verified that all 302 reports used the same production bundle. Both viewports reached all 7 tabs and 46 dialog types, including workflows that [create, reopen and edit level 20 builds](../tests/plan.e2e.ts) for each of the 29 supported classes.
+The suite passed 479 Node tests and 30 DOM tests. All 157 Chromium workflows passed on both desktop and phone. We matched 314 distinct passing results to Playwright discovery and verified the production bundle hash for each report. Four workflows timed out while the desktop and phone runs were competing for resources. We finished the remaining cases in sequential batches, including successful reruns of desktop Runesmith creation and Short Rest and phone condition entry and Bomber effects. Both viewports reached all 7 tabs and 46 dialog types, including workflows that [create, reopen and edit level 20 builds](../tests/plan.e2e.ts) for each of the 29 supported classes.
 
 | Scope | Lines | Branches | Functions |
 | --- | ---: | ---: | ---: |
-| Loaded Node API and package sources | 100% | 97.62% | 100% |
+| Loaded Node API and package sources | 100% | 99.62% | 100% |
 | Recovery, health, senses, affliction profiles, environment, travel, counteract, save benefits, damage, persistent damage, dice, elixirs, downtime, turns, paired attacks, weapon traits, spell defenses and staves | 100% | 100% | 100% |
-| Affliction stage logic | 100% | 99.26% | 100% |
-| Knockout and waking | 100% | 98.92% | 100% |
-| Web UI, mapped lines across both viewports | 15,003 / 17,720 (84.67%) | Unmeasured | Unmeasured |
+| Affliction stages, knockout and waking, companions, weapon Strikes, spell effects, grants, variants, character comparisons, Pathbuilder imports and inventory transactions | 100% | 100% | 100% |
+| Web UI, mapped lines across both viewports | 15,030 / 17,731 (84.77%) | Unmeasured | Unmeasured |
 | Rest dialog, mapped lines | 173 / 173 (100%) | Unmeasured | Unmeasured |
+| Affliction dialog, mapped lines | 545 / 545 (100%) | Unmeasured | Unmeasured |
+| Target visibility, mapped lines | 78 / 78 (100%) | Unmeasured | Unmeasured |
+
+The tests check several interactions that can change a character’s next decision. These include [immunity at poison onset](../tests/affliction-guides.test.ts), [regeneration while unconscious](../tests/knockout.test.ts), [signature spell replacement and curriculum slots](../tests/spells.test.ts), [archetype prerequisites](../tests/archetypes.test.ts), [animal and construct advancement](../tests/companions.test.ts) and [inventory restrictions](../tests/market.test.ts). Remaining Node branches include parts of class advancement, spell selection, optional content and API error handling.
 
 The [incoming catalog](../tests/catalog.e2e.ts) and [action library](../tests/library.e2e.ts) workflows check discovery, controls, costs, and resource labels for shared actions, conditions, feats, carried stock and spell presets. Their fixtures deliberately grant large sets of options to inspect how the UI handles them. Individual legal builds, actual target outcomes and every combination of effects require separate evidence.
 
-The browser runs used Chromium with a desktop viewport and a touch-enabled phone viewport. Remaining UI gaps include advanced build choices, character imports, multi-step actions, inventory editing, companion options and spell selection. Of 2,717 unreached mappings, the largest groups were the build planner (491), action resolution (395) and Strikes (220). The Spells component reached 197 of 261 mapped lines (75.48%). Run `WAYFINDER_MISSING=all npm run e2e:coverage` for the per-component line list. The live local model, other browsers, physical phones and desktop launchers are outside this run. The suite uses isolated data. Local provider tests use simulated responses.
+The browser runs used Chromium with a desktop viewport and a touch-enabled phone viewport. Remaining UI gaps include advanced build choices, character imports, multi-step actions, inventory editing, companion options and spell selection. Of 2,701 unreached mappings, the largest groups were the build planner (491), action resolution (395) and Strikes (220). The Spells component reached 197 of 261 mapped lines (75.48%). Run `WAYFINDER_MISSING=all npm run e2e:coverage` for the per-component line list. The live local model, other browsers, physical phones and desktop launchers are outside this run. The suite uses isolated data. Local provider tests use simulated responses.
 
 ## Reproducible checks
 

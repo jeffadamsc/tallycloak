@@ -342,3 +342,67 @@ test("Confirmed custom class levels warn about manual increases and use confirme
     s.build.maxHP + p.hpPerLevel + p.attributes.Con,
   );
 });
+
+test("Natural Skill and Natural Ambition grant separate choices and custom classes never inherit fighter options", async () => {
+  const {
+    creationSlots,
+    trainingCount,
+    allowedKeys,
+    skillChoices,
+    suggestedFeats,
+  } = await import("../packages/domain/builder.ts");
+  assert.deepEqual(allowedKeys("Unlisted", ""), []);
+  assert.deepEqual(skillChoices("Unlisted", ""), []);
+  assert.deepEqual(suggestedFeats("Archetype", "Fighter", "Human", 2), []);
+  const withAncestry = (Ancestry: string) => ({
+    ...fighter,
+    choices: { ...fighter.choices, Ancestry },
+  });
+  assert.equal(
+    trainingCount(withAncestry("Natural Skill")),
+    trainingCount(fighter) + 2,
+  );
+  assert.ok(
+    creationSlots(withAncestry("Natural Ambition")).includes("Bonus class"),
+  );
+  assert.ok(!creationSlots(fighter).includes("Bonus class"));
+});
+
+test("Warpriest casting advances at levels 11 and 19, and Dawnsilver reduces an armor penalty once", async () => {
+  const { casting, levelStats } = await import("../packages/domain/builder.ts");
+  const { recommend } = await import("../packages/domain/planner.ts");
+  const pc = createHero(
+    recommend({ name: "Kell", role: "Cleric", path: "Warpriest" }),
+  );
+  const p = pc.progress!;
+  for (const [level, bonus] of [
+    [10, 2],
+    [11, 4],
+    [18, 4],
+    [19, 6],
+  ]) {
+    assert.equal(
+      casting("Cleric", p, level).spell,
+      p.attributes[p.key] + level + bonus,
+    );
+  }
+  p.attributes.Str = 0;
+  pc.items = [
+    {
+      label: "Full plate",
+      stockId: "Full plate",
+      category: "Armor",
+      equipped: true,
+      quantity: 1,
+    },
+  ];
+  const normal = levelStats(pc, p, 1);
+  pc.items[0].material = "Dawnsilver · standard";
+  const lighter = levelStats(pc, p, 1);
+  assert.equal(lighter.Speed, normal.Speed + 5);
+  assert.equal(lighter.AC, normal.AC);
+  pc.build.ancestry = "Unlisted";
+  pc.items = [];
+  assert.equal(levelStats(pc, p, 1).Speed, 0);
+  assert.equal(levelStats(pc, p, 1).maxHP, p.hpPerLevel + p.attributes.Con);
+});

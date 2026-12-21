@@ -583,3 +583,12 @@ test("Primal Herd substitutes Speed and AC at rank ten only and Mystic Armor cap
     [],
   );
 });
+
+test("Weapon enchantments exclude equipped items without a weapon or staff category", () => {
+  const s = {
+    ...sample,
+    items: [{ label: "Keepsake", quantity: 1, equipped: true }],
+  };
+  assert.deepEqual(spellChoices(s, "Runic Weapon", 1), []);
+  assert.deepEqual(spellChoices(s, "Ghostly Weapon", 3), []);
+});

@@ -535,3 +535,21 @@ test("Mighty Rage doubles only the eligible Rage damage on a dual-class barbaria
     7,
   );
 });
+
+test("Runic Body scales at ranks 6 and 9 while a low Strength modifier still reduces damage", () => {
+  const s = create("Wizard");
+  s.progress!.attributes.Str = -1;
+  for (const [rank, potency] of [
+    [1, 1],
+    [5, 1],
+    [6, 2],
+    [8, 2],
+    [9, 3],
+  ] as const) {
+    s.effects = [{ label: "Runic Body", value: rank, until: s.time + 60 }];
+    const fist = strikes(s).find((x) => x.name === "Fist")!;
+    assert.equal(fist.potency, potency);
+    assert.equal(fist.dice, potency + 1);
+    assert.equal(fist.formula, potency + 1 + "d4 − 1");
+  }
+});

@@ -32,6 +32,7 @@ import { Footer, useApp } from "./shared.tsx";
 
 export function Affliction({ label }: { label?: string }) {
   const {
+    open,
     v: { state: s },
   } = useApp();
   const old = s.afflictions?.find((a) => a.label === label);
@@ -39,6 +40,9 @@ export function Affliction({ label }: { label?: string }) {
   const [custom, setCustom] = useState(false);
   const guide = old ? profileOf(old) : custom ? undefined : guideNamed(name);
   if (old?.triggers) return <Trigger label={old.label} />;
+  const key = (guide?.name ?? name).trim().toLowerCase();
+  const duplicate =
+    !old && s.afflictions?.find((a) => a.label.toLowerCase() === key);
   return (
     <>
       {!label && (
@@ -57,13 +61,27 @@ export function Affliction({ label }: { label?: string }) {
           />
         </label>
       )}
-      <AfflictionSave
-        key={guide?.id ?? "manual"}
-        label={label}
-        name={guide?.name ?? name}
-        guide={guide}
-      />
-      {!label && guide && (
+      {duplicate ? (
+        <div className="actionbrief">
+          <small role="alert">
+            {duplicate.label} · Already active. Continue from the current stage.
+          </small>
+          <button
+            type="button"
+            onClick={() => open("Affliction", duplicate.label)}
+          >
+            Open active affliction
+          </button>
+        </div>
+      ) : (
+        <AfflictionSave
+          key={guide?.id ?? "manual"}
+          label={label}
+          name={guide?.name ?? name}
+          guide={guide}
+        />
+      )}
+      {!duplicate && !label && guide && (
         <button type="button" className="link" onClick={() => setCustom(true)}>
           Use custom details
         </button>
@@ -116,13 +134,8 @@ function AfflictionSave({
     (!old.pending &&
       (repeat ||
         (!old.onset && old.due !== undefined && (wait <= 0 || early))));
-  const duplicate =
-    !old &&
-    s.afflictions?.some(
-      (a) => a.label.toLowerCase() === name.trim().toLowerCase(),
-    );
   const op: Extract<Op, { kind: "affliction" }> | undefined =
-    ready && outcome && !duplicate && name.trim() && +max > 0
+    ready && outcome && name.trim() && +max > 0
       ? {
           kind: "affliction",
           early: (early && !repeat) || undefined,
@@ -233,12 +246,6 @@ function AfflictionSave({
             </a>
           </details>
         </div>
-      )}
-      {duplicate && (
-        <small role="alert">
-          Already active. Open it under Conditions &amp; effects for another
-          save.
-        </small>
       )}
       {old ? (
         <div className="actionbrief">
@@ -593,8 +600,9 @@ function Trigger({ label }: { label: string }) {
     saveBenefit(s, "Will", traits),
     a.profile === 122 && s.build.level > 9,
   );
-  const consequence = mitigation(s, effect.label, "").immune
-    ? "Immune"
+  const immune = mitigation(s, effect.label, "").immune;
+  const consequence = immune
+    ? "Immune to " + effect.label
     : conditionTitle(effect.label, effect.value) +
       (effect.seconds ? " · " + durationText(effect.seconds) : "");
   return (
@@ -618,8 +626,10 @@ function Trigger({ label }: { label: string }) {
               : "damage"}
         </b>
         <small>
-          Failure gives {consequence}. This save does not change the affliction
-          stage.
+          {immune
+            ? consequence + " even on a failure."
+            : "Failure gives " + consequence + "."}{" "}
+          This save does not change the affliction stage.
         </small>
       </div>
       <D20

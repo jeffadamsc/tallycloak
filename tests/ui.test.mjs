@@ -44,6 +44,11 @@ async function mount() {
   const tick = () => new Promise((r) => setTimeout(r, 35));
   const scope = () => d.querySelector("dialog") || d;
   async function click(name) {
+    // Consecutive history operations must wait for the prior save to finish.
+    if (name === "Undo" || name === "Redo") {
+      const ready = 'button[aria-label="' + name + '"]:enabled';
+      for (let n = 0; n < 100 && !d.querySelector(ready); n++) await tick();
+    }
     // A preview can finish after the first render of a large form.
     if (name === "Confirm")
       for (
@@ -75,6 +80,7 @@ async function mount() {
     await tick();
     // Click handlers can finish after React's next render on a loaded machine.
     const rendered = {
+      "Blank sheet": () => scope().querySelector("[name=maxHP]"),
       "Confirm damage": () => !d.querySelector("dialog"),
       Review: () =>
         d.getElementById("dialogtitle")?.textContent === "Confirm changes",
@@ -114,6 +120,7 @@ async function mount() {
   }
   function fill(selector, value) {
     const el = scope().querySelector(selector);
+    assert.ok(el, selector + " is missing");
     const set = Object.getOwnPropertyDescriptor(
       Object.getPrototypeOf(el),
       "value",
@@ -738,7 +745,16 @@ test("Local pack, reference search and inventory", async (t) => {
   assert.ok(scope().textContent.includes("Enabled"));
   await click("Close");
   await click("Reference");
+  // This filter appears only after the catalog request lists both sources.
+  const filter = 'select[aria-label="Filter by source"]';
+  for (let n = 0; n < 100 && !d.querySelector(filter); n++) await tick();
   await select("Filter by source", "Table additions");
+  for (
+    let n = 0;
+    n < 100 && !d.body.textContent.includes("Glimmer Thread");
+    n++
+  )
+    await tick();
   assert.ok(d.body.textContent.includes("Glimmer Thread"));
   await click("Inventory");
   await click("Shop");

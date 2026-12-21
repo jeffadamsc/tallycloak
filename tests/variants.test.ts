@@ -118,3 +118,25 @@ test("Variant summaries expose all selected build rules and validate apex timing
     /eligible background Lore/,
   );
 });
+
+test("Missing journal selections cannot spend a gradual boost, and potency choices are mandatory", async () => {
+  const { boosted } = await import("../packages/domain/variants.ts");
+  const { otherProgress } = await import("../packages/domain/dual.ts");
+  const { secondClass } = await import("../packages/domain/planner.ts");
+  const before = start();
+  const s = nextLevel(before, propose(before));
+  const p = s.progress!;
+  const next = propose(s);
+  assert.throws(
+    () => applyPotency(p, 3, { ...next, potency: [] }, () => {}),
+    /number of skill potency/,
+  );
+  const row = p.journal.find((j) => j.level === 2)!;
+  delete row.selection;
+  assert.deepEqual(boosted(p, 3), []);
+  p.origin!.dual = secondClass("Monk");
+  assert.equal(
+    otherProgress(p).journal.find((j) => j.level === 2)?.selection,
+    undefined,
+  );
+});

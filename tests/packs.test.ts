@@ -229,3 +229,74 @@ test("Supplementary rules register together, survive catalog reload and roll bac
     store.db.close();
   }
 });
+
+test("A pack can extend a class without paths and must validate related grants before anything becomes available", async () => {
+  const { packSchema, activatePacks, resetPacks } =
+    await import("../packages/content/packs.ts");
+  const { classes, extraFeats, paths } =
+    await import("../packages/content/creation.ts");
+  const localClass = {
+    kind: "Class",
+    name: "Waywatcher",
+    hp: 8,
+    armor: 1,
+    keys: ["Dex"],
+    extra: 2,
+    skills: ["Nature"],
+    starter: ["Watch the pass"],
+    training: Array.from({ length: 6 }, () => [1]),
+  };
+  const localFeat = {
+    kind: "Class feat",
+    name: "Cross the Ridge",
+    role: localClass.name,
+    level: 4,
+  };
+  const install = (entries: unknown[]) =>
+    activatePacks([
+      {
+        data: packSchema.parse({ ...data, title: "Foothills", entries }),
+        enabled: true,
+        digest: "test",
+      },
+    ]);
+  try {
+    install([localFeat, localClass]);
+    assert.deepEqual(paths.Waywatcher, []);
+    assert.deepEqual(extraFeats.Waywatcher, [[localFeat.name, 4]]);
+    assert.equal(classes.Waywatcher.sub, "");
+    const bad = [
+      [
+        { ...data.entries[0], boosts: ["Str", "Dex"], flaw: "Str" },
+        /separate flaw/,
+      ],
+      [{ ...localFeat, role: "Missing role" }, /Unknown class/],
+      [{ ...data.entries[2], category: "Staves" }, /equipment category/],
+      [
+        {
+          ...data.entries[2],
+          armor: { weight: 2, bonus: 1, cap: 2, str: 2, penalty: 5 },
+        },
+        /equipment category/,
+      ],
+      [
+        {
+          kind: "Background",
+          name: "Harbor guard",
+          options: ["Str", "Dex"],
+          skill: "Athletics",
+          lore: "Bad!",
+          feat: "Dive",
+        },
+        /Check Lore/,
+      ],
+      [{ ...localFeat, name: localClass.name }, /unique local name/],
+    ] as const;
+    for (const [entry, message] of bad) {
+      assert.throws(() => install([localClass, entry]), message);
+      assert.equal(Object.hasOwn(classes, localClass.name), false);
+    }
+  } finally {
+    resetPacks();
+  }
+});

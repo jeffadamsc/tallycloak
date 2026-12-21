@@ -650,3 +650,13 @@ test("Legacy naming, alternate feat sources, saving throws and indefinite patien
     ]),
   );
 });
+
+test("Quick-Tempered recognizes legacy armor without a catalog ID", () => {
+  const s = barbarian();
+  s.items = [
+    { label: "Full plate", category: "Armor", quantity: 1, equipped: true },
+  ];
+  assert.match(unavailable(s, 0, "Quick-Tempered"), /heavy armor/);
+  s.items[0].equipped = false;
+  assert.equal(unavailable(s, 0, "Quick-Tempered"), "");
+});

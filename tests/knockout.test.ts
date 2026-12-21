@@ -154,3 +154,38 @@ test("A knockout supersedes timed unconsciousness and keeps an existing prone co
     null,
   );
 });
+
+test("No air blocks natural waking and regeneration respects suppression and Wounded", async () => {
+  const { canRecover, regenerating, wake } =
+    await import("../packages/domain/knockout.ts");
+  const stable = run({ ...sample, hp: 1 }, { ...hit, impact: "nonlethal" });
+  assert.ok(canRecover(stable));
+  assert.equal(canRecover({ ...stable, air: { rounds: 0, saves: 0 } }), false);
+  const suffocating = {
+    ...structuredClone(stable),
+    hp: 1,
+    air: { rounds: 0, saves: 0 },
+  };
+  wake(suffocating, () => assert.fail("No waking without air"));
+  assert.ok(active(suffocating, "Unconscious"));
+  const regen = { label: "Regeneration", value: 5, until: null };
+  const healed = structuredClone(stable);
+  healed.hp = 5;
+  healed.effects.push(regen);
+  assert.equal(regenerating(healed), regen);
+  const suppressed = { ...regen, suppressedUntil: healed.time + 6 };
+  healed.effects[healed.effects.indexOf(regen)] = suppressed;
+  assert.equal(regenerating(healed), undefined);
+  healed.time += 6;
+  assert.equal(regenerating(healed), suppressed);
+  const wounded = structuredClone(healed);
+  wounded.effects.push({ label: "Wounded", value: 4, until: null });
+  wake(
+    wounded,
+    () => assert.fail("Regeneration cannot wake this character"),
+    true,
+  );
+  assert.ok(active(wounded, "Unconscious"));
+  wake(healed, () => {}, true);
+  assert.equal(active(healed, "Unconscious"), undefined);
+});

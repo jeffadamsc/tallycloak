@@ -890,3 +890,51 @@ test("Retch can reduce Spider Venom until its next stage, but arsenic disallows 
   });
   assert.throws(() => actRetch(arsenic, "Success"), /Arsenic/);
 });
+
+test("An unlisted affliction and a delayed poison cannot apply a stage before it exists", async () => {
+  const { applyStage, profileOf } =
+    await import("../packages/domain/afflictions.ts");
+  const s = apply(sample, save(3322, "Failure"));
+  const delayed = s.afflictions![0];
+  const manual = {
+    label: "Table poison",
+    save: "Fortitude" as const,
+    type: "Poison" as const,
+    stage: 1,
+    maxStage: 2,
+    dc: null,
+    virulent: false,
+  };
+  assert.equal(profileOf(manual), undefined);
+  const before = structuredClone(s);
+  const unexpected = () =>
+    assert.fail("No damage or state changes before onset");
+  const warnings: string[] = [];
+  for (const a of [manual, delayed])
+    applyStage(s, a, unexpected, warnings, unexpected, [2]);
+  assert.deepEqual(s, before);
+  assert.deepEqual(warnings, []);
+});
+
+test("A successful virulent save against King’s Sleep cannot reapply Drained after an immunity ends", () => {
+  const s = apply(
+    { ...sample, profile: { immunities: "drained" } },
+    save(3338, "Failure"),
+    advance(86400),
+    advance(86400),
+  );
+  assert.equal(active(s, "Drained"), undefined);
+  assert.equal(s.afflictions![0].delayedDrain, undefined);
+  const better = apply(
+    { ...s, profile: {} },
+    save(3338, "Success", undefined, false),
+  );
+  assert.equal(better.afflictions![0].success, true);
+  assert.equal(active(better, "Drained"), undefined);
+  const worse = apply(
+    better,
+    advance(86400),
+    save(3338, "Failure", undefined, false),
+  );
+  assert.equal(active(worse, "Drained")?.value, 1);
+});

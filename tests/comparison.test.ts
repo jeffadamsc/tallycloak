@@ -114,3 +114,36 @@ test("Import retains legal Lore and feat ranks, flags invalid advancement data a
   );
   assert.ok(invalid.warnings.some((w) => w.includes("advancement choices")));
 });
+
+test("Comparison separates missing attributes from zero focus and counts custom equipment and cantrips", () => {
+  const s = rangerSample();
+  delete s.progress;
+  s.build.role = "";
+  s.pools = [];
+  s.missingAttributes = ["Str"];
+  s.items = [{ label: "Travel notes", quantity: 2, equipped: false }];
+  const report = readBuild(
+    JSON.stringify({
+      name: "Wren",
+      level: 1,
+      class: "Wizard",
+      abilities: { str: 1, dex: 3 },
+      proficiencies: { athletics: 2 },
+      equipment: [["Travel notes", 3]],
+    }),
+  );
+  report.evidence.focus = true;
+  report.state.spells.push(
+    { label: "Detect Magic", rank: 0, cost: null, source: "Wizard" },
+    { label: "Fear", rank: 1, cost: "Wizard · Rank 1", source: "Wizard" },
+  );
+  const rows = compareBuild(s, report);
+  const row = (field: string) => rows.find((x) => x.field === field)!;
+  for (const field of ["Class", "Strength", "Dexterity", "Athletics"])
+    assert.equal(row(field).current, "—");
+  assert.equal(row("Focus capacity").changed, false);
+  assert.equal(row("Gear · Travel notes").current, "2");
+  assert.equal(row("Gear · Travel notes").incoming, "3");
+  assert.equal(row("Spell · Detect Magic (cantrip)").incoming, "1");
+  assert.equal(row("Spell · Fear (1)").incoming, "1");
+});

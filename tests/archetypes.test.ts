@@ -129,3 +129,119 @@ test("Beastmaster grants Heal Animal once and armor dedications alter proficienc
     assert.equal(levelStats(a, p, 2).AC, ac + 4);
   }
 });
+
+test("Dedication grants constrain choices, promote Marshal training and restrict Commander replacements to Lore", async () => {
+  const { grantOptions, grantDedication } =
+    await import("../packages/domain/archetypes.ts");
+  const p = hero().progress!;
+  p.skills.Warfare = 0;
+  p.skills["Warfare Lore"] = 1;
+  p.skills.Diplomacy = 1;
+  const [field] = grantOptions(
+    archetypeEntry("Commander Dedication")!.path,
+    p.skills,
+    [],
+  );
+  assert.ok(field.choices.length > 1);
+  assert.ok(
+    field.choices.every((x) => x.endsWith(" Lore") && x !== "Warfare Lore"),
+  );
+  assert.throws(
+    () => grantDedication(p, "Marshal Dedication", [], () => {}),
+    /Complete/,
+  );
+  assert.throws(
+    () => grantDedication(p, "Marshal Dedication", ["Acrobatics"], () => {}),
+    /eligible/,
+  );
+  grantDedication(p, "Marshal Dedication", ["Diplomacy"], () => {});
+  assert.equal(p.skills.Diplomacy, 2);
+});
+test("Advanced archetype features enforce prior feats, skill ranks and class HP limits", async () => {
+  const { validateArchetype, applyArchetypeRanks, resilience } =
+    await import("../packages/domain/archetypes.ts");
+  const p = hero().progress!;
+  p.skills = { Crafting: 1 };
+  const requireFeat = (name: string) => {
+    const e = archetypeEntry(name)!;
+    p.feats = [{ label: e.requires!, level: 2, kind: "Archetype" }];
+    return () => validateArchetype(name, "Cleric", p, 20);
+  };
+  for (const [feat, reason] of [
+    ["Incredible Mount", /Impressive Mount/],
+    ["Born in the Saddle", /Nature/],
+    ["Shoving Sweep", /expert Athletics/],
+    ["Resuscitate", /legendary Medicine/],
+    ["Voluminous Vials", /Crafting/],
+    ["Alchemical Power", /Crafting/],
+    ["Skill Mastery", /expert skill/],
+    ["Fighter Resiliency", /Class HP/],
+    ["Expert Animist Spellcasting", /master in Religion/],
+    ["Master Sorcerer Spellcasting", /legendary in Arcana/],
+  ] as const)
+    assert.throws(requireFeat(feat), reason, feat);
+  const expert = requireFeat("Expert Sorcerer Spellcasting");
+  p.journal = [
+    { level: 2, details: "Old entry" },
+    {
+      level: 4,
+      details: "Dedication",
+      selection: {
+        ...propose(hero()),
+        choices: { Class: "Sorcerer Dedication" },
+        dedicationSkills: ["Occultism", "Nature"],
+      },
+    },
+  ];
+  assert.throws(expert, /master in Occultism/);
+  p.skills.Occultism = 3;
+  assert.ok(expert());
+  for (const name of [
+    "Evasiveness (Rogue)",
+    "Juggernaut’s Fortitude",
+    "Master Spotter",
+  ]) {
+    requireFeat(name);
+    assert.throws(
+      () => validateArchetype(name, "Custom", p, 20),
+      /expert proficiency/,
+    );
+  }
+  p.feats = [
+    "Brilliant Crafter",
+    "Acrobat Dedication",
+    "Fighter Dedication",
+    "Fighter Resiliency",
+  ].map((label) => ({ label, kind: "Archetype", level: 4 }));
+  for (const [level, rank] of [
+    [4, 2],
+    [7, 3],
+    [15, 4],
+  ]) {
+    applyArchetypeRanks(p, level);
+    assert.equal(p.skills.Crafting, rank);
+    assert.equal(p.skills.Acrobatics, rank);
+  }
+  assert.equal(resilience(p, 2), 3);
+  p.origin!.freeArchetype = false;
+  assert.equal(resilience(p, 2), 6);
+});
+test("Apparition Magic grants breadth in earlier Animist spell ranks only", async () => {
+  const { archetypeCasting } = await import("../packages/domain/archetypes.ts");
+  const s = hero();
+  s.build.level = 8;
+  s.progress!.feats.push(
+    ...["Basic Animist Spellcasting", "Apparition Magic"].map((label) => ({
+      label,
+      kind: "Archetype",
+      level: 8,
+    })),
+  );
+  archetypeCasting(s, () => {});
+  assert.deepEqual(
+    s.pools
+      .filter((x) => x.label.startsWith("Animist · Rank "))
+      .map((x) => x.max),
+    [2, 1, 1],
+  );
+});

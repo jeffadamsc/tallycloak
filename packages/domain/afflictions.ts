@@ -11,6 +11,23 @@ import { active } from "./health.ts";
 import { fastRecovery } from "./recovery.ts";
 
 type Save = Extract<Op, { kind: "affliction" }>;
+// The spell's initial damage packet includes the stage's poison die. Later
+// rounds use the ordinary stage roller and the DC recorded on first exposure.
+export function stingVenom(
+  s: State,
+  grade: Save["grade"],
+  dc: number | null,
+): Save | undefined {
+  if (grade === "Success" || grade === "Critical success") return;
+  const old = s.afflictions?.find((x) => x.profile === 1684);
+  return {
+    kind: "affliction",
+    source: sourceFor(afflictionGuides.get(1684)!, old ? old.dc : dc),
+    grade,
+    exposure: true,
+    stingDamageIncluded: true,
+  };
+}
 export function stageChange(s: State, o: Save) {
   const { source, grade, exposure } = o;
   const old = s.afflictions?.find(
@@ -97,6 +114,7 @@ export function applyStage(
   hours?: number,
   failed = false,
   wardType?: string,
+  stingDamageIncluded = false,
 ) {
   const t = stageOf(a);
   if (!t || a.onset !== undefined) return;
@@ -105,13 +123,14 @@ export function applyStage(
   delete a.due;
   if (t.note) warnings.push(a.label + " · " + t.note);
   const variable = a.profile === 3340 && a.stage === 4;
-  if ((t.damage.length && !hits) || (variable && !hours)) {
+  const rollDamage = t.damage.length && !stingDamageIncluded;
+  if ((rollDamage && !hits) || (variable && !hours)) {
     a.pending = true;
     diff(a.label + " · stage effects", "—", "Roll required");
     return;
   }
   if (t.interval) a.due = s.time + (variable ? hours! * 3600 : t.interval);
-  if (t.damage.length) {
+  if (rollDamage) {
     const result = stageDamage(s, t, hits!, wardType);
     const before = s.hp;
     for (const [i, line] of result.lines.entries())
@@ -124,6 +143,7 @@ export function applyStage(
       damage({
         kind: "damage",
         amount: result.final,
+        attackTypes: [],
         types: result.lines.filter((x) => x.amount).map((x) => x.type),
       });
     if (
@@ -249,13 +269,18 @@ export function resolveAffliction(
       ? afflictionGuides.get(o.source.profile)
       : undefined;
   if (o.kind === "affliction") {
+    if (
+      o.stingDamageIncluded &&
+      (o.source.profile !== 1684 || !o.exposure || o.hits)
+    )
+      throw Error("Only the initial Spider Sting includes its stage damage.");
     if (old?.triggers) throw Error("Resolve the triggered Will save first.");
     if (o.source.profile !== old?.profile && old)
       throw Error("Use the existing affliction profile.");
     if (o.source.profile) {
       if (
         !g ||
-        Object.entries(sourceFor(g)).some(
+        Object.entries(sourceFor(g, o.source.dc)).some(
           ([k, v]) => o.source[k as keyof typeof o.source] !== v,
         )
       )
@@ -311,6 +336,7 @@ export function resolveAffliction(
           o.hours,
           o.grade === "Failure" || o.grade === "Critical failure",
           o.damageType,
+          o.stingDamageIncluded,
         );
       else warnings.push(label + " · Stage effects start after onset.");
     } else
@@ -344,7 +370,13 @@ export function breakPromise(
   if (!curse) throw Error("Oath of the Flesh is not active.");
   const loss = damageParts(s, [{ type: "slashing", amount }], 1).final;
   const before = s.hp;
-  if (loss) damage({ kind: "damage", amount: loss, types: ["slashing"] });
+  if (loss)
+    damage({
+      kind: "damage",
+      amount: loss,
+      types: ["slashing"],
+      attackTypes: [],
+    });
   curse.unhealable = (curse.unhealable ?? 0) + before - s.hp;
   diff(curse.label, "Broken promise", loss + " slashing damage");
 }

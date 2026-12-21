@@ -322,7 +322,12 @@ function JourneyForm({ activity }: { activity: string }) {
             if (!manual.trim()) ops.push(...damage.ops(risk.name));
             amounts.forEach((amount) => {
               if (amount)
-                ops.push({ kind: "damage", amount, types: [risk.type] });
+                ops.push({
+                  kind: "damage",
+                  amount,
+                  types: [risk.type],
+                  attackTypes: [],
+                });
             });
           }
         }

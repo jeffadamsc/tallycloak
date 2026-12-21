@@ -592,3 +592,231 @@ test("Weapon enchantments exclude equipped items without a weapon or staff categ
   assert.deepEqual(spellChoices(s, "Runic Weapon", 1), []);
   assert.deepEqual(spellChoices(s, "Ghostly Weapon", 3), []);
 });
+
+test("Source-specific effects end on recovery and counteracting distinguishes identical conditions", () => {
+  const s = act(sample, [
+    { kind: "mode", mode: "Encounter" },
+    {
+      kind: "condition",
+      label: "Frightened",
+      origin: "Vision of Death",
+      value: 1,
+      seconds: 0,
+    },
+    {
+      kind: "condition",
+      label: "Fleeing",
+      origin: "Vision of Death",
+      value: 1,
+      seconds: 0,
+    },
+    {
+      kind: "condition",
+      label: "Fleeing",
+      origin: "Fear",
+      value: 1,
+      seconds: 12,
+    },
+    {
+      kind: "condition",
+      label: "Sickened",
+      origin: "Divine Wrath",
+      value: 2,
+      seconds: 0,
+    },
+    {
+      kind: "condition",
+      label: "Slowed",
+      origin: "Divine Wrath",
+      value: 1,
+      seconds: 0,
+    },
+    { kind: "condition", label: "Sickened", value: 1, seconds: 0 },
+  ]).state;
+  const t = act(s, [{ kind: "nextTurn" }]).state;
+  assert.deepEqual(
+    t.effects.filter((x) => x.label === "Fleeing").map((x) => x.origin),
+    ["Fear"],
+  );
+  const options = spellChoices(t, "Sound Body", 2);
+  assert.equal(new Set(options.map((x) => x.value)).size, 2);
+  const divine = options.find((x) => x.label.includes("Divine Wrath"))!;
+  const cured = receive("Sound Body", 2, undefined, t, divine.value);
+  assert.ok(!cured.effects.some((x) => x.origin === "Divine Wrath"));
+  assert.ok(cured.effects.some((x) => x.label === "Sickened"));
+});
+test("Mountain Resilience loses one minute even on a fully resisted physical hit, never on a non-attack", () => {
+  const s = receive("Mountain Resilience", 4);
+  const t = act(s, [
+    { kind: "damage", amount: 3, types: ["slashing"], attackTypes: [] },
+  ]).state;
+  assert.equal(t.effects[0].until, s.time + 1200);
+  const hit = act(t, [
+    { kind: "damage", amount: 0, attackTypes: ["piercing", "slashing"] },
+  ]).state;
+  assert.equal(hit.hp, t.hp);
+  assert.equal(hit.effects[0].until, s.time + 1140);
+  assert.throws(() => act(s, [{ kind: "damage", amount: 0 }]));
+});
+
+test("Ill Omen applies only to attacks and skills, keeps the lower die and expires according to the save", () => {
+  const guide = spellGuide("Ill Omen", 1)!;
+  assert.deepEqual(guide.effects!("Success"), []);
+  const fail = (critical: boolean) =>
+    act(
+      sample,
+      guide.effects!(critical ? "Critical failure" : "Failure").map((x) => ({
+        kind: "condition",
+        ...x,
+      })),
+    ).state;
+  const skill = {
+    kind: "check" as const,
+    label: "Arcana",
+    face: 3,
+    dc: 15,
+    modifier: 10,
+    rollType: "skill" as const,
+  };
+  const o = { ...skill, illOmen: [3, 17] as [number, number] };
+  const once = fail(false);
+  const saves = act(once, [
+    { ...skill, label: "Will", rollType: undefined },
+  ]).state;
+  assert.equal(saves.effects[0].value, 1);
+  for (const bad of [
+    skill,
+    { ...o, face: 17 },
+    { ...o, heroReroll: 2 },
+    { ...o, rollType: undefined },
+    { ...o, flat: true as const },
+    { ...o, assurance: "Arcana" },
+  ])
+    assert.throws(() => act(saves, [bad]), /Ill Omen/);
+  assert.throws(() => act(sample, [o]), /Ill Omen/);
+  assert.equal(act(once, [o]).state.effects.length, 0);
+  assert.equal(
+    act(once, [{ kind: "secretSkill", label: "Arcana" }]).state.effects.length,
+    0,
+  );
+  assert.throws(
+    () => act(once, [{ kind: "secretSkill", label: "Will" }]),
+    /Ill Omen/,
+  );
+  const repeated = act(fail(true), [
+    o,
+    { ...o, label: "Sword Strike", rollType: "attack" },
+  ]).state;
+  assert.equal(repeated.effects[0].value, 2);
+  assert.equal(
+    act(repeated, [{ kind: "advance", seconds: 6 }]).state.effects.length,
+    0,
+  );
+});
+test("Ill Omen cancels Sure Strike for just the next attack, one d20 and no extra reroll", () => {
+  const s = act(receive("Sure Strike", 1), [
+    { kind: "condition", label: "Ill Omen", value: 1, seconds: 6 },
+  ]).state;
+  const attack = {
+    kind: "check" as const,
+    label: "Spell attack",
+    face: 9,
+    modifier: 12,
+    dc: 22,
+    rollType: "attack" as const,
+  };
+  const next = act(s, [attack]).state;
+  assert.deepEqual(
+    next.effects.map((x) => x.label),
+    ["Sure Strike immunity"],
+  );
+  assert.throws(() => act(s, [{ ...attack, sureStrike: [2, 9] }]), /cancel/);
+  assert.throws(() => act(s, [{ ...attack, illOmen: [9, 12] }]), /cancel/);
+  assert.throws(() => act(s, [{ ...attack, heroReroll: 11 }]), /cancel/);
+});
+
+test("Divine Wrath immunity and independent ongoing damage do not require a matching condition", () => {
+  const s = act(sample, [
+    {
+      kind: "condition",
+      label: "Sickened",
+      origin: "Divine Wrath",
+      value: 1,
+      seconds: 0,
+    },
+    {
+      kind: "condition",
+      label: "Sickened",
+      origin: "Divine Wrath",
+      value: 0,
+      seconds: 0,
+    },
+    {
+      kind: "persistent",
+      origin: "Phantom Pain",
+      label: "mental",
+      formula: "1d4",
+    },
+    { kind: "advance", seconds: 60 },
+  ]).state;
+  assert.equal(s.persistent, undefined);
+  assert.deepEqual(s.effects, []);
+});
+test("A poison imposing multiple conditions is one target and Moment of Renewal respects ongoing sources", () => {
+  const ongoing = {
+    label: "Toxin",
+    type: "Poison" as const,
+    dc: 24,
+    save: "Fortitude" as const,
+    virulent: false,
+    maxStage: 3,
+    stage: 2,
+  };
+  const s = {
+    ...sample,
+    afflictions: [ongoing],
+    effects: ["Sickened", "Enfeebled", "Drained"].map((label) => ({
+      label,
+      value: 1,
+      origin: "Toxin",
+      until: null,
+    })),
+  };
+  assert.equal(spellChoices(s, "Sound Body", 4).length, 1);
+  assert.equal(
+    receive("Moment of Renewal", 8, undefined, s).effects.filter(
+      (x) => x.origin === "Toxin",
+    ).length,
+    3,
+  );
+});
+
+test("Reduced fear from another source cannot extend Vision of Death", () => {
+  const s = act(sample, [
+    {
+      kind: "condition",
+      label: "Frightened",
+      origin: "Vision of Death",
+      value: 1,
+      seconds: 0,
+    },
+    {
+      kind: "condition",
+      label: "Frightened",
+      origin: "Dread",
+      value: 3,
+      seconds: 0,
+    },
+    {
+      kind: "condition",
+      label: "Frightened",
+      origin: "Vision of Death",
+      value: 0,
+      seconds: 0,
+    },
+  ]).state;
+  assert.deepEqual(
+    s.effects.map((x) => x.origin),
+    ["Dread"],
+  );
+});

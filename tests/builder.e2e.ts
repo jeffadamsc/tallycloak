@@ -1,4 +1,4 @@
-import { test, expect } from "./browser.ts";
+import { test, expect, reload } from "./browser.ts";
 test("build, shop, make change, sell and advance with XP", async ({
   page,
 }, info) => {
@@ -89,7 +89,7 @@ test("build, shop, make change, sell and advance with XP", async ({
   await expect(modal).toContainText("20 → 32");
   await click("Confirm");
   await expect(page.locator(".xpbar")).toContainText("125 / 1,000");
-  await page.reload();
+  await reload(page);
   await expect(page.getByRole("meter")).toHaveAttribute("aria-valuemax", "32");
   await click("Undo");
   await expect(page.getByRole("meter")).toHaveAttribute("aria-valuemax", "20");

@@ -158,6 +158,13 @@ export function conditionValue(label: string, value: number, timed: boolean) {
 }
 
 export function conditionTitle(label: string, value: number, timed = false) {
+  if (label === "Ill Omen")
+    return (
+      label +
+      (value === 1
+        ? " · next attack roll or skill check"
+        : " · every attack roll and skill check")
+    );
   if (!valueLabel(label, timed)) return label;
   return label + " " + conditionValue(label, value, timed);
 }

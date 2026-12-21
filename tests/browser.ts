@@ -1,7 +1,18 @@
-import { test as base } from "@playwright/test";
+import { test as base, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 export { expect, type Locator, type Page } from "@playwright/test";
+
+// V8 can discard counters for the previous document during a reload, even
+// with resetOnNavigation disabled. Save each segment before leaving the page.
+type Entries = Awaited<ReturnType<Page["coverage"]["stopJSCoverage"]>>;
+const earlier = new WeakMap<Page, Entries>();
+export async function reload(page: Page) {
+  const entries = await page.coverage.stopJSCoverage();
+  earlier.set(page, [...(earlier.get(page) ?? []), ...entries]);
+  await page.coverage.startJSCoverage({ resetOnNavigation: false });
+  await page.reload();
+}
 
 // Measure the public navigation surface independently for each viewport.
 // Record only screen identifiers and executed bundle offsets. A character's data never belongs in this report.
@@ -41,7 +52,11 @@ export const test = base.extend({
     });
     await page.coverage.startJSCoverage({ resetOnNavigation: false });
     await use(page);
-    const entries = await page.coverage.stopJSCoverage();
+    const entries = [
+      ...(earlier.get(page) ?? []),
+      ...(await page.coverage.stopJSCoverage()),
+    ];
+    earlier.delete(page);
     const scripts = entries.filter(
       (x) => x.url.endsWith("/main.js") && x.source,
     );
@@ -50,6 +65,8 @@ export const test = base.extend({
     const bundle = createHash("sha256").update(source).digest("hex");
     const executed: number[][] = [];
     for (const script of scripts) {
+      if (script.source !== source)
+        throw Error("Wayfinder bundle changed during the workflow.");
       // V8 ranges nest. The innermost counter determines whether code ran.
       const hits = new Uint8Array(source.length);
       const ranges = script.functions.flatMap((f) => f.ranges);

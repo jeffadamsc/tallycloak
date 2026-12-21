@@ -1,4 +1,4 @@
-import { test, expect } from "./browser.ts";
+import { test, expect, reload } from "./browser.ts";
 
 test.beforeEach(async ({ page }) => {
   const { roster } = await (await page.request.get("/v1/roster")).json();
@@ -192,7 +192,7 @@ test("Mirror Image diverts a missed Strike and preserves the image count on a cr
   await expect(dialog).toContainText("lost one image");
   await click("Confirm");
   await expect(dialog).toBeHidden();
-  await page.reload();
+  await reload(page);
   await click("Incoming effect");
   await click("Weapon attack");
   await total.fill("25");

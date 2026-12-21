@@ -1,4 +1,4 @@
-import { test, expect } from "./browser.ts";
+import { test, expect, reload } from "./browser.ts";
 test("Find a class, choose a mixed heritage, review magical treasure and plan an additional level", async ({
   page,
 }, info) => {
@@ -48,7 +48,7 @@ test("Find a class, choose a mixed heritage, review magical treasure and plan an
   await expect(
     page.getByRole("button", { name: "Edit planned level 7" }),
   ).toBeVisible();
-  await page.reload();
+  await reload(page);
   await click("Build");
   await expect(
     page.getByRole("button", { name: "Edit planned level 7" }),

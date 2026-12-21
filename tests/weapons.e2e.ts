@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./browser.ts";
+import { test, expect, reload, type Page } from "./browser.ts";
 
 async function openWeapon(page: Page, weapon: string) {
   const { roster } = await (await page.request.get("/v1/roster")).json();
@@ -63,7 +63,7 @@ test("A double-barrel critical hit upgrades the die, spends two rounds and allow
   await click("Confirm");
   await expect(dialog).toBeHidden();
   await expect(page.locator(".strikes")).toContainText("4 firearm rounds");
-  await page.reload();
+  await reload(page);
   await click("Reload Double-barreled pistol");
   await click("Review");
   await click("Confirm");

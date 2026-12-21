@@ -8,6 +8,7 @@ import {
   saveOutcome,
 } from "./save-benefits.ts";
 import { requirements } from "../content/action-rules.ts";
+import { strikes } from "./strikes.ts";
 import { active } from "./turn.ts";
 import { ranks, skillKey } from "../content/creation.ts";
 import { activities } from "../content/play.ts";
@@ -68,6 +69,25 @@ export function checkInfo(
   contextual: Mod[] = [],
   armor?: string,
 ) {
+  if (name === "Unarmed attack") {
+    const unarmed = strikes(s)
+      .filter((a) => !a.weapon && !a.ranged)
+      .sort((a, b) => b.attacks[0] - a.attacks[0])[0];
+    return unarmed
+      ? {
+          total: unarmed.attacks[0],
+          explanation: explain(
+            unarmed.name + " · unarmed attack",
+            unarmed.attackMods.applied,
+            unarmed.attackMods.suppressed,
+          ),
+        }
+      : {
+          total: null,
+          explanation:
+            "Enter your unarmed attack modifier before the multiple attack penalty.",
+        };
+  }
   if (name === "Flat check")
     return { total: 0, explanation: "Roll an unmodified d20." };
   const key = (["AC", "Perception", ...saves] as const).find((x) => x === name);
@@ -281,11 +301,51 @@ export function medicineDice(grade: Degree | undefined, dc: number) {
   return "";
 }
 
+export function escapeChecks(s: State) {
+  const checks = ["Athletics", "Acrobatics", "Unarmed attack"];
+  return checks.sort(
+    (a, b) =>
+      (checkInfo(s, b).total ?? -Infinity) -
+      (checkInfo(s, a).total ?? -Infinity),
+  );
+}
+
+export function escapeTargets(s: State) {
+  type Removal = { kind: "condition" } & ReturnType<typeof effect>;
+  const targets = new Map<
+    string,
+    { key: string; label: string; dc?: number; removes: Removal[] }
+  >();
+  for (const e of s.effects) {
+    if (
+      e.stageBound ||
+      !["Grabbed", "Restrained", "Immobilized", "Tangle Vine"].includes(e.label)
+    )
+      continue;
+    const key = e.origin ? "source:" + e.origin : e.label;
+    const target = targets.get(key) ?? {
+      key,
+      label: e.origin ?? e.label,
+      dc: e.sourceDC,
+      removes: [] as Removal[],
+    };
+    target.dc ??= e.sourceDC;
+    target.removes.push({
+      kind: "condition",
+      ...effect(e.label, 0),
+      origin: e.origin,
+    });
+    targets.set(key, target);
+  }
+  return [...targets.values()];
+}
+
 export function outcomeEffect(
   s: State,
   name: string,
   grade?: Degree,
   restraint?: string,
+  sickeningSource?: string,
 ): ReturnType<typeof selfEffect> {
   const success = grade === "Success" || grade === "Critical success";
   if (grade === "Critical failure") {
@@ -315,7 +375,13 @@ export function outcomeEffect(
     (name === "Retch" && success) ||
     (name === "Shake It Off" && grade && grade !== "Critical failure")
   ) {
-    const old = active(s, "Sickened");
+    const old =
+      sickeningSource === undefined
+        ? active(s, "Sickened")
+        : s.effects.find(
+            (e) =>
+              e.label === "Sickened" && (e.origin ?? "") === sickeningSource,
+          );
     if (old)
       return {
         ...effect(
@@ -339,8 +405,12 @@ export function outcomeEffect(
         origin: old.origin,
       };
   }
-  if (name === "Escape" && success && restraint && active(s, restraint))
-    return effect(restraint, 0);
+  if (name === "Escape" && success && restraint) {
+    const selected = escapeTargets(s).find((x) => x.key === restraint)
+      ?.removes[0];
+    if (selected)
+      return { ...effect(selected.label, 0), origin: selected.origin };
+  }
   if (
     name === "Recover from persistent damage" &&
     success &&

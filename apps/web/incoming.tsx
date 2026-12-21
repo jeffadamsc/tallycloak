@@ -67,6 +67,7 @@ import {
   afflictionGuides,
   guideNamed,
 } from "../../packages/content/affliction-guides.ts";
+import { stingVenom, stageChange } from "../../packages/domain/afflictions.ts";
 import { Affliction } from "./affliction.tsx";
 export function Incoming({ initial = "" }: { initial?: string }) {
   const { open } = useApp();
@@ -227,15 +228,17 @@ function Resolve({
           ? "alchemical, bomb, splash, thrown"
           : ""),
   );
-  const mixed = splitFormula(guide?.type, guide?.damage);
+  const sting = spellKey === "spider sting";
+  const mixed = sting
+    ? splitFormula("piercing+poison", "1d4+1d4")
+    : splitFormula(guide?.type, guide?.damage);
   const [type, setType] = useState(
     bomb?.type ??
       mixed?.[0].type ??
       guide?.type ??
       (spellKey === "disintegrate" ? "untyped" : ""),
   );
-  const secondary = mixed?.[1];
-  const otherDice = useDice(secondary?.formula);
+  const otherDice = useDice(mixed?.[1]?.formula);
   const [otherAmount, setOtherAmount] = useState("");
   const otherTotal = otherAmount === "" ? otherDice.value?.total : +otherAmount;
   const [ongoing, setOngoing] = useState<boolean>();
@@ -274,11 +277,12 @@ function Resolve({
   const tagsForDamage = effectTraits(traits + (guide ? ", spells" : ""), [
     { type },
     ...parts,
-    ...(secondary ? [secondary] : []),
+    ...(mixed?.slice(1) ?? []),
     ...(cataclysm ? cataclysmTypes.map((type) => ({ type })) : []),
   ]);
   const otherImmune =
-    secondary && mitigation(s, secondary.type, tagsForDamage).immune;
+    mixed?.[1] && mitigation(s, mixed[1].type, tagsForDamage).immune;
+  const immuneVenom = sting && !!otherImmune;
   const suggested = mitigation(s, type, tagsForDamage);
   const traitImmune = mitigation(s, "", tagsForDamage).immune;
   const [resist, setResist] = useState<string>();
@@ -328,13 +332,15 @@ function Resolve({
     : ac.total === null
       ? null
       : ac.total + dodge + Math.max(0, shieldAC - circumstance);
-  const originalGrade = save
-    ? roll.grade
-    : defense === "AC"
-      ? total !== "" && armor !== null
-        ? degreeFromTotal(+total, armor, natural)
-        : attack
-      : undefined;
+  const originalGrade = immuneVenom
+    ? ("Critical success" as const)
+    : save
+      ? roll.grade
+      : defense === "AC"
+        ? total !== "" && armor !== null
+          ? degreeFromTotal(+total, armor, natural)
+          : attack
+        : undefined;
   const [bypassImage, ignoreImage] = useState(false);
   const image =
     defense === "AC" && !guide?.attackDC && !bypassImage
@@ -362,7 +368,7 @@ function Resolve({
   const secondCheck = incomingCheck(s, "Fortitude", traits, reaction, true);
   const secondRoll = useD20(secondCheck.total, "", "Fortitude");
   const secondBenefit = saveBenefit(s, "Fortitude", traits);
-  const { outcome, factor } = followUp
+  const { outcome, factor: saveFactor } = followUp
     ? resolveSave(
         "Fortitude",
         true,
@@ -379,6 +385,12 @@ function Resolve({
         applyBenefit && incapacitation,
         guide,
       );
+  const factor = sting ? 1 : saveFactor;
+  const secondary = sting && !saveFactor ? undefined : mixed?.[1];
+  const venom =
+    sting && outcome && !skip && !ignore
+      ? stingVenom(s, outcome, roll.dc === "" ? null : +roll.dc)
+      : undefined;
   const formula = outcomeDamage(followUp ?? guide, outcome);
   const dice = useDice(
     bomb?.direct ?? mixed?.[0].formula ?? formula ?? guide?.healing ?? "",
@@ -405,7 +417,9 @@ function Resolve({
     saveBenefit(s, "Fortitude", "sonic, alchemical"),
   ).outcome;
   const ready = defense === "None" || !!grade;
-  const effects = (outcome ? (guide?.effects?.(outcome) ?? []) : [])
+  const candidates = (
+    !sting && outcome ? (guide?.effects?.(outcome) ?? []) : []
+  )
     .map((x) => ({
       ...x,
       value:
@@ -413,6 +427,18 @@ function Resolve({
         Number(x.label === "Frightened" && hasBravery(s) && applyBenefit),
     }))
     .filter((x) => x.value > 0);
+  const prevented = candidates.filter((x) => mitigation(s, x.label, "").immune);
+  const effects = candidates.filter(
+    (x) =>
+      !prevented.includes(x) &&
+      !(
+        ((spellKey === "vision of death" && x.label === "Fleeing") ||
+          (spellKey === "divine wrath" && x.label === "Slowed")) &&
+        prevented.some(
+          (p) => p.label === "Sickened" || p.label === "Frightened",
+        )
+      ),
+  );
   if (hit?.effect && !mitigation(s, hit.effect.label, "").immune)
     effects.push(hit.effect);
   if (
@@ -543,6 +569,17 @@ function Resolve({
       resistance: resist === undefined ? undefined : +resist,
     },
   );
+  const attackTypes =
+    defense === "AC" &&
+    !skip &&
+    (grade === "Success" || grade === "Critical success")
+      ? damage.lines.map((l) => l.type).filter(Boolean)
+      : [];
+  const mountainHit =
+    active(s, "Mountain Resilience")?.until &&
+    attackTypes.some((t) =>
+      ["bludgeoning", "piercing", "slashing"].includes(t.toLowerCase()),
+    );
   const split =
     showDamage &&
     (catRoll || !!splash || (!splashOnly && !!parts.length) || !!secondary);
@@ -568,7 +605,7 @@ function Resolve({
     strength !== "lower" &&
     (ongoing ??
       (strength === "higher" &&
-        damage.final > 0 &&
+        (damage.final > 0 || !!guide) &&
         !mitigation(s, lasting.label, "persistent").immune));
   const pending =
     !skip &&
@@ -579,23 +616,30 @@ function Resolve({
       (stoneSave && !blast.ready) ||
       (splashOnly && !splash) ||
       (showDamage && secondary && !otherImmune && otherTotal === undefined) ||
+      (sting &&
+        ((!immune && (!raw || raw > 4)) ||
+          (secondary && (!otherTotal || otherTotal > 4)))) ||
       (split &&
         !splashOnly &&
         parts.some((p) => !p.type.trim() || !p.amount)) ||
       (needsAmount && (raw === undefined || raw < 0) && !immune) ||
       ((magicBlock || physicalBlock) && !damage.mitigated) ||
       (!guide && defense === "None" && !raw && !manual && !spending && !split));
-  const factorLabel = splashOnly
-    ? "Splash only"
-    : critImmune
-      ? "Normal damage · immune to critical hits"
-      : factor === 2
-        ? "Double damage"
-        : factor === 0.5
-          ? "Half damage"
-          : factor === 0
-            ? "No damage"
-            : "Full damage";
+  const factorLabel = sting
+    ? secondary
+      ? "Sting and poison"
+      : "Sting only"
+    : splashOnly
+      ? "Splash only"
+      : critImmune
+        ? "Normal damage · immune to critical hits"
+        : factor === 2
+          ? "Double damage"
+          : factor === 0.5
+            ? "Half damage"
+            : factor === 0
+              ? "No damage"
+              : "Full damage";
   const attackHit =
     grade === "Critical success"
       ? "Critical hit"
@@ -649,7 +693,8 @@ function Resolve({
       if (resolvedImage.loss) ops.push(resolvedImage.loss);
       if (image?.needsRoll) ops.push(...imageDie.ops("Mirror Image"));
     }
-    if (save && !skip) ops.push(roll.op(name + " · " + defense));
+    if (save && !skip && !immuneVenom)
+      ops.push(roll.op(name + " · " + defense));
     if (followUp && !skip) ops.push(secondRoll.op("Disintegrate · Fortitude"));
     if (catRoll && showDamage) ops.push(...cat.ops);
     if (stoneSave && !skip) ops.push(blast.op(name + " · Fortitude"));
@@ -668,7 +713,12 @@ function Resolve({
     if (secondary && otherAmount === "" && showDamage)
       ops.push(...otherDice.ops(secondary.type + " damage"));
     if (lasting && track && !ignore && !f.has("damageFormula"))
-      ops.push({ kind: "persistent", ...lasting, replace: true });
+      ops.push({
+        kind: "persistent",
+        ...lasting,
+        origin: guide ? name : undefined,
+        replace: true,
+      });
     const detail = [
       guide && "Rank " + rank,
       resolvedImage?.loss &&
@@ -736,9 +786,10 @@ function Resolve({
         { kind: "condition", label: "Shield spell", value: 0, seconds: 0 },
         { kind: "condition", label: "Shield cooldown", value: 1, seconds: 600 },
       );
-    if (damage.final)
+    if (damage.final || mountainHit)
       ops.push({
         kind: "damage",
+        attackTypes,
         amount: damage.final,
         ferocity: ferocity || undefined,
         types: damage.lines
@@ -754,6 +805,7 @@ function Resolve({
             ? "critical"
             : undefined,
       });
+    if (venom) ops.push(venom);
     if (physicalBlock && shield && shieldStats && damage.final)
       ops.push({
         kind: "itemHP",
@@ -796,14 +848,18 @@ function Resolve({
             current.until !== null &&
             (!x.seconds || current.until < s.time + x.seconds))
         )
-          ops.push({ kind: "condition", ...x, origin });
+          ops.push({
+            kind: "condition",
+            ...x,
+            origin,
+            sourceDC: origin && save && roll.dc ? +roll.dc : undefined,
+            sourceRank: origin ? rank : undefined,
+          });
       }
     if (manual && !skip && f.has("damageFormula")) ops.push(readPersistent(f));
     else if (manual && !skip) {
-      const { label, value, seconds, suppressors, origin } = readCondition(
-        f,
-        "condition",
-      );
+      const { label, value, seconds, suppressors, origin, sourceDC } =
+        readCondition(f, "condition");
       const duplicate = ops.findIndex(
         (x) =>
           x.kind === "condition" &&
@@ -815,6 +871,7 @@ function Resolve({
       );
       if (
         !old ||
+        (sourceDC !== undefined && old.sourceDC !== sourceDC) ||
         old.value !== value ||
         old.until !== (seconds ? s.time + seconds : null)
       )
@@ -825,6 +882,7 @@ function Resolve({
           seconds,
           suppressors,
           origin,
+          sourceDC,
         });
     }
     run(ops);
@@ -914,7 +972,7 @@ function Resolve({
           Adjustments.
         </small>
       )}
-      {before && !skip && (
+      {before && !skip && !immuneVenom && (
         <label className="row">
           <input
             type="checkbox"
@@ -930,7 +988,10 @@ function Resolve({
             : "+2 AC against a visible attacker"}
         </label>
       )}
-      {!skip && save && (
+      {immuneVenom && !skip && (
+        <small>Immune to poison · only the piercing damage applies.</small>
+      )}
+      {!skip && save && !immuneVenom && (
         <>
           {armorOptions.length > 0 && (
             <label>
@@ -1090,6 +1151,12 @@ function Resolve({
                 result={outcome}
               />
             )}
+            {venom && (
+              <b>
+                Spider Sting venom · Stage {stageChange(s, venom).stage} ·
+                Enfeebled {stageChange(s, venom).stage}. Next save in 1 round.
+              </b>
+            )}
             {catRoll && showDamage && cat.controls}
             {spellKey === "massacre" &&
               (outcome === "Critical failure" ||
@@ -1181,8 +1248,8 @@ function Resolve({
                     <input
                       type="number"
                       name="incomingDamage"
-                      min={0}
-                      max={49999}
+                      min={sting ? 1 : 0}
+                      max={sting ? 4 : 49999}
                       value={amount}
                       placeholder={
                         bomb?.direct === "1"
@@ -1237,8 +1304,8 @@ function Resolve({
                     {secondary.type} damage
                     <input
                       type="number"
-                      min={0}
-                      max={49999}
+                      min={sting ? 1 : 0}
+                      max={sting ? 4 : 49999}
                       value={otherAmount}
                       placeholder={
                         otherDice.value
@@ -1395,6 +1462,21 @@ function Resolve({
                 wounded by 1
               </label>
             )}
+            {mountainHit && hasAmount && (
+              <small>
+                Physical hit · Mountain Resilience loses 1 minute even if all
+                damage is prevented.
+              </small>
+            )}
+            {spellKey === "vision of death" &&
+              damage.final > s.temp &&
+              !hpAfter &&
+              !ferocity && (
+                <b role="alert">
+                  Vision of Death kills at 0 HP. Resolve any exception with the
+                  GM before applying damage.
+                </b>
+              )}
             {damage.final > 99999 && (
               <small>Damage exceeds the supported total of 99,999.</small>
             )}
@@ -1445,6 +1527,12 @@ function Resolve({
                 )}
               </div>
             )}
+            {!ignore &&
+              prevented.map((x) => (
+                <small key={x.label}>
+                  Immune to {x.label} · no condition applied
+                </small>
+              ))}
             {!ignore &&
               [...effects, ...(buff ? [buff] : [])].map((x) => (
                 <div key={x.label} className="resolution">

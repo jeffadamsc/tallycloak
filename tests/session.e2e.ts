@@ -1,4 +1,4 @@
-import { test, expect } from "./browser.ts";
+import { test, expect, reload } from "./browser.ts";
 test("play, import, change characters, undo, reload, restore", async ({
   page,
 }, info) => {
@@ -55,7 +55,7 @@ test("play, import, change characters, undo, reload, restore", async ({
   }
   await button("Undo").click();
   await expect(hp).toHaveAttribute("aria-valuenow", "15");
-  await page.reload();
+  await reload(page);
   await button("Redo").click();
   await expect(hp).toHaveAttribute("aria-valuenow", "13");
   await button("Add condition").click();

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import type { View, Preview } from "../packages/storage/store.ts";
@@ -257,6 +258,7 @@ test("Static routes serve only the app assets, cache images and deny unlisted pa
     );
     assert.equal(response.status, 200);
     assert.equal(response.body, file);
+    if (file === "index.html") assert.equal((await get("")).body, file);
     assert.equal(response.headers["Content-Type"], mime + "; charset=utf-8");
     assert.equal(
       response.headers["Cache-Control"],
@@ -319,6 +321,16 @@ test("Startup binds only loopback and the opt-in opener receives the local URL a
   assert.deepEqual(launched, [["/usr/bin/open", "http://127.0.0.1:4183/"]]);
   assert.equal(messages.length, 2);
   assert.match(messages[1], /http:\/\/127\.0\.0\.1:4183\//);
+  const initial = process.env.WAYFINDER_OPEN;
+  try {
+    process.env.WAYFINDER_OPEN = "1";
+    startServer(undefined, launch);
+    callbacks[2]();
+    assert.equal(launched.length, process.platform === "darwin" ? 2 : 1);
+  } finally {
+    if (initial === undefined) delete process.env.WAYFINDER_OPEN;
+    else process.env.WAYFINDER_OPEN = initial;
+  }
 });
 
 test("Malformed or oversized changes leave the character roster intact", async () => {
@@ -334,3 +346,80 @@ test("Malformed or oversized changes leave the character roster intact", async (
   }
   assert.deepEqual(await request("roster"), before);
 });
+
+test("A request stream failing without an Error returns a generic message and leaves the roster intact", async () => {
+  const before = await request("roster");
+  const stream = Object.assign(
+    Readable.from(
+      (async function* () {
+        yield Buffer.from("{");
+        throw "incomplete packet";
+      })(),
+    ),
+    {
+      url: "/v1/create",
+      method: "POST",
+      headers: {
+        host,
+        origin: "http://" + host,
+        "content-type": "application/json",
+      },
+    },
+  );
+  const response = await new Promise<{ status: number; error: string }>(
+    (resolve) => {
+      const result = {
+        statusCode: 200,
+        setHeader() {},
+        end(text: string) {
+          resolve({ status: this.statusCode, error: JSON.parse(text).error });
+        },
+      };
+      server.emit("request", stream, result);
+    },
+  );
+  assert.deepEqual(response, { status: 400, error: "Request failed" });
+  assert.deepEqual(await request("roster"), before);
+});
+
+test(
+  "Direct startup initializes a new default roster in the launch directory",
+  { timeout: 30000 },
+  async (t) => {
+    const { spawn } = await import("node:child_process");
+    const { mkdtempSync, rmSync, statSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { fileURLToPath } = await import("node:url");
+    const dir = mkdtempSync(join(tmpdir(), "wayfinder-boot-"));
+    const worker = spawn(
+      process.execPath,
+      [fileURLToPath(new URL("../apps/api/server.ts", import.meta.url))],
+      {
+        cwd: dir,
+        env: {
+          ...process.env,
+          PORT: "0",
+          WAYFINDER_OPEN: "0",
+          WAYFINDER_DB: "",
+          WAYFINDER_MODEL: "",
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    const closed = once(worker, "close");
+    t.after(async () => {
+      if (worker.exitCode === null && !worker.signalCode) worker.kill();
+      await closed;
+      rmSync(dir, { force: true, recursive: true });
+    });
+    let errors = "";
+    worker.stderr.on("data", (s) => (errors += s));
+    const banner = await Promise.race([
+      once(worker.stdout, "data").then(([line]) => String(line)),
+      closed.then(() => errors),
+    ]);
+    assert.match(banner, /Wayfinder running at http:\/\/127\.0\.0\.1:/);
+    assert.ok(statSync(join(dir, ".data", "wayfinder.sqlite")).size > 0);
+  },
+);

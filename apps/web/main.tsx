@@ -261,10 +261,15 @@ function App() {
     setPanel(undefined);
     fail("");
   }
-  function open(name: Panel, label?: string, stat?: DialogState["stat"]) {
+  function open(
+    name: Panel,
+    label?: string,
+    stat?: DialogState["stat"],
+    origin?: string,
+  ) {
     if (!locked.current) {
       fail("");
-      setPanel({ name, label, stat });
+      setPanel({ name, label, stat, origin });
     }
   }
   function go(p: Page) {

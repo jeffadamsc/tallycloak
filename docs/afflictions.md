@@ -15,7 +15,7 @@ The [Player Core affliction rules](https://2e.aonprd.com/Rules.aspx?ID=2389) and
 ## Related character state
 
 - [King’s Sleep](https://2e.aonprd.com/Equipment.aspx?ID=3338) accumulates Drained on failed saves. If immunity blocks Drained at onset, that increase is discarded. Losing immunity before a later successful save cannot bring it back.
-- Retch uses the save DC from the strongest current affliction source for Sickened. An ordinary success reduces the value by one and a critical success by two. The next stage can impose it again. Arsenic, malaria and scarlet fever prevent reducing Sickened while affected.
+- Retch defaults to the strongest current cause of Sickened. If there are several, choose which one to reduce. The DC follows the source, including a spell save DC you recorded earlier. An ordinary success reduces the value by one and a critical success by two. The next stage can impose it again. Arsenic, malaria and scarlet fever prevent reducing Sickened while affected.
 - A named source keeps its own duration. Select **Track a separate source** when adding a condition manually. For example, if a curse gives Enfeebled 2 and a venom gives Enfeebled 1, removing the curse leaves Enfeebled 1. The stronger value applies while both last. See the [conditions appendix](https://2e.aonprd.com/Conditions.aspx).
 - [Blinded](https://2e.aonprd.com/Conditions.aspx?ID=59) affects visual immunity, Perception, terrain and targeting. [Dazzled](https://2e.aonprd.com/Conditions.aspx?ID=65) can conceal targets. Enter an alternate precise sense in the Senses field, for example `Tremorsense (precise)`. Confirm its range and whether it works against the chosen target.
 - A Strike or spell attack can check [concealment](https://2e.aonprd.com/Conditions.aspx?ID=62) or a [hidden target](https://2e.aonprd.com/Conditions.aspx?ID=79) before the attack roll. Check the target’s location with the GM. [Deafened](https://2e.aonprd.com/Conditions.aspx?ID=66) affects auditory immunity, auditory actions with the trait recorded, and Perception initiative.
@@ -25,7 +25,9 @@ The [Player Core affliction rules](https://2e.aonprd.com/Rules.aspx?ID=2389) and
 
 ## What a player still decides
 
-The source index covers 29 poisons from Player Core 2, 14 diseases and 16 curses from GM Core. The app uses the individual item profile for [Arsenic](https://2e.aonprd.com/Equipment.aspx?ID=3322), including 1d8 at stage 3. The worked [Player Core example](https://roll20.net/compendium/pf2/Afflictions) instead gives 2d6 there. Use a custom entry for a table that uses the example.
+The source index covers 29 poisons from Player Core 2, 14 diseases and 16 curses from GM Core, plus the venom from [Spider Sting](https://2e.aonprd.com/Spells.aspx?ID=1684). Use the spell name to resolve the piercing die and the Fortitude save together. A failed save starts **Spider Sting venom**. Each stage uses 1d4 poison damage and Enfeebled 1 or 2. Further saves use the original caster DC when known. The venom expires after four rounds. [Spider Venom](https://2e.aonprd.com/Equipment.aspx?ID=3346) is a separate alchemical item with three stages.
+
+The app uses the individual item profile for [Arsenic](https://2e.aonprd.com/Equipment.aspx?ID=3322), including 1d8 at stage 3. The worked [Player Core example](https://roll20.net/compendium/pf2/Afflictions) instead gives 2d6 there. Use a custom entry for a table that uses the example.
 
 | Situation | On the sheet | At the table |
 | --- | --- | --- |

@@ -4,12 +4,17 @@ import type { Op, Selector } from "../../packages/domain/model.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import type { Page, Panel } from "./navigation.ts";
 export { pages, type Page, type Panel } from "./navigation.ts";
-export type DialogState = { name: Panel; label?: string; stat?: Selector };
+export type DialogState = {
+  name: Panel;
+  label?: string;
+  stat?: Selector;
+  origin?: string;
+};
 export type Directory = { roster: Roster; model: string | null };
 type AppContext = {
   v: View;
   dir: Directory;
-  open: (name: Panel, label?: string, stat?: Selector) => void;
+  open: (name: Panel, label?: string, stat?: Selector, origin?: string) => void;
   go: (page: Page) => void;
   run: (op: Op | Op[]) => void;
   select: (id: string) => void;

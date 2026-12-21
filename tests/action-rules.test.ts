@@ -322,3 +322,104 @@ test("Incoming attacks use the attack total with the face adjustment only once",
   s.items[0].material = "Custom";
   assert.equal(shieldHardness(s), undefined);
 });
+
+test("Escape chooses the source and removes its entire restraint, including Tangle Vine on an ordinary hit", async () => {
+  const { escapeTargets, escapeChecks } =
+    await import("../packages/domain/play.ts");
+  const s = act(rangerSample(), [
+    {
+      kind: "condition",
+      label: "Tangle Vine",
+      origin: "Tangle Vine",
+      value: 1,
+      seconds: 60,
+    },
+    {
+      kind: "condition",
+      label: "Immobilized",
+      origin: "Tangle Vine",
+      value: 1,
+      seconds: 60,
+    },
+    {
+      kind: "condition",
+      label: "Immobilized",
+      origin: "Net",
+      value: 1,
+      sourceDC: 21,
+      seconds: 0,
+    },
+  ]).state;
+  const [vine, net] = escapeTargets(s);
+  assert.equal(net.dc, 21);
+  assert.deepEqual(
+    vine.removes.map((x) => x.label),
+    ["Tangle Vine", "Immobilized"],
+  );
+  assert.equal(outcomeEffect(s, "Escape", "Failure", vine.key), undefined);
+  assert.equal(outcomeEffect(s, "Escape", "Success", net.key)?.origin, "Net");
+  const free = act(s, vine.removes).state;
+  assert.deepEqual(
+    free.effects.map((e) => e.origin),
+    ["Net"],
+  );
+  assert.equal(escapeTargets({ ...s, effects: [s.effects[0]] }).length, 1);
+  s.progress!.heritage = "Clawed Catfolk";
+  assert.deepEqual(escapeChecks(sample).length, 3);
+  assert.equal(outcomeEffect(s, "Escape", "Success", "unknown"), undefined);
+  const choices = escapeChecks(s);
+  assert.deepEqual(choices.slice().sort(), [
+    "Acrobatics",
+    "Athletics",
+    "Unarmed attack",
+  ]);
+  assert.ok(checkInfo(s, "Unarmed attack").total! > 0);
+  assert.equal(checkInfo(sample, "Unarmed attack").total, null);
+  assert.ok(
+    choices.every(
+      (x) => checkInfo(s, x).total! <= checkInfo(s, choices[0]).total!,
+    ),
+  );
+});
+
+test("A Retch attempt can target one named cause and updating the DC does not reset the duration", () => {
+  const s = act(sample, [
+    { kind: "condition", label: "Sickened", value: 2, seconds: 0 },
+    {
+      kind: "condition",
+      label: "Sickened",
+      origin: "Miasma",
+      value: 1,
+      seconds: 60,
+      sourceDC: 19,
+    },
+  ]).state;
+  const t = act(s, [
+    {
+      kind: "condition",
+      label: "Sickened",
+      origin: "Miasma",
+      value: 1,
+      seconds: 60,
+      sourceDC: 22,
+    },
+  ]).state;
+  assert.equal(t.effects[1].until, s.time + 60);
+  const change = outcomeEffect(t, "Retch", "Success", undefined, "Miasma")!;
+  assert.equal(change.value, 0);
+  assert.equal(change.origin, "Miasma");
+  assert.equal(outcomeEffect(t, "Retch", "Success", undefined, "")?.value, 1);
+});
+
+test("A sheet without a build still offers standard checks. Unlisted grants do not overwrite known actions", () => {
+  assert.ok(checks(sample).includes("Arcana"));
+  const s = rangerSample();
+  for (const label of ["Trip", "Shared drill"])
+    s.progress!.feats.push({ kind: "Class feat", label, level: 1 });
+  assert.equal(actionList(s).filter((x) => x.name === "Trip").length, 1);
+  assert.equal(actionList(s).find((x) => x.name === "Trip")!.cost, 1);
+  assert.equal(
+    actionList(s).find((x) => x.name === "Shared drill")!.chooseCost,
+    true,
+  );
+});

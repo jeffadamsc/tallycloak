@@ -3,6 +3,7 @@ import type { State, Op } from "./model.ts";
 import type { Diff } from "./market.ts";
 import { mitigation } from "./damage.ts";
 import { rollRange, rollDice } from "./dice.ts";
+import { hasFeat } from "./feat-rules.ts";
 import { spend } from "./turn.ts";
 
 export type Tick = Extract<Op, { kind: "persistentTick" }>["rolls"][number];
@@ -34,6 +35,29 @@ export function persistentChoice(
     return "lower";
   return b.min >= a.max ? "higher" : "choose";
 }
+export function persistentRecoveryDC(
+  s: State,
+  type: string,
+  effective = false,
+) {
+  return (
+    15 -
+    (type.toLowerCase().trim() === "bleed" && hasFeat(s, "Scar-Thick Skin")
+      ? 5
+      : 0) -
+    (effective ? 5 : 0)
+  );
+}
+export function lastingEffect(
+  x: NonNullable<State["persistent"]>[number],
+  time: number,
+) {
+  if (x.origin === "Acid Grip" && x.label === "acid")
+    return "Acid Grip · −10 feet to Speed until recovery";
+  if (x.origin === "Phantom Pain" && x.until)
+    return "Phantom Pain · ends with Sickened or in " + (x.until - time) + "s";
+  return x.origin;
+}
 export function changePersistent(s: State, o: Change, diff: Diff) {
   const old = s.persistent?.find((x) => x.label === o.label);
   const name = "Persistent " + o.label;
@@ -51,15 +75,15 @@ export function changePersistent(s: State, o: Change, diff: Diff) {
         throw Error("Ask the GM which damage to keep.");
     }
     diff(name, old && persistentText(old), persistentText(o));
-    if (old) {
-      old.formula = o.formula;
-      old.multiplier = o.multiplier;
-    } else
-      (s.persistent ??= []).push({
-        label: o.label,
-        formula: o.formula,
-        multiplier: o.multiplier,
-      });
+    const next = {
+      label: o.label,
+      formula: o.formula,
+      multiplier: o.multiplier,
+      origin: o.origin,
+      until: o.origin === "Phantom Pain" ? s.time + 60 : undefined,
+    };
+    if (old) Object.assign(old, next);
+    else (s.persistent ??= []).push(next);
     return name + " · " + persistentText(o);
   }
   if (!old) throw Error("This damage is no longer active.");
@@ -100,6 +124,8 @@ export function resolveTick(s: State, rolls: Tick[]) {
     return {
       ...roll,
       ...m,
+      origin: x.origin,
+      until: x.until,
       raw,
       damage,
       multiplier: x.multiplier,
@@ -136,7 +162,13 @@ export function takePersistent(s: State, rolls: Tick[], diff: Diff) {
   }
   s.persistent = rows
     .filter((r) => !r.ends)
-    .map(({ label, formula, multiplier }) => ({ label, formula, multiplier }));
+    .map(({ label, formula, multiplier, origin, until }) => ({
+      label,
+      formula,
+      multiplier,
+      origin,
+      until,
+    }));
   if (!s.persistent.length) delete s.persistent;
   return amount;
 }

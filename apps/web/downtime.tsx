@@ -293,6 +293,10 @@ function Task({
     info.total,
     initialDC ?? (income ? "" : String(dc)),
     skill,
+    undefined,
+    undefined,
+    false,
+    true,
   );
   const [assured, setAssured] = useState(false);
   const assuredTotal = 10 + proficiency(s.build.level, rank, sheet);
@@ -396,7 +400,7 @@ function Task({
         </>
       ) : (
         <>
-          {has(s, "Assurance (" + skill + ")") && (
+          {!roll.misfortune && has(s, "Assurance (" + skill + ")") && (
             <Toggle
               value={assured}
               set={(v) => {

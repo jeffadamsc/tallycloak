@@ -1,3 +1,4 @@
+import { counteractCondition, resumeEffects } from "./counteract.ts";
 import { reliesOnVision } from "./senses.ts";
 import { currentForm, mysticArmor } from "./spell-defense.ts";
 import {
@@ -238,7 +239,16 @@ export function penalties(
     else if (attr === "Dex" && kind !== "damage")
       mods.push({ source: "Encumbered", type: "status", value: -1 });
   }
-  if (kind === "Spell attacks" && active(s, "Sure Strike"))
+  if (
+    kind === "Speed" &&
+    s.persistent?.some((p) => p.origin === "Acid Grip" && p.label === "acid")
+  )
+    mods.push({ source: "Acid Grip", type: "status", value: -10 });
+  if (
+    kind === "Spell attacks" &&
+    active(s, "Sure Strike") &&
+    !active(s, "Ill Omen")
+  )
     return stack(mods.filter((m) => m.type !== "circumstance" || m.value >= 0));
   if ((kind === "AC" || kind === "Speed") && currentForm(s))
     return stack(
@@ -542,6 +552,7 @@ export function act(previous: State, input: Op[]): Result {
         );
         s.effects.splice(s.effects.indexOf(e), 1);
       }
+    resumeEffects(s, diff);
     advanceAfflictions(s, diff, warnings, damage);
   }
   function hp(value: number) {
@@ -557,7 +568,7 @@ export function act(previous: State, input: Op[]): Result {
     const mountain = active(s, "Mountain Resilience");
     if (
       mountain?.until &&
-      o.types?.some((t) =>
+      (o.attackTypes ?? o.types)?.some((t) =>
         ["bludgeoning", "piercing", "slashing"].includes(t.toLowerCase()),
       )
     ) {
@@ -614,7 +625,21 @@ export function act(previous: State, input: Op[]): Result {
     if (!s.hp && o.amount > absorbed) knockout(s, o, diff, warnings);
     titles.push("Took " + o.amount + " damage");
   }
+  function useOmen(omen: State["effects"][number], description: string) {
+    diff(
+      "Ill Omen",
+      description,
+      omen.value === 1 ? "Expended" : "Applies until the spell ends",
+    );
+    if (omen.value === 1) s.effects.splice(s.effects.indexOf(omen), 1);
+  }
   for (const o of batch.parse(input)) {
+    const linked = s.effects.filter(
+      (e) =>
+        (e.label === "Sickened" &&
+          (e.origin === "Phantom Pain" || e.origin === "Divine Wrath")) ||
+        (e.label === "Frightened" && e.origin === "Vision of Death"),
+    );
     const hpBefore = s.hp;
     const shieldBefore = heldShield(s);
     const investedBefore = s.items.filter((x) => x.invested).length;
@@ -622,6 +647,9 @@ export function act(previous: State, input: Op[]): Result {
     const capBefore = currentMaxHP(s),
       drainedBefore = active(s, "Drained");
     switch (o.kind) {
+      case "counteractCondition":
+        titles.push(counteractCondition(s, o, diff));
+        break;
       case "journey":
         titles.push(applyJourney(s, o, diff, advance, warnings));
         break;
@@ -840,6 +868,8 @@ export function act(previous: State, input: Op[]): Result {
             label: o.label,
             value: o.value,
             ...(o.origin ? { origin: o.origin } : {}),
+            sourceDC: o.sourceDC ?? old?.sourceDC,
+            sourceRank: o.sourceRank ?? old?.sourceRank,
             ...(old?.stageBound ? { stageBound: true as const } : {}),
             until,
             ...(o.suppressors ? { suppressors: o.suppressors } : {}),
@@ -864,6 +894,10 @@ export function act(previous: State, input: Op[]): Result {
           old && conditionValue(old.label, old.value, !!old.until),
           o.value ? conditionValue(o.label, o.value, !!until) : "Removed",
         );
+        if (o.value && o.sourceDC !== undefined)
+          diff((o.origin ?? o.label) + " DC", old?.sourceDC, o.sourceDC);
+        if (o.value && o.sourceRank !== undefined)
+          diff((o.origin ?? o.label) + " rank", old?.sourceRank, o.sourceRank);
         if (o.value && until !== (old?.until ?? null))
           diff(
             "Expiry",
@@ -1499,7 +1533,52 @@ export function act(previous: State, input: Op[]): Result {
         s.notes = o.notes;
         titles.push("Updated notes");
         break;
+      case "secretSkill": {
+        const omen = active(s, "Ill Omen");
+        if (!omen || !validSkill(o.label))
+          throw Error(
+            "A secret skill check requires the active Ill Omen effect.",
+          );
+        useOmen(omen, "GM rolls twice for " + o.label);
+        titles.push("Secret " + o.label);
+        break;
+      }
       case "check": {
+        const omen = o.rollType && active(s, "Ill Omen");
+        const opposed =
+          omen &&
+          o.rollType === "attack" &&
+          !active(s, "Sure Strike immunity") &&
+          active(s, "Sure Strike");
+        if (opposed) {
+          if (
+            o.flat ||
+            o.sureStrike ||
+            o.illOmen ||
+            o.heroReroll ||
+            o.mythic ||
+            o.luck ||
+            o.assurance
+          )
+            throw Error("Sure Strike and Ill Omen cancel. Roll one d20.");
+          useOmen(omen, "Cancelled by Sure Strike");
+        } else if (omen || o.illOmen) {
+          if (
+            !omen ||
+            !o.illOmen ||
+            o.face !== Math.min(...o.illOmen) ||
+            o.flat ||
+            o.sureStrike ||
+            o.heroReroll ||
+            o.mythic ||
+            o.luck ||
+            o.assurance
+          )
+            throw Error(
+              "Ill Omen requires the lower of two attack or skill dice without another fortune effect.",
+            );
+          useOmen(omen, o.illOmen.join(" and ") + " · keep " + o.face);
+        }
         if (
           o.flat &&
           (o.modifier ||
@@ -1547,7 +1626,7 @@ export function act(previous: State, input: Op[]): Result {
           );
           diff(feat, dice.join(" and "), "Keep " + keep);
         }
-        if (o.sureStrike) {
+        if (o.sureStrike || opposed) {
           const spell = active(s, "Sure Strike");
           if (
             !spell ||
@@ -1555,7 +1634,7 @@ export function act(previous: State, input: Op[]): Result {
             o.assurance ||
             o.mythic ||
             o.heroReroll ||
-            o.face !== Math.max(...o.sureStrike)
+            (o.sureStrike && o.face !== Math.max(...o.sureStrike))
           )
             throw Error(
               "Sure Strike requires an active spell and the higher of two attack dice without another fortune effect.",
@@ -1567,7 +1646,7 @@ export function act(previous: State, input: Op[]): Result {
           });
           diff(
             "Sure Strike",
-            o.sureStrike.join(" and "),
+            o.sureStrike?.join(" and ") ?? "Cancelled by Ill Omen",
             "Keep " + o.face + " · immune for 10 minutes",
           );
         }
@@ -1707,6 +1786,37 @@ export function act(previous: State, input: Op[]): Result {
       );
       s.spentInvestments = (s.spentInvestments ?? 0) + released;
     }
+    for (const previous of linked) {
+      if (
+        s.effects.some(
+          (x) => x.label === previous.label && x.origin === previous.origin,
+        )
+      )
+        continue;
+      if (previous.origin === "Phantom Pain") {
+        if (
+          s.persistent?.some(
+            (p) => p.origin === previous.origin && p.label === "mental",
+          )
+        )
+          changePersistent(s, { kind: "endPersistent", label: "mental" }, diff);
+      } else {
+        const dependent = s.effects.find(
+          (x) =>
+            x.origin === previous.origin &&
+            x.label ===
+              (previous.origin === "Divine Wrath" ? "Slowed" : "Fleeing"),
+        );
+        if (dependent) {
+          s.effects.splice(s.effects.indexOf(dependent), 1);
+          diff(dependent.label, previous.origin, "Ended");
+        }
+      }
+    }
+    for (const p of s.persistent?.filter(
+      (p) => p.until !== undefined && p.until <= s.time,
+    ) ?? [])
+      changePersistent(s, { kind: "endPersistent", label: p.label }, diff);
     protectDying(s, diff);
     if (
       s.hp > hpBefore &&
@@ -1727,9 +1837,14 @@ export function act(previous: State, input: Op[]): Result {
     if (capAfter !== capBefore && (drainedBefore || active(s, "Drained"))) {
       diff("Current maximum HP", capBefore, capAfter);
       if (
-        ["condition", "affliction", "symptoms", "advance", "nextTurn"].includes(
-          o.kind,
-        ) &&
+        [
+          "condition",
+          "counteractCondition",
+          "affliction",
+          "symptoms",
+          "advance",
+          "nextTurn",
+        ].includes(o.kind) &&
         capAfter < capBefore
       ) {
         hp(s.hp - (capBefore - capAfter));

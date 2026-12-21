@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./browser.ts";
+import { test, expect, reload, type Page } from "./browser.ts";
 import { classes } from "../packages/content/creation.ts";
 
 async function build(page: Page, name: string) {
@@ -34,7 +34,7 @@ for (const role of Object.keys(classes)) {
       await expect(meter).toBeVisible();
       const max = await meter.getAttribute("aria-valuemax");
       expect(Number(max)).toBeGreaterThan(100);
-      await page.reload();
+      await reload(page);
       await expect(meter).toHaveAttribute("aria-valuenow", max!);
       await click("Build");
       await click("Edit level 20");
@@ -114,4 +114,70 @@ test("Saved advancement plans are applied, reverted, reapplied and cleared", asy
   await click("Clear plan");
   await click("Confirm");
   await expect(button("Edit planned level 8")).toHaveCount(0);
+});
+
+test("Dual class setup distinguishes shared boosts and separate training and prepares the second caster", async ({
+  page,
+}) => {
+  const { dialog, click } = await build(page, "Kestrel");
+  const choice = (name: string) => dialog.getByLabel(name, { exact: true });
+  await choice("Class").selectOption("Fighter");
+  await choice("Ancestry").selectOption("Elf");
+  await choice("Background").selectOption("Scout");
+  const dual = dialog.getByRole("checkbox", {
+    name: "Dual Class",
+    exact: true,
+  });
+  await dual.check();
+  await expect(choice("Second class")).toHaveValue("Wizard");
+  await choice("Second class").selectOption("Ranger");
+  const path = dialog.locator('select[aria-label^="Second · "]');
+  await path.selectOption({ index: 1 });
+  await choice("Second key attribute").selectOption("Str");
+  await expect(dialog).toContainText("Shared key attribute gets one boost");
+  const extra = dialog.getByLabel("Apply a second key attribute boost");
+  await expect(extra).toBeDisabled();
+  await choice("Second key attribute").selectOption("Dex");
+  await extra.uncheck();
+  await expect(extra).not.toBeChecked();
+  await extra.check();
+  await expect(extra).toBeChecked();
+  await dual.uncheck();
+  await expect(choice("Second class")).toHaveCount(0);
+  await dual.check();
+  await choice("Starting level").selectOption("3");
+  await click("Review build");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await click("Build");
+  await expect(page.locator("main")).toContainText(/Wizard · Class DC \d+/);
+  await click("Spells");
+  await expect(page.locator("main")).toContainText("Wizard · Rank 1");
+});
+test("Ancestry boost alternatives and voluntary flaws reset when suggestions are requested", async ({
+  page,
+}) => {
+  const { dialog, click } = await build(page, "Lark");
+  await dialog.getByLabel("Ancestry", { exact: true }).selectOption("Elf");
+  const alternate = dialog.getByLabel("Use two free ancestry boosts");
+  await alternate.check();
+  const ancestry = dialog.locator(
+    'button[aria-label^="Ancestry "][aria-pressed=true]',
+  );
+  await expect(ancestry).toHaveCount(2);
+  await ancestry.first().click();
+  await expect(ancestry).toHaveCount(1);
+  await dialog.getByText("Voluntary flaws").click();
+  const flaw = dialog.getByRole("checkbox", { name: "Charisma", exact: true });
+  await flaw.check();
+  await expect(dialog).toContainText("Voluntary flaws Cha");
+  await click("Suggest boosts");
+  await expect(flaw).not.toBeChecked();
+  await expect(ancestry).toHaveCount(2);
+  await alternate.uncheck();
+  await expect(alternate).not.toBeChecked();
+  await dialog.locator('summary[aria-label="Browse Class"]').click();
+  await dialog.getByLabel("Find Class", { exact: true }).fill("no such class");
+  await expect(dialog).toContainText("No matches for this level.");
 });

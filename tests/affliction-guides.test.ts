@@ -28,7 +28,7 @@ const advance = (seconds: number): Op => ({ kind: "advance", seconds });
 const end = (label: string): Op => ({ kind: "endAffliction", label });
 
 test("All GM Core disease and Player Core 2 poison presets have reachable, typed stages and allow an initial success", () => {
-  assert.equal(afflictionGuides.size, 59);
+  assert.equal(afflictionGuides.size, 60);
   for (const [id, g] of afflictionGuides) {
     const source = sourceFor(g);
     assert.equal(source.maxStage, g.stages.length);
@@ -937,4 +937,51 @@ test("A successful virulent save against King’s Sleep cannot reapply Drained a
     save(3338, "Failure", undefined, false),
   );
   assert.equal(active(worse, "Drained")?.value, 1);
+});
+
+test("Spider Sting uses the caster's DC, includes the first poison damage once and expires after four rounds", async () => {
+  const { stingVenom } = await import("../packages/domain/afflictions.ts");
+  assert.equal(stingVenom(sample, "Success", 25), undefined);
+  assert.equal(stingVenom(sample, "Critical success", 25), undefined);
+  const failure = stingVenom(sample, "Failure", 25)!;
+  assert.throws(
+    () => apply(sample, { ...failure, hits: [4] }),
+    /initial Spider Sting/,
+  );
+  const initial = apply(
+    sample,
+    { kind: "damage", amount: 5, types: ["piercing", "poison"] },
+    failure,
+  );
+  assert.equal(initial.hp, sample.hp - 5);
+  assert.equal(initial.afflictions![0].dc, 25);
+  assert.equal(initial.afflictions![0].due, sample.time + 6);
+  assert.equal(initial.afflictions![0].expires, sample.time + 24);
+  assert.equal(active(initial, "Enfeebled")?.value, 1);
+  const follow = {
+    kind: "affliction" as const,
+    grade: "Failure" as const,
+    exposure: false,
+    source: failure.source,
+    hits: [3],
+  };
+  let next = apply(initial, advance(6), follow);
+  assert.equal(next.hp, initial.hp - 3);
+  assert.equal(active(next, "Enfeebled")?.value, 2);
+  assert.throws(
+    () =>
+      apply(next, advance(6), {
+        ...follow,
+        source: { ...failure.source, dc: 21 },
+      }),
+    /existing/,
+  );
+  next = apply(next, advance(6), follow, advance(6), follow, advance(6));
+  assert.equal(next.afflictions, undefined);
+  assert.equal(active(next, "Enfeebled"), undefined);
+  const critical = apply(sample, stingVenom(sample, "Critical failure", null)!);
+  assert.equal(active(critical, "Enfeebled")?.value, 2);
+  assert.equal(critical.afflictions![0].dc, null);
+  assert.equal(stingVenom(initial, "Failure", 19)!.source.dc, 25);
+  assert.equal(sourceFor(afflictionGuides.get(3346)!, 19).dc, 22);
 });

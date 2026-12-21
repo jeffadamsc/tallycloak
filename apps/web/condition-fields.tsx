@@ -30,6 +30,7 @@ export function readCondition(form: FormData, field: "label" | "condition") {
   return {
     label,
     ...(str(form, "origin") ? { origin: str(form, "origin") } : {}),
+    ...(str(form, "sourceDC") ? { sourceDC: num(form, "sourceDC") } : {}),
     value: form.has("value") ? num(form, "value") : 1,
     seconds,
     ...(form.has("suppressors")
@@ -44,12 +45,16 @@ export function ConditionFields({
   value,
   seconds = 0,
   suppressors,
+  origin,
+  sourceDC,
 }: {
   field: "label" | "condition";
   initial?: string;
   value?: number;
   seconds?: number;
   suppressors?: string;
+  origin?: string;
+  sourceDC?: number;
 }) {
   const [label, setLabel] = useState(initial);
   const [duration, setDuration] = useState(
@@ -75,6 +80,35 @@ export function ConditionFields({
         />
       </label>
       {name && <small>{conditions.get(name)}</small>}
+      {origin && (
+        <>
+          <small>From {origin}</small>
+          <input type="hidden" name="origin" value={origin} />
+        </>
+      )}
+      {[
+        "Sickened",
+        "Grabbed",
+        "Restrained",
+        "Immobilized",
+        "Tangle Vine",
+      ].includes(name ?? label) && (
+        <label>
+          {name === "Sickened" ? "Retch" : "Escape"} DC (optional)
+          <input
+            type="number"
+            name="sourceDC"
+            min={1}
+            max={99999}
+            defaultValue={sourceDC}
+            placeholder="If known"
+          />
+          <small>
+            Use the DC of the creature or effect. This will be filled in when
+            you attempt recovery.
+          </small>
+        </label>
+      )}
       {name &&
         value === undefined &&
         ![

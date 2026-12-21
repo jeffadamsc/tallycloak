@@ -318,3 +318,81 @@ test("Editing keeps original advancement rules, pending boosts and zero HP", asy
   assert.equal(pc.hp, 0);
   assert.deepEqual(changes.get("Str"), ["4 pending", "4 pending"]);
 });
+
+test("Earlier guided saves without an origin still level up and flag customized Wizard pools", async () => {
+  const { assemble, recommend, propose } =
+    await import("../packages/domain/planner.ts");
+  const s = assemble(recommend({ name: "Lumen", role: "Wizard" }), []);
+  delete s.progress!.origin;
+  const slot = s.pools.find((p) => p.label === "Wizard · Rank 1")!;
+  slot.max = 5;
+  const next = act(s, [{ kind: "levelUp", data: propose(s) }]);
+  assert.ok(
+    next.warnings.some((x) => x.includes("custom pool for Wizard · Rank 1")),
+  );
+  assert.deepEqual(
+    next.state.pools.find((p) => p.label === slot.label),
+    slot,
+  );
+  assert.equal(next.state.build.level, 2);
+});
+
+test("Tripkee darkvision, voluntary flaws and an automatically chosen Human bonus slot survive creation", async () => {
+  const { assemble, recommend, firstChoices } =
+    await import("../packages/domain/planner.ts");
+  const tripkee = recommend({ name: "Rain", ancestry: "Tripkee" });
+  tripkee.choices.Ancestry = "Nocturnal Tripkee";
+  assert.ok(
+    assemble(tripkee, []).progress?.feats.some(
+      (x) => x.label === "Nocturnal Tripkee",
+    ),
+  );
+  const human = firstChoices({
+    ...recommend({ name: "Neve", role: "Fighter" }),
+    choices: {},
+  });
+  assert.equal(human.choices.Ancestry, "Natural Ambition");
+  assert.ok(human.choices["Bonus class"]);
+  const pc = assemble({ ...human, flaws: ["Wis"] }, []);
+  const revision = act(pc, [
+    {
+      kind: "rebuild",
+      origin: { ...human, flaws: ["Cha"] },
+      levels: [],
+      reviewed: true,
+    },
+  ]);
+  assert.deepEqual(
+    revision.changes.find((x) => x.field === "Voluntary flaws"),
+    { field: "Voluntary flaws", before: "Wis", after: "Cha" },
+  );
+});
+test("The planner offers training for empty sheets and a new Lore when every skill is at its cap", async () => {
+  const { assemble, recommend, propose } =
+    await import("../packages/domain/planner.ts");
+  const { skillKey } = await import("../packages/content/creation.ts");
+  const s = assemble(recommend({ name: "Brook", role: "Rogue" }), []);
+  s.progress!.skills = {};
+  assert.ok(propose(s).skills.includes("Medicine"));
+  s.progress!.skills = Object.fromEntries(
+    Object.keys(skillKey).map((k) => [k, 4]),
+  );
+  assert.ok(propose(s).skills.includes("Regional Lore"));
+  const stylish = assemble(
+    recommend({ name: "Pip", role: "Swashbuckler" }),
+    [],
+  );
+  stylish.build.level = 2;
+  stylish.progress!.skills = { Acrobatics: 2, Performance: 2 };
+  assert.equal(propose(stylish).skills.at(-1), "");
+});
+
+test("A missing Swashbuckler style skill can be trained at the Stylish Tricks milestone", async () => {
+  const { assemble, recommend, nextLevel, propose } =
+    await import("../packages/domain/planner.ts");
+  const start = assemble(recommend({ name: "Vale", role: "Swashbuckler" }), []);
+  const second = nextLevel(start, propose(start));
+  second.progress!.skills.Acrobatics = 2;
+  delete second.progress!.skills.Performance;
+  assert.equal(propose(second).skills.at(-1), "Performance");
+});

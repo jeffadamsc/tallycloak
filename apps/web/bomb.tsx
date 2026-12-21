@@ -20,7 +20,14 @@ export function BombStrike({ index, bomb }: { index: number; bomb: Bomb }) {
   const holy = bomb.type === "spirit";
   const [draw, setDraw] = useState(!s.items[index].equipped);
   const attack = bombAttack(s, bomb, draw);
-  const roll = useD20(attack.modifier);
+  const roll = useD20(
+    attack.modifier,
+    "",
+    bomb.label,
+    undefined,
+    attack.mods.applied.find((m) => m.type === "circumstance" && m.value < 0)
+      ?.value ?? 0,
+  );
   const dice = useDice(attack.direct);
   const [mode, choose] = useState(0);
   const splash = attack.splashOptions[mode];

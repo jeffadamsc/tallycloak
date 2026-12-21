@@ -1,4 +1,4 @@
-import { test, expect } from "./browser.ts";
+import { test, expect, reload } from "./browser.ts";
 import {
   assemble,
   nextLevel,
@@ -73,7 +73,7 @@ test("A dual-class character applies Assured Evasion and overlapping poison defe
   await expect(dialog).toContainText(`23 damage · HP ${hp} → ${hp - 23}`);
   await automatic.check();
   await apply();
-  await page.reload();
+  await reload(page);
   await expect(meter).toHaveAttribute("aria-valuenow", String(hp - 11));
   await click("Undo");
   await expect(meter).toHaveAttribute("aria-valuenow", String(hp));

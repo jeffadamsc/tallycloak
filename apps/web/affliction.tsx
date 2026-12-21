@@ -140,7 +140,7 @@ function AfflictionSave({
           kind: "affliction",
           early: (early && !repeat) || undefined,
           source: guide
-            ? sourceFor(guide)
+            ? sourceFor(guide, old ? old.dc : roll.dc === "" ? null : +roll.dc)
             : {
                 label: name.trim(),
                 type,
@@ -208,9 +208,11 @@ function AfflictionSave({
         <div className="actionbrief">
           <b>
             {type} · {save}
-            {guide.dc !== null
-              ? " DC " + guide.dc
-              : " · DC depends on curse level"}
+            {fields?.dc != null
+              ? " DC " + fields.dc
+              : guide.id === 1684
+                ? " · caster’s spell DC"
+                : " · DC depends on curse level"}
           </b>
           <small>
             {guide.traits && guide.traits + " · "}
@@ -392,7 +394,7 @@ function AfflictionSave({
           report="save"
           explanation={check.explanation}
           fixedDC={!!fields && fields.dc !== null}
-          lockedDC={!!guide?.dc}
+          lockedDC={!!guide && fields?.dc != null}
         />
       )}
       {next && (

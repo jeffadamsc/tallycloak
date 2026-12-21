@@ -158,7 +158,6 @@ export const spellVariants = new Map<string, string[]>([
   ["moon frenzy", ["Transform", "End frenzy"]],
   ["divine immolation", ["Fire", "Spirit"]],
   ["volcanic eruption", ["Lava", "Intense heat"]],
-  ["spider sting", ["Venom", "Initial sting"]],
   ["grease", ["Surface", "Item"]],
   ["gust of wind", ["Grounded target", "Flying target"]],
   ["invoke spirits", ["Initial area", "Sustained area"]],
@@ -956,6 +955,8 @@ function spellOutcome(
       };
     case "ill omen":
       return {
+        effects: (g) =>
+          failure(g) ? [effect("Ill Omen", g === "Failure" ? 1 : 2, 6)] : [],
         hint: "For one round, roll twice and keep the lower die for the next attack or skill check on failure, or every such roll on critical failure.",
       };
     case "spider sting":
@@ -972,7 +973,7 @@ function spellOutcome(
         ...hit(
           "poison",
           "1d4",
-          "Resolve the initial 1d4 piercing separately. Failed saves start spider venom at stage 1 or stage 2 on critical failure. Check it again next round.",
+          "The sting deals 1d4 piercing on touch. A critical success avoids the poison. Failure starts stage 1 and critical failure starts stage 2. Save each round for up to 4 rounds.",
         ),
         scaling: [1, 1, 1, 0],
         reminder: true,
@@ -1527,7 +1528,7 @@ function spellOutcome(
         ),
         scaling: [1, 1, 1, 0],
         effects: (g) =>
-          failure(g) ? [effect("Sickened", g === "Failure" ? 1 : 2)] : [],
+          failure(g) ? [effect("Sickened", g === "Failure" ? 1 : 2, 60)] : [],
       };
     case "divine wrath":
       return {

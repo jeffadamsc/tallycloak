@@ -300,3 +300,116 @@ test("A pack can extend a class without paths and must validate related grants b
     resetPacks();
   }
 });
+
+test("Toggling one of two packs leaves the other available", async () => {
+  const { packStore } = await import("../packages/storage/packs.ts");
+  const { Store } = await import("../packages/storage/store.ts");
+  const { Catalog } = await import("../packages/content/catalog.ts");
+  const { resetPacks } = await import("../packages/content/packs.ts");
+  const db = new Store(":memory:");
+  try {
+    const change = packStore(db, new Catalog(db.db));
+    const digests = ["Pine", "Cedar"].map((name) => {
+      const bundle = {
+        ...data,
+        title: name,
+        entries: [{ ...data.entries[2], name: name + " Token" }],
+      };
+      const preview = change("review-pack", { data: bundle }) as {
+        digest: string;
+      };
+      change("install-pack", {
+        data: bundle,
+        digest: preview.digest,
+        confirm: true,
+      });
+      return preview.digest;
+    });
+    change("toggle-pack", {
+      digest: digests[0],
+      enabled: false,
+      confirm: true,
+    });
+    assert.equal(stockByName.has("Pine Token"), false);
+    assert.equal(stockByName.has("Cedar Token"), true);
+  } finally {
+    resetPacks();
+    db.db.close();
+  }
+});
+test("Partial feat catalogs accept first supplemental feats, reject equipment with incompatible staff data and avoid internal weapon collisions", async () => {
+  const { ancestryGates, extraFeats } =
+    await import("../packages/content/creation.ts");
+  const { suggestedFeats } = await import("../packages/domain/builder.ts");
+  const { packSchema, activatePacks, resetPacks } =
+    await import("../packages/content/packs.ts");
+  const { indexRecords } = await import("../packages/content/catalog.ts");
+  const { weapons } = await import("../packages/domain/strikes.ts");
+  const fighter = extraFeats.Fighter,
+    human = ancestryGates.Human;
+  const install = (entries: unknown[]) =>
+    activatePacks([
+      {
+        data: packSchema.parse({ ...data, entries }),
+        digest: "partial",
+        enabled: true,
+      },
+    ]);
+  try {
+    delete extraFeats.Fighter;
+    delete ancestryGates.Human;
+    assert.ok(indexRecords().some((x) => x.name === "Sudden Charge"));
+    assert.ok(
+      suggestedFeats("Ancestry", "Fighter", "Human", 1).includes(
+        "Natural Skill",
+      ),
+    );
+    install([
+      data.entries[3],
+      {
+        kind: "Ancestry feat",
+        ancestry: "Human",
+        name: "Mountain Trails",
+        level: 1,
+      },
+    ]);
+    assert.deepEqual(extraFeats.Fighter, [["Open Stance", 1]]);
+    assert.deepEqual(ancestryGates.Human, [["Mountain Trails", 1]]);
+    assert.throws(
+      () =>
+        install([
+          { ...data.entries[2], staff: [{ label: "Shield", rank: 0 }] },
+        ]),
+      /equipment category/,
+    );
+    assert.throws(
+      () =>
+        install([
+          {
+            ...data.entries[2],
+            category: "Staves",
+            pack: 2,
+            staff: [{ label: "Shield", rank: 0 }],
+          },
+        ]),
+      /equipment category/,
+    );
+    assert.ok(weapons.has("Fist"));
+    assert.throws(
+      () =>
+        install([
+          {
+            ...data.entries[2],
+            name: "Fist",
+            category: "Weapons",
+            weapon: { group: "Brawling", die: 6, type: "bludgeoning" },
+          },
+        ]),
+      /Already defined/,
+    );
+  } finally {
+    resetPacks();
+    extraFeats.Fighter = fighter;
+    ancestryGates.Human = human;
+  }
+});

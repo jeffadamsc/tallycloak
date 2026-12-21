@@ -1,4 +1,8 @@
-import { persistentText } from "../../packages/domain/persistent.ts";
+import {
+  persistentText,
+  persistentRecoveryDC,
+  lastingEffect,
+} from "../../packages/domain/persistent.ts";
 import { airCheck } from "../../packages/domain/environment.ts";
 import { currentMaxHP } from "../../packages/domain/health.ts";
 import { recoveryInfo, canRecover } from "../../packages/domain/knockout.ts";
@@ -285,11 +289,10 @@ export function Dashboard() {
                   </div>
                   <button
                     className="plain grow"
-                    disabled={!!e.origin && !e.stageBound}
                     onClick={() =>
                       e.stageBound
                         ? open("Affliction", e.origin)
-                        : open("Condition", e.label)
+                        : open("Condition", e.label, undefined, e.origin)
                     }
                   >
                     <b>{conditionTitle(e.label, e.value, !!e.until)}</b>
@@ -342,14 +345,32 @@ export function Dashboard() {
                 </div>
               ))
             : !s.persistent?.length &&
-              !s.afflictions?.length && <p>No active conditions or effects.</p>}
+              !s.afflictions?.length &&
+              !s.suspensions?.length && <p>No active conditions or effects.</p>}
+          {s.suspensions?.map((group, i) => (
+            <div className="row effect" key={i}>
+              <div className="grow">
+                <b>
+                  {group.effects[0].origin ?? group.effects[0].label} ·
+                  Suppressed
+                </b>
+                <small>
+                  {group.effects.map((e) => e.label).join(", ")} · resumes in{" "}
+                  {durationText(group.until - s.time)}. Duration paused.
+                </small>
+              </div>
+            </div>
+          ))}
           {s.persistent?.map((x) => (
             <div className="row effect" key={x.label}>
               <div className="grow">
                 <b>
                   {persistentText(x)} persistent {x.label}
                 </b>
-                <small>End of turn · DC 15 flat check</small>
+                <small>
+                  End of turn · DC {persistentRecoveryDC(s, x.label)} flat check
+                </small>
+                {x.origin && <small>{lastingEffect(x, s.time)}</small>}
                 <button
                   className="link"
                   disabled={x.assisted}

@@ -3,6 +3,7 @@ import {
   hasFeat,
   luckApplies,
 } from "../../packages/domain/feat-rules.ts";
+import { validSkill } from "../../packages/domain/progression.ts";
 import { Select } from "./dropdown.tsx";
 import { spellVariants } from "../../packages/content/guidance.ts";
 import type { Timing } from "../../packages/content/action-rules.ts";
@@ -232,17 +233,32 @@ export function useD20(
   key = "",
   skill?: string,
   attackPenalty?: number,
+  subsequentAttack = false,
+  skillRoll = false,
 ) {
   const {
     v: { state: s },
   } = useApp();
-  const sure =
-    attackPenalty !== undefined &&
+  const rollType =
+    attackPenalty !== undefined
+      ? "attack"
+      : skillRoll || (skill && validSkill(skill))
+        ? "skill"
+        : undefined;
+  const omen = rollType && active(s, "Ill Omen");
+  const misfortune = !!omen && (!subsequentAttack || omen.value > 1);
+  const fortune =
+    rollType === "attack" &&
+    !subsequentAttack &&
     !!active(s, "Sure Strike") &&
     !active(s, "Sure Strike immunity");
-  if (sure && base !== null) base -= Math.min(0, attackPenalty);
+  const cancelled = fortune && misfortune;
+  const sure = fortune && !cancelled;
+  const lower = misfortune && !cancelled;
+  const twice = sure || lower;
+  if (sure && base !== null) base -= Math.min(0, attackPenalty!);
   const [second, changeSecond] = useState("");
-  const fixed = !sure && skill && assurance(s, skill);
+  const fixed = !misfortune && !sure && skill && assurance(s, skill);
   const [selected, choose] = useState<string>();
   const assured = typeof fixed === "number" && selected === skill;
   const [rolled, setFace] = useState(""),
@@ -259,9 +275,9 @@ export function useD20(
   const check = skill ?? key;
   const face = assured
     ? "10"
-    : sure
+    : twice
       ? rolled && second
-        ? String(Math.max(+rolled, +second))
+        ? String((lower ? Math.min : Math.max)(+rolled, +second))
         : ""
       : luck === "Cat’s Luck" && rolled
         ? String(Math.max(+rolled, first!))
@@ -316,6 +332,8 @@ export function useD20(
       face: +face,
       heroReroll: luck ? undefined : first,
       luck: luck ? { feat: luck, check, dice: [first!, +rolled] } : undefined,
+      rollType,
+      illOmen: lower ? [+rolled, +second] : undefined,
       sureStrike: sure ? [+rolled, +second] : undefined,
       assurance: assured ? skill : undefined,
       modifier: +modifier,
@@ -325,6 +343,10 @@ export function useD20(
   return {
     face,
     sure,
+    twice,
+    lower,
+    cancelled,
+    misfortune,
     rolled,
     second,
     setSecond(value: string) {
@@ -342,6 +364,7 @@ export function useD20(
     luck,
     choices:
       !first &&
+      !misfortune &&
       !sure &&
       !assured &&
       (grade === "Failure" || grade === "Critical failure")
@@ -401,6 +424,7 @@ export function D20({
   const canReroll =
     !previousRoll &&
     !roll.sure &&
+    !roll.misfortune &&
     !roll.assured &&
     !s.progress?.origin?.mythic &&
     !!s.pools.find((p) => p.label === "Hero Points")?.current;
@@ -479,12 +503,12 @@ export function D20({
                 placeholder="1–20"
                 min={1}
                 max={20}
-                value={roll.sure || roll.luck ? roll.rolled : roll.face}
+                value={roll.twice || roll.luck ? roll.rolled : roll.face}
                 required
                 onChange={(e) => roll.changeFace(e.target.value)}
               />
             </label>
-            {roll.sure && (
+            {roll.twice && (
               <label>
                 Second d20
                 <input
@@ -502,16 +526,22 @@ export function D20({
                 type="button"
                 onClick={() => {
                   roll.changeFace(String(die(20)));
-                  if (roll.sure) roll.setSecond(String(die(20)));
+                  if (roll.twice) roll.setSecond(String(die(20)));
                 }}
               >
                 <Icon name="logo" />
-                {roll.sure ? "Roll twice" : "Roll d20"}
+                {roll.twice ? "Roll twice" : "Roll d20"}
               </button>
             )}
           </>
         )}
       </div>
+      {roll.lower && (
+        <small>Ill Omen · roll twice and keep the lower die.</small>
+      )}
+      {roll.cancelled && (
+        <small>Sure Strike and Ill Omen cancel · roll one d20 normally.</small>
+      )}
       {roll.sure && (
         <small>
           Sure Strike · keep the higher die. Ignore circumstance penalties and

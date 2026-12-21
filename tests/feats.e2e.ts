@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./browser.ts";
+import { test, expect, reload, type Page } from "./browser.ts";
 import { rangerSample } from "../packages/test-fixtures/ranger.ts";
 import { assemble, recommend } from "../packages/domain/planner.ts";
 async function setup(page: Page, barbarian = false) {
@@ -139,7 +139,7 @@ test("Cat Nap advances time and Orc Ferocity is offered only for a knockout, wit
   await dialog.getByLabel("Orc Ferocity").check();
   await expect(dialog).toContainText("HP 71 → 1");
   await apply();
-  await page.reload();
+  await reload(page);
   await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "1");
   await expect(page.locator(".conditions")).toContainText("Wounded 1");
   await expect(button("React with Orc Ferocity")).toContainText(
@@ -279,7 +279,7 @@ test("Medicine immunities stay separate across patients, and an hour of successf
   await dialog.getByLabel("DC", { exact: true }).fill("15");
   await dialog.getByLabel("d20 face").fill("2");
   await apply();
-  await page.reload();
+  await reload(page);
   await click("Use Battle Medicine");
   await dialog.getByLabel("Patient name").fill("marta");
   await expect(dialog).toContainText("immune to Battle Medicine");

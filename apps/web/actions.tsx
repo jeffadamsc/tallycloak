@@ -548,6 +548,9 @@ function Check({ panel }: { panel: DialogState }) {
     "",
     skill + selected,
     initiativeRoll || pet || rewrite ? undefined : selected,
+    undefined,
+    false,
+    initiativeRoll && skill !== "Perception",
   );
   return (
     <form
@@ -608,7 +611,7 @@ function Check({ panel }: { panel: DialogState }) {
           {plus(r.total!)}
         </small>
       )}
-      {mythic !== null && (
+      {mythic !== null && !roll.misfortune && (
         <>
           <label className="row">
             <input
@@ -832,7 +835,9 @@ export function ActionForm({ panel }: { panel: DialogState }) {
     f = s.familiar,
     name = panel.name;
   const pool = s.pools.find((p) => p.label === panel.label);
-  const current = s.effects.find((e) => !e.origin && e.label === panel.label);
+  const current = s.effects.find(
+    (e) => e.origin === panel.origin && e.label === panel.label,
+  );
   const [adjust, setAdjust] = useState(!!current?.adjustment);
   const duration = current?.until ? current.until - s.time : 0;
   let body;
@@ -848,6 +853,8 @@ export function ActionForm({ panel }: { panel: DialogState }) {
             field="label"
             initial={current?.label ?? panel.label}
             value={current?.value}
+            sourceDC={current?.sourceDC}
+            origin={current?.origin}
             suppressors={current?.suppressors}
             seconds={duration}
           />

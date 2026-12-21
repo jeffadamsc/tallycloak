@@ -226,3 +226,70 @@ test("Create Forgery leaves a secret check with the GM and records its inspectio
   await click("Undo");
   await expect(clock).toContainText("Day 1");
 });
+
+test("Job preparation, DC guidance and cost of living combine with one confirmed result", async ({
+  page,
+}) => {
+  const { dialog, click, review, confirm, clock } = await openDowntime(page);
+  await click("Use Earn Income");
+  await dialog.getByLabel("Work skill").selectOption("Crafting");
+  const level = dialog.getByLabel("Task level");
+  await level.fill("21");
+  await expect(dialog).toContainText("Choose a task level from 0 to 20.");
+  await level.fill("1");
+  await dialog.getByLabel("Workdays").fill("3");
+  await dialog.getByText("Preparation or continuing work").click();
+  await dialog.getByLabel("Unpaid days before work").fill("2");
+  await dialog.getByText("Cost of living (optional)").click();
+  await dialog.getByLabel("Standard of living").selectOption("Subsistence");
+  await dialog
+    .getByRole("combobox", { name: "Period", exact: true })
+    .selectOption("Month");
+  await dialog.getByLabel("Number of periods").fill("2");
+  await expect(dialog).toContainText("Cost of living · 4 gp");
+  await dialog.getByText("Roll details & adjustments").click();
+  await dialog.getByText("GM difficulty guide").click();
+  const scale = dialog.getByLabel("DC by");
+  await scale.selectOption("spell");
+  await dialog
+    .getByRole("combobox", { name: "Difficulty", exact: true })
+    .selectOption("2");
+  await scale.selectOption("level");
+  await scale.selectOption("simple");
+  await dialog
+    .getByRole("combobox", { name: "Difficulty", exact: true })
+    .selectOption("1");
+  await dialog
+    .getByRole("combobox", { name: "Adjustment", exact: true })
+    .selectOption("0");
+  await click("Use DC 15");
+  await dialog.getByLabel("d20 face").fill("14");
+  await review();
+  await expect(dialog).toContainText("Wallet");
+  await confirm();
+  await expect(clock).toContainText("Day 6");
+  await click("Undo");
+  await expect(clock).toContainText("Day 1");
+});
+test("Custom crafting requires the formula for uncommon gear and records the item category", async ({
+  page,
+}) => {
+  const { dialog, click, review, confirm } = await openDowntime(page);
+  await click("Use Craft");
+  await dialog.getByLabel("Item to craft").fill("River sextant");
+  await dialog.getByLabel("Item level").fill("2");
+  await dialog.getByLabel("Price in cp").fill("200");
+  await dialog.getByLabel("Item category").selectOption("Tools");
+  await dialog.getByText("Rarity and materials").click();
+  await dialog
+    .getByRole("combobox", { name: "Rarity", exact: true })
+    .selectOption("2");
+  await expect(dialog).toContainText("A formula is required for this rarity");
+  await dialog.getByLabel("I have the formula").check();
+  await dialog.getByLabel("d20 face").fill("20");
+  await review();
+  await expect(dialog).toContainText("River sextant");
+  await confirm();
+  await click("Inventory");
+  await expect(page.locator("main")).toContainText("River sextant");
+});

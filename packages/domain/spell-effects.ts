@@ -121,7 +121,13 @@ export function spellBuff(
   }
   return buff;
 }
-type Choice = { value: string; label: string; op: Op };
+type Choice = {
+  value: string;
+  label: string;
+  op: Op;
+  dc?: number;
+  rank?: number;
+};
 export function spellChoices(
   s: State,
   name: string,
@@ -217,13 +223,43 @@ export function spellChoices(
     (key === "clear mind" || key === "sound body")
   ) {
     const eligible = counteractConditions(key, rank);
-    for (const e of s.effects)
-      if (eligible.includes(e.label.toLowerCase()))
+    for (const e of s.effects) {
+      if (
+        !eligible.includes(e.label.toLowerCase()) ||
+        (e.origin &&
+          options.some(
+            (x) =>
+              x.op.kind === "counteractCondition" && x.op.origin === e.origin,
+          ))
+      )
+        continue;
+      const source = s.afflictions?.find((a) => a.label === e.origin);
+      if (source && source.type !== "Poison") continue;
+      if (source) {
+        if (!options.some((x) => x.value === "cure:" + source.label))
+          options.push({
+            value: "cure:" + source.label,
+            label: source.label + " · confirmed counteracted",
+            op: { kind: "endAffliction", label: source.label },
+          });
+      } else
         options.push({
-          value: e.label,
-          label: e.label + " · confirmed counteracted",
-          op: { kind: "condition", ...effect(e.label, 0) },
+          value: e.origin ? JSON.stringify([e.label, e.origin]) : e.label,
+          label:
+            e.label +
+            (e.origin ? " · " + e.origin : "") +
+            " · confirmed counteracted",
+          dc: e.sourceDC,
+          rank: e.sourceRank,
+          op: {
+            kind: "counteractCondition",
+            spell: key,
+            rank,
+            label: e.label,
+            ...(e.origin ? { origin: e.origin } : {}),
+          },
         });
+    }
   }
   return options;
 }
@@ -297,16 +333,22 @@ export function applySpell(
       ["Fatigued", Infinity],
       ["Wounded", s.hp === currentMaxHP(s) ? Infinity : 0],
     ] as const) {
-      const old = active(s, label);
-      if (old && amount)
-        condition({
-          ...effect(
-            old.label,
-            Math.max(0, old.value - amount),
-            old.until ? old.until - s.time : 0,
-          ),
-          adjustment: old.adjustment,
-        });
+      for (const old of s.effects.filter(
+        (x) =>
+          x.label === label &&
+          !x.stageBound &&
+          !s.afflictions?.some((a) => a.label === x.origin),
+      ))
+        if (amount)
+          condition({
+            ...effect(
+              old.label,
+              Math.max(0, old.value - amount),
+              old.until ? old.until - s.time : 0,
+            ),
+            adjustment: old.adjustment,
+            origin: old.origin,
+          });
     }
     const healing = restHealing(s);
     if (healing && s.hp < currentMaxHP(s, drained))

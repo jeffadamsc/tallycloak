@@ -139,3 +139,68 @@ test("Spell suggestions keep free text and use the same anchored menu", async ({
   await field.press("Enter");
   await expect(field).toHaveValue("Fireball");
 });
+
+test("Keyboard shortcuts dismiss or commit a filter without opening a system picker", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Reference", exact: true }).click();
+  const field = page.getByRole("combobox", { name: "Level or rank" });
+  const menu = page.getByRole("listbox");
+  await field.press("Alt+ArrowDown");
+  await expectAnchored(field, menu);
+  await field.press("PageDown");
+  await field.press("Alt+ArrowUp");
+  await expect(menu).toBeHidden();
+  await field.press("ArrowLeft");
+  await field.press("ArrowRight");
+  await expect(field).toHaveValue("");
+  await field.press("F4");
+  await expectAnchored(field, menu);
+  await field.press("End");
+  const last = await menu.getByRole("option").last().textContent();
+  await field.press("Enter");
+  await expect(menu).toBeHidden();
+  await expect(field.locator("option:checked")).toHaveText(last!);
+  await expect(field).not.toHaveValue("");
+  expect(
+    await field.evaluate(
+      (el) => CSS.supports("selector(:open)") && el.matches(":open"),
+    ),
+  ).toBe(false);
+});
+test("Free text stays intact when Enter dismisses unselected suggestions", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Incoming effect", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByRole("combobox", { name: "Spell or effect" });
+  await field.fill("fire");
+  await expect(dialog.getByRole("listbox")).toBeVisible();
+  await field.press("Enter");
+  await expect(dialog.getByRole("listbox")).toBeHidden();
+  await expect(field).toHaveValue("fire");
+  await expect(dialog).toBeVisible();
+});
+
+test("Grouped heritage choices preserve the section labels and select a versatile heritage", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const name of ["Build", "Build character"])
+    await page.getByRole("button", { name, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByRole("combobox", { name: "Heritage", exact: true });
+  await activate(field);
+  const menu = dialog.getByRole("listbox");
+  await expectAnchored(field, menu);
+  await expect(
+    menu.getByText("Versatile heritages", { exact: true }),
+  ).toBeAttached();
+  await activate(menu.getByRole("option", { name: "Aiuvarin", exact: true }));
+  await expect(field).toHaveValue("Aiuvarin");
+  await expect(menu).toBeHidden();
+});

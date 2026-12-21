@@ -119,6 +119,8 @@ const effect = z
     value: positive,
     until: clock.nullable(),
     origin: label.optional(),
+    sourceDC: count.optional(),
+    sourceRank: positive.max(10).optional(),
     stageBound: z.literal(true).optional(),
     massive: z.literal(true).optional(),
     adjustment,
@@ -183,6 +185,7 @@ const damageType = label.max(40).toLowerCase();
 const ongoing = z
   .object({
     label: damageType,
+    origin: label.optional(),
     multiplier: z.literal(2).optional(),
     formula: label.refine((f) => {
       try {
@@ -264,9 +267,29 @@ export const frame = z
       .optional(),
     pools: z.array(pool).max(120),
     effects: z.array(effect).max(80),
+    suspensions: z
+      .array(
+        z
+          .object({
+            until: clock,
+            effects: z.array(effect).min(1).max(80),
+            persistent: z
+              .array(ongoing.extend({ until: clock.optional() }))
+              .max(32),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(80)
+      .optional(),
     spentInvestments: count.optional(),
     persistent: z
-      .array(ongoing.extend({ assisted: z.literal(true).optional() }))
+      .array(
+        ongoing.extend({
+          assisted: z.literal(true).optional(),
+          until: clock.optional(),
+        }),
+      )
       .min(1)
       .max(32)
       .optional(),
@@ -328,6 +351,27 @@ export const frame = z
       c.addIssue({ code: "custom", message: "Wallet total mismatch" });
     if (s.hp > s.build.maxHP)
       c.addIssue({ code: "custom", message: "HP exceeds maximum" });
+    for (const pause of s.suspensions ?? []) {
+      const first = pause.effects[0];
+      if (
+        pause.until <= s.time ||
+        pause.until > s.time + 6 ||
+        pause.effects.some(
+          (e) =>
+            e.stageBound ||
+            e.origin !== first?.origin ||
+            (!e.origin && e.label !== first?.label) ||
+            (e.until !== null && e.until <= pause.until),
+        ) ||
+        pause.persistent.some(
+          (p) =>
+            !p.origin ||
+            p.origin !== first?.origin ||
+            (p.until !== undefined && p.until <= pause.until),
+        )
+      )
+        c.addIssue({ code: "custom", message: "Invalid suppressed effect" });
+    }
     for (const a of s.afflictions ?? []) {
       const guide = afflictionGuides.get(a.profile ?? 0);
       if (
@@ -358,7 +402,7 @@ export const frame = z
       if (
         a.profile &&
         (!guide ||
-          Object.entries(sourceFor(guide)).some(
+          Object.entries(sourceFor(guide, a.dc)).some(
             ([k, v]) => a[k as keyof typeof a] !== v,
           ))
       )
@@ -383,7 +427,9 @@ export const frame = z
       const names = list.map((x) =>
         JSON.stringify([
           x.label.toLowerCase(),
-          "origin" in x && x.origin ? String(x.origin).toLowerCase() : "",
+          list === s.effects && "origin" in x && x.origin
+            ? String(x.origin).toLowerCase()
+            : "",
         ]),
       );
       if (new Set(names).size !== names.length)
@@ -419,7 +465,10 @@ export const frame = z
       )
     )
       c.addIssue({ code: "custom", message: "Invalid item durability." });
-    if (s.effects.some((e) => e.until !== null && e.until <= s.time))
+    if (
+      s.effects.some((e) => e.until !== null && e.until <= s.time) ||
+      s.persistent?.some((x) => x.until !== undefined && x.until <= s.time)
+    )
       c.addIssue({ code: "custom", message: "Expired condition" });
   });
 export type State = z.infer<typeof frame>;
@@ -463,6 +512,7 @@ export const operation = z.discriminatedUnion("kind", [
       "Critical success",
     ]),
     exposure: z.boolean(),
+    stingDamageIncluded: z.literal(true).optional(),
     hits: z.array(positive).max(2).optional(),
     damageType: damageType.optional(),
     hours: positive.max(4).optional(),
@@ -523,7 +573,8 @@ export const operation = z.discriminatedUnion("kind", [
       .optional(),
   }),
   command("damage", {
-    amount: positive,
+    amount: count,
+    attackTypes: z.array(label).max(12).optional(),
     types: z.array(label).max(12).optional(),
     ferocity: z.literal(true).optional(),
     impact: z.enum(["critical", "nonlethal", "manual"]).optional(),
@@ -540,9 +591,18 @@ export const operation = z.discriminatedUnion("kind", [
   command("addPool", { pool }),
   command("updatePool", { pool }),
   command("removePool", { label }),
+  command("counteractCondition", {
+    spell: z.enum(["sound body", "clear mind"]),
+    rank: positive.min(2).max(10),
+    label,
+    origin: label.optional(),
+    suppress: z.literal(true).optional(),
+  }),
   command("condition", {
     label,
     origin: label.optional(),
+    sourceDC: count.optional(),
+    sourceRank: positive.max(10).optional(),
     value: count,
     seconds,
     adjustment,
@@ -637,7 +697,10 @@ export const operation = z.discriminatedUnion("kind", [
   command("baseline", { build: buildSchema }),
   command("profile", { data: profile }),
   command("notes", { notes: z.string().max(5000) }),
+  command("secretSkill", { label }),
   command("check", {
+    rollType: z.enum(["skill", "attack"]).optional(),
+    illOmen: z.tuple([positive.max(20), positive.max(20)]).optional(),
     label,
     face: positive.max(20),
     modifier: signed,

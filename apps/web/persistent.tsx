@@ -3,6 +3,8 @@ import type { Op, State } from "../../packages/domain/model.ts";
 import { die, rollDice, rollRange } from "../../packages/domain/dice.ts";
 import {
   persistentText,
+  persistentRecoveryDC,
+  lastingEffect,
   persistentRange,
   persistentChoice,
   resolveTick,
@@ -85,18 +87,19 @@ export function PersistentFields() {
         </label>
       )}
       <small>
-        At turn end, take damage and attempt a DC 15 flat check to end it. Use
-        the total or dice from the effect.
+        At turn end, take damage and attempt a DC{" "}
+        {persistentRecoveryDC(s, type)} flat check to end it. Use the total or
+        dice from the effect.
       </small>
     </>
   );
 }
 type Effect = NonNullable<State["persistent"]>[number];
-function initial(x: Effect): Tick {
+function initial(s: State, x: Effect): Tick {
   const range = persistentRange(x);
   return {
     label: x.label,
-    dc: 15,
+    dc: persistentRecoveryDC(s, x.label),
     face: 0,
     ...(range.min === range.max ? { amount: range.max } : {}),
   };
@@ -113,7 +116,7 @@ export function Persistent({ label }: { label?: string }) {
   const list = s.persistent ?? [];
   const assisted = label?.startsWith("assist/");
   const target = list.find((x) => "assist/" + x.label === label);
-  const [rolls, setRolls] = useState(() => list.map(initial));
+  const [rolls, setRolls] = useState(() => list.map((x) => initial(s, x)));
   const [self, setSelf] = useState(true);
   const blocked = self ? unavailable(s, 2) : "";
   function update(label: string, patch: Partial<Tick>) {
@@ -188,6 +191,24 @@ export function Persistent({ label }: { label?: string }) {
             <b>
               {persistentText(x)} persistent {x.label}
             </b>
+            <small>{lastingEffect(x, s.time)}</small>
+            {persistentRecoveryDC(s, x.label) === 10 && (
+              <small>Scar-Thick Skin · DC 10 for bleed</small>
+            )}
+            {assisted && (
+              <label className="row">
+                <input
+                  type="checkbox"
+                  onChange={(e) =>
+                    update(x.label, {
+                      dc: persistentRecoveryDC(s, x.label, e.target.checked),
+                    })
+                  }
+                />
+                Especially effective help · DC{" "}
+                {persistentRecoveryDC(s, x.label, true)}
+              </label>
+            )}
             {!assisted && range.min !== range.max && (
               <label>
                 {x.label} damage
@@ -267,8 +288,8 @@ export function Persistent({ label }: { label?: string }) {
         );
       })}
       <small>
-        Use DC 15 unless the source or GM changes it. Especially effective aid
-        can lower the DC to 10.
+        The default DC includes your feats. Adjust it if the effect or GM
+        specifies another DC.
       </small>
       {error && <small role="alert">{error}</small>}
       {preview && (

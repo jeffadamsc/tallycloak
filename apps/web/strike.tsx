@@ -51,11 +51,12 @@ export function useStrike(
     "",
     attack.name + (attack.stratagem ? " · Stratagem" : ""),
     undefined,
-    allowSureStrike && !attack.stratagem
+    !attack.stratagem
       ? (attack.attackMods.applied.find(
           (x) => x.type === "circumstance" && x.value < 0,
         )?.value ?? 0)
       : undefined,
+    !allowSureStrike,
   );
   const visibility = useVisibility(true, roll.sure, aim);
   const [hit, select] = useState(0);
@@ -510,7 +511,7 @@ export function StrikeRoll({ label }: { label: string }) {
     false,
     false,
     0,
-    false,
+    first.missedTarget,
   );
   if (attack.reloadLeft || loadFirst || mode === "reload")
     return <Reload attack={attack} index={index} />;

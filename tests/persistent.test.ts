@@ -149,3 +149,111 @@ test("A doubled persistent spell multiplies the same dice instead of rolling ano
   assert.throws(() => add(t, "fire", "2"));
   assert.equal(add(t, "fire", "15").persistent?.[0].multiplier, undefined);
 });
+
+import { stats } from "../packages/domain/engine.ts";
+import { rangerSample } from "../packages/test-fixtures/ranger.ts";
+import { outcomeEffect } from "../packages/domain/play.ts";
+
+test("Acid Grip limits Speed only while its own persistent acid survives", () => {
+  const s = act(sample, [
+    { kind: "persistent", label: "acid", formula: "1d6", origin: "Acid Grip" },
+  ]).state;
+  const t = act(s, [
+    { kind: "persistentTick", rolls: [{ ...fire, label: "acid" }] },
+  ]).state;
+  assert.equal(stats(t, "Speed").total, 20);
+  assert.equal(stats(add(t, "acid", "7"), "Speed").total, 30);
+  const recovered = act(t, [
+    { kind: "assistPersistent", label: "acid", face: 15, dc: 15, self: false },
+  ]).state;
+  assert.equal(stats(recovered, "Speed").total, 30);
+  assert.throws(
+    () =>
+      frame.parse({
+        ...s,
+        persistent: [...s.persistent!, { label: "acid", formula: "7" }],
+      }),
+    /Duplicate/,
+  );
+});
+
+test("Phantom Pain uses its caster DC and ends on recovery or timeout independently of other Sickened sources", () => {
+  const s = act(sample, [
+    {
+      kind: "persistent",
+      label: "mental",
+      formula: "1d4",
+      origin: "Phantom Pain",
+    },
+    {
+      kind: "condition",
+      label: "Sickened",
+      origin: "Phantom Pain",
+      sourceDC: 24,
+      seconds: 60,
+      value: 2,
+    },
+    {
+      kind: "condition",
+      label: "Sickened",
+      origin: "Nausea",
+      seconds: 0,
+      value: 1,
+    },
+  ]).state;
+  const partial = act(s, [
+    { kind: "condition", ...outcomeEffect(s, "Retch", "Success")! },
+  ]).state;
+  assert.equal(
+    partial.effects.find((e) => e.origin === "Phantom Pain")?.sourceDC,
+    24,
+  );
+  assert.equal(partial.persistent?.[0].until, s.time + 60);
+  const remove = {
+    kind: "condition" as const,
+    label: "Sickened",
+    origin: "Phantom Pain",
+    seconds: 0,
+    value: 0,
+  };
+  const well = act(partial, [remove]).state;
+  assert.equal(well.persistent, undefined);
+  assert.equal(active(well, "Sickened")?.origin, "Nausea");
+  assert.equal(
+    act(add(s, "mental", "12"), [remove]).state.persistent?.[0].formula,
+    "12",
+  );
+  const timed = act(s, [{ kind: "advance", seconds: 60 }]).state;
+  assert.equal(timed.persistent, undefined);
+  assert.equal(timed.effects.length, 1);
+});
+test("Scar-Thick Skin only lowers bleed recovery DC, including especially effective help", async () => {
+  const { persistentRecoveryDC } =
+    await import("../packages/domain/persistent.ts");
+  const s = rangerSample();
+  assert.equal(persistentRecoveryDC(s, "bleed"), 15);
+  s.progress!.feats.push({
+    label: "Scar-Thick Skin",
+    kind: "Ancestry",
+    level: 5,
+  });
+  assert.equal(persistentRecoveryDC(s, "bleed"), 10);
+  assert.equal(persistentRecoveryDC(s, "bleed", true), 5);
+  assert.equal(persistentRecoveryDC(s, "fire", true), 10);
+});
+
+test("Ongoing damage explains its source, remaining time and effects without changing ordinary damage", async () => {
+  const { lastingEffect } = await import("../packages/domain/persistent.ts");
+  assert.match(
+    lastingEffect({ label: "acid", formula: "1d6", origin: "Acid Grip" }, 0)!,
+    /−10 feet/,
+  );
+  assert.match(
+    lastingEffect(
+      { label: "mental", formula: "1d4", origin: "Phantom Pain", until: 60 },
+      48,
+    )!,
+    /12s/,
+  );
+  assert.equal(lastingEffect({ label: "acid", formula: "1d6" }, 0), undefined);
+});

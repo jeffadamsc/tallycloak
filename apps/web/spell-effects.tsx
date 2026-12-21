@@ -20,15 +20,31 @@ export function useRecipient(
   rank: number,
   variant?: string,
   canCounteract = true,
+  counter?: { outcome?: string; choose: (dc?: number, rank?: number) => void },
 ) {
   const key = name.toLowerCase().trim();
   const [choice, choose] = useState("");
   const [replace, setReplace] = useState(false);
-  const options = spellChoices(s, key, rank, canCounteract);
+  const [pause, setPause] = useState(false);
+  const options = spellChoices(s, key, rank, canCounteract || !!counter);
+  const suppress = counter
+    ? !!counter.outcome?.startsWith("Suppressed")
+    : pause;
   const selected = options.some((x) => x.value === choice) ? choice : "";
   const buff = spellBuff(s, name, rank, variant);
   const hp = buff ? spellTemp(key, rank) : 0;
-  const ops = applySpell(s, name, rank, variant, selected, replace);
+  const target = options.find((x) => x.value === selected);
+  const condition = target?.op.kind === "counteractCondition";
+  const ops = applySpell(s, name, rank, variant, selected, replace)
+    .filter(
+      (x) => canCounteract || (suppress && x.kind === "counteractCondition"),
+    )
+    .map(
+      (x): Op =>
+        x.kind === "counteractCondition" && suppress
+          ? { ...x, suppress: true }
+          : x,
+    );
   const receiving = ops.some((x) => x.kind === "temp");
   const current = currentForm(s);
   const note = ops.flatMap((x) =>
@@ -47,15 +63,46 @@ export function useRecipient(
           {key === "divine inspiration"
             ? "Restore a spell or slot"
             : "Spell target on this sheet"}
-          <Select value={selected} onChange={(e) => choose(e.target.value)}>
+          <Select
+            value={selected}
+            onChange={(e) => {
+              choose(e.target.value);
+              setPause(false);
+              const option = options.find((x) => x.value === e.target.value);
+              counter?.choose(option?.dc, option?.rank);
+            }}
+          >
             <option value="">No selection</option>
             {options.map((x) => (
               <option key={x.value} value={x.value}>
-                {x.label}
+                {counter || x.op.kind === "counteractCondition"
+                  ? x.label.replace(" · confirmed counteracted", "")
+                  : x.label}
               </option>
             ))}
           </Select>
         </label>
+      )}
+      {condition && !counter && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={pause}
+            onChange={(e) => setPause(e.target.checked)}
+          />
+          The caster suppressed the effect for one round
+        </label>
+      )}
+      {target && (condition || counter) && (
+        <small>
+          {counter && !counter.outcome
+            ? "Roll to find out whether you can remove this effect."
+            : !ops.length
+              ? "No effect removed."
+              : suppress
+                ? "Pause this source and its duration for 1 round."
+                : "Remove this source and its linked effects on confirmation."}
+        </small>
       )}
       {note.length > 0 && <small>{note.join(" · ")}</small>}
       {hp > 0 && (

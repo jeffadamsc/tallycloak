@@ -137,3 +137,12 @@ test("Dual-class spell attribution follows curriculum, ranked pools and class gr
   assert.ok(suggestMagic(later, s).every((g) => g.rank <= 1));
   assert.equal(s.build.role, "Bard");
 });
+
+test("Wizard recommendations skip a cantrip curriculum when every option is already learned as a class cantrip", () => {
+  const s = wizard();
+  for (const label of ["Shield", "Telekinetic Projectile"])
+    s.spells.push({ label, rank: 0, source: "Wizard", cost: null });
+  const plan = suggestMagic(s);
+  assert.ok(!plan.some((x) => x.rank === 0 && x.mode === "curriculum"));
+  assert.ok(plan.some((x) => x.rank === 1 && x.mode === "curriculum"));
+});

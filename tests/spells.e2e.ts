@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./browser.ts";
+import { test, expect, reload, type Page } from "./browser.ts";
 import {
   assemble,
   recommend,
@@ -93,7 +93,7 @@ test("Dual-class daily preparation and signature casting keep separate pools thr
     .click();
   await expect(dialog).toContainText("Bard · Rank 2");
   await confirm();
-  await page.reload();
+  await reload(page);
   await click("Spells");
   await expect(bardTwo).toContainText(before - 1 + " / ");
   await expect(wizardTwo).toHaveText(wizardBefore);
@@ -122,4 +122,60 @@ test("Psychic amps consume Focus Points until empty, undo restores the choice", 
   await expect(amp).toBeDisabled();
   await click("Undo");
   await expect(amp).toBeEnabled();
+});
+
+test("Encounter casting changes a signature spell rank and spends the selected class slot", async ({
+  page,
+}) => {
+  const { click, button, confirm, dialog } = await openCaster(page, "Bard");
+  await click("Build");
+  await expect(page.locator("main")).toContainText(
+    /Wizard · Class DC \d+ · Spell attack \+\d+ · Spell DC \d+/,
+  );
+  await click("Spells");
+  await click("Signature Soothe");
+  await confirm();
+  await click("Overview");
+  await click("Start encounter");
+  await confirm();
+  await click("Spells");
+  const pick = page.getByLabel("Cast rank for Soothe");
+  const slot = button("Add spell to Bard · Rank 2");
+  const before = Number((await slot.innerText()).match(/(\d+) \/ /)![1]);
+  await page
+    .locator(".spellentry")
+    .filter({ has: pick })
+    .getByRole("button", { name: "Cast", exact: true })
+    .click();
+  const rank = dialog.getByRole("combobox", { name: "Cast rank", exact: true });
+  await expect(rank).toHaveValue("1");
+  await rank.selectOption("2");
+  await expect(dialog).toContainText("Bard · Rank 2");
+  await click("Review");
+  await expect(dialog).toContainText("Bard · Rank 2");
+  await confirm();
+  await expect(slot).toContainText(before - 1 + " / ");
+  await click("Undo");
+  await expect(slot).toContainText(before + " / ");
+});
+test("Encounter amp selection previews the Focus Point cost and cancels without spending it", async ({
+  page,
+}) => {
+  const { click, confirm, dialog } = await openCaster(page, "Psychic");
+  await click("Overview");
+  await click("Start encounter");
+  await confirm();
+  await click("Spells");
+  const amp = page.getByRole("button", { name: "Amp · 1 Focus" }).first();
+  await amp.click();
+  const choice = dialog.getByLabel("Amp · spend 1 Focus Point");
+  await expect(choice).toBeChecked();
+  await choice.uncheck();
+  await expect(choice).not.toBeChecked();
+  await choice.check();
+  await expect(dialog).toContainText("Focus Points");
+  await click("Cancel");
+  await expect(amp).toBeEnabled();
+  await click("Overview");
+  await expect(page.locator(".turnbar")).toContainText("3 left");
 });

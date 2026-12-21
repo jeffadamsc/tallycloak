@@ -406,3 +406,50 @@ test("Warpriest casting advances at levels 11 and 19, and Dawnsilver reduces an 
   assert.equal(levelStats(pc, p, 1).Speed, 0);
   assert.equal(levelStats(pc, p, 1).maxHP, p.hpPerLevel + p.attributes.Con);
 });
+
+test("A reviewed high-level import accepts the apex adjustment and offers its Lore check before adoption", async () => {
+  const { checks } = await import("../packages/domain/play.ts");
+  const { propose } = await import("../packages/domain/planner.ts");
+  const { sample } = await import("../packages/test-fixtures/sample.ts");
+  const candidate = {
+    attributes: { Str: 6, Dex: 3, Con: 2, Int: 0, Wis: 2, Cha: 1 },
+    key: "Str" as const,
+    partial: [],
+    background: "Scout",
+    heritage: "Woodland Elf",
+    path: "Precision",
+    classSkill: "Survival",
+    hpPerLevel: 10,
+    skills: { "Forest Lore": 3 },
+    feats: [],
+  };
+  const s = { ...sample, build: { ...sample.build, level: 17 }, candidate };
+  assert.ok(checks(s).includes("Forest Lore"));
+  const t = act(s, [
+    { kind: "foundation", data: candidate, reviewed: true },
+  ]).state;
+  assert.equal(t.progress?.attributes.Str, 6);
+  assert.equal(propose(t).features, undefined);
+  assert.throws(
+    () =>
+      act({ ...s, build: { ...s.build, level: 16 } }, [
+        { kind: "foundation", data: candidate, reviewed: true },
+      ]),
+    /modifiers/,
+  );
+});
+
+test("Unavailable supplemental classes do not add training to a draft", async () => {
+  const { trainingCount, startingMods } =
+    await import("../packages/domain/builder.ts");
+  const missing = {
+    ...fighter,
+    role: "Missing supplement",
+    heritage: "Versatile Human",
+    choices: {},
+  };
+  assert.equal(
+    trainingCount(missing),
+    1 + Math.max(0, startingMods(missing).Int),
+  );
+});

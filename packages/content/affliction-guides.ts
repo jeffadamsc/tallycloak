@@ -25,7 +25,10 @@ export type AfflictionGuide = {
   traits: string;
 };
 export const afflictionGuides = new Map<number, AfflictionGuide>();
-export function sourceFor(g: AfflictionGuide): AfflictionSource {
+export function sourceFor(
+  g: AfflictionGuide,
+  dc: number | null = null,
+): AfflictionSource {
   return {
     label: g.name,
     profile: g.id,
@@ -33,7 +36,7 @@ export function sourceFor(g: AfflictionGuide): AfflictionSource {
     save: [37, 115, 116, 117, 118, 120, 122, 127, 129, 130].includes(g.id)
       ? "Will"
       : "Fortitude",
-    dc: g.dc,
+    dc: g.dc ?? dc,
     maxStage: g.stages.length,
     virulent: [32, 36, 38, 39, 3325, 3338, 3348].includes(g.id),
   };
@@ -74,7 +77,14 @@ function register(
   stages: Stage[],
   traits = "",
 ) {
-  const path = id < 100 ? "Diseases" : id < 200 ? "Curses" : "Equipment";
+  const path =
+    id < 100
+      ? "Diseases"
+      : id < 200
+        ? "Curses"
+        : id === 1684
+          ? "Spells"
+          : "Equipment";
   if (id >= 3322) {
     const method = [3322, 3323, 3331, 3332, 3337, 3338, 3344, 3349].includes(id)
       ? "ingested"
@@ -126,6 +136,18 @@ function poison(
 const severity = (name: string, ...values: number[]) =>
   values.map((n) => (n ? { [name]: n } : {}));
 const sixMinutes = 6 * minute;
+// Player Core p. 358. The spell has its own progression and DC, distinct from the alchemical item.
+register(
+  1684,
+  "Spider Sting venom",
+  null,
+  0,
+  4 * round,
+  [1, 2].map((Enfeebled) =>
+    stage(round, { Enfeebled }, undefined, undefined, "1d4"),
+  ),
+  "magical",
+);
 poison(
   3322,
   "Arsenic",

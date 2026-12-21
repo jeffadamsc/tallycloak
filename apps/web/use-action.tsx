@@ -57,10 +57,13 @@ import {
   spellFactor,
   selfEffect,
   outcomeEffect,
+  escapeTargets,
+  escapeChecks,
   medicineDice,
 } from "../../packages/domain/play.ts";
 import { canAmp, castCost } from "../../packages/domain/spells.ts";
 import { staffOptions, staffSlots } from "../../packages/domain/staves.ts";
+import { validSkill } from "../../packages/domain/progression.ts";
 import { strikes } from "../../packages/domain/strikes.ts";
 import { active, actionCost, unavailable } from "../../packages/domain/turn.ts";
 import {
@@ -792,10 +795,13 @@ function ResolveForm({
   const counteract =
     rank && !strike ? counteractGuide(spellName, rank) : undefined;
   const [targetRank, setTargetRank] = useState("");
+  const escapeOptions = name === "Escape" ? escapeChecks(s) : undefined;
   const [check, select] = useState(
-    counteract
-      ? "Counteract"
-      : (action?.check ??
+    escapeOptions
+      ? escapeOptions[0]
+      : counteract
+        ? "Counteract"
+        : (action?.check ??
           (!strike && guide?.defense === "AC"
             ? "Spell attack"
             : name === "Strike"
@@ -815,10 +821,9 @@ function ResolveForm({
   const [trigger, setTrigger] = useState("");
   const [readyAction, setReadyAction] = useState("");
   const ready = name === "Ready" && !!action;
-  const restraints = ["Grabbed", "Restrained", "Immobilized"].filter((label) =>
-    active(s, label),
-  );
-  const [restraint, chooseRestraint] = useState(restraints[0]);
+  const restraints = name === "Escape" ? escapeTargets(s) : [];
+  const [restraint, chooseRestraint] = useState(restraints[0]?.key);
+  const escaping = restraints.find((x) => x.key === restraint);
   const [gm, sendToGM] = useState(!!action?.secret);
   const [manualAttack, setManualAttack] = useState(false);
   const [pool, spend] = useState("");
@@ -931,13 +936,17 @@ function ResolveForm({
         (name === "Legendary Negotiation" || name === "Legendary Negotiator"
           ? 5
           : 0);
-  const sickeningSource =
+  const nausea =
     name === "Retch" || name === "Shake It Off"
-      ? active(s, "Sickened")?.origin
-      : undefined;
-  const sourceDC = sickeningSource
-    ? s.afflictions?.find((a) => a.label === sickeningSource)?.dc
-    : undefined;
+      ? s.effects.filter((e) => e.label === "Sickened")
+      : [];
+  const [sickeningSource, pickCause] = useState(
+    active(s, "Sickened")?.origin ?? "",
+  );
+  const recoveryDC = (source: string) =>
+    nausea.find((e) => (e.origin ?? "") === source)?.sourceDC ??
+    s.afflictions?.find((a) => a.label === source)?.dc;
+  const sourceDC = nausea.length ? recoveryDC(sickeningSource) : escaping?.dc;
   const roll = useD20(
     mod,
     name === "Recovery check"
@@ -949,7 +958,11 @@ function ResolveForm({
           : "",
     check,
     gm || strike || rank ? undefined : check,
-    check === "Spell attack" && !strike ? 0 : undefined,
+    !strike &&
+      (check === "Spell attack" ||
+        (isAttack && !validSkill(check) && name !== "Escape"))
+      ? 0
+      : undefined,
   );
   const visibility = useVisibility(
     !strike && check === "Spell attack",
@@ -973,15 +986,30 @@ function ResolveForm({
         ? (featOutcome(s, name, grade) ??
           actionOutcome(name, grade, currentSkillRank(s, check)))
         : undefined;
+  const conditionSpell =
+    spellName === "sound body" || spellName === "clear mind";
   const recipient = useRecipient(
     s,
     guide && !strike ? spellName : "",
     rank ?? 0,
     variant,
     !counteract ||
-      !grade ||
-      !targetRank ||
-      !!outcome?.startsWith("Counteracted"),
+      (conditionSpell
+        ? !!grade &&
+          grade !== "Critical failure" &&
+          (!targetRank || !!outcome?.startsWith("Counteracted"))
+        : !grade || !targetRank || !!outcome?.startsWith("Counteracted")),
+    conditionSpell
+      ? {
+          outcome,
+          choose: (dc, rank) => {
+            roll.setDC(String(dc ?? ""));
+            setTargetRank(String(rank ?? ""));
+            roll.changeFace("");
+            apply(true);
+          },
+        }
+      : undefined,
   );
   const [fortitude, setFortitude] = useState<Degree | "">("");
   const followUp =
@@ -1040,6 +1068,8 @@ function ResolveForm({
             ? followUp.damage
             : outcomeDamage(guide, grade)) ||
           (name === "Trip" && grade === "Critical success" ? "1d6" : "");
+  const sting = !!guide && spellName === "spider sting" && !spellFailed;
+  const piercing = useDice(sting ? "1d4" : "");
   const dice = useDice(preset);
   const cataclysm = useCataclysm(variant, factor, !!active(s, "Fiery Body"));
   const cat = !!guide && spellName === "cataclysm" && !!factor;
@@ -1079,7 +1109,14 @@ function ResolveForm({
     !!rest || (!!healFormula && !!dice.value && dice.value.total > 0);
   const buff =
     protection?.effect ||
-    (action && outcomeEffect(s, name, grade, restraint)) ||
+    (action &&
+      outcomeEffect(
+        s,
+        name,
+        grade,
+        restraint,
+        nausea.length ? sickeningSource : undefined,
+      )) ||
     mishap ||
     (guide
       ? recipient.buff
@@ -1123,6 +1160,7 @@ function ResolveForm({
       : "");
   const usesTrigger = ready || (timing === "Triggered free" && !action?.timing);
   const hiddenCheck = gm && action?.secret && !!check;
+  const secretOmen = hiddenCheck && validSkill(check) && active(s, "Ill Omen");
   const trained = !!(check && currentSkillRank(s, check));
   const requiredRank = medicine
     ? (({ 20: 2, 30: 3, 40: 4 } as Record<number, number>)[+roll.dc] ?? 1)
@@ -1184,7 +1222,7 @@ function ResolveForm({
         select(x);
         roll.changeFace("");
       }}
-      choices={name === "Treat Wounds" ? ["Medicine", "Nature"] : undefined}
+      choices={name === "Treat Wounds" ? ["Medicine", "Nature"] : escapeOptions}
       optional={!action?.check}
       magic={!!rank}
     />
@@ -1297,9 +1335,11 @@ function ResolveForm({
         if (!disrupted && !visibility.failed) {
           if (strike) ops.push(...strike.ops(0, ""));
           if (check && !hiddenCheck) ops.push(roll.op(check));
+          if (secretOmen) ops.push({ kind: "secretSkill", label: check });
           if (dayRest) ops.push({ kind: "longTermRest" });
           else if (timed && +minutes > 0)
             ops.push({ kind: "advance", seconds: 60 * Number(minutes) });
+          if (sting) ops.push(...piercing.ops("Spider Sting · piercing"));
           if (factor && !hiddenCheck)
             ops.push(
               ...dice.ops(
@@ -1315,6 +1355,7 @@ function ResolveForm({
             );
           if (cat && cataclysm.complete) ops.push(...cataclysm.ops);
           if (self && guide && !mishap) ops.push(...recipient.ops);
+          else if (self && escaping && canBuff) ops.push(...escaping.removes);
           else if (self && canBuff && buff) {
             const old = active(s, buff.label);
             if (
@@ -1518,17 +1559,55 @@ function ResolveForm({
           </small>
         </label>
       )}
+      {nausea.length > 1 && (
+        <label>
+          Source of Sickened
+          <Select
+            value={sickeningSource}
+            onChange={(e) => {
+              const source = e.target.value;
+              pickCause(source);
+              roll.setDC(String(recoveryDC(source) ?? ""));
+              roll.changeFace("");
+            }}
+          >
+            {nausea.map((x) => (
+              <option key={x.origin ?? ""} value={x.origin ?? ""}>
+                {x.origin ?? "Unspecified"} · Sickened {x.value}
+              </option>
+            ))}
+          </Select>
+        </label>
+      )}
       {name === "Escape" && restraints.length > 0 && (
         <label>
           Restraint to remove on success
           <Select
             value={restraint}
-            onChange={(e) => chooseRestraint(e.target.value)}
+            onChange={(e) => {
+              chooseRestraint(e.target.value);
+              roll.setDC(
+                String(
+                  restraints.find((x) => x.key === e.target.value)?.dc ?? "",
+                ),
+              );
+              roll.changeFace("");
+            }}
           >
             {restraints.map((x) => (
-              <option key={x}>{x}</option>
+              <option key={x.key} value={x.key}>
+                {x.label}
+              </option>
             ))}
           </Select>
+          {escaping && (
+            <small>
+              Success ends {escaping.removes.map((x) => x.label).join(" and ")}.
+              {escaping.label === "Tangle Vine" &&
+                !escaping.dc &&
+                " Use the caster’s spell DC."}
+            </small>
+          )}
         </label>
       )}
       {blockTraining && (
@@ -1752,6 +1831,11 @@ function ResolveForm({
           )}
           {addRoll && custom && !strike && !save && chooseCheck}
           {skillChoice && !custom && chooseCheck}
+          {secretOmen && (
+            <small>
+              Ill Omen · tell the GM to roll twice and keep the lower die.
+            </small>
+          )}
           {action?.secret && check && (
             <label className="row">
               <input
@@ -1779,6 +1863,7 @@ function ResolveForm({
                 Attack trait · apply multiple attack penalty
               </label>
             )}
+          {conditionSpell && recipient.controls}
           {check && !hiddenCheck && (
             <D20
               title={check}
@@ -1850,8 +1935,16 @@ function ResolveForm({
             </label>
           )}
           {outcome && <b className="outcome">{outcome}</b>}
+          {sting && (
+            <Dice
+              dice={piercing}
+              preset
+              title="Sting on touch · piercing"
+              factor={1}
+            />
+          )}
           {factor === 0 ? (
-            <b>No damage.</b>
+            <b>{sting ? "No poison damage." : "No damage."}</b>
           ) : preset &&
             (!check || (check === "Spell attack" ? roll.grade : roll.ready)) &&
             (!strike || strike.grade) &&
@@ -1891,6 +1984,7 @@ function ResolveForm({
             </small>
           )}
           {!medicine &&
+            !conditionSpell &&
             (healFormula || canBuff || recipient.available || harm || rest) && (
               <label className="row">
                 <input
@@ -1903,7 +1997,9 @@ function ResolveForm({
                   ? " · " +
                     (buff.value
                       ? conditionTitle(buff.label, buff.value, !!buff.seconds)
-                      : "Remove " + buff.label)
+                      : "Remove " +
+                        (escaping?.removes.map((x) => x.label).join(" and ") ??
+                          buff.label))
                   : ""}
                 {canHeal
                   ? " · HP " +
@@ -1915,7 +2011,7 @@ function ResolveForm({
                     : ""}
               </label>
             )}
-          {self && guide && recipient.controls}
+          {self && guide && !conditionSpell && recipient.controls}
           {personalHealing && (
             <label className="row">
               <input

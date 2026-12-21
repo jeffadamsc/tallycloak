@@ -1,3 +1,4 @@
+import { Select } from "./dropdown.tsx";
 import { useState } from "react";
 import { timeText } from "../../packages/domain/model.ts";
 import { staffOptions, staffSlots } from "../../packages/domain/staves.ts";
@@ -50,7 +51,7 @@ function Preparation({
       {!!choices.length && (
         <label>
           Extra charges
-          <select
+          <Select
             name="chargeChoice"
             value={source}
             onChange={(e) => choose(e.target.value)}
@@ -61,7 +62,7 @@ function Preparation({
                 {option.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       )}
       {selection && (
@@ -103,7 +104,7 @@ export function DailyStaff() {
     <>
       <label>
         Prepare one staff
-        <select
+        <Select
           name="staff"
           value={key}
           onChange={(e) => choose(e.target.value)}
@@ -114,7 +115,7 @@ export function DailyStaff() {
               {x.label}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {key !== "" && <Preparation key={key} index={Number(key)} daily />}
     </>
@@ -153,7 +154,7 @@ export function Staff({ index }: { index: number }) {
           <>
             <label>
               Staff spell
-              <select
+              <Select
                 value={spell}
                 onChange={(e) => {
                   choose(Number(e.target.value));
@@ -165,12 +166,12 @@ export function Staff({ index }: { index: number }) {
                     {x.label} · {x.rank ? "Rank " + x.rank : "Cantrip"}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             {!!slots.length && (
               <label>
                 Payment
-                <select
+                <Select
                   value={slot ?? ""}
                   onChange={(e) => pay(e.target.value)}
                 >
@@ -180,7 +181,7 @@ export function Staff({ index }: { index: number }) {
                       {x.pool.label} + 1 charge
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             )}
             <small>

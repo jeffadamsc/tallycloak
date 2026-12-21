@@ -225,7 +225,7 @@ export function strikes(s: State, hunted = false) {
         undefined,
         p.origin?.automaticBonus ? 0 : levelOf("Weapon potency"),
       ).total;
-    const attr =
+    const attr: Attribute =
       w.ranged || (w.finesse && ability("Dex") > ability("Str"))
         ? "Dex"
         : "Str";
@@ -291,38 +291,45 @@ export function strikes(s: State, hunted = false) {
       specialization(role),
       second ? specialization(second.role) : 0,
     );
-    const rider = hasClass(s, "Gunslinger")
-      ? w.group === "Crossbow"
-        ? " + 2 precision"
-        : w.group === "Firearm" && key !== "Air repeater"
-          ? " + 1d4 precision"
-          : ""
-      : role === "Exemplar" && spec
-        ? " + " + spec + " spirit"
-        : "";
-    const damageBonus =
-      (role === "Exemplar" ? 0 : spec) +
-      (dmgAttr
-        ? thief
-          ? stats.Dex + penalties(s, "Dex", "damage").total
-          : strength + penalties(s, "Str", "damage").total
-        : (w.propulsive ? Math.min(strength, Math.floor(strength / 2)) : 0) +
-          penalties(s, w.propulsive ? "Str" : "Dex", "damage").total);
+    const damageAttr = thief ? "Dex" : dmgAttr || w.propulsive ? "Str" : "Dex";
+    const damageMods = penalties(s, damageAttr, "damage");
+    const attackMods = penalties(
+      s,
+      attr,
+      "attack",
+      undefined,
+      p.origin?.automaticBonus ? 0 : levelOf("Weapon potency"),
+    );
+    const abilityDamage = dmgAttr
+      ? stats[damageAttr]
+      : w.propulsive
+        ? Math.min(strength, Math.floor(strength / 2))
+        : 0;
+    const damageBase = (role === "Exemplar" ? 0 : spec) + abilityDamage;
+    const damageBonus = damageBase + damageMods.total;
     const die = fist && hasClass(s, "Monk") ? 6 : w.die;
-    const damage =
-      String(1 + levelOf("Striking")) +
-      "d" +
-      die +
-      (damageBonus === 0
-        ? ""
-        : (damageBonus > 0 ? " + " : " − ") + Math.abs(damageBonus)) +
-      " " +
-      w.type +
-      rider +
-      Object.entries(elements)
-        .filter(([family]) => levelOf(family))
-        .map(([, damage]) => " + 1d6 " + damage)
-        .join("");
+    const dice = 1 + levelOf("Striking");
+    const components = [
+      {
+        amount:
+          dice +
+          "d" +
+          die +
+          (damageBonus === 0
+            ? ""
+            : (damageBonus > 0 ? " + " : " − ") + Math.abs(damageBonus)),
+        type: w.type,
+      },
+    ];
+    if (hasClass(s, "Gunslinger")) {
+      if (w.group === "Crossbow")
+        components.push({ amount: "2", type: "precision" });
+      if (w.group === "Firearm" && key !== "Air repeater")
+        components.push({ amount: "1d4", type: "precision" });
+    } else if (role === "Exemplar" && spec)
+      components.push({ amount: String(spec), type: "spirit" });
+    for (const [family, type] of Object.entries(elements))
+      if (levelOf(family)) components.push({ amount: "1d6", type });
     return [
       {
         name: item.label,
@@ -340,7 +347,21 @@ export function strikes(s: State, hunted = false) {
               )[w.group],
         attr,
         rank,
-        damage,
+        damage: components.map((x) => x.amount + " " + x.type).join(" + "),
+        damageTypes: components.map((x) => x.type).join(" + "),
+        // All four catalog bows have deadly d10. Greater and major striking
+        // increase its dice count. This damage is added after doubling.
+        deadly: w.group === "Bow" ? Math.max(1, dice - 1) + "d10" : undefined,
+        formula: components.map((x) => x.amount).join(" + "),
+        dice,
+        itemIndex: "category" in item ? s.items.indexOf(item) : undefined,
+        ranged: w.ranged,
+        weapon: !fist && key !== "Horns",
+        trained,
+        potency: levelOf("Weapon potency"),
+        attackMods,
+        damageMods,
+        damageBase,
         attacks: [bonus, bonus - map, bonus - map * 2],
       },
     ];

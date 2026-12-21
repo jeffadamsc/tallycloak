@@ -1,3 +1,4 @@
+import { Select, SuggestInput } from "./dropdown.tsx";
 import { OtherClassStats } from "./spells.tsx";
 import { variantList } from "../../packages/domain/variants.ts";
 import { fields, titles, sheetProfile } from "../../packages/domain/profile.ts";
@@ -19,11 +20,7 @@ import {
 } from "../../packages/domain/builder.ts";
 import { initial, type Foundation } from "../../packages/domain/progression.ts";
 import { plus } from "../../packages/domain/model.ts";
-import {
-  penalties,
-  skillCheck,
-  defenses,
-} from "../../packages/domain/engine.ts";
+import { skillCheck, defenses } from "../../packages/domain/engine.ts";
 import {
   Button,
   Card,
@@ -131,25 +128,20 @@ function Setup() {
         />
         <label>
           {c?.sub || "Class path"}
-          <input
+          <SuggestInput
             name="path"
-            list="class-paths"
+            choices={
+              Object.hasOwn(paths, s.build.role) ? paths[s.build.role] : []
+            }
             required={!!c?.sub}
             value={path}
-            onChange={(e) => choosePath(e.target.value)}
+            onValue={choosePath}
             maxLength={140}
           />
         </label>
-        <datalist id="class-paths">
-          {(Object.hasOwn(paths, s.build.role) ? paths[s.build.role] : []).map(
-            (x) => (
-              <option key={x} value={x} />
-            ),
-          )}
-        </datalist>
         <label>
           Key attribute
-          <select
+          <Select
             name="key"
             key={allowed.join()}
             defaultValue={f && allowed.includes(f.key) ? f.key : allowed[0]}
@@ -157,7 +149,7 @@ function Setup() {
             {allowed.map((k) => (
               <option key={k}>{k}</option>
             ))}
-          </select>
+          </Select>
         </label>
         {!c && (
           <Num
@@ -171,7 +163,7 @@ function Setup() {
         {["Swashbuckler", "Investigator"].includes(s.build.role) && (
           <label>
             Style or methodology skill
-            <select
+            <Select
               name="classSkill"
               defaultValue={f?.classSkill || ""}
               required
@@ -180,7 +172,7 @@ function Setup() {
               {basics.map((k) => (
                 <option key={k}>{k}</option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
       </div>
@@ -225,7 +217,7 @@ function Setup() {
           {keys.map((k) => (
             <label key={k}>
               {k}
-              <select
+              <Select
                 value={skills[k] ?? 0}
                 onChange={(e) => assign({ ...skills, [k]: +e.target.value })}
               >
@@ -234,7 +226,7 @@ function Setup() {
                     {r}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           ))}
         </div>
@@ -242,13 +234,13 @@ function Setup() {
       {heritage === "Skilled Human" && s.build.level < 5 && (
         <label>
           Skilled Human training
-          <select name="heritageSkill" required>
+          <Select name="heritageSkill" required>
             {keys
               .filter((k) => skills[k] > 0)
               .map((k) => (
                 <option key={k}>{k}</option>
               ))}
-          </select>
+          </Select>
         </label>
       )}
       {s.build.role === "Monk" && (
@@ -258,12 +250,12 @@ function Setup() {
             .map((n) => (
               <label key={n}>
                 Path at level {n}
-                <select name="pathChoice" required defaultValue="">
+                <Select name="pathChoice" required defaultValue="">
                   <option value="">Choose…</option>
                   <option>Fortitude</option>
                   <option>Reflex</option>
                   <option>Will</option>
-                </select>
+                </Select>
               </label>
             ))}
         </div>
@@ -319,12 +311,6 @@ export function BuildPage() {
         b.level,
       )
     : null;
-  const spellAttr = b.role === "Magus" ? "Int" : visible?.key;
-  const spellPenalty = spellAttr
-    ? penalties(s, spellAttr, "Spell attacks").total
-    : 0;
-  const dcPenalty = spellAttr ? penalties(s, spellAttr, "Spell DC").total : 0;
-  const penalty = visible ? penalties(s, visible.key, "Class DC").total : 0;
   const missingPack = missingProfile(p?.origin);
   const canEdit =
     !missingPack &&
@@ -401,6 +387,26 @@ export function BuildPage() {
             advancing.
           </small>
         )}
+        <div className="wrap baseline">
+          <b>Base statistics</b>
+          <span>Max HP {b.maxHP}</span>
+          <span>AC {b.AC ?? "—"}</span>
+          <span>Speed {b.Speed === null ? "—" : b.Speed + " ft"}</span>
+          {p?.source !== "guided" &&
+            (["Fortitude", "Reflex", "Will", "Perception"] as const).map(
+              (key) => (
+                <span key={key}>
+                  {key} {b[key] === null ? "—" : plus(b[key])}
+                </span>
+              ),
+            )}
+          <Button
+            icon="edit"
+            text="Edit baseline"
+            className="link"
+            click={() => open("Edit character")}
+          />
+        </div>
         <Modifiers data={visible} missing={s.missingAttributes} />
         <AttributeSources s={s} />
         {variantList(p?.origin).length > 0 && (
@@ -419,13 +425,12 @@ export function BuildPage() {
                 onClick={() => open("Roll check", undefined, x.name)}
               >
                 <span>
-                  {x.name} <b>{x.total === null ? "—" : plus(x.total)}</b>
+                  {x.name} <b>{b[x.name] === null ? "—" : plus(b[x.name]!)}</b>
                 </span>
                 <small>
                   {ranks[x.rank]} {plus(x.proficiency)} · {x.attr}{" "}
                   {plus(x.ability)}
                   {x.adjustment ? " · Other " + plus(x.adjustment) : ""}
-                  {x.penalty ? " · Effects " + plus(x.penalty) : ""}
                 </small>
               </button>
             ))}
@@ -442,12 +447,12 @@ export function BuildPage() {
           {values && !s.missingAttributes?.length && (
             <>
               <span>
-                Class DC <b>{values.classDC + penalty}</b>
+                Class DC <b>{values.classDC}</b>
               </span>
               {!!classInfo(b.role)?.slots && (
                 <span>
-                  Spell attack <b>{plus(values.spell + spellPenalty)}</b> · DC{" "}
-                  <b>{values.dc + dcPenalty}</b>
+                  Spell attack <b>{plus(values.spell)}</b> · DC{" "}
+                  <b>{values.dc}</b>
                 </span>
               )}
             </>
@@ -455,7 +460,7 @@ export function BuildPage() {
           <Source role={b.role} />
           {p?.origin?.dual && (
             <>
-              <OtherClassStats s={s} />
+              <OtherClassStats s={{ ...s, effects: [] }} />
               <Source role={p.origin.dual.role} />
             </>
           )}
@@ -539,7 +544,7 @@ export function BuildPage() {
         <Card title="Skills" icon="star">
           <small>
             {p
-              ? "Choose a skill to roll. Check gear and situational modifiers."
+              ? "Base modifiers. Select a skill to roll with current gear and effects."
               : "Provisional training · confirm your profile to roll."}
           </small>
           <div className="checks">
@@ -567,7 +572,7 @@ export function BuildPage() {
                     {visible ? ranks[rank] : "Unknown"}
                     {p?.potency?.[k] && " · Potency +" + p.potency[k]}
                   </span>
-                  <b>{p ? plus(skillCheck(s, k)!.total) : "—"}</b>
+                  <b>{p ? plus(skillCheck(s, k)!.base) : "—"}</b>
                 </button>
               );
             })}

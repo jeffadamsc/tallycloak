@@ -595,7 +595,8 @@ export function trade(
     item.equipped = false;
     item.invested = false;
   }
-  if (o.kind === "use") warnings.push("Resolve item effects manually.");
+  if (o.kind === "use")
+    warnings.push("Check any additional item effects before confirming.");
   return (
     (o.kind === "use" ? "Used " : o.mode === "drop" ? "Removed " : "Sold ") +
     q +

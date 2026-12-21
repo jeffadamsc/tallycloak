@@ -19,16 +19,28 @@ Open http://127.0.0.1:4173/ using that exact address. Override the port with `PO
 
 1. Select **Characters → New character → Build character** to start at levels 1–20. Choose **Blank sheet** to enter existing totals or **Characters → Import JSON** for a Pathbuilder file or pasted export. Mira Ashfall is a level 5 sample with an editable history. Earlier example saves remain available.
 2. Review any unknown fields and enter confirmed totals from your sheet. Choose starting values or explicitly select full HP and resources. Each new import gets a separate save.
-3. Use **Damage**, **Heal** or **Temp HP** to review the resulting totals before applying. Damage means the final amount after mitigation. Click a saving throw or Perception to roll or enter a d20. AC and Speed open the baseline editor.
+3. Use **Overview** to play with current HP, defenses, attributes, conditions and resources. Choose **Build → Edit baseline** for permanent totals. Build also holds character creation, advancement and future plans.
 4. Click a resource name to edit its capacity or recovery policy. In **Spells → Add spell**, choose a rank to select its available pool. Check **Prepare one copy** for each daily preparation. Spontaneous casters can share a rank pool. Resolve eligibility and effects at the table.
 5. Click the clock for time and recovery. The clock never advances from real time. The app tracks individual timelines. Rest and daily preparations are separate actions.
 6. Use **Undo** and **Redo**, or ⌘/Ctrl Z and ⌘/Ctrl Shift Z outside inputs. A new action clears the redo branch. History retains prior events. A stale preview requires refreshing and reviewing again.
+
+## Playing from Overview
+
+- Search **Actions** by name or choose a filter. Select **Checks → Arcana** or click **Perception** to see the current modifier and its sources. Enter the d20 face or roll it in the app. Add a DC to see the degree of success. For **Roll dice**, damage and healing, enter a formula such as `2d6 + 1d4 + 3` or a physical total, then select **Roll** to include it in the record.
+- Use **Start encounter** to track actions, reactions and successive attacks. **Next turn** advances six game seconds, refreshes the turn and updates timed effects. **End encounter** returns to exploration. You can use the same tools without turn tracking.
+- Select a weapon. During an encounter the attack bonus already includes the current multiple attack penalty. Enter target AC if known, then roll or type the d20 face. If AC is private, tell the GM your total and select the result. A hit reveals the damage roll. Check **Roll details & adjustments** for the calculation and **Change ammunition** to change the source.
+- **Spells** shows prepared copies and remaining uses. For a spell such as **Fear**, ask the target for the displayed save against your spell DC and record the result. **Equipment** shows carried items, quantities, charges and refill rules. For a healing potion, roll the healing or enter a total and choose **Apply to me** to update HP with the inventory change.
+- Choose **Incoming effect** and type the name the GM announced. Listed spells start at their base rank, or rank 1 for a cantrip. Change the rank if heightened. **Fireball** selects your Reflex modifier. Enter the caster’s DC if known, roll and follow the damage prompt. If the GM keeps the DC private, report your total and select the result. **Fear** suggests conditions based on your Will save. For **Weapon attack**, enter the attacker’s total against your AC or select the GM’s result.
+- When **Spell use** appears, choose what happened. For example, change **Heal** to **Undead target** to see the Fortitude save and vitality damage. Use **Custom effect** for an unlisted hazard or spell, **Damage** for an already resolved amount and **Custom action** for a custom cost, resource, check, dice or notes.
+- **Review** shows rolls, costs and changes together. **Edit** returns to the inputs. **Confirm** saves the event, and **Undo** reverses it as a unit. Outgoing target effects are recorded in the log. Keep other creatures’ HP and conditions at the table.
+
+Use **Actions → Action type** to find single actions, activities, free actions, exploration and downtime. Choose **Reactions** for triggers. Ready records the action and trigger. Delay pauses the turn until you return. The [action audit](docs/action-audit.md) lists tested rules and manual rulings.
 
 ## Building and advancing
 
 Choose a class, ancestry and background from 29 classes, 16 ancestries and 55 backgrounds. Review the suggested boosts, skills and feats. Select a highlighted boost to move it within its column. Use **Starting level** to generate a plan, then open each level to override its suggestions. Select suggested gear or buy individual lots. At higher starting levels choose a budget and select permanent items by level. Wands and scrolls prompt for spells.
 
-Review the sheet and confirm creation. **Build → Edit build** revisits guided choices while keeping your current class, ancestry and level. Selecting **Edit** on a level opens it directly. Review any later levels flagged by the change. The Build page also explains the six modifiers, shows pending boosts, and lists skills, saves and Perception. Select a check to roll.
+Review the sheet and confirm creation. **Build → Edit build** revisits guided choices while keeping your current class, ancestry and level. Selecting **Edit** on a level opens it directly. Review any later levels flagged by the change. Build shows the six modifiers, pending boosts and baseline checks. Selecting a check opens a roll with current effects included.
 
 **Build → Edit details** records languages, senses, personal details, formulas and special abilities. Clear an override to restore its suggestion. **Overview → Roll initiative** starts with Perception and can use a different skill. Select **Show all** at the top of a long resource list for the full set.
 
@@ -52,7 +64,7 @@ For an existing character, select **Build → Set up leveling** and verify curre
 
 - Open **Inventory → Shop**. Filter by price affordability, category or level. Choose an item and expand **Customize gear** where available for material grades and runes. Select a price per lot, then review the cart. **Add item** supports custom purchases and loot.
 - **Adjust coins** tracks platinum, gold, silver and copper. Spending makes change automatically. Exchange keeps the same total value. Set balance replaces the wallet.
-- Select an item to edit value, Bulk, location or notes, split a stack, invest equipped gear, or buy a rune upgrade. Set its location to **Storage** to exclude its Bulk. **Sell** previews payment or lets you discard an item. **Use** spends one expendable unit. A recognized equipped weapon adds its attacks to Overview. Resolve item effects at the table.
+- Select an item to edit value, Bulk, location or notes, split a stack, invest equipped gear, or buy a rune upgrade. Set its location to **Storage** to exclude its Bulk. **Sell** previews payment or lets you discard an item. **Use** spends one expendable unit. A recognized equipped weapon adds its attacks to Overview. Use **Overview → Equipment** for guided activations. Resolve unlisted effects at the table.
 - To pack an item, open it and choose a container under **Container or location**. Review the capacity and Bulk on Inventory. A single item can track charges and optional daily refills. Wands track their own daily use.
 - Switch from **Characters**. Wallets, gear, XP and history stay with the selected character. Accounts and shared campaign views are [deferred](docs/roadmap.md).
 
@@ -81,6 +93,7 @@ The sheet and local reference search work offline. Source links require a connec
 | `npm run check` | Strict TypeScript and Prettier checks. |
 | `npm run format` | Apply Prettier. |
 | `npm test` | Run domain, importer, SQLite, HTTP handler and fake-provider tests. |
+| `node tools/audit-actions.mjs` | Check action timing, class progressions, feats, conditions, spell routing and item use. |
 | `npm run coverage` | Check catalog paging, starting attributes, builds through level 20, equipment and spell defaults in memory. |
 | `npm run compare -- backup.json pathbuilder.json` | Read two local files and list supported field differences. |
 | `npm run test:ui` | Test the built React bundle against isolated in-memory rosters using jsdom. |

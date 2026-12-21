@@ -97,15 +97,21 @@ export const conditions = new Map<string, string>([
 export const activities = new Map<string, string>([
   ["Aid", "Reaction · Check preparation and the ally’s triggering check."],
   ["Crawl", "1 action · Move while prone."],
-  ["Delay", "Free action · Arrange a later place in initiative."],
+  [
+    "Delay",
+    "Free action · At turn start, pause your turn. Return at the end of another creature’s turn. Resolve ongoing effects now.",
+  ],
   ["Drop Prone", "1 action · Apply prone until you Stand."],
   [
     "Escape",
-    "1 action · Choose an eligible check and include the multiple attack penalty.",
+    "1 action · Use Athletics, Acrobatics or an unarmed attack against the restraint DC. Apply your multiple attack penalty.",
   ],
   ["Interact", "1 action · Draw, retrieve or manipulate an object."],
   ["Leap", "1 action · Check the distance against current Speed."],
-  ["Ready", "2 actions · Choose an action and a trigger for your reaction."],
+  [
+    "Ready",
+    "2 actions · Choose a single action or untriggered free action and its trigger. End your turn. Use your reaction before your next turn to carry it out.",
+  ],
   ["Release", "Free action · Let go of a held object."],
   ["Seek", "1 action · Choose a search area for a secret Perception check."],
   [

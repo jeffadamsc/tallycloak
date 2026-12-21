@@ -1,0 +1,170 @@
+import type { Timing } from "../content/action-rules.ts";
+import type { Op, State } from "./model.ts";
+import type { Diff } from "./market.ts";
+
+export function active(s: State, label: string) {
+  return s.effects.find((x) => x.label.toLowerCase() === label.toLowerCase());
+}
+export function costText(cost: number) {
+  return cost === -1
+    ? "Reaction"
+    : cost === 0
+      ? "Free"
+      : cost === 1
+        ? "1 action"
+        : cost + " actions";
+}
+export function actionCost(cost: number, timing?: Timing, minutes?: number) {
+  if (!timing) return costText(cost);
+  if (!minutes) return timing;
+  const duration = minutes % 60 ? minutes + " min" : minutes / 60 + " h";
+  return timing + " · " + duration;
+}
+function canUseHaste(label: string) {
+  return label === "Strike" || label === "Stride";
+}
+function flourish(label: string) {
+  return ["Hunted Shot", "Flurry of Blows", "Sudden Charge"].includes(label);
+}
+export function unavailable(
+  s: State,
+  cost: number,
+  label = "",
+  timing?: Timing,
+) {
+  const t = s.turn;
+  if (timing === "Automatic") return "";
+  if (s.build.edition === "Remaster") {
+    const disabled = ["Stunned", "Unconscious", "Dying", "Petrified"].find(
+      (x) => active(s, x),
+    );
+    if (disabled) return disabled + " · cannot act";
+    if (cost === -1 && active(s, "Confused")) return "Confused · no reactions";
+  }
+  if (label === "Spellstrike" && active(s, "Spellstrike expended"))
+    return "Recharge Spellstrike";
+  if (label === "Recharge Spellstrike" && !active(s, "Spellstrike expended"))
+    return "Already charged";
+  if (!t) return "";
+  if (timing === "Exploration" || timing === "Downtime")
+    return "End the encounter first";
+  if (t.delayed && label !== "Return from Delay")
+    return "Return from Delay first";
+  if (t.ended && cost !== -1 && timing !== "Triggered free")
+    return "Turn ended by Ready";
+  if (label === "Delay" && t.begun) return "Delay only at turn start";
+  if (label === "Return from Delay" && !t.delayed) return "No delayed turn";
+  if (label === "Escape" && t.escapeFailed) return "Escape again next turn";
+  if (flourish(label) && t.flourish) return "Flourish already used";
+  if (cost === -1 && !t.reaction) return "Reaction spent";
+  if (cost > t.actions) return "Not enough actions";
+  if (t.haste && cost > 0 && cost === t.actions && !canUseHaste(label))
+    return "Save one action for Strike or Stride";
+  return "";
+}
+export function startTurn(s: State, diff: Diff, warnings: string[]) {
+  const before = s.turn;
+  const remaster = s.build.edition === "Remaster";
+  const slowed = remaster ? (active(s, "Slowed")?.value ?? 0) : 0;
+  const stunned = remaster && active(s, "Stunned");
+  const source = active(s, "Haste");
+  const haste =
+    remaster &&
+    source &&
+    (!source.until || source.until > s.time + (before ? 6 : 0));
+  const quickened = remaster && (active(s, "Quickened") || haste);
+  if (quickened && !haste)
+    warnings.push(
+      "Spend the extra action only as allowed by the source of Quickened.",
+    );
+  const full = quickened ? 4 : 3;
+  const lost = stunned
+    ? stunned.until
+      ? full
+      : Math.min(full, stunned.value)
+    : 0;
+  if (stunned && !stunned.until) {
+    const next = stunned.value - lost;
+    diff("Stunned", stunned.value, next || "Removed");
+    if (next) stunned.value = next;
+    else s.effects.splice(s.effects.indexOf(stunned), 1);
+  }
+  s.turn = {
+    number: (before?.number ?? 0) + 1,
+    actions: Math.max(0, full - Math.max(lost, slowed)),
+    reaction: true,
+    attacks: 0,
+    ...(haste && !lost && !slowed ? { haste: true } : {}),
+  };
+  diff("Turn", before?.number, s.turn.number);
+  diff("Actions", before?.actions, s.turn.actions);
+  diff("Reaction", before && (before.reaction ? "Ready" : "Spent"), "Ready");
+  diff("Attacks", before?.attacks, 0);
+}
+export function spend(
+  s: State,
+  op: Extract<Op, { kind: "activity" }>,
+  diff: Diff,
+) {
+  const { label, cost, timing } = op;
+  if (timing && cost !== 0)
+    throw Error("This timing does not use an encounter action");
+  const reason = unavailable(s, cost, label, timing);
+  if (reason) throw Error(reason);
+  const t = s.turn;
+  if (t && timing !== "Automatic") {
+    if (label === "Delay" || label === "Return from Delay") {
+      if (timing !== "Triggered free")
+        throw Error("Use a triggered free action");
+      if (label === "Delay") t.delayed = true;
+      else {
+        delete t.delayed;
+        t.begun = true;
+      }
+      diff(
+        "Turn status",
+        t.delayed ? "Active" : "Delayed",
+        t.delayed ? "Delayed" : "Active",
+      );
+    } else if (label === "Ready") {
+      if (!op.readyAction || !op.trigger || cost !== 2)
+        throw Error("Choose an action and trigger for Ready");
+      t.ended = true;
+      t.begun = true;
+      t.ready = {
+        action: op.readyAction,
+        trigger: op.trigger,
+        attacks: t.attacks,
+      };
+      diff("Readied action", "—", op.readyAction + " · " + op.trigger);
+      diff("Actions", t.actions, 0);
+      t.actions = 0;
+      delete t.haste;
+    } else if (cost === -1) {
+      diff("Reaction", "Ready", "Spent");
+      t.reaction = false;
+      if (t.ready) {
+        diff("Readied action", t.ready.action, "Ended");
+        delete t.ready;
+      }
+    } else if (timing !== "Triggered free") {
+      t.begun = true;
+      diff("Actions", t.actions, t.actions - cost);
+      t.actions -= cost;
+      if (cost === 1 && t.haste && canUseHaste(label)) delete t.haste;
+    }
+    if (flourish(label)) t.flourish = true;
+    if (op.failedEscape && label === "Escape") t.escapeFailed = true;
+    if (op.attacks && cost !== -1) {
+      diff("Attacks", t.attacks, t.attacks + op.attacks);
+      t.attacks += op.attacks;
+    }
+  }
+  diff(
+    label,
+    "—",
+    [actionCost(cost, timing), op.readyAction, op.trigger, op.detail]
+      .filter(Boolean)
+      .join(" · "),
+  );
+}

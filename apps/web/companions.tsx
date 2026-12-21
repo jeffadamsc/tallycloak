@@ -1,3 +1,4 @@
+import { Select } from "./dropdown.tsx";
 import { useState } from "react";
 import {
   companions,
@@ -283,7 +284,7 @@ export function CompanionForm({ label }: { label?: string }) {
         </label>
         <label>
           Type
-          <select
+          <Select
             value={pet.template}
             disabled={shared || (granted && old.template === "Construct")}
             onChange={(e) => {
@@ -311,14 +312,14 @@ export function CompanionForm({ label }: { label?: string }) {
               .map((t) => (
                 <option key={t}>{t}</option>
               ))}
-          </select>
+          </Select>
         </label>
       </div>
       {data.attributes && pet.template !== "Construct" && (
         <div className="pair">
           <label>
             Incredible growth
-            <select
+            <Select
               value={pet.growth}
               onChange={(e) =>
                 patch({ growth: e.target.value as Pet["growth"] })
@@ -326,11 +327,11 @@ export function CompanionForm({ label }: { label?: string }) {
             >
               <option>Nimble</option>
               <option>Savage</option>
-            </select>
+            </Select>
           </label>
           <label>
             Specialization
-            <select
+            <Select
               value={pet.specialty}
               onChange={(e) =>
                 patch({ specialty: e.target.value as Pet["specialty"] })
@@ -339,7 +340,7 @@ export function CompanionForm({ label }: { label?: string }) {
               {specializations.map((k) => (
                 <option key={k}>{k}</option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
       )}

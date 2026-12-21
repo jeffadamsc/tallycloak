@@ -104,12 +104,13 @@ export function profileDefaults(s: State): Profile {
     mixed.has(p.heritage) ||
     enhanceSight.has(p.heritage) ||
     p.heritage === "Twilight Halfling";
-  const resistance =
-    p.heritage === "Ifrit"
-      ? "Fire"
-      : p.heritage === "Talos"
-        ? "Electricity"
-        : null;
+  const resistance = new Map([
+    ["Ifrit", "Fire"],
+    ["Talos", "Electricity"],
+    ["Forge Dwarf", "Fire"],
+    ["Strong-Blooded Dwarf", "Poison"],
+    ["Arctic Elf", "Cold"],
+  ]).get(p.heritage);
   return {
     ...(versatile.has(p.heritage)
       ? {

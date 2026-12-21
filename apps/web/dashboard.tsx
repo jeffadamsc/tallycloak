@@ -1,3 +1,4 @@
+import { Select } from "./dropdown.tsx";
 import { sheetProfile } from "../../packages/domain/profile.ts";
 import { SpellButtons, OtherClassStats } from "./spells.tsx";
 import { suggestMagic } from "../../packages/domain/spells.ts";
@@ -22,40 +23,15 @@ const statIcon: Record<Selector, IconName> = {
   Perception: "eye",
   Speed: "wing",
 };
-import { strikes, ammoOptions } from "../../packages/domain/strikes.ts";
-import { ranks } from "../../packages/content/creation.ts";
+import { ActionLibrary } from "./library.tsx";
 import { Modifiers } from "./plan.tsx";
 export function Dashboard() {
-  const [hunted, setHunted] = useState(false),
-    [expanded, expand] = useState(false);
+  const [expanded, expand] = useState(false);
   const { v, open, run, go } = useApp(),
     s = v.state;
   const profile = sheetProfile(s);
   return (
     <div className="dashboard">
-      <Card
-        title="Attributes"
-        icon="users"
-        className="attributescard"
-        action={
-          <button className="link" onClick={() => go("Build")}>
-            {s.progress ? "View build" : "Review build"}{" "}
-            <Icon name="right" size={16} />
-          </button>
-        }
-      >
-        <Modifiers
-          data={s.progress ?? s.candidate}
-          missing={s.missingAttributes}
-        />
-        {!s.progress && (
-          <small>
-            {s.candidate
-              ? "Imported modifiers · verify in Build"
-              : "Record your modifiers in Build."}
-          </small>
-        )}
-      </Card>
       <Card
         title="Hit Points"
         icon="heart"
@@ -104,83 +80,15 @@ export function Dashboard() {
         </div>
       </Card>
       <Card
-        title="Resources"
-        className="resources"
-        icon="layers"
-        action={
-          <Action
-            label="Add resource"
-            icon="plus"
-            click={() => open("New resource")}
-          />
-        }
-      >
-        {s.pools.length === 0 && (
-          <p>Add a pool to track points and daily uses.</p>
-        )}
-        {s.pools.length > 3 && (
-          <button
-            className="link"
-            aria-expanded={expanded}
-            aria-controls="all-resources"
-            onClick={() => expand(!expanded)}
-          >
-            {expanded
-              ? "Collapse resources"
-              : "Show all " + s.pools.length + " resources"}
-          </button>
-        )}
-        <div
-          id="all-resources"
-          className={"poollist" + (expanded ? " expanded" : "")}
-        >
-          {s.pools.map((p) => (
-            <div className="pool row" key={p.label}>
-              <button
-                className="plain grow"
-                aria-label={"Edit " + p.label}
-                onClick={() => open("Edit resource", p.label)}
-              >
-                {p.label}
-              </button>
-              <div
-                className={"pips " + (p.recovery === "Refocus" ? "violet" : "")}
-                aria-label={p.current + " of " + p.max}
-              >
-                {p.max <= 5
-                  ? Array.from({ length: p.max }, (_, i) => (
-                      <span key={i} className={i < p.current ? "on" : ""}>
-                        <Icon
-                          name={p.recovery === "Refocus" ? "gem" : "star"}
-                          size={21}
-                          fill={i < p.current}
-                        />
-                      </span>
-                    ))
-                  : p.current + " / " + p.max}
-              </div>
-              {([-1, 1] as const).map((delta) => (
-                <Action
-                  key={delta}
-                  label={(delta > 0 ? "Restore " : "Spend ") + p.label}
-                  icon={delta > 0 ? "plus" : "minus"}
-                  disabled={delta > 0 ? p.current >= p.max : !p.current}
-                  click={() => run({ kind: "resource", label: p.label, delta })}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
-      </Card>
-      <Card
         title="Defenses & senses"
         icon="shield"
         className="defense"
         action={
-          <Action
-            label="Edit baseline"
-            icon="edit"
-            click={() => open("Edit character")}
+          <Button
+            text="Incoming effect"
+            icon="shield"
+            className="incoming"
+            click={() => open("Incoming effect")}
           />
         }
       >
@@ -192,7 +100,7 @@ export function Dashboard() {
                 key={key}
                 onClick={() =>
                   key === "AC" || key === "Speed" || total === null
-                    ? open("Edit character")
+                    ? open("Statistic", undefined, key)
                     : open("Roll check", undefined, key)
                 }
               >
@@ -211,85 +119,179 @@ export function Dashboard() {
             );
           })}
         </div>
-        {s.build.Perception !== null && (
-          <button
-            className="link"
-            onClick={() => open("Roll check", "initiative")}
-          >
-            Roll initiative
-          </button>
-        )}
-        {profile.senses && <small>Senses · {profile.senses}</small>}
+        <div className="wrap senses">
+          {s.build.Perception !== null && (
+            <button
+              className="link"
+              onClick={() => open("Roll check", "initiative")}
+            >
+              Roll initiative
+            </button>
+          )}
+          {profile.senses && <small>Senses · {profile.senses}</small>}
+        </div>
         {profile.resistances && (
           <small>Resistances · {profile.resistances}</small>
         )}
         {profile.immunities && <small>Immunities · {profile.immunities}</small>}
         {profile.weaknesses && <small>Weaknesses · {profile.weaknesses}</small>}
       </Card>
-      {s.progress && (
+      <ActionLibrary />
+      <aside className="statepanels">
         <Card
-          title="Strikes"
-          icon="sword"
-          className="strikes"
+          title="Attributes"
+          icon="users"
+          className="attributescard"
           action={
-            <button className="link" onClick={() => go("Inventory")}>
-              Equipment <Icon name="right" size={16} />
+            <button className="link" onClick={() => go("Build")}>
+              {s.progress ? "View build" : "Review build"}{" "}
+              <Icon name="right" size={16} />
             </button>
           }
         >
-          {(s.progress.path === "Flurry" ||
-            s.progress.origin?.dual?.path === "Flurry") && (
-            <label className="row">
-              <input
-                type="checkbox"
-                checked={hunted}
-                onChange={(e) => setHunted(e.target.checked)}
-              />
-              Attacking hunted prey · Flurry
-            </label>
+          <Modifiers
+            data={s.progress ?? s.candidate}
+            missing={s.missingAttributes}
+          />
+          {!s.progress && (
+            <small>
+              {s.candidate
+                ? "Imported modifiers · verify in Build"
+                : "Record your modifiers in Build."}
+            </small>
           )}
-          {strikes(s, hunted).map((strike, i) => (
-            <div key={i} className="row strike">
-              <div className="grow">
-                <b>{strike.name}</b>
-                <small>
-                  {ranks[strike.rank]} · {strike.attr} · {strike.damage}
-                  {strike.ammo &&
-                    " · " +
-                      ammoOptions(s, strike.ammo).reduce(
-                        (sum, x) => sum + x.item.quantity,
-                        0,
-                      ) +
-                      " " +
-                      strike.ammo.toLowerCase()}
-                </small>
-              </div>
-              <div className="row">
-                {strike.attacks.map((bonus, j) => (
-                  <button
-                    key={j}
-                    aria-label={
-                      strike.name + " attack " + (j + 1) + " " + plus(bonus)
-                    }
-                    onClick={() =>
-                      open(
-                        "Roll check",
-                        "strike/" + i + "/" + j + (hunted ? "/prey" : ""),
+        </Card>
+        <Card
+          title="Conditions & effects"
+          icon="pulse"
+          className="conditions"
+          action={
+            <Button
+              className="link"
+              text="Add condition"
+              icon="plus"
+              click={() => open("Condition")}
+            />
+          }
+        >
+          {s.effects.length ? (
+            s.effects.map((e) => (
+              <div className="row effect" key={e.label}>
+                <div className="tile">
+                  <Icon name="ghost" size={22} />
+                </div>
+                <button
+                  className="plain grow"
+                  onClick={() => open("Condition", e.label)}
+                >
+                  <b>
+                    {e.label}{" "}
+                    {e.label.toLowerCase() === "off-guard" ? "" : e.value}
+                  </b>
+                  <small>
+                    {[
+                      effectInfo(e.label, e.value, s.build.edition),
+                      modifierText(e.adjustment),
+                    ]
+                      .filter(
+                        (x) => x && (!e.adjustment || x !== "Manual tracking"),
                       )
+                      .join(" · ")}
+                    {e.until ? " · Until " + timeText(e.until) : ""}
+                  </small>
+                </button>
+                <Action
+                  label={"Remove " + e.label}
+                  icon="close"
+                  click={() =>
+                    run({
+                      kind: "condition",
+                      label: e.label,
+                      value: 0,
+                      seconds: 0,
+                    })
+                  }
+                />
+              </div>
+            ))
+          ) : (
+            <p>No active conditions or effects.</p>
+          )}
+        </Card>
+        <Card
+          title="Resources"
+          className="resources"
+          icon="layers"
+          action={
+            <Action
+              label="Add resource"
+              icon="plus"
+              click={() => open("New resource")}
+            />
+          }
+        >
+          {s.pools.length === 0 && (
+            <p>Add a pool to track points and daily uses.</p>
+          )}
+          {s.pools.length > 3 && (
+            <button
+              className="link"
+              aria-expanded={expanded}
+              aria-controls="all-resources"
+              onClick={() => expand(!expanded)}
+            >
+              {expanded
+                ? "Collapse resources"
+                : "Show all " + s.pools.length + " resources"}
+            </button>
+          )}
+          <div
+            id="all-resources"
+            className={"poollist" + (expanded ? " expanded" : "")}
+          >
+            {s.pools.map((p) => (
+              <div className="pool row" key={p.label}>
+                <button
+                  className="plain grow"
+                  aria-label={"Edit " + p.label}
+                  onClick={() => open("Edit resource", p.label)}
+                >
+                  {p.label}
+                </button>
+                <div
+                  className={
+                    "pips " + (p.recovery === "Refocus" ? "violet" : "")
+                  }
+                  aria-label={p.current + " of " + p.max}
+                >
+                  {p.max <= 5
+                    ? Array.from({ length: p.max }, (_, i) => (
+                        <span key={i} className={i < p.current ? "on" : ""}>
+                          <Icon
+                            name={p.recovery === "Refocus" ? "gem" : "star"}
+                            size={21}
+                            fill={i < p.current}
+                          />
+                        </span>
+                      ))
+                    : p.current + " / " + p.max}
+                </div>
+                {([-1, 1] as const).map((delta) => (
+                  <Action
+                    key={delta}
+                    label={(delta > 0 ? "Restore " : "Spend ") + p.label}
+                    icon={delta > 0 ? "plus" : "minus"}
+                    disabled={delta > 0 ? p.current >= p.max : !p.current}
+                    click={() =>
+                      run({ kind: "resource", label: p.label, delta })
                     }
-                  >
-                    {plus(bonus)}
-                  </button>
+                  />
                 ))}
               </div>
-            </div>
-          ))}
-          <small>
-            First, second and later attacks. Apply situational bonuses, range
-            and special effects at the table.
-          </small>
+            ))}
+          </div>
         </Card>
-      )}
+      </aside>
       <Card
         title="Session log"
         icon="history"
@@ -302,70 +304,8 @@ export function Dashboard() {
       >
         <History small />
       </Card>
-      <Card
-        title="Conditions & effects"
-        icon="pulse"
-        className="conditions"
-        action={
-          <Button
-            className="link"
-            text="Add condition"
-            icon="plus"
-            click={() => open("Condition")}
-          />
-        }
-      >
-        {s.effects.length ? (
-          s.effects.map((e) => (
-            <div className="row effect" key={e.label}>
-              <div className="tile">
-                <Icon name="ghost" size={22} />
-              </div>
-              <button
-                className="plain grow"
-                onClick={() => open("Condition", e.label)}
-              >
-                <b>
-                  {e.label}{" "}
-                  {e.label.toLowerCase() === "off-guard" ? "" : e.value}
-                </b>
-                <small>
-                  {[
-                    effectInfo(e.label, e.value, s.build.edition),
-                    modifierText(e.adjustment),
-                  ]
-                    .filter(
-                      (x) => x && (!e.adjustment || x !== "Manual tracking"),
-                    )
-                    .join(" · ")}
-                  {e.until ? " · Until " + timeText(e.until) : ""}
-                </small>
-              </button>
-              <Action
-                label={"Remove " + e.label}
-                icon="close"
-                click={() =>
-                  run({
-                    kind: "condition",
-                    label: e.label,
-                    value: 0,
-                    seconds: 0,
-                  })
-                }
-              />
-            </div>
-          ))
-        ) : (
-          <p>No active conditions or effects.</p>
-        )}
-      </Card>
-      <Card title="Quick actions" icon="bolt" className="quick">
+      <Card title="Session tools" icon="bolt" className="quick">
         <div className="wrap">
-          <Button
-            text="Roll check"
-            icon="logo"
-            click={() => open("Roll check")}
-          />
           <Button
             text="Time & recovery"
             icon="clock"
@@ -589,7 +529,7 @@ export function Collection({ page }: { page: Page }) {
           }}
         />
         {ref && results && results.sources.length > 1 && (
-          <select
+          <Select
             aria-label="Filter by source"
             value={source}
             onChange={(e) => {
@@ -601,10 +541,10 @@ export function Collection({ page }: { page: Page }) {
             {results.sources.map((k) => (
               <option key={k}>{k}</option>
             ))}
-          </select>
+          </Select>
         )}
         {ref && (
-          <select
+          <Select
             aria-label="Filter by kind"
             value={kind}
             onChange={(e) => {
@@ -618,10 +558,10 @@ export function Collection({ page }: { page: Page }) {
             {results?.kinds.map((k) => (
               <option key={k}>{k}</option>
             ))}
-          </select>
+          </Select>
         )}
         {ref && (
-          <select
+          <Select
             aria-label="Level or rank"
             value={level}
             onChange={(e) => {
@@ -639,7 +579,7 @@ export function Collection({ page }: { page: Page }) {
                   : "Level " + i}
               </option>
             ))}
-          </select>
+          </Select>
         )}
       </div>
       {ref ? (

@@ -1,0 +1,94 @@
+/* Reserve space for the chevron even on the compact toolbar controls. */
+select[aria-haspopup="listbox"][aria-expanded] {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  padding-right: 30px;
+  text-overflow: ellipsis;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--quiet) 50%),
+    linear-gradient(135deg, var(--quiet) 50%, transparent 50%);
+  background-position:
+    right 16px center,
+    right 11px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+select[aria-haspopup="listbox"]:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+[aria-haspopup="listbox"][aria-expanded="true"] {
+  border-color: var(--gold);
+  outline: 1px solid var(--gold);
+  outline-offset: 0;
+}
+.dropdown {
+  position: fixed;
+  z-index: 100;
+  margin: 0;
+  /* Seven single-line rows fit the 320px menu with room for both borders. */
+  padding: 5px 4px;
+  border: 1px solid #505c67;
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--white);
+  box-shadow: 0 10px 30px #0008;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+  scrollbar-color: #626f7e transparent;
+  scrollbar-width: thin;
+}
+.dropdown [role="option"] {
+  position: relative;
+  padding: 11px 24px 11px 10px;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.dropdown-group,
+.dropdown small {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+  color: var(--quiet);
+}
+.dropdown-group {
+  padding: 9px 10px 4px;
+  font-weight: 600;
+}
+.dropdown [aria-selected="true"] {
+  color: var(--gold);
+}
+.dropdown [aria-selected="true"]::after {
+  content: "✓" / "";
+  position: absolute;
+  top: 11px;
+  right: 9px;
+}
+.dropdown [data-active="true"] {
+  background: #333e49;
+}
+.dropdown [aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (hover: hover) {
+  .dropdown [role="option"]:not([aria-disabled="true"]):hover {
+    background: #29333e;
+  }
+}
+@media (pointer: coarse) {
+  input[aria-autocomplete="list"] {
+    font-size: 16px;
+  }
+}

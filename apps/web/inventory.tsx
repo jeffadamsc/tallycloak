@@ -1,6 +1,7 @@
+import { Select, SuggestInput } from "./dropdown.tsx";
 import { Staff } from "./staves.tsx";
 import { spellList } from "../../packages/content/spells.ts";
-import { useState, useId } from "react";
+import { useState } from "react";
 import { stock, stockByName, materials } from "../../packages/content/gear.ts";
 import {
   amount,
@@ -105,7 +106,7 @@ function WalletForm() {
       <b>{coinsText(current)} available</b>
       <label>
         Transaction
-        <select
+        <Select
           value={action}
           onChange={(e) => {
             const a = e.target.value as typeof action;
@@ -123,7 +124,7 @@ function WalletForm() {
           <option value="spend">Spend with change</option>
           <option value="exchange">Exchange denominations</option>
           <option value="set">Set exact balance</option>
-        </select>
+        </Select>
       </label>
       <Money value={value} onChange={write} />
       <Field title="Reason (optional)" name="reason" required={false} />
@@ -251,7 +252,7 @@ export function Inventory() {
             onChange={(e) => query(e.target.value)}
           />
           <CategorySelect value={filter} set={setFilter} />
-          <select
+          <Select
             aria-label="Item status"
             value={view}
             onChange={(e) => setView(e.target.value)}
@@ -260,7 +261,7 @@ export function Inventory() {
             {["Carried", "Equipped", "Invested", "Storage"].map((t) => (
               <option key={t}>{t}</option>
             ))}
-          </select>
+          </Select>
         </div>
         {!entries.length && (
           <p className="empty">
@@ -316,13 +317,26 @@ export function Inventory() {
                       {x.equipped ? "Stow" : "Equip"}
                     </button>
                   )}
-                  {x.category === "Wands" && <Wand index={i} item={x} />}
-                  {x.category === "Staves" && <Staff index={i} />}
-                  {x.charges && <Activate item={x} index={i} />}
-                  {!x.charges && expendable(x) && (
-                    <button onClick={() => run({ kind: "use", index: i })}>
-                      {x.category === "Ammunition" ? "Spend 1" : "Use"}
+                  {s.turn &&
+                  !x.broken &&
+                  (x.category === "Wands" ||
+                    x.category === "Staves" ||
+                    x.charges ||
+                    expendable(x)) ? (
+                    <button onClick={() => open("Use equipment", String(i))}>
+                      Use
                     </button>
+                  ) : (
+                    <>
+                      {x.category === "Wands" && <Wand index={i} item={x} />}
+                      {x.category === "Staves" && <Staff index={i} />}
+                      {x.charges && <Activate item={x} index={i} />}
+                      {!x.charges && expendable(x) && (
+                        <button onClick={() => run({ kind: "use", index: i })}>
+                          {x.category === "Ammunition" ? "Spend 1" : "Use"}
+                        </button>
+                      )}
+                    </>
                   )}
                 </>
               )}
@@ -407,7 +421,7 @@ function CategorySelect({
   custom?: boolean;
 }) {
   return (
-    <select
+    <Select
       aria-label="Item category"
       value={value}
       onChange={(e) => set(e.target.value)}
@@ -423,7 +437,7 @@ function CategorySelect({
         .map((c) => (
           <option key={c}>{c}</option>
         ))}
-    </select>
+    </Select>
   );
 }
 export function SpellItem({
@@ -437,31 +451,23 @@ export function SpellItem({
   value: string;
   set: (value: string) => void;
 }) {
-  const uid = useId(),
-    item = stockByName.get(id);
+  const item = stockByName.get(id);
   if (!item || !["Wands", "Scrolls"].includes(item.category)) return null;
   const rank = Number(id.match(/rank (\d+)$/)?.[1]) || 10;
   return (
     <label>
       {title}
-      <input
+      <SuggestInput
         placeholder="Spell name"
-        list={uid}
+        choices={spellList
+          .filter((x) => x.rank > 0 && x.rank <= rank)
+          .map((x) => ({ label: x.label, detail: "Rank " + x.rank }))}
         aria-label={title}
         required
         value={value}
         maxLength={90}
-        onChange={(e) => set(e.target.value)}
+        onValue={set}
       />
-      <datalist id={uid}>
-        {spellList
-          .filter((x) => x.rank > 0 && x.rank <= rank)
-          .map((x) => (
-            <option value={x.label} key={x.label}>
-              Rank {x.rank}
-            </option>
-          ))}
-      </datalist>
     </label>
   );
 }
@@ -498,7 +504,7 @@ function Options({
       {options.length > 0 && (
         <label>
           Material
-          <select
+          <Select
             value={line.material ?? ""}
             onChange={(e) => set({ material: e.target.value || undefined })}
           >
@@ -508,7 +514,7 @@ function Options({
                 {x.name} · {moneyText(x.price)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       )}
       {families.map((family) => {
@@ -518,7 +524,7 @@ function Options({
         return (
           <label key={family}>
             {family}
-            <select
+            <Select
               value={selected ?? ""}
               onChange={(e) =>
                 set({
@@ -537,7 +543,7 @@ function Options({
                     {x.label} · {moneyText(x.price)}
                   </option>
                 ))}
-            </select>
+            </Select>
           </label>
         );
       })}
@@ -667,7 +673,7 @@ function Shop({ custom }: { custom: boolean }) {
             />
             <div className="pair">
               <CategorySelect value={filter} set={setFilter} />
-              <select
+              <Select
                 aria-label="Maximum item level"
                 value={level}
                 onChange={(e) => setLevel(e.target.value)}
@@ -678,7 +684,7 @@ function Shop({ custom }: { custom: boolean }) {
                     Up to level {i}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <label className="row">
               <input
@@ -766,7 +772,7 @@ function Shop({ custom }: { custom: boolean }) {
                     required
                     onChange={(e) => update(i, { quantity: +e.target.value })}
                   />
-                  <select
+                  <Select
                     aria-label={"Price for " + line.id}
                     value={line.mode}
                     onChange={(e) =>
@@ -778,7 +784,7 @@ function Shop({ custom }: { custom: boolean }) {
                     <option value="half">Half price</option>
                     <option value="double">Double price</option>
                     <option value="custom">Custom per lot</option>
-                  </select>
+                  </Select>
                 </div>
                 <Options line={line} set={(values) => update(i, values)} />
                 {line.mode === "custom" && (
@@ -858,7 +864,7 @@ function Sale({ item, index }: { item: Item; index: number }) {
       </label>
       <label>
         Transaction
-        <select
+        <Select
           value={mode}
           onChange={(e) => setMode(e.target.value as typeof mode)}
         >
@@ -876,7 +882,7 @@ function Sale({ item, index }: { item: Item; index: number }) {
           </option>
           <option value="custom">Custom total</option>
           <option value="drop">Discard without payment</option>
-        </select>
+        </Select>
       </label>
       {mode === "custom" && (
         <Money
@@ -965,7 +971,7 @@ function Manage({ item, index }: { item: Item; index: number }) {
         <b>{item.label}</b>
         <label>
           Rune
-          <select
+          <Select
             value={rune}
             onChange={(e) => {
               pick(e.target.value);
@@ -975,11 +981,11 @@ function Manage({ item, index }: { item: Item; index: number }) {
             {options.map((r) => (
               <option key={r.label}>{r.label}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Source
-          <select
+          <Select
             value={mode}
             onChange={(e) => how(e.target.value as typeof mode)}
           >
@@ -993,7 +999,7 @@ function Manage({ item, index }: { item: Item; index: number }) {
               Use owned rune
             </option>
             <option value="free">Granted by GM</option>
-          </select>
+          </Select>
         </label>
         <Footer title="Review rune" />
       </form>
@@ -1032,28 +1038,23 @@ function Manage({ item, index }: { item: Item; index: number }) {
         </label>
         <label>
           Container or location
-          <input
+          <SuggestInput
             name="location"
-            list="locations"
+            choices={[
+              ...new Set([
+                "Carried",
+                ...heldBulk(v.state)
+                  .storage.filter((x) => x.name !== item.label)
+                  .map((x) => x.name),
+                "Backpack",
+                "Belt",
+                "Storage",
+              ]),
+            ]}
             defaultValue={item.location || "Carried"}
             maxLength={140}
           />
         </label>
-        <datalist id="locations">
-          {[
-            ...new Set([
-              "Carried",
-              ...heldBulk(v.state)
-                .storage.filter((x) => x.name !== item.label)
-                .map((x) => x.name),
-              "Backpack",
-              "Belt",
-              "Storage",
-            ]),
-          ].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </datalist>
       </div>
       <small>
         Choose a uniquely named container. Outer capacity includes nested gear.

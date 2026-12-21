@@ -26,7 +26,7 @@ export const notes = [
     kind: "Condition",
     terms: "fear checks penalties",
     detail:
-      "Subtract the value as a status penalty from checks and DCs. Normally lower it by one at the end of your turn. Adjust that value manually.",
+      "Subtract the value as a status penalty from checks and DCs. Normally lower it by one at the end of your turn. Next turn does this automatically in Remaster encounters.",
     page: "Player Core 444",
     path: "Conditions.aspx?ID=76",
     status: "Partial",

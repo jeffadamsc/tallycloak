@@ -1,3 +1,4 @@
+import { Select } from "./dropdown.tsx";
 import { classInfo, casting } from "../../packages/domain/builder.ts";
 import { penalties } from "../../packages/domain/engine.ts";
 import { plus } from "../../packages/domain/model.ts";
@@ -161,7 +162,7 @@ export function SpellPicks({
               {labels.map((x, i) => (
                 <label key={i}>
                   {title} · {i + 1}
-                  <select
+                  <Select
                     value={x}
                     onChange={(e) =>
                       set(
@@ -209,7 +210,7 @@ export function SpellPicks({
                           : ""}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
               ))}
             </div>
@@ -237,7 +238,7 @@ export function ChooseSpells() {
   );
 }
 export function SpellButtons({ x, index }: { x: Spell; index: number }) {
-  const { v, run } = useApp(),
+  const { v, run, open } = useApp(),
     s = spellSource(v.state, x);
   const [at, change] = useState(x.rank);
   const ranks = Array.from({ length: 10 }, (_, i) => i + 1).filter((r) => {
@@ -263,7 +264,7 @@ export function SpellButtons({ x, index }: { x: Spell; index: number }) {
         </button>
       )}
       {x.signature && (
-        <select
+        <Select
           aria-label={"Cast rank for " + x.label}
           value={rank}
           onChange={(e) => change(Number(e.target.value))}
@@ -274,12 +275,16 @@ export function SpellButtons({ x, index }: { x: Spell; index: number }) {
               {s.pools.find((p) => p.label === slotName(s, n))?.current} left
             </option>
           ))}
-        </select>
+        </Select>
       )}
       {canAmp(s, x) && (
         <button
           disabled={!s.pools.find((p) => p.label === "Focus Points")?.current}
-          onClick={() => run({ kind: "cast", index, amp: true })}
+          onClick={() =>
+            s.turn
+              ? open("Cast spell", index + "/" + rank + "/amp")
+              : run({ kind: "cast", index, amp: true })
+          }
         >
           Amp · 1 Focus
         </button>
@@ -288,7 +293,11 @@ export function SpellButtons({ x, index }: { x: Spell; index: number }) {
         disabled={
           x.spent || (!!cost && !s.pools.find((p) => p.label === cost)?.current)
         }
-        onClick={() => run({ kind: "cast", index, rank })}
+        onClick={() =>
+          s.turn
+            ? open("Cast spell", index + "/" + rank)
+            : run({ kind: "cast", index, rank })
+        }
       >
         Cast
       </button>

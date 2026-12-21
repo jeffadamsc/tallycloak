@@ -1,3 +1,4 @@
+import { timings } from "../content/action-rules.ts";
 import { companion } from "./companions.ts";
 import { profile } from "./profile.ts";
 import {
@@ -138,6 +139,25 @@ export const frame = z
     hp: count,
     temp: count,
     mode: z.enum(modes),
+    turn: z
+      .object({
+        number: positive,
+        actions: count.max(4),
+        reaction: z.boolean(),
+        attacks: count,
+        delayed: z.boolean().optional(),
+        ready: z
+          .object({ action: label, trigger: label, attacks: count })
+          .strict()
+          .optional(),
+        begun: z.boolean().optional(),
+        ended: z.boolean().optional(),
+        flourish: z.boolean().optional(),
+        haste: z.boolean().optional(),
+        escapeFailed: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
     time: clock,
     pools: z.array(pool).max(120),
     effects: z.array(effect).max(80),
@@ -171,6 +191,11 @@ export const frame = z
   })
   .strict()
   .superRefine((s, c) => {
+    if (s.turn && s.mode !== "Encounter")
+      c.addIssue({
+        code: "custom",
+        message: "Turn tracking requires Encounter mode.",
+      });
     if (s.progress?.origin?.mythic) {
       const resource = s.pools.find((x) => x.label === "Mythic Points");
       if (
@@ -226,6 +251,25 @@ const command = <K extends string, S extends z.ZodRawShape>(
   shape: S,
 ) => z.object({ kind: z.literal(kind), ...shape }).strict();
 export const operation = z.discriminatedUnion("kind", [
+  command("nextTurn", {}),
+  command("activity", {
+    label,
+    cost: z.number().int().min(-1).max(3),
+    attacks: count.max(3).optional(),
+    timing: z.enum(timings).optional(),
+    trigger: label.optional(),
+    readyAction: label.optional(),
+    failedEscape: z.boolean().optional(),
+    detail: z.string().trim().max(600).optional(),
+  }),
+  command("dice", {
+    label,
+    formula: label,
+    faces: z.array(positive.max(100)).max(100),
+    multiplier: z
+      .union([z.literal(0), z.literal(0.5), z.literal(1), z.literal(2)])
+      .optional(),
+  }),
   command("damage", { amount: positive }),
   command("heal", { amount: positive }),
   command("temp", { amount: count }),

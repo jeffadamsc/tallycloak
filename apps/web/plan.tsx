@@ -1,3 +1,4 @@
+import { Select } from "./dropdown.tsx";
 import {
   versatile,
   heritageNote,
@@ -252,7 +253,7 @@ function Pick({
     <div className="pickfield">
       <label>
         {label}
-        <select
+        <Select
           ref={control}
           aria-label={label}
           disabled={disabled}
@@ -280,7 +281,7 @@ function Pick({
                 </option>
               ))}
           {other && <option value="!">Other · verify manually</option>}
-        </select>
+        </Select>
         {other && (manual || (write && !value)) && (
           <input
             aria-label={label + " name"}
@@ -1356,7 +1357,7 @@ function AdvanceFields({
         {play && (
           <label>
             Advancement
-            <select
+            <Select
               value={data.method}
               onChange={(e) =>
                 patch({ method: e.target.value as Advancement["method"] })
@@ -1366,7 +1367,7 @@ function AdvanceFields({
                 Spend 1,000 XP · {s.xp ?? 0} available
               </option>
               <option value="milestone">GM milestone · keep XP</option>
-            </select>
+            </Select>
           </label>
         )}
       </div>
@@ -1493,7 +1494,7 @@ function AdvanceFields({
               return (
                 <label key={i}>
                   {title}
-                  <select
+                  <Select
                     aria-label={title}
                     value={other ? "custom" : skill}
                     onChange={(e) =>
@@ -1506,7 +1507,7 @@ function AdvanceFields({
                       </option>
                     ))}
                     {!style && <option value="custom">New Lore…</option>}
-                  </select>
+                  </Select>
                   {other && (
                     <input
                       aria-label="Lore topic"
@@ -1719,7 +1720,7 @@ export function Forecast({ start }: { start: number }) {
         <div className="sidehead">
           <label>
             Plan through
-            <select
+            <Select
               value={target}
               aria-label="Plan through"
               onChange={(e) => {
@@ -1735,7 +1736,7 @@ export function Forecast({ start }: { start: number }) {
                     Level {n}
                   </option>
                 ))}
-            </select>
+            </Select>
           </label>
         </div>
         <div className="levelrail">
@@ -1968,7 +1969,7 @@ function Treasure({
             {treasureSlots(target).map((cap, i) => (
               <label key={i}>
                 Item {i + 1} · Level {cap} or lower
-                <select
+                <Select
                   aria-label={"Permanent item " + (i + 1)}
                   value={starting.permanent?.[i] ?? ""}
                   onChange={(e) => {
@@ -1996,7 +1997,7 @@ function Treasure({
                         L{x.level} · {x.label} · {moneyText(x.price)}
                       </option>
                     ))}
-                </select>
+                </Select>
               </label>
             ))}
           </div>
@@ -2350,7 +2351,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
           ) : (
             <label>
               Starting level
-              <select
+              <Select
                 aria-label="Starting level"
                 value={target}
                 onChange={(e) => {
@@ -2363,7 +2364,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                     {n}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
         </div>
@@ -2494,7 +2495,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                     <>
                       <label>
                         Starting wealth
-                        <select
+                        <Select
                           value={starting.funds}
                           onChange={(e) =>
                             equip({
@@ -2512,7 +2513,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                             {allowance(target, "lump")} gp lump sum
                           </option>
                           <option value="base">Level 1 funds · 15 gp</option>
-                        </select>
+                        </Select>
                       </label>
                       <small>
                         {starting.funds === "standard"

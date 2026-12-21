@@ -1,3 +1,8 @@
+import { Incoming } from "./incoming.tsx";
+import { DicePanel } from "./rolls.tsx";
+import { UseAction } from "./use-action.tsx";
+import { stats } from "../../packages/domain/engine.ts";
+import { explain } from "../../packages/domain/play.ts";
 import { SheetPreview, PrintLayer } from "./sheet.tsx";
 import { loadPacks, Packs } from "./packs.tsx";
 import { Companions, CompanionForm } from "./companions.tsx";
@@ -27,6 +32,7 @@ import "./play.css";
 import { ChooseSpells } from "./spells.tsx";
 import { Forecast, Planner } from "./plan.tsx";
 import "./plan.css";
+import "./dropdown.css";
 function Modal({
   title,
   children,
@@ -55,14 +61,16 @@ function Modal({
           ? "planmodal"
           : title === "Shop"
             ? "wide shopdialog"
-            : [
-                  "Choose spells",
-                  "Advancement profile",
-                  "Character sheet",
-                  "Level up",
-                ].includes(title)
-              ? "wide"
-              : ""
+            : title === "Incoming effect"
+              ? "wide threatdialog"
+              : [
+                    "Choose spells",
+                    "Advancement profile",
+                    "Character sheet",
+                    "Level up",
+                  ].includes(title)
+                ? "wide"
+                : ""
       }
       ref={ref}
       aria-labelledby="dialogtitle"
@@ -86,7 +94,35 @@ function Modal({
   );
 }
 function Content({ panel }: { panel: DialogState }) {
+  const { v, go } = useApp();
   switch (panel.name) {
+    case "Statistic": {
+      const key = panel.stat!;
+      const result = stats(v.state, key);
+      return (
+        <>
+          <b>
+            {key} · {result.total ?? "Unknown"}
+          </b>
+          <p>
+            {explain(
+              "Base " + (result.base ?? "unknown"),
+              result.applied,
+              result.suppressed,
+            )}
+          </p>
+          <button onClick={() => go("Build")}>View baseline in Build</button>
+        </>
+      );
+    }
+    case "Incoming effect":
+      return <Incoming initial={panel.label} />;
+    case "Roll dice":
+      return <DicePanel />;
+    case "Use action":
+    case "Cast spell":
+    case "Use equipment":
+      return <UseAction panel={panel} />;
     case "Add companion":
     case "Edit companion":
       return <CompanionForm label={panel.label} />;
@@ -319,13 +355,13 @@ function App() {
     );
   const s = v.state,
     b = s.build;
-  const run = (op: Op) =>
+  const run = (op: Op | Op[]) =>
     task(async () =>
       setPlan(
         await api<Preview>("preview", {
           actor: v.id,
           revision: v.revision,
-          ops: [op],
+          ops: Array.isArray(op) ? op : [op],
         }),
       ),
     );
@@ -485,7 +521,17 @@ function App() {
         </div>
       </main>
       {(panel || plan) && (
-        <Modal title={plan ? "Confirm changes" : panel!.name} error={error}>
+        <Modal
+          title={
+            plan
+              ? "Confirm changes"
+              : panel?.name === "Roll check" &&
+                  panel.label?.startsWith("strike/")
+                ? "Weapon attack"
+                : panel!.name
+          }
+          error={error}
+        >
           {panel && (
             <div hidden={!!plan} key={panel.name}>
               <Content panel={panel} />

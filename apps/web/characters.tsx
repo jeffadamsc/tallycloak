@@ -1,3 +1,4 @@
+import { Select } from "./dropdown.tsx";
 import { compareBuild } from "../../packages/domain/compare.ts";
 import { sheet } from "../../packages/domain/companions.ts";
 import { coinsText } from "../../packages/domain/economy.ts";
@@ -159,11 +160,11 @@ function BuildFields({ b, locked = false }: { b: Build; locked?: boolean }) {
         <label>
           Rules profile
           {locked && <input type="hidden" name="edition" value={b.edition} />}
-          <select disabled={locked} name="edition" defaultValue={b.edition}>
+          <Select disabled={locked} name="edition" defaultValue={b.edition}>
             <option>Remaster</option>
             <option>Legacy</option>
             <option>Variant</option>
-          </select>
+          </Select>
         </label>
       </div>
       <small>

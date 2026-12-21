@@ -1,3 +1,5 @@
+import { degree, rollDice, scaleRoll } from "./dice.ts";
+import { active, startTurn, spend } from "./turn.ts";
 import { retraining } from "./retrain.ts";
 import { strikes, ammoOptions } from "./strikes.ts";
 import { prepareStaff, staffCast } from "./staves.ts";
@@ -264,7 +266,7 @@ export function skillCheck(s: State, key: string) {
     p.attributes[attr] +
     trained +
     (p.origin?.automaticBonus ? (p.potency?.[key] ?? 0) : 0);
-  const { applied } = penalties(s, attr, "check", key);
+  const { applied, suppressed } = penalties(s, attr, "check", key);
   if (p.source === "guided" && ["Str", "Dex"].includes(attr)) {
     const armor = s.items.find((x) => x.category === "Armor" && x.equipped);
     const suit = armor?.stockId
@@ -292,7 +294,14 @@ export function skillCheck(s: State, key: string) {
     }
   }
   const result = stack(applied);
-  return { base, trained, total: base + result.total, applied: result.applied };
+  return {
+    base,
+    trained,
+    attr,
+    total: base + result.total,
+    applied: result.applied,
+    suppressed: [...suppressed, ...result.suppressed],
+  };
 }
 export function rewriteModifier(s: State, label: string) {
   const p = s.progress;
@@ -309,6 +318,17 @@ export function rewriteModifier(s: State, label: string) {
 export function effectInfo(label: string, value: number, edition: string) {
   if (edition === "Remaster") {
     const notes: Record<string, string> = {
+      "gravity weapon":
+        "First weapon Strike each round · select the damage bonus when rolling",
+      "shield spell": "Shield Block available · Hardness " + value,
+      "spellstrike expended":
+        "Recharge with one action or a qualifying conflux spell",
+      "averted gaze":
+        "+2 circumstance to saves against applicable visual effects",
+      haste: "Quickened · use the extra action for Strike or Stride",
+      soothed: "+2 status to saves against mental effects",
+      scouting: "Next initiative · remove after rolling",
+      "shield cooldown": "Cannot cast Shield until this expires",
       clumsy: "Dexterity checks, AC and Reflex",
       enfeebled: "Strength checks and damage",
       stupefied: "Mental checks and DCs · review casting flat checks",
@@ -324,7 +344,7 @@ export function effectInfo(label: string, value: number, edition: string) {
     if (Object.hasOwn(notes, k)) return notes[k];
     if (k === "sickened") return "−" + value + " to checks and DCs";
     if (label.toLowerCase() === "frightened")
-      return "−" + value + " to checks and DCs · Adjust at turn end";
+      return "−" + value + " to checks and DCs · Decreases at turn end";
     if (label.toLowerCase() === "off-guard") return "−2 AC · All attacks";
     for (const [name, note] of conditions)
       if (name.toLowerCase() === k) return note;
@@ -501,9 +521,47 @@ export function act(previous: State, input: Op[]): Result {
         titles.push(o.value ? o.label + " " + o.value : "Removed " + o.label);
         break;
       }
+      case "activity":
+        spend(s, o, diff);
+        if (!titles.some((title) => title.endsWith(" " + o.label)))
+          titles.push(o.label);
+        break;
+      case "dice": {
+        const { total, faces } = rollDice(o.formula, o.faces);
+        const factor = o.multiplier ?? 1;
+        const outcome = scaleRoll(total, factor);
+        diff(
+          o.label,
+          o.formula +
+            (faces.length ? " [" + faces.join(", ") + "]" : " (entered)"),
+          (factor === 1 ? "" : total + " × " + factor + " = ") + outcome,
+        );
+        titles.push(o.label + " " + outcome);
+        break;
+      }
+      case "nextTurn": {
+        if (s.mode !== "Encounter") throw Error("Start an encounter first.");
+        if (s.turn) {
+          const fear = active(s, "Frightened");
+          if (fear && s.build.edition === "Remaster") {
+            diff(fear.label, fear.value, fear.value - 1 || "Removed");
+            if (--fear.value === 0)
+              s.effects.splice(s.effects.indexOf(fear), 1);
+          }
+        }
+        // Sample lost actions before a one-round incoming effect expires.
+        const elapsed = !!s.turn;
+        startTurn(s, diff, warnings);
+        if (elapsed) advance(6);
+        titles.push("Turn " + s.turn!.number);
+        break;
+      }
       case "mode":
         diff("Mode", s.mode, o.mode);
         s.mode = o.mode;
+        if (o.mode === "Encounter") {
+          if (!s.turn) startTurn(s, diff, warnings);
+        } else delete s.turn;
         titles.push(o.mode + " mode");
         break;
       case "advance":
@@ -511,6 +569,7 @@ export function act(previous: State, input: Op[]): Result {
         titles.push("Advanced time");
         break;
       case "refocus": {
+        if (s.turn) throw Error("End the encounter before Refocusing.");
         if (
           s.build.edition !== "Remaster" ||
           !s.pools.some((p) => p.label === o.label && p.recovery === "Refocus")
@@ -663,7 +722,7 @@ export function act(previous: State, input: Op[]): Result {
       case "staffCast":
         titles.push(staffCast(s, o, diff));
         warnings.push(
-          "Resolve casting costs, spell effects and healing bonuses at the table.",
+          "Check any additional casting costs, spell effects and healing bonuses.",
         );
         break;
       case "prepareStaff":
@@ -859,6 +918,8 @@ export function act(previous: State, input: Op[]): Result {
       }
       case "cast": {
         const sp = requireValue(s.spells[o.index], "Choose a known spell");
+        if (sp.label.toLowerCase() === "shield" && active(s, "Shield cooldown"))
+          throw Error("Shield is on cooldown.");
         if (sp.spent) throw new Error("This prepared copy is expended.");
         const rank = o.rank ?? sp.rank;
         if (o.amp && (!canAmp(s, sp) || rank !== 0))
@@ -873,7 +934,7 @@ export function act(previous: State, input: Op[]): Result {
         );
         titles.push((o.amp ? "Amped " : "Cast ") + sp.label);
         warnings.push(
-          "Confirm source and rank. Resolve targets, actions and effects manually.",
+          "Confirm the source, rank and any additional targets or effects.",
         );
         break;
       }
@@ -959,18 +1020,8 @@ export function act(previous: State, input: Op[]): Result {
           );
         }
         const total = o.face + o.modifier;
-        let grade = "";
-        if (o.dc !== null) {
-          const d = total - o.dc;
-          const step =
-            (d >= 10 ? 3 : d >= 0 ? 2 : d <= -10 ? 0 : 1) +
-            (o.face === 20 ? 1 : o.face === 1 ? -1 : 0);
-          grade =
-            " · " +
-            ["Critical failure", "Failure", "Success", "Critical success"][
-              Math.max(0, Math.min(3, step))
-            ];
-        }
+        const grade =
+          o.dc === null ? "" : " · " + degree(o.face, o.modifier, o.dc);
         diff(
           o.label,
           "d20 (" +

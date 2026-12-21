@@ -1,3 +1,7 @@
+import { Select, SuggestInput } from "./dropdown.tsx";
+import { D20, ChooseCheck, useD20 } from "./rolls.tsx";
+import { checkInfo } from "../../packages/domain/play.ts";
+import { StrikeRoll } from "./strike.tsx";
 import { DailyStaff } from "./staves.tsx";
 import { conditions } from "../../packages/content/play.ts";
 import { course } from "../../packages/content/curricula.ts";
@@ -17,14 +21,9 @@ import {
   type Op,
   type State,
 } from "../../packages/domain/model.ts";
-import { strikes, ammoOptions } from "../../packages/domain/strikes.ts";
+
 import { skillKey } from "../../packages/content/creation.ts";
-import {
-  stats,
-  skillCheck,
-  initiative,
-  rewriteModifier,
-} from "../../packages/domain/engine.ts";
+import { initiative, rewriteModifier } from "../../packages/domain/engine.ts";
 import type { Preview, View } from "../../packages/storage/store.ts";
 import type { Answer } from "../../packages/ai/assistant.ts";
 import {
@@ -88,7 +87,7 @@ function SpellFields({ initial = "" }: { initial?: string }) {
           <>
             <label>
               Prepare in
-              <select
+              <Select
                 required
                 name="cost"
                 value={cost}
@@ -103,7 +102,7 @@ function SpellFields({ initial = "" }: { initial?: string }) {
                     {p.label} · {p.current} left
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <input type="hidden" name="prepared" value="yes" />
             <small>
@@ -127,17 +126,15 @@ function SpellFields({ initial = "" }: { initial?: string }) {
     <>
       <label>
         Spell
-        <input required name="label" maxLength={140} list="spell-options" />
+        <SuggestInput
+          required
+          name="label"
+          maxLength={140}
+          choices={spellList
+            .filter((x) => (rank ? x.rank > 0 && x.rank <= rank : !x.rank))
+            .map((x) => ({ label: x.label, detail: x.traditions.join(" · ") }))}
+        />
       </label>
-      <datalist id="spell-options">
-        {spellList
-          .filter((x) => (rank ? x.rank > 0 && x.rank <= rank : !x.rank))
-          .map((x) => (
-            <option value={x.label} key={x.label}>
-              {x.traditions.join(" · ")}
-            </option>
-          ))}
-      </datalist>
       <Field
         name="source"
         key={castingSource}
@@ -146,7 +143,7 @@ function SpellFields({ initial = "" }: { initial?: string }) {
       />
       <label>
         Rank
-        <select
+        <Select
           name="rank"
           value={rank}
           onChange={(e) => {
@@ -169,7 +166,7 @@ function SpellFields({ initial = "" }: { initial?: string }) {
               {standard(r) ? " · " + standard(r)!.max + " daily slots" : ""}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {bookOnly ? (
         <>
@@ -182,7 +179,7 @@ function SpellFields({ initial = "" }: { initial?: string }) {
         <>
           <label>
             Cost per cast
-            <select
+            <Select
               name="cost"
               value={cost}
               onChange={(e) => {
@@ -196,7 +193,7 @@ function SpellFields({ initial = "" }: { initial?: string }) {
               {s.pools.map((p) => (
                 <option key={p.label}>{p.label}</option>
               ))}
-            </select>
+            </Select>
           </label>
           {rank > 0 && pool?.recovery === "Daily" && (
             <>
@@ -372,18 +369,6 @@ function opFrom(panel: DialogState, f: FormData): Op {
       };
     case "Notes":
       return { kind: "notes", notes: text("notes") };
-    case "Roll check":
-      return {
-        kind: "check",
-        label,
-        modifier: n("modifier"),
-        ...(text("ammo")
-          ? { ammo: { strike: n("weapon"), index: n("ammo") } }
-          : {}),
-        ...(f.has("mythic") ? { mythic: true } : {}),
-        face: n("face"),
-        dc: text("dc") ? n("dc") : null,
-      };
     case "Time & recovery": {
       const kind = text("activity"),
         seconds = n("duration") * n("unit");
@@ -408,10 +393,10 @@ function opFrom(panel: DialogState, f: FormData): Op {
       throw new Error("Unsupported action");
   }
 }
-function Clock() {
+function Clock({ initial }: { initial?: string }) {
   const { v } = useApp(),
     s = v.state;
-  const [a, choose] = useState("advance"),
+  const [a, choose] = useState(initial ?? "advance"),
     pools = s.pools.filter((p) => p.recovery === "Refocus");
   return (
     <>
@@ -420,38 +405,38 @@ function Clock() {
       </b>
       <label>
         Activity
-        <select
+        <Select
           name="activity"
           value={a}
           onChange={(e) => choose(e.target.value)}
         >
           <option value="advance">Advance time</option>
           <option value="mode">Change mode</option>
-          {s.build.edition === "Remaster" && pools.length > 0 && (
+          {s.build.edition === "Remaster" && !s.turn && pools.length > 0 && (
             <option value="refocus">Refocus</option>
           )}
           <option value="rest">Overnight rest</option>
           <option value="prepare">Daily preparations</option>
-        </select>
+        </Select>
       </label>
       {a === "mode" ? (
         <label>
           Mode
-          <select name="mode" defaultValue={s.mode}>
+          <Select name="mode" defaultValue={s.mode}>
             {modes.map((m) => (
               <option key={m}>{m}</option>
             ))}
-          </select>
+          </Select>
         </label>
       ) : a === "refocus" ? (
         <>
           <label>
             Focus pool
-            <select name="label">
+            <Select name="label">
               {pools.map((p) => (
                 <option key={p.label}>{p.label}</option>
               ))}
-            </select>
+            </Select>
           </label>
           <p>
             Spend 10 minutes to regain one Focus Point. Include this time only
@@ -469,7 +454,7 @@ function Clock() {
             />
             <label>
               Unit
-              <select
+              <Select
                 name="unit"
                 defaultValue={a === "advance" ? "60" : "3600"}
               >
@@ -477,7 +462,7 @@ function Clock() {
                 <option value="60">Minutes</option>
                 <option value="3600">Hours</option>
                 <option value="86400">Days</option>
-              </select>
+              </Select>
             </label>
           </div>
           {a === "rest" && (
@@ -505,19 +490,12 @@ function Clock() {
 function Check({ panel }: { panel: DialogState }) {
   const [skill, changeSkill] = useState("Perception");
   const initiativeRoll = panel.label === "initiative";
-  const { v } = useApp(),
-    r = initiativeRoll
-      ? initiative(v.state, skill)
-      : panel.stat
-        ? stats(v.state, panel.stat)
-        : panel.label
-          ? skillCheck(v.state, panel.label)
-          : null;
+  const { v, run } = useApp(),
+    s = v.state;
+  const [selected, select] = useState(panel.stat ?? panel.label ?? "Custom");
+  const r = initiativeRoll ? initiative(s, skill) : null;
+  const info = checkInfo(s, selected);
   const parts = panel.label?.split("/");
-  const attack =
-    parts?.[0] === "strike"
-      ? strikes(v.state, parts[3] === "prey")[Number(parts[1])]
-      : null;
   const position = Number(parts?.[2]);
   const pet =
     parts?.[0] === "pet" ? companions(v.state)[Number(parts[1])] : undefined;
@@ -526,17 +504,43 @@ function Check({ panel }: { panel: DialogState }) {
   const bonus = strike
     ? strike.bonus - strike.step * Number(parts?.[3])
     : companion?.checks[parts?.[2] ?? ""];
-  const [face, setFace] = useState("");
+
   const [rewrite, retry] = useState(false);
-  const mythic = rewriteModifier(v.state, panel.stat ?? panel.label ?? "");
+  const mythic = rewriteModifier(s, selected);
   const points =
     v.state.pools.find((x) => x.label === "Mythic Points")?.current ?? 0;
+  const modifier =
+    rewrite && mythic !== null ? mythic : (bonus ?? r?.total ?? info.total);
+  const roll = useD20(modifier, "", skill + selected);
   return (
-    <>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        const op = roll.op(str(f, "label"));
+        if (rewrite) op.mythic = true;
+        if (initiativeRoll && s.effects.some((e) => e.label === "Scouting"))
+          run([
+            op,
+            { kind: "condition", label: "Scouting", value: 0, seconds: 0 },
+          ]);
+        else run(op);
+      }}
+    >
+      {!initiativeRoll && !pet && !panel.stat && !panel.label && (
+        <ChooseCheck
+          value={selected}
+          change={(name) => {
+            select(name);
+            retry(false);
+            roll.changeFace("");
+          }}
+        />
+      )}
       {initiativeRoll && (
         <label>
           Initiative check
-          <select value={skill} onChange={(e) => changeSkill(e.target.value)}>
+          <Select value={skill} onChange={(e) => changeSkill(e.target.value)}>
             {[
               ...new Set([
                 "Perception",
@@ -552,44 +556,14 @@ function Check({ panel }: { panel: DialogState }) {
               .map((x) => (
                 <option key={x}>{x}</option>
               ))}
-          </select>
+          </Select>
           <small>
             Use a skill when the GM calls for it. Check situational bonuses
             before rolling.
           </small>
         </label>
       )}
-      {attack && (
-        <div className="grant">
-          {attack.name} · Attack {position + 1}
-          {parts?.[3] === "prey" ? " · Hunted prey" : ""}
-          <small>Damage · {attack.damage}</small>
-        </div>
-      )}
-      {attack?.ammo && (
-        <>
-          <input type="hidden" name="weapon" value={parts![1]} />
-          <label>
-            Ammunition
-            <select
-              name="ammo"
-              defaultValue={ammoOptions(v.state, attack.ammo)[0]?.index ?? ""}
-            >
-              {ammoOptions(v.state, attack.ammo).map(({ item, index }) => (
-                <option key={index} value={index}>
-                  Spend 1 · {item.label} ({item.quantity} left)
-                  {item.location ? " · " + item.location : ""}
-                </option>
-              ))}
-              <option value="">Track separately</option>
-            </select>
-          </label>
-          <small>
-            Confirm reload and range. Spending ammunition is included in this
-            roll, even on a miss.
-          </small>
-        </>
-      )}
+
       {r && (
         <small>
           Baseline {plus(r.base!)}{" "}
@@ -607,7 +581,7 @@ function Check({ panel }: { panel: DialogState }) {
               disabled={!points}
               onChange={(e) => {
                 retry(e.target.checked);
-                setFace("");
+                roll.changeFace("");
               }}
             />
             Rewrite Fate · spend 1 Mythic Point ({points} left)
@@ -620,67 +594,48 @@ function Check({ panel }: { panel: DialogState }) {
           )}
         </>
       )}
-      <Field
-        key={"label" + skill}
-        name="label"
-        title="Check"
-        value={
-          attack
-            ? attack.name.slice(0, 129) + " Strike"
-            : initiativeRoll
+      <div hidden={selected !== "Custom" || !!initiativeRoll || !!pet}>
+        <Field
+          key={"label" + skill + selected}
+          name="label"
+          title="Check"
+          value={
+            initiativeRoll
               ? "Initiative · " + skill
               : pet
                 ? pet.name + " · " + (strike?.label ?? parts?.[2])
-                : panel.stat || panel.label || "Check"
-        }
-      />
-      <div className="pair">
-        <Num
-          key={skill + String(rewrite)}
-          name="modifier"
-          title="Total modifier"
-          min={-999}
-          value={
-            rewrite && mythic !== null
-              ? mythic
-              : attack
-                ? attack.attacks[position]
-                : (bonus ?? r?.total ?? 0)
+                : selected === "Custom"
+                  ? "Check"
+                  : selected
           }
         />
-        <Num name="dc" title="DC (optional)" required={false} />
       </div>
-      <div className="pair">
-        <label>
-          d20 face
-          <input
-            type="number"
-            min={1}
-            max={20}
-            name="face"
-            required
-            value={face}
-            onChange={(e) => setFace(e.target.value)}
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() => {
-            const data = new Uint8Array(1);
-            do {
-              crypto.getRandomValues(data);
-            } while (data[0] >= 240);
-            setFace(String((data[0] % 20) + 1));
-          }}
-        >
-          Roll d20
-        </button>
-      </div>
-      <small>
-        Enter a physical roll or roll here. Review situational modifiers before
-        recording.
-      </small>
-    </>
+      {selected === "Perception" && (
+        <small>
+          For Seek or Sense Motive the GM may roll secretly. Check which senses
+          apply.
+        </small>
+      )}
+      {selected === "Arcana" && (
+        <small>
+          Use Arcana for magical theory and arcane identification. Check
+          training and any secret rolls with the GM.
+        </small>
+      )}
+      <D20
+        title={
+          initiativeRoll
+            ? "Initiative"
+            : pet
+              ? pet.name + " · " + (strike?.label ?? parts?.[2])
+              : selected
+        }
+        explanation={!initiativeRoll && !pet ? info.explanation : undefined}
+        roll={roll}
+        flat={selected === "Flat check"}
+      />
+      <Footer title="Review" />
+    </form>
   );
 }
 function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
@@ -782,21 +737,16 @@ export function ActionForm({ panel }: { panel: DialogState }) {
         <>
           <label>
             Condition or effect
-            <input
+            <SuggestInput
               required
               readOnly={!!current}
               name="label"
               defaultValue={current?.label ?? panel.label}
-              list="effects"
+              choices={Array.from(conditions.keys())}
               placeholder="Choose or type a name"
               maxLength={140}
             />
           </label>
-          <datalist id="effects">
-            {Array.from(conditions.keys()).map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </datalist>
           <Num title="Value" name="value" min={1} value={current?.value || 1} />
           <div className="pair">
             <Num
@@ -829,7 +779,7 @@ export function ActionForm({ panel }: { panel: DialogState }) {
               <div className="pair">
                 <label>
                   Modifier type
-                  <select
+                  <Select
                     name="bonusType"
                     defaultValue={current?.adjustment?.type ?? "status"}
                   >
@@ -838,7 +788,7 @@ export function ActionForm({ panel }: { panel: DialogState }) {
                         {k === "untyped" ? "Untyped penalty" : k}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 <Num
                   title="Bonus or penalty"
@@ -901,11 +851,11 @@ export function ActionForm({ panel }: { panel: DialogState }) {
           </div>
           <label>
             Recovery
-            <select name="recovery" defaultValue={pool?.recovery}>
+            <Select name="recovery" defaultValue={pool?.recovery}>
               <option>Manual</option>
               <option>Daily</option>
               <option>Refocus</option>
-            </select>
+            </Select>
           </label>
           {pool && (
             <button
@@ -984,11 +934,14 @@ export function ActionForm({ panel }: { panel: DialogState }) {
       );
       break;
     case "Time & recovery":
-      body = <Clock />;
+      body = <Clock initial={panel.label} />;
       break;
     case "Roll check":
-      body = <Check panel={panel} />;
-      break;
+      return panel.label?.startsWith("strike/") ? (
+        <StrikeRoll label={panel.label} />
+      ) : (
+        <Check panel={panel} />
+      );
   }
   return (
     <form

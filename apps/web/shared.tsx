@@ -46,6 +46,12 @@ export type Panel =
   | "Level up"
   | "Experience"
   | "Coins"
+  | "Statistic"
+  | "Incoming effect"
+  | "Roll dice"
+  | "Use action"
+  | "Use equipment"
+  | "Cast spell"
   | "Roll check"
   | "Assistant";
 export type DialogState = { name: Panel; label?: string; stat?: Selector };
@@ -55,7 +61,7 @@ type AppContext = {
   dir: Directory;
   open: (name: Panel, label?: string, stat?: Selector) => void;
   go: (page: Page) => void;
-  run: (op: Op) => void;
+  run: (op: Op | Op[]) => void;
   select: (id: string) => void;
   close: () => void;
   save: (v: View) => void;

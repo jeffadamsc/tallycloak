@@ -44,6 +44,16 @@ async function mount() {
   const tick = () => new Promise((r) => setTimeout(r, 35));
   const scope = () => d.querySelector("dialog") || d;
   async function click(name) {
+    // A preview can finish after the first render of a large form.
+    if (name === "Confirm")
+      for (
+        let n = 0;
+        n < 100 &&
+        d.getElementById("dialogtitle")?.textContent !== "Confirm changes" &&
+        !scope().querySelector(".error");
+        n++
+      )
+        await tick();
     const buttons = [...scope().querySelectorAll("button")].filter(
       (x) => !x.closest("[hidden]"),
     );
@@ -63,6 +73,16 @@ async function mount() {
     );
     button.click();
     await tick();
+    // A confirmed change can still be saving when the next control is requested.
+    if (name === "Confirm")
+      for (
+        let n = 0;
+        n < 100 &&
+        d.getElementById("dialogtitle")?.textContent === "Confirm changes" &&
+        !scope().querySelector(".error");
+        n++
+      )
+        await tick();
     if (name === "Review build")
       for (
         let n = 0;
@@ -1079,4 +1099,344 @@ test("Retrain a feat at its original level and undo the fee and downtime", async
   assert.ok(d.body.textContent.includes("Double Slice"));
   await click("Undo");
   assert.ok(d.body.textContent.includes("Sudden Charge"));
+});
+test("Overview casts a prepared copy with its dice and restores the slot on undo", async (t) => {
+  const { d, w, click, fill, select, tick, scope } = await mount();
+  t.after(() => w.close());
+  await click("Build");
+  await click("Build character");
+  fill('[aria-label="Character name"]', "Zola");
+  await tick();
+  await select("Class", "Wizard");
+  await click("Review build");
+  await click("Confirm & create");
+  await click("Filter spells");
+  const spell = () => d.querySelector('[aria-label="Cast Force Barrage"]');
+  assert.match(spell().textContent, /Prepared/);
+  await click("Cast Force Barrage");
+  assert.equal(scope().querySelector(".rollbox input").value, "2d4+2");
+  await click("Roll");
+  await click("Review");
+  assert.match(scope().textContent, /force damage/);
+  await click("Edit");
+  assert.ok(scope().querySelector(".rollresult"));
+  await click("Review");
+  await click("Confirm");
+  assert.match(spell().textContent, /Expended/);
+  await click("Cast Force Barrage");
+  assert.equal(scope().querySelector("footer .primary").disabled, true);
+  await click("Cancel");
+  await click("Undo");
+  assert.match(spell().textContent, /Prepared/);
+});
+test("Overview spends a selected number of charges and Hunted Shot spends two arrows in one action", async (t) => {
+  const { d, w, click, fill, tick, scope } = await mount();
+  t.after(() => w.close());
+  await click("Inventory");
+  await click("Manage Dagger");
+  const label = [...scope().querySelectorAll("label")].find((x) =>
+    x.textContent.includes("Track item charges"),
+  );
+  label.querySelector("input").click();
+  await tick();
+  fill('[name="capacity"]', "5");
+  fill('[name="remaining"]', "4");
+  await click("Review item");
+  await click("Confirm");
+  await click("Overview");
+  await click("Start encounter");
+  await click("Confirm");
+  await click("Filter equipment");
+  await click("Use Dagger");
+  fill('input[type="number"]', "2");
+  await tick();
+  await click("Review");
+  await click("Confirm");
+  assert.match(
+    d.querySelector('[aria-label="Use Dagger"]').textContent,
+    /2\/5 charges/,
+  );
+  await click("Filter actions");
+  await click("Use Hunted Shot");
+  const strike = [...scope().querySelectorAll("button")].find((x) =>
+    x.textContent.includes("Shortbow"),
+  );
+  strike.click();
+  await tick();
+  const modifiers = [...scope().querySelectorAll("[name=modifier]")].map(
+    (x) => x.value,
+  );
+  assert.deepEqual(modifiers, ["14", "9"]);
+  await click("Roll d20");
+  const rolls = [...scope().querySelectorAll("button")].filter(
+    (x) => x.textContent.trim() === "Roll d20",
+  );
+  rolls[1].click();
+  await tick();
+  await click("Review");
+  await click("Confirm");
+  assert.match(d.querySelector(".strikes").textContent, /38 arrows/);
+  assert.match(d.querySelector(".turnbar").textContent, /1 left/);
+  await click("Undo");
+  assert.match(d.querySelector(".strikes").textContent, /40 arrows/);
+  assert.match(d.querySelector(".turnbar").textContent, /2 left/);
+});
+
+test("Shield blocks damage, spends a reaction and enters cooldown together", async (t) => {
+  const { d, w, click, fill, select, tick, scope, hp } = await mount();
+  t.after(() => w.close());
+  await click("Spells");
+  await click("Add spell");
+  fill("[name=label]", "Shield");
+  fill("[name=source]", "Test");
+  await tick();
+  await click("Review");
+  await click("Confirm");
+  await click("Overview");
+  await click("Start encounter");
+  await click("Confirm");
+  await click("Filter spells");
+  await click("Cast Shield");
+  await click("Review");
+  await click("Confirm");
+  const before = hp();
+  await click("Incoming effect");
+  fill('input[role="combobox"]', "Fear");
+  await tick();
+  assert.doesNotMatch(scope().textContent, /Block up to/);
+  fill('input[role="combobox"]', "");
+  await tick();
+  await click("Weapon attack");
+  await click("Hit");
+  assert.equal(scope().querySelector("footer .primary").disabled, true);
+  fill("[name=incomingDamage]", "13");
+  await tick();
+  const block = [...scope().querySelectorAll("label")].find((x) =>
+    x.textContent.includes("Block up to"),
+  );
+  block.querySelector("input").click();
+  await tick();
+  await click("Review");
+  await click("Confirm");
+  assert.equal(hp(), before - 3);
+  const spell = () => d.querySelector('[aria-label="Cast Shield"]');
+  assert.match(spell().textContent, /cooldown/);
+  assert.match(d.querySelector(".turnbar").textContent, /Reaction spent/);
+  await click("Undo");
+  assert.equal(hp(), before);
+  assert.doesNotMatch(spell().textContent, /cooldown/);
+  assert.match(d.querySelector(".turnbar").textContent, /Reaction ready/);
+});
+
+test("A disrupted spell spends actions without registering an attack or damage", async (t) => {
+  const { d, w, click, fill, tick, scope } = await mount();
+  t.after(() => w.close());
+  await click("Spells");
+  await click("Add spell");
+  fill("[name=label]", "Ignition");
+  fill("[name=source]", "Test");
+  await tick();
+  await click("Review");
+  await click("Confirm");
+  await click("Overview");
+  await click("Add condition");
+  fill("[name=label]", "Grabbed");
+  await click("Review");
+  await click("Confirm");
+  await click("Add condition");
+  fill("[name=label]", "Stupefied");
+  await click("Review");
+  await click("Confirm");
+  await click("Start encounter");
+  await click("Confirm");
+  await click("Filter spells");
+  await click("Cast Ignition");
+  assert.match(scope().textContent, /Grabbed \+ Stupefied · DC 6/);
+  assert.equal(
+    scope().querySelectorAll("[name=grip],[name=stupefied]").length,
+    1,
+  );
+  assert.equal(scope().querySelector("[name=face]"), null);
+  fill("[name=stupefied]", "2");
+  await tick();
+  assert.match(scope().textContent, /Spell disrupted/);
+  await click("Review");
+  const change = scope().querySelector(".diff").textContent;
+  assert.match(change, /Disrupted/);
+  assert.doesNotMatch(change, /fire damage/);
+  await click("Confirm");
+  assert.match(d.querySelector(".turnbar").textContent, /1 left/);
+  await click("Filter actions");
+  assert.match(
+    d.querySelector(".strikes .suggested").getAttribute("aria-label"),
+    /attack 1/,
+  );
+});
+
+test("Delay, Release, Ready and a readied Strike use the right kind of action", async (t) => {
+  const { d, w, click, fill, select, tick, scope } = await mount();
+  t.after(() => w.close());
+  const doIt = async () => {
+    await click("Review");
+    await click("Confirm");
+  };
+  const bar = () => d.querySelector(".turnbar").textContent;
+  await click("Start encounter");
+  await click("Confirm");
+  await click("Filter actions");
+  await select("Action type", "Free actions");
+  await click("Use Delay");
+  await doIt();
+  assert.match(bar(), /Return from Delay/);
+  await click("Return from Delay");
+  await doIt();
+  await click("Use Release");
+  await doIt();
+  assert.match(bar(), /3 left/);
+  await select("Action type", "Single actions");
+  await click("Use Force Open");
+  await click("Roll d20");
+  await doIt();
+  await select("Action type", "Activities");
+  await click("Use Ready");
+  fill("[name=readyAction]", "Strike");
+  fill("[name=trigger]", "Door opens");
+  await tick();
+  await doIt();
+  assert.match(bar(), /0 left/);
+  await click("Readied · Strike");
+  const bow = [...scope().querySelectorAll("button")].find((b) =>
+    b.textContent.includes("Shortbow"),
+  );
+  bow.click();
+  await tick();
+  assert.match(scope().textContent, /Door opens/);
+  assert.equal(scope().querySelector("[name=modifier]").value, "9");
+  await click("Roll d20");
+  await doIt();
+  assert.match(bar(), /Reaction spent/);
+  await click("Undo");
+  assert.match(bar(), /Readied · Strike/);
+});
+
+test("Exploration uses game time, secret rolls can stay with the GM, and downtime is separate", async (t) => {
+  const { d, w, click, fill, select, tick, scope } = await mount();
+  t.after(() => w.close());
+  const doIt = async () => {
+    await click("Review");
+    await click("Confirm");
+  };
+  await click("Filter actions");
+  await select("Action type", "Exploration");
+  await click("Use Search");
+  assert.match(scope().textContent, /GM rolls Perception/);
+  assert.equal(scope().querySelector('[name="face"]'), null);
+  fill('[name="minutes"]', "12");
+  await tick();
+  await doIt();
+  assert.match(d.querySelector(".clock").textContent, /08:12/);
+  await click("Undo");
+  assert.match(d.querySelector(".clock").textContent, /08:00/);
+  await select("Action type", "Downtime");
+  await click("Use Long-Term Rest");
+  assert.equal(scope().querySelector("[name=minutes]").value, "1440");
+  await doIt();
+  assert.match(d.querySelector(".clock").textContent, /Day 2/);
+  await click("Start encounter");
+  await click("Confirm");
+  await click("Use Long-Term Rest");
+  assert.equal(scope().querySelector("footer .primary").disabled, true);
+});
+test("A failed Grabbed check spends the item and action, Retch removes Sickened", async (t) => {
+  const { d, w, click, fill, tick, scope, hp } = await mount();
+  t.after(() => w.close());
+  const doIt = async () => {
+    await click("Review");
+    await click("Confirm");
+  };
+  await click("Start encounter");
+  await click("Confirm");
+  for (const name of ["Grabbed", "Sickened"]) {
+    await click("Add condition");
+    fill("[name=label]", name);
+    await doIt();
+  }
+  await click("Filter actions");
+  await click("Use Retch");
+  fill("[name=face]", "19");
+  fill("[name=dc]", "16");
+  await tick();
+  await doIt();
+  assert.doesNotMatch(d.querySelector(".conditions").textContent, /Sickened/);
+  await click("Filter equipment");
+  await click("Use Healing potion (lesser)");
+  const before = hp();
+  fill("[name=grip]", "1");
+  await tick();
+  assert.match(scope().textContent, /Action disrupted/);
+  await doIt();
+  assert.equal(hp(), before);
+  assert.match(d.querySelector(".turnbar").textContent, /1 left/);
+  assert.match(
+    d.querySelector('[aria-label="Use Healing potion (lesser)"]').textContent,
+    /1 left/,
+  );
+});
+
+test("Spellstrike spends a prepared spell, two actions and two attack steps with one weapon roll", async (t) => {
+  const { w, d, click, select, fill, tick, scope } = await mount();
+  t.after(() => w.close());
+  await click("Build");
+  await click("Build character");
+  fill('[aria-label="Character name"]', "Ren");
+  await tick();
+  await select("Class", "Magus");
+  await click("Review build");
+  await click("Clear spells");
+  await click("Confirm & create");
+  await click("Spells");
+  await click("Add spell");
+  fill("[name=label]", "Fear");
+  fill("[name=rank]", "1");
+  await tick();
+  await click("Review");
+  await click("Confirm");
+  await click("Overview");
+  await click("Start encounter");
+  await click("Confirm");
+  await click("Filter actions");
+  await click("Use Spellstrike");
+  const fear = [...scope().querySelectorAll("option")].find((x) =>
+    x.textContent.startsWith("Fear · Rank"),
+  );
+  await select("Imbued spell", fear.value);
+  fill("[name=face]", "13");
+  fill("[name=dc]", "10");
+  await tick();
+  assert.equal(scope().querySelectorAll("[name=face]").length, 1);
+  assert.match(scope().textContent, /Will save/);
+  await click("Review");
+  await click("Confirm");
+  assert.match(d.querySelector(".turnbar").textContent, /1 left/);
+  assert.match(
+    d.querySelector(".strikes .suggested").getAttribute("aria-label"),
+    /attack 3/,
+  );
+  assert.match(
+    d.querySelector(".conditions").textContent,
+    /Spellstrike expended/,
+  );
+  await click("Use Recharge Spellstrike");
+  await click("Review");
+  await click("Confirm");
+  assert.doesNotMatch(
+    d.querySelector(".conditions").textContent,
+    /Spellstrike expended/,
+  );
+  await click("Filter spells");
+  const spell = () => d.querySelector('[aria-label="Cast Fear"]').textContent;
+  assert.match(spell(), /Expended/);
+  await click("Undo");
+  await click("Undo");
+  assert.match(spell(), /Prepared/);
 });

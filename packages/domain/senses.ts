@@ -12,7 +12,15 @@ export function reliesOnVision(s: State) {
 export function targetVisibility(s: State): Visibility {
   if (s.build.edition === "Remaster" && reliesOnVision(s)) {
     if (active(s, "Blinded") || active(s, "Unconscious")) return "Hidden";
-    if (active(s, "Dazzled")) return "Concealed";
+    if (
+      active(s, "Dazzled") ||
+      s.effects.some(
+        (e) => e.origin === "Personal Blizzard" && e.label === "Concealed",
+      ) ||
+      (active(s, "Shroud of Night") &&
+        !/greater darkvision/i.test(s.profile?.senses ?? ""))
+    )
+      return "Concealed";
   }
   return "Observed";
 }
@@ -21,9 +29,13 @@ export function visibilityDC(
   visibility: Visibility,
   sure = false,
   aim = false,
+  catsEye = false,
 ) {
   if (sure || visibility === "Observed") return 0;
-  const fight = s.progress?.feats.some((f) => f.label === "Blind-Fight");
+  const fight =
+    active(s, "Mummified Bat") ||
+    catsEye ||
+    s.progress?.feats.some((f) => f.label === "Blind-Fight");
   if (visibility === "Hidden") return fight ? 5 : 11;
   return fight || aim ? 0 : 5;
 }

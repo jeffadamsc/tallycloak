@@ -28,17 +28,19 @@ import { Field, Footer, str, useApp } from "./shared.tsx";
 import { Icon } from "./icons.tsx";
 
 export function SpellVariant({
+  choices,
   rank,
   name,
   value,
   change,
 }: {
+  choices?: string[];
   rank?: number;
   name: string;
   value?: string;
   change: (variant: string) => void;
 }) {
-  const options = spellVariants.get(name.trim().toLowerCase());
+  const options = choices ?? spellVariants.get(name.trim().toLowerCase());
   if (
     !options ||
     (name.trim().toLowerCase() === "enlarge" && rank !== undefined && rank < 6)
@@ -46,7 +48,18 @@ export function SpellVariant({
     return null;
   return (
     <label>
-      Spell use
+      {name.toLowerCase() === "jealous hex"
+        ? "Highest attribute"
+        : name.toLowerCase() === "confusing colors"
+          ? "Duration rolled"
+          : "Spell use"}
+      {["creative splash", "confusing colors", "chthonian wrath"].includes(
+        name.toLowerCase(),
+      ) && (
+        <button type="button" onClick={() => change(options[die(4) - 1])}>
+          Roll d4
+        </button>
+      )}
       <Select
         value={value ?? options[0]}
         onChange={(e) => change(e.target.value)}

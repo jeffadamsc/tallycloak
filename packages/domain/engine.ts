@@ -1,3 +1,14 @@
+import { pendingSave, resolveRepeat } from "./repeat-saves.ts";
+import { affix, discharge } from "./talismans.ts";
+import { resolveRemedy } from "./remedies.ts";
+import {
+  activeDrink,
+  doseSkillGrade,
+  drinkModifiers,
+  drinkProfile,
+  takeDrink,
+  refreshJuggernaut,
+} from "./drinks.ts";
 import {
   staminaAction,
   staminaLimits,
@@ -154,6 +165,7 @@ export function penalties(
     | "Spell DC" = "check",
   skill?: string,
   included = 0,
+  unarmed = false,
 ) {
   const targets =
     kind === "check"
@@ -163,13 +175,36 @@ export function penalties(
       : kind === "attack"
         ? ["Attacks", "Strikes"]
         : kind === "damage"
-          ? ["Strike damage"]
+          ? ["Strike damage", "damage"]
           : kind === "Spell attacks"
             ? ["Attacks", kind]
             : ["Reflex", "Fortitude", "Will"].includes(kind)
               ? ["Saves", kind]
               : [kind];
   const mods: Mod[] = custom(s, targets);
+  if (s.build.edition === "Remaster")
+    mods.push(
+      ...drinkModifiers(
+        s,
+        targets,
+        attr === "Dex" && kind === "attack",
+        unarmed,
+      ),
+    );
+  if (kind === "AC" || targets.includes("Saves")) {
+    const worn = s.items.find((x) => x.category === "Armor" && x.equipped);
+    const oil = worn && active(s, "Oil of Potency · " + worn.label);
+    if (oil)
+      mods.push({
+        source: "Oil of Potency",
+        type: "item",
+        value:
+          oil.value +
+          (kind === "AC"
+            ? (stockByName.get(worn.stockId ?? worn.label)?.armor?.bonus ?? 0)
+            : 0),
+      });
+  }
   const spellArmor = mysticArmor(s);
   const item =
     kind === "AC"
@@ -284,19 +319,34 @@ export function stats(s: State, key: Selector) {
       includedItem(s, key),
     ),
     form = currentForm(s),
+    suit = s.items.find((x) => x.category === "Armor" && x.equipped),
+    drake =
+      key === "AC" &&
+      s.build.AC !== null &&
+      s.progress?.source === "guided" &&
+      activeDrink(s, "Drakeheart Mutagen"),
     base =
       key === "AC" && form
         ? form.ac + s.build.level
-        : key === "Speed" && form?.key === "pest form"
-          ? 20
-          : key === "Speed" && form?.key === "primal herd"
-            ? 40
-            : key === "AC" &&
-                s.build.AC !== null &&
-                s.progress?.source === "guided" &&
-                mysticArmor(s)
-              ? s.build.AC - Math.max(0, s.progress.attributes.Dex - 5)
-              : s.build[key];
+        : drake
+          ? s.build.AC! -
+            Math.max(
+              0,
+              Math.min(
+                s.progress!.attributes.Dex,
+                stockByName.get(suit?.stockId ?? "")?.armor?.cap ?? Infinity,
+              ) - 2,
+            )
+          : key === "Speed" && form?.key === "pest form"
+            ? 20
+            : key === "Speed" && form?.key === "primal herd"
+              ? 40
+              : key === "AC" &&
+                  s.build.AC !== null &&
+                  s.progress?.source === "guided" &&
+                  mysticArmor(s)
+                ? s.build.AC - Math.max(0, s.progress.attributes.Dex - 5)
+                : s.build[key];
   return {
     ...calculation,
     base,
@@ -313,6 +363,7 @@ export function initiative(s: State, skill: string) {
     skill === "Perception" ? stats(s, "Perception") : skillCheck(s, skill);
   if (!check || check.base === null) return null;
   const mods = [...check.applied, ...custom(s, ["Initiative"])];
+  if (skill !== "Perception") mods.push(...drinkModifiers(s, ["Initiative"]));
   if (
     skill === "Perception" &&
     s.build.edition === "Remaster" &&
@@ -441,6 +492,8 @@ export function effectInfo(label: string, value: number, edition: string) {
   if (edition === "Remaster") {
     const dose = elixirProtection(label);
     if (dose) return dose.summary;
+    const drink = drinkProfile(label);
+    if (drink) return drink.summary;
     const notes: Record<string, string> = {
       "gravity weapon":
         "First weapon Strike each round · select the damage bonus when rolling",
@@ -561,6 +614,28 @@ export function act(previous: State, input: Op[]): Result {
           "Expired at " + timeText(e.until),
         );
         s.effects.splice(s.effects.indexOf(e), 1);
+        if (e.label === "Shrink onset" && s.time < e.until + 600) {
+          s.effects.push({
+            label: "Shrink",
+            value: 1,
+            origin: e.origin,
+            until: e.until + 600,
+          });
+          diff("Shrink", "Onset", "Active");
+        }
+        if (
+          e.label === "Delayed confusion" &&
+          e.fullUntil &&
+          s.time < e.fullUntil
+        ) {
+          s.effects.push({
+            label: "Confused",
+            value: 1,
+            origin: e.origin,
+            until: e.fullUntil,
+          });
+          diff("Confused", "Waiting", "Active");
+        }
       }
     resumeEffects(s, diff);
     advanceAfflictions(s, diff, warnings, damage);
@@ -573,6 +648,8 @@ export function act(previous: State, input: Op[]): Result {
   function damage(o: Extract<Op, { kind: "damage" }>) {
     if (o.impact === "critical" && s.air?.rounds)
       changeBreath(s, { kind: "breath", event: "Lose" }, diff, warnings);
+    if (active(s, "Time Shield Potion"))
+      throw Error("Time Shield prevents damage.");
     if (o.amount) queueSymptoms(s, o.types ?? [], diff, warnings);
     if (o.amount && o.types) suppressRegeneration(s, o.types, diff);
     const mountain = active(s, "Mountain Resilience");
@@ -656,7 +733,9 @@ export function act(previous: State, input: Op[]): Result {
     const linked = s.effects.filter(
       (e) =>
         (e.label === "Sickened" &&
-          (e.origin === "Phantom Pain" || e.origin === "Divine Wrath")) ||
+          (e.origin === "Phantom Pain" ||
+            e.origin === "Divine Wrath" ||
+            e.origin === "Scramble Body")) ||
         (e.label === "Frightened" && e.origin === "Vision of Death"),
     );
     const limitsBefore = s.stamina ? staminaLimits(s) : undefined;
@@ -838,11 +917,25 @@ export function act(previous: State, input: Op[]): Result {
       case "heal": {
         if (!currentMaxHP(s))
           throw Error("Resolve Drained before healing with a maximum of 0 HP.");
-        const gained = Math.min(o.amount, healingLimit(s) - s.hp);
+        const gained = Math.min(
+          active(s, "Halved healing") ? scaleRoll(o.amount, 0.5) : o.amount,
+          healingLimit(s) - s.hp,
+        );
         if (!gained && s.hp < currentMaxHP(s))
-          throw Error("An active disease prevents healing this damage.");
+          throw Error(
+            activeDrink(s, "Quicksilver Mutagen")
+              ? "Quicksilver Mutagen prevents healing this damage."
+              : "An active disease prevents healing this damage.",
+          );
         if (gained && (!s.hp || active(s, "Unconscious"))) wake(s, diff);
         hp(s.hp + gained);
+        if (gained)
+          for (const e of s.effects.filter(
+            (x) => x.origin === "Biting Snare" && x.label === "Bitten leg",
+          )) {
+            s.effects.splice(s.effects.indexOf(e), 1);
+            diff(e.label, "Active", "Healed");
+          }
         titles.push("Healed " + gained + " HP");
         break;
       }
@@ -891,6 +984,11 @@ export function act(previous: State, input: Op[]): Result {
         diff(p.label, p.current + " / " + p.max, "Removed");
         s.pools.splice(s.pools.indexOf(p), 1);
         titles.push("Removed " + p.label);
+        break;
+      }
+      case "repeatSave": {
+        resolveRepeat(s, o, diff);
+        titles.push(o.origin + " · repeat save");
         break;
       }
       case "condition": {
@@ -951,14 +1049,25 @@ export function act(previous: State, input: Op[]): Result {
         )
           wounded(s, diff);
         if (!old && !o.value) throw new Error("Condition is not active");
-        const until = o.seconds ? s.time + o.seconds : null;
+        const until = o.seconds
+          ? s.time + (o.sustain ? Math.min(12, o.seconds) : o.seconds)
+          : null;
         if (o.value)
           s.effects.push({
             label: o.label,
             value: o.value,
             ...(o.origin ? { origin: o.origin } : {}),
+            ...(o.label === "Delayed confusion"
+              ? { fullUntil: s.time + 60 }
+              : {}),
+            ...(o.sustain ? { sustainLimit: s.time + o.seconds } : {}),
             sourceDC: o.sourceDC ?? old?.sourceDC,
             sourceRank: o.sourceRank ?? old?.sourceRank,
+            ...(o.repeat
+              ? { repeat: o.repeat }
+              : old?.repeat
+                ? { repeat: old.repeat, repeatDone: old.repeatDone }
+                : {}),
             ...(old?.stageBound ? { stageBound: true as const } : {}),
             until,
             ...(o.suppressors ? { suppressors: o.suppressors } : {}),
@@ -1077,6 +1186,40 @@ export function act(previous: State, input: Op[]): Result {
       }
       case "activity":
         spend(s, o, diff);
+        if (o.label === "Calm down") {
+          const fear = s.effects.find(
+            (e) =>
+              e.label === "Frightened" && e.origin === "Terrifying Ammunition",
+          );
+          if (!fear || o.cost !== 1)
+            throw Error(
+              "Spend an action to calm down after Terrifying Ammunition.",
+            );
+          fear.origin = "Terrifying Ammunition · calmed";
+          diff("Frightened minimum", 1, 0);
+        }
+        if (o.label.startsWith("Sustain · ")) {
+          const spell = active(s, o.label.slice("Sustain · ".length));
+          if (
+            !spell?.sustainLimit ||
+            !spell.until ||
+            spell.until >= spell.sustainLimit ||
+            spell.until > s.time + 6 ||
+            o.cost !== 1
+          )
+            throw Error("Sustain a spell once per turn while it is due.");
+          const next = Math.min(spell.sustainLimit, s.time + 12);
+          diff(spell.label, timeText(spell.until), timeText(next));
+          spell.until = next;
+          if (
+            spell.label === "Hymn of Healing" &&
+            (!s.temp || s.tempSource === spell.label)
+          ) {
+            diff("Temporary HP", s.temp, 2 * spell.value);
+            s.temp = 2 * spell.value;
+            s.tempSource = spell.label;
+          }
+        }
         if (s.turn && o.diagonals) {
           const previous = s.turn.diagonals ?? 0;
           s.turn.diagonals = previous + o.diagonals;
@@ -1100,6 +1243,18 @@ export function act(previous: State, input: Op[]): Result {
       }
       case "nextTurn": {
         if (s.mode !== "Encounter") throw Error("Start an encounter first.");
+        if (active(s, "Time Shield Potion")) {
+          advance(6, false);
+          if (!active(s, "Time Shield Potion")) {
+            startTurn(s, diff, warnings);
+            turnHealing(s, diff);
+          }
+          titles.push("Time Shield · round passed");
+          break;
+        }
+        const save = pendingSave(s);
+        if (save)
+          throw Error("Resolve " + save.origin + " before advancing the turn.");
         if (s.turn && s.air?.rounds === 0 && !s.turn.breathSave)
           throw Error(
             "Resolve the end-of-turn Fortitude save in Travel & hazards or restore access to air.",
@@ -1125,6 +1280,8 @@ export function act(previous: State, input: Op[]): Result {
               e.label.toLowerCase() === "frightened" &&
               s.build.edition === "Remaster",
           )) {
+            if (fear.origin === "Terrifying Ammunition" && fear.value === 1)
+              continue;
             diff(fear.label, fear.value, fear.value - 1 || "Removed");
             if (--fear.value === 0)
               s.effects.splice(s.effects.indexOf(fear), 1);
@@ -1132,6 +1289,11 @@ export function act(previous: State, input: Op[]): Result {
         }
         // Sample lost actions before a one-round incoming effect expires.
         const elapsed = !!s.turn;
+        if (elapsed && s.tempSource === "Hymn of Healing") {
+          diff("Temporary HP", s.temp, 0);
+          s.temp = 0;
+          delete s.tempSource;
+        }
         if (elapsed) endProjectTurn(s, diff);
         startTurn(s, diff, warnings);
         if (elapsed) advance(6);
@@ -1427,6 +1589,15 @@ export function act(previous: State, input: Op[]): Result {
         );
         break;
       }
+      case "affix": {
+        const result = affix(s, o, diff);
+        if (result.seconds) advance(result.seconds);
+        titles.push(result.title);
+        break;
+      }
+      case "discharge":
+        titles.push(discharge(s, o, diff));
+        break;
       case "shop":
       case "wallet":
       case "manage":
@@ -1440,6 +1611,21 @@ export function act(previous: State, input: Op[]): Result {
           const prior = structuredClone(s);
           titles.push(trade(s, o, diff, warnings));
           adjustBuild(prior, s, diff);
+          if (o.kind === "use" && o.drink) {
+            const item = prior.items[o.index];
+            takeDrink(s, item.stockId ?? item.label, o.drink, diff, damage);
+            const d = drinkProfile(item.stockId ?? item.label)!;
+            if (d.counter)
+              resolveRemedy(s, d, o.drink.results ?? [], diff, (label) =>
+                resolveAffliction(
+                  s,
+                  { kind: "endAffliction", label },
+                  diff,
+                  warnings,
+                  damage,
+                ),
+              );
+          }
         }
         break;
       case "spellPlan":
@@ -1872,7 +2058,12 @@ export function act(previous: State, input: Op[]): Result {
                 ? o.face >= o.dc
                   ? "Success"
                   : "Failure"
-                : degree(o.face, o.modifier, o.dc));
+                : doseSkillGrade(
+                    s,
+                    skill,
+                    degree(o.face, o.modifier, o.dc),
+                    parts[1],
+                  ));
         diff(
           o.label,
           (o.assurance ? "Assurance · 10 " : "d20 (" + o.face + ") ") +
@@ -1894,6 +2085,7 @@ export function act(previous: State, input: Op[]): Result {
         );
       if (s.hp || active(s, "Dying")) delete s.stamina.wake;
     }
+    refreshJuggernaut(s, diff);
     if (active(s, "Unconscious")) finishRage(s, diff);
     if (s.tempSource && (!s.temp || !active(s, s.tempSource))) {
       diff("Temporary HP", s.temp, 0);
@@ -1927,8 +2119,7 @@ export function act(previous: State, input: Op[]): Result {
         const dependent = s.effects.find(
           (x) =>
             x.origin === previous.origin &&
-            x.label ===
-              (previous.origin === "Divine Wrath" ? "Slowed" : "Fleeing"),
+            x.label === (previous.label === "Sickened" ? "Slowed" : "Fleeing"),
         );
         if (dependent) {
           s.effects.splice(s.effects.indexOf(dependent), 1);

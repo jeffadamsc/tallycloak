@@ -49,12 +49,16 @@ const bombs = stock.flatMap((x) => {
     },
   ];
 });
-export const bombNames = [...bombs.map((b) => b.label), "Holy water"];
+export const bombNames = [
+  ...bombs.map((b) => b.label),
+  "Holy water",
+  "Unholy Water",
+];
 export type Bomb = (typeof bombs)[number];
 export function thrownGuide(label: string): Bomb | undefined {
-  if (label.toLowerCase().trim() === "holy water")
+  if (/^(un)?holy water$/i.test(label.trim()))
     return {
-      label: "Holy water",
+      label: /^un/i.test(label.trim()) ? "Unholy Water" : "Holy water",
       type: "spirit",
       direct: "1d6",
       splash: 1,
@@ -147,7 +151,9 @@ export function bombOutcome(
             : undefined;
   const note =
     b.type === "spirit"
-      ? "Only creatures with the unholy trait take damage."
+      ? "Only creatures with the " +
+        (b.label === "Unholy Water" ? "holy" : "unholy") +
+        " trait take damage."
       : b.type === "vitality"
         ? "Only against undead or void healing. If the primary target takes damage, apply enfeebled " +
           (b.bonus >= 2 ? 2 : 1) +

@@ -11,6 +11,7 @@ import {
   type StrikeOptions,
 } from "./weapon-traits.ts";
 import { active } from "./turn.ts";
+import { activeDrink, drinkProfile } from "./drinks.ts";
 import { penalties, stack } from "./engine.ts";
 import type { State } from "./model.ts";
 import type { Attribute } from "../content/creation.ts";
@@ -50,6 +51,8 @@ const B = "bludgeoning",
   P = "piercing",
   S = "slashing";
 add("Brawling", 4, B, "Fist", "saf");
+add("Brawling", 4, S, "Mutagen claw", "sa");
+add("Brawling", 6, P, "Mutagen jaws", "s");
 add("Brawling", 6, B, "Crane wing", "saf");
 add("Brawling", 4, P, "Cobra fang", "saf");
 add("Brawling", 10, B, "Dragon tail", "s");
@@ -279,6 +282,8 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
   const instinct = instinctOf(s);
   const bestial = remaster && instinct === "Animal" && !!active(s, "Rage");
   const natural = ["Fist"];
+  const dose = activeDrink(s, "Bestial Mutagen");
+  if (dose) natural.push("Mutagen claw", "Mutagen jaws");
   if (p.heritage === "Taloned Tengu") natural.push("Talons");
   if (p.heritage === "Hungerseed") natural.push("Horns");
   if (p.heritage === "Beastkin") natural.push("Hybrid jaws");
@@ -341,15 +346,24 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
       canChooseAnimal && options.animal
         ? animalAttacks.get(options.animal)
         : undefined;
-    const w = animal
-      ? {
-          ...base,
-          type: animal.type,
-          finesse: false,
-          agile: !!animal.agile,
-          die: (animal.agile ? 6 : 10) + (level >= 7 ? 2 : 0),
-        }
-      : base;
+    const mutation =
+      dose && key.startsWith("Mutagen ")
+        ? drinkProfile(dose.label)!.mutagen
+        : undefined;
+    const stone = key === "Fist" && active(s, "Stone Fist Elixir");
+    const w = mutation
+      ? { ...base, die: base.die + 2 * Math.min(mutation - 1, 2) }
+      : stone && !animal
+        ? { ...base, die: 6 }
+        : animal
+          ? {
+              ...base,
+              type: animal.type,
+              finesse: false,
+              agile: !!animal.agile,
+              die: (animal.agile ? 6 : 10) + (level >= 7 ? 2 : 0),
+            }
+          : base;
     const fist = key === "Fist" && !animal,
       unarmed = !("category" in item);
     const info = weaponProfile.get(key);
@@ -379,7 +393,9 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
       ? {}
       : key === "Beak" && p.heritage === "Dogtooth Tengu"
         ? { deadly: 8 }
-        : (traits[key] ?? {});
+        : active(s, "Tiger Menuki · " + item.label)
+          ? { ...traits[key], forceful: true, sweep: true }
+          : (traits[key] ?? {});
     const canThrow = !unarmed && (w.thrown || (!w.ranged && !!t.range));
     const thrown = canThrow && (w.thrown || !!options.thrown);
     const ranged = w.ranged || thrown;
@@ -414,7 +430,7 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
       ("category" in item ? item.shotsLeft : undefined) ?? capacity,
     );
     const reloadLeft = "category" in item ? item.reloadLeft : undefined;
-    const nonlethal = !!t.nonlethal && !(fist && feat("Iron Fists"));
+    const nonlethal = !!t.nonlethal && !stone && !(fist && feat("Iron Fists"));
     const powerfulFist =
       hasClass(s, "Monk") ||
       feat("Monk Dedication") ||
@@ -466,7 +482,12 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
       0;
     const levelOf = (family: string) =>
       family === "Weapon potency" || family === "Striking"
-        ? Math.max(spellTier, itemLevel(family))
+        ? Math.max(
+            spellTier,
+            itemLevel(family),
+            active(s, "Potency Crystal · " + item.label)?.value ?? 0,
+            active(s, "Oil of Potency · " + item.label)?.value ?? 0,
+          )
         : itemLevel(family);
     const trained = proficiency(level, rank, p);
     const ability = (a: Attribute) =>
@@ -477,6 +498,7 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
         "attack",
         undefined,
         p.origin?.automaticBonus ? 0 : levelOf("Weapon potency"),
+        unarmed,
       ).total;
     const canStrategize =
       remaster &&
@@ -511,14 +533,15 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
         stats.Str + penalties(s, "Str", "damage").total;
     const dmgAttr = thrown || !ranged ? "Str" : null;
     const second = p.origin?.dual;
-    const spec = Math.max(
+    let spec = Math.max(
       specialization(role, level, rank, levelOf("Striking")),
       second
         ? specialization(second.role, level, rank, levelOf("Striking"))
         : 0,
     );
     const damageAttr = thief ? "Dex" : dmgAttr || w.propulsive ? "Str" : "Dex";
-    const dice = 1 + levelOf("Striking");
+    if (mutation === 4) spec = Math.max(spec, spec ? 2 * rank : rank);
+    const dice = mutation ?? 1 + levelOf("Striking");
     const damage = penalties(s, damageAttr, "damage");
     const attack = penalties(
       s,
@@ -526,6 +549,7 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
       "attack",
       undefined,
       p.origin?.automaticBonus ? 0 : levelOf("Weapon potency"),
+      unarmed,
     );
     const mods = [...attack.applied, ...attack.suppressed];
     if (increment && increment > freeRange)
@@ -563,6 +587,8 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
         type: "circumstance",
         value: -2,
       });
+    if (ranged && active(s, "Buffeted by wind"))
+      mods.push({ source: "Storm Arrow", type: "circumstance", value: -2 });
     const attackMods = stack(mods);
     const bonus =
       stats[attr] + trained + levelOf("Weapon potency") + attackMods.total;
@@ -591,6 +617,13 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
         source: "Jousting",
         type: "circumstance",
         value: dice,
+      });
+    const serene = activeDrink(s, "Serene Mutagen");
+    if (serene)
+      damageAdjustments.push({
+        source: serene.label,
+        type: "untyped",
+        value: -dice,
       });
     const damageMods = stack(damageAdjustments);
     const abilityDamage = dmgAttr
@@ -799,6 +832,9 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
         criticalFormula: criticalComponents.map((x) => x.amount).join(" + "),
         formula,
         dice,
+        keen:
+          !!active(s, "Oil of Keen Edges · " + item.label) ||
+          !!item.runes?.includes("Keen"),
         itemIndex: "category" in item ? s.items.indexOf(item) : undefined,
         ranged,
         weapon: !unarmed,
@@ -807,6 +843,7 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
         attackMods,
         damageMods,
         damageBase,
+        abilityDamage,
         attacks: [bonus, bonus - map, bonus - map * 2],
       },
     ];

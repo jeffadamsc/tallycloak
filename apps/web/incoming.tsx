@@ -1,10 +1,21 @@
+import {
+  itemSaves,
+  itemRules,
+  incomingSupply,
+} from "../../packages/content/consumable-effects.ts";
 import { spellResistance } from "../../packages/domain/instinct.ts";
+import { spellResult } from "../../packages/content/degree-effects.ts";
 import { useRecipient, useCataclysm } from "./spell-effects.tsx";
 import {
   mirrorAttack,
   cataclysmTypes,
   outcomeDamage,
 } from "../../packages/domain/spell-effects.ts";
+import {
+  snares,
+  snareGuide,
+  snareBleed,
+} from "../../packages/content/snares.ts";
 import { traps, hazardGuide } from "../../packages/content/gm-core.ts";
 import { damageProfile } from "../../packages/domain/spell-defense.ts";
 import {
@@ -34,6 +45,10 @@ import { Select, SuggestInput } from "./dropdown.tsx";
 import { useState } from "react";
 import { conditionTitle, durationText } from "../../packages/content/play.ts";
 import { readPersistent } from "./persistent.tsx";
+import {
+  confusionRecovery,
+  repeatTiming,
+} from "../../packages/domain/repeat-saves.ts";
 import { ConditionFields, readCondition } from "./condition-fields.tsx";
 import { bySpellName, spellList } from "../../packages/content/spells.ts";
 import {
@@ -61,7 +76,7 @@ import {
   unavailable,
   extraReactions,
 } from "../../packages/domain/turn.ts";
-import { type Op } from "../../packages/domain/model.ts";
+import { modifierText, type Op } from "../../packages/domain/model.ts";
 import { D20, ResultChoice, SpellVariant, useD20, useDice } from "./rolls.tsx";
 import { Footer, useApp } from "./shared.tsx";
 
@@ -72,7 +87,10 @@ import {
 import { stingVenom, stageChange } from "../../packages/domain/afflictions.ts";
 import { Affliction } from "./affliction.tsx";
 export function Incoming({ initial = "" }: { initial?: string }) {
-  const { open } = useApp();
+  const {
+    open,
+    v: { state: s },
+  } = useApp();
   const [name, setName] = useState(initial);
   const spell = bySpellName.get(name.trim().toLowerCase());
   const profile = guideNamed(name);
@@ -80,8 +98,31 @@ export function Incoming({ initial = "" }: { initial?: string }) {
   const [rank, setRank] = useState(min);
   const [actions, setActions] = useState(2);
   const [custom, setCustom] = useState(false);
-  const [variant, setVariant] = useState<string>();
-  const trap = hazardGuide(name);
+  const [selection, setVariant] = useState<string>();
+  const scores = s.progress?.attributes;
+  const highest =
+    scores &&
+    Object.entries(scores)
+      .filter(([, v]) => v === Math.max(...Object.values(scores)))
+      .map(
+        ([k]) =>
+          ({
+            Str: "Strength",
+            Dex: "Dexterity",
+            Con: "Constitution",
+            Int: "Intelligence",
+            Wis: "Wisdom",
+            Cha: "Charisma",
+          })[k]!,
+      );
+  const hex = name.trim().toLowerCase() === "jealous hex" ? highest : undefined;
+  const inverted =
+    active(s, "Undeath's Blessing") &&
+    ["harm", "heal"].includes(name.trim().toLowerCase());
+  const variant =
+    selection ?? hex?.[0] ?? (inverted ? "Undead target" : undefined);
+  const supply = incomingSupply(name);
+  const trap = hazardGuide(name) ?? snareGuide(name) ?? supply;
   const guide = custom
     ? undefined
     : (trap ?? spellGuide(name, rank, actions, variant));
@@ -99,6 +140,8 @@ export function Incoming({ initial = "" }: { initial?: string }) {
       !value.trim() ||
       selected ||
       hazardGuide(value) ||
+      snareGuide(value) ||
+      incomingSupply(value) ||
       spellGuide(value, 1) ||
       thrownGuide(value) ||
       value.trim().toLowerCase() === "weapon attack"
@@ -116,6 +159,8 @@ export function Incoming({ initial = "" }: { initial?: string }) {
               ...spellList.map((x) => x.label),
               ...hazards,
               ...traps.keys(),
+              ...snares.keys(),
+              ...itemSaves.keys(),
               ...[...afflictionGuides.values()].map((g) => g.name),
               ...bombNames,
               "Weapon attack",
@@ -150,8 +195,10 @@ export function Incoming({ initial = "" }: { initial?: string }) {
           </label>
         )}
       </div>
-      {guide && !trap && (
+      {hex && <small>Highest attribute · {hex.join(" or ")}</small>}
+      {guide && !trap && hex?.length !== 1 && (
         <SpellVariant
+          choices={hex}
           rank={rank}
           name={name}
           value={variant}
@@ -165,7 +212,15 @@ export function Incoming({ initial = "" }: { initial?: string }) {
       ) : guide || weapon || custom ? (
         <Resolve
           key={custom ? "custom" : [name, rank, actions, variant].join("/")}
-          name={spell?.label || name.trim() || "Custom effect"}
+          name={
+            spell?.label ||
+            supply?.name ||
+            [...snares.keys()].find(
+              (x) => x.toLowerCase() === name.trim().toLowerCase(),
+            ) ||
+            name.trim() ||
+            "Custom effect"
+          }
           variant={variant}
           guide={guide}
           weapon={weapon || trap?.defense === "AC"}
@@ -217,6 +272,11 @@ function Resolve({
   } = useApp();
   const p = damageProfile(s);
   const isSpell = !!guide && !trap;
+  const subject = itemSaves.has(name)
+    ? "Item"
+    : snares.has(name)
+      ? "Snare"
+      : "Hazard";
   const recipient = useRecipient(s, isSpell ? name : "", rank, variant);
   const spellKey = isSpell ? name.toLowerCase() : "";
   const cataclysm = spellKey === "cataclysm";
@@ -226,6 +286,7 @@ function Resolve({
     s.build.level > (rank >= 10 ? 19 : 17);
   const bomb = weapon ? thrownGuide(name) : undefined;
   const holy = bomb?.type === "spirit";
+  const requiredTrait = bomb?.label === "Unholy Water" ? "holy" : "unholy";
   const [unholy, markUnholy] = useState(false);
   const [missSplash, toggleSplash] = useState(false);
   const [splashEntry, enterSplash] = useState("");
@@ -276,8 +337,19 @@ function Resolve({
       (chosenArmor ?? (guide?.damage || basic ? "Bulwark" : "")),
   )?.name;
   const info = incomingCheck(s, defense, traits, reaction, isSpell, armorSave);
+  const lash =
+    spellKey === "commanding lash" &&
+    (active(s, "Frightened") || active(s, "Stupefied") || s.persistent?.length);
+  if (lash && info.total !== null) {
+    info.total -= 2;
+    info.explanation += " · Commanding Lash −2 circumstance";
+  }
   const roll = useD20(info.total, String(trap?.dc ?? ""), defense);
   const save = defense !== "AC" && defense !== "None";
+  const medallion =
+    defense === "Will" &&
+    /\bfear\b/i.test(traits) &&
+    active(s, "Iron Medallion")?.value === 2;
   const bonus = saveBenefit(s, defense, traits, armorSave);
   const incapacitation =
     save &&
@@ -401,17 +473,34 @@ function Resolve({
         defense,
         !!basic,
         grade,
-        applyBenefit ? bonus : undefined,
+        applyBenefit
+          ? medallion && grade?.endsWith("ailure")
+            ? "Iron Medallion"
+            : bonus
+          : undefined,
         applyBenefit && incapacitation,
         guide,
       );
-  const factor = sting ? 1 : saveFactor;
-  const secondary = sting && !saveFactor ? undefined : mixed?.[1];
+  const factor = sting
+    ? 1
+    : spellKey === "harm" && active(s, "Half Heal and Harm") && saveFactor === 1
+      ? 0.5
+      : saveFactor;
+  const secondary =
+    (sting && !saveFactor) ||
+    (spellKey === "live wire" && outcome === "Failure")
+      ? undefined
+      : mixed?.[1];
   const venom =
     sting && outcome && !skip && !ignore
       ? stingVenom(s, outcome, roll.dc === "" ? null : +roll.dc)
       : undefined;
-  const formula = outcomeDamage(followUp ?? guide, outcome);
+  const [triggerDamage, trigger] = useState("");
+  const reflects = spellKey === "retributive pain";
+  const formula =
+    reflects && +triggerDamage > 0
+      ? String(Math.floor(+triggerDamage / 2))
+      : outcomeDamage(followUp ?? guide, outcome);
   const dice = useDice(
     bomb?.direct ?? mixed?.[0].formula ?? formula ?? guide?.healing ?? "",
   );
@@ -485,13 +574,16 @@ function Resolve({
       !splashOnly &&
       (!!formula || weapon || extraDamage)) ||
     (healing && !skip);
-  const raw = splashOnly
-    ? 0
-    : amount !== ""
-      ? Number(amount)
-      : bomb?.direct === "1"
-        ? 1
-        : dice.value?.total;
+  const raw =
+    reflects && formula
+      ? Number(formula)
+      : splashOnly
+        ? 0
+        : amount !== ""
+          ? Number(amount)
+          : bomb?.direct === "1"
+            ? 1
+            : dice.value?.total;
   const resolved =
     !splashOnly && !!grade && scaledFor === grade && amount !== "";
   const actualFactor = resolved || critImmune ? 1 : factor;
@@ -517,18 +609,22 @@ function Resolve({
     weapon &&
     (!type.trim() || physical(type) || parts.some((p) => physical(p.type))) &&
     heldShield(s);
+  const swift =
+    canBlock &&
+    !raised &&
+    canBlock.talismans?.includes("Swift Block Cabochon") &&
+    !unavailable(s, -1);
   const after =
     showDamage &&
     (!immune || !!parts.length || !!secondary) &&
     blockReady &&
     (!reaction || reaction !== before) &&
-    (magic || (has("Shield Block") && raised && canBlock));
+    (magic || swift || (has("Shield Block") && raised && canBlock));
   const magicBlock = after && !!magic && reaction === "Shield spell";
   const physicalBlock =
     after &&
     canBlock &&
-    !!raised &&
-    has("Shield Block") &&
+    (swift || (!!raised && has("Shield Block"))) &&
     reaction === "Shield Block";
   const canCringe =
     weapon &&
@@ -555,10 +651,19 @@ function Resolve({
     magicBlock && magic
       ? magic.value
       : physicalBlock
-        ? (shieldValue ?? Number(block))
+        ? (shieldValue ?? Number(block)) + (swift ? 5 : 0)
         : spending === "Other"
           ? Number(block)
           : 0;
+  const salve =
+    active(s, "Shielding Salve") &&
+    !!raw &&
+    !!factor &&
+    ((weapon &&
+      (!type.trim() ||
+        physical(type) ||
+        parts.some((p) => physical(p.type)))) ||
+      spellKey === "force barrage");
   const damage = damageParts(
     s,
     showDamage
@@ -578,7 +683,7 @@ function Resolve({
     factor,
     tagsForDamage,
     assign,
-    hardness,
+    hardness + (salve ? 5 : 0),
     {
       attack: defense === "AC" && !followUp,
       resistanceReduction: catRoll ? 10 : 0,
@@ -609,7 +714,8 @@ function Resolve({
         name.trim().toLowerCase() === "flensing blades" &&
         (outcome === "Failure" || outcome === "Critical failure")
       ? { label: "bleed", formula: "1d10" }
-      : (hit?.persistent ??
+      : (snareBleed(name, outcome) ??
+        hit?.persistent ??
         (guide && outcome
           ? spellPersistent(name, rank, outcome, variant)
           : undefined));
@@ -631,9 +737,16 @@ function Resolve({
       (strength === "higher" &&
         (damage.final > 0 || !!guide) &&
         !mitigation(s, lasting.label, "persistent").immune));
+  const confused =
+    !skip &&
+    damage.final > 0 &&
+    (weapon || isSpell || defense === "AC") &&
+    s.effects.some((e) => e.label === "Confused" && !e.stageBound);
+  const recovery = useD20(0, "11", "Confused");
   const pending =
     !skip &&
     (!ready ||
+      (reflects && !!factor && !(+triggerDamage > 0)) ||
       (showDamage && catRoll && !cat.complete) ||
       (!!followUp && !outcome) ||
       damage.final > 99999 ||
@@ -696,7 +809,14 @@ function Resolve({
     !raising &&
     has("Orc Ferocity");
   const ferocity = offerFerocity && rescue;
-  const heal = healing && raw && raw > 0 && !skip ? raw : 0;
+  const heal =
+    healing && raw && raw > 0 && !skip
+      ? spellKey === "harm" && active(s, "Undeath's Blessing")
+        ? raw + 2 * active(s, "Undeath's Blessing")!.value
+        : spellKey === "heal" && active(s, "Half Heal and Harm")
+          ? Math.floor(raw / 2)
+          : raw
+      : 0;
   const tags = [
     p.resistances && "Resistance " + p.resistances,
     p.weaknesses && "Weakness " + p.weaknesses,
@@ -708,6 +828,13 @@ function Resolve({
     if (pending) return;
     const f = new FormData(form);
     const ops: Op[] = [];
+    if (salve)
+      ops.push({
+        kind: "condition",
+        label: "Shielding Salve",
+        value: 0,
+        seconds: 0,
+      });
     if (raising)
       ops.push(
         { kind: "activity", label: "Reactive Shield", cost: -1 },
@@ -717,6 +844,13 @@ function Resolve({
       if (resolvedImage.loss) ops.push(resolvedImage.loss);
       if (image?.needsRoll) ops.push(...imageDie.ops("Mirror Image"));
     }
+    if (medallion && !skip && save)
+      ops.push({
+        kind: "condition",
+        label: "Iron Medallion",
+        seconds: (active(s, "Iron Medallion")!.until ?? s.time + 60) - s.time,
+        value: 1,
+      });
     if (save && !skip && !immuneVenom)
       ops.push(roll.op(name + " · " + defense));
     if (followUp && !skip) ops.push(secondRoll.op("Disintegrate · Fortitude"));
@@ -744,11 +878,12 @@ function Resolve({
         replace: true,
       });
     const detail = [
-      trap ? "Hazard " + trap.level : guide && "Rank " + rank,
+      trap ? subject + " " + trap.level : guide && "Rank " + rank,
       resolvedImage?.loss &&
         "Mirror Image · " + originalGrade + " · lost one image",
       variant,
       skip ? "Immune to effect" : outcome,
+      !skip && spellResult(spellKey, outcome, variant),
       !skip &&
         total !== "" &&
         defense === "AC" &&
@@ -793,10 +928,21 @@ function Resolve({
     ]
       .filter(Boolean)
       .join(" · ");
+    if (physicalBlock && swift && shield) {
+      ops.push(
+        {
+          kind: "discharge",
+          label: "Swift Block Cabochon",
+          index: s.items.indexOf(shield),
+        },
+        { kind: "condition", ...selfEffect(s, "Raise a Shield")! },
+      );
+    }
+    const spendReaction = spending && !(physicalBlock && swift);
     ops.push({
       kind: "activity",
-      cost: spending ? -1 : 0,
-      timing: spending ? undefined : "Automatic",
+      cost: spendReaction ? -1 : 0,
+      timing: spendReaction ? undefined : "Automatic",
       label:
         physicalBlock || magicBlock
           ? "Shield Block"
@@ -830,6 +976,12 @@ function Resolve({
             : undefined,
       });
     if (venom) ops.push(venom);
+    if (confused && recovery.ready) {
+      ops.push(
+        { ...recovery.op("Recover from confusion"), flat: true },
+        ...confusionRecovery(s, damage.final, +recovery.face),
+      );
+    }
     if (physicalBlock && shield && shieldStats && damage.final)
       ops.push({
         kind: "itemHP",
@@ -851,7 +1003,8 @@ function Resolve({
     if (!skip && !ignore)
       for (const x of effects) {
         const origin =
-          guide &&
+          x.origin ??
+          (guide &&
           ![
             "Dying",
             "Wounded",
@@ -861,7 +1014,7 @@ function Resolve({
             "Prone",
           ].includes(x.label)
             ? name
-            : undefined;
+            : undefined);
         const current = s.effects.find(
           (e) => e.label === x.label && e.origin === origin,
         );
@@ -876,8 +1029,18 @@ function Resolve({
             kind: "condition",
             ...x,
             origin,
-            sourceDC: origin && save && roll.dc ? +roll.dc : undefined,
-            sourceRank: origin && isSpell ? rank : undefined,
+            sourceDC:
+              x.sourceDC ?? (origin && save && roll.dc ? +roll.dc : undefined),
+            sourceRank:
+              origin && isSpell
+                ? rank
+                : origin?.toLowerCase() === "stone bullet"
+                  ? 6
+                  : undefined,
+            repeat:
+              guide && origin
+                ? repeatTiming(origin, x.label, outcome)
+                : undefined,
           });
       }
     if (manual && !skip && f.has("damageFormula")) ops.push(readPersistent(f));
@@ -957,6 +1120,18 @@ function Resolve({
           )}
         </>
       )}
+      {reflects && (
+        <label>
+          Triggering damage
+          <input
+            type="number"
+            min={1}
+            max={99999}
+            value={triggerDamage}
+            onChange={(e) => trigger(e.target.value)}
+          />
+        </label>
+      )}
       {guide && (
         <div className="rulehint">
           {formula && (
@@ -969,8 +1144,13 @@ function Resolve({
           )}
           {trap ? (
             <>
-              <b>Hazard {trap.level} · </b>
-              {trap.hint}
+              <b>
+                {subject} {trap.level} ·{" "}
+              </b>
+              {trap.hint}{" "}
+              {outcome &&
+                itemSaves.has(name) &&
+                itemRules.get(name)?.result?.(outcome)}
               {trap.dc &&
                 " The printed DC is filled in. Use the GM’s DC if it differs."}
             </>
@@ -996,7 +1176,7 @@ function Resolve({
             checked={unholy}
             onChange={(e) => markUnholy(e.target.checked)}
           />
-          I have the unholy trait
+          I have the {requiredTrait} trait
         </label>
       )}
       {!!ragingResistance && showDamage && (
@@ -1179,7 +1359,10 @@ function Resolve({
           {overLevel
             ? "Above the initial wave’s level limit. Check Backlash if nobody dies."
             : holy && !unholy
-              ? "Holy water cannot damage you without the unholy trait."
+              ? bomb!.label +
+                " cannot damage you without the " +
+                requiredTrait +
+                " trait."
               : "Immune to this effect"}
         </b>
       ) : (
@@ -1219,6 +1402,9 @@ function Resolve({
                 guide.atTable ||
                 (!guide.effects && !guide.damage)) &&
               defense !== "None" && <small>{guide.hint}</small>}
+            {spellResult(spellKey, outcome, variant) && (
+              <b>{spellResult(spellKey, outcome, variant)}</b>
+            )}
             {missed && !bomb && (
               <label className="row">
                 <input
@@ -1283,71 +1469,79 @@ function Resolve({
                 />
               </label>
             )}
-            {(showDamage || healing) && !catRoll && !splashOnly && !immune && (
-              <div className="rollbox">
-                <div className="row">
-                  <label className="grow">
-                    {mixed
-                      ? type + " damage"
-                      : healing
-                        ? "Healing from the GM"
-                        : actualFactor === 2
-                          ? "Damage before doubling"
-                          : actualFactor === 0.5
-                            ? "Damage before halving"
-                            : "Damage from the GM"}
-                    <input
-                      type="number"
-                      name="incomingDamage"
-                      min={sting ? 1 : 0}
-                      max={sting ? 4 : 49999}
-                      value={amount}
-                      placeholder={
-                        bomb?.direct === "1"
-                          ? "1"
-                          : dice.value
-                            ? String(dice.value.total)
-                            : "Enter total"
-                      }
-                      onChange={(e) => setAmount(e.target.value)}
-                    />
-                  </label>
-                  {dice.formula && bomb?.direct !== "1" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAmount("");
-                        setScaledFor(undefined);
-                        dice.generate();
-                      }}
-                    >
-                      Roll {dice.formula}
-                    </button>
+            {!reflects &&
+              (showDamage || healing) &&
+              !catRoll &&
+              !splashOnly &&
+              !immune && (
+                <div className="rollbox">
+                  <div className="row">
+                    <label className="grow">
+                      {mixed
+                        ? type + " damage"
+                        : healing
+                          ? "Healing from the GM"
+                          : actualFactor === 2
+                            ? "Damage before doubling"
+                            : actualFactor === 0.5
+                              ? "Damage before halving"
+                              : "Damage from the GM"}
+                      <input
+                        type="number"
+                        name="incomingDamage"
+                        min={sting ? 1 : 0}
+                        max={sting ? 4 : 49999}
+                        value={amount}
+                        placeholder={
+                          bomb?.direct === "1"
+                            ? "1"
+                            : dice.value
+                              ? String(dice.value.total)
+                              : "Enter total"
+                        }
+                        onChange={(e) => setAmount(e.target.value)}
+                      />
+                    </label>
+                    {dice.formula && bomb?.direct !== "1" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAmount("");
+                          setScaledFor(undefined);
+                          dice.generate();
+                        }}
+                      >
+                        Roll {dice.formula}
+                      </button>
+                    )}
+                  </div>
+                  {dice.value && amount === "" && (
+                    <small>
+                      {dice.value.formula}{" "}
+                      {dice.value.faces.length > 0 &&
+                        "· [" + dice.value.faces.join(", ") + "]"}{" "}
+                      · total {dice.value.total}
+                    </small>
                   )}
+                  {dice.error && <small role="alert">{dice.error}</small>}
+                  {showDamage &&
+                    !critImmune &&
+                    amount !== "" &&
+                    factor !== 1 && (
+                      <label className="row">
+                        <input
+                          type="checkbox"
+                          checked={resolved}
+                          onChange={(e) =>
+                            setScaledFor(e.target.checked ? grade : undefined)
+                          }
+                        />
+                        GM already {factor === 2 ? "doubled" : "halved"} the
+                        damage
+                      </label>
+                    )}
                 </div>
-                {dice.value && amount === "" && (
-                  <small>
-                    {dice.value.formula}{" "}
-                    {dice.value.faces.length > 0 &&
-                      "· [" + dice.value.faces.join(", ") + "]"}{" "}
-                    · total {dice.value.total}
-                  </small>
-                )}
-                {dice.error && <small role="alert">{dice.error}</small>}
-                {showDamage && !critImmune && amount !== "" && factor !== 1 && (
-                  <label className="row">
-                    <input
-                      type="checkbox"
-                      checked={resolved}
-                      onChange={(e) =>
-                        setScaledFor(e.target.checked ? grade : undefined)
-                      }
-                    />
-                    GM already {factor === 2 ? "doubled" : "halved"} the damage
-                  </label>
-                )}
-              </div>
-            )}
+              )}
             {showDamage && secondary && !otherImmune && (
               <div className="rollbox">
                 <div className="row">
@@ -1400,6 +1594,7 @@ function Resolve({
                 }
               />
             )}
+            {salve && <b>Shielding Salve prevents up to 5 damage and ends.</b>}
             {canCringe && (
               <label className="row">
                 <input
@@ -1428,7 +1623,7 @@ function Resolve({
                     cooldown
                   </label>
                 )}
-                {raised && canBlock && has("Shield Block") && (
+                {(swift || (raised && canBlock && has("Shield Block"))) && (
                   <label className="row">
                     <input
                       type="checkbox"
@@ -1437,10 +1632,14 @@ function Resolve({
                         react(e.target.checked ? "Shield Block" : "")
                       }
                     />
-                    Shield Block
-                    {shieldValue ? " · Hardness " + shieldValue : ""} · spend
-                    your {extraBlock ? "extra " : ""}reaction against a physical
-                    attack
+                    {swift
+                      ? "Swift Block Cabochon · discharge to raise and Shield Block (+5 Hardness)"
+                      : "Shield Block"}
+                    {shieldValue
+                      ? " · Hardness " + (shieldValue + (swift ? 5 : 0))
+                      : ""}{" "}
+                    · spend your {extraBlock && !swift ? "extra " : ""}reaction
+                    against a physical attack
                   </label>
                 )}
               </>
@@ -1593,13 +1792,19 @@ function Resolve({
               ))}
             {!ignore &&
               [...effects, ...(buff ? [buff] : [])].map((x) => (
-                <div key={x.label} className="resolution">
+                <div key={x.label + (x.origin ?? "")} className="resolution">
                   <b>
                     Apply {conditionTitle(x.label, x.value, !!x.seconds)}
                     {x.seconds > 0 ? " · " + durationText(x.seconds) : ""}
                   </b>
                   <small>
-                    {effectInfo(x.label, x.value, s.build.edition)}
+                    {x.adjustment
+                      ? modifierText(x.adjustment)
+                      : guide &&
+                          effectInfo(x.label, x.value, s.build.edition) ===
+                            "Manual tracking"
+                        ? guide.hint
+                        : effectInfo(x.label, x.value, s.build.edition)}
                     {active(s, x.label) && " Keep the stronger effect."}
                   </small>
                 </div>
@@ -1781,6 +1986,28 @@ function Resolve({
         </div>
       </details>
       {!skip && manual && <ConditionFields field="condition" />}
+      {confused && (
+        <>
+          <small>
+            Damage from an attack or spell allows a flat check, even if you have
+            no save at turn end. Leave the die blank to decline.
+          </small>
+          <D20
+            title="Recover from confusion"
+            flat
+            fixedDC
+            lockedDC
+            roll={recovery}
+            result={
+              recovery.ready
+                ? +recovery.face >= 11
+                  ? "Confused ends"
+                  : "Confused continues"
+                : undefined
+            }
+          />
+        </>
+      )}
       <Footer title="Review" disabled={pending} />
     </form>
   );

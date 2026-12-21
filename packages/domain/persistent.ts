@@ -2,7 +2,7 @@ import { suppressRegeneration } from "./turn-healing.ts";
 import type { State, Op } from "./model.ts";
 import type { Diff } from "./market.ts";
 import { mitigation } from "./damage.ts";
-import { rollRange, rollDice } from "./dice.ts";
+import { rollRange, rollDice, scaleRoll } from "./dice.ts";
 import { hasFeat } from "./feat-rules.ts";
 import { spend } from "./turn.ts";
 
@@ -11,18 +11,21 @@ type Change = Extract<
   Op,
   { kind: "persistent" | "endPersistent" | "assistPersistent" }
 >;
-type Source = { formula: string; multiplier?: 2 };
+type Source = { formula: string; multiplier?: 2 | 0.5 };
 export const persistentText = (x: Source) =>
-  x.formula + (x.multiplier ? " × 2" : "");
+  x.formula + (x.multiplier === 0.5 ? " × ½" : x.multiplier ? " × 2" : "");
 export function persistentRange(x: Source) {
   const { min, max } = rollRange(x.formula);
-  return { min: min * (x.multiplier ?? 1), max: max * (x.multiplier ?? 1) };
+  return {
+    min: scaleRoll(min, x.multiplier ?? 1),
+    max: scaleRoll(max, x.multiplier ?? 1),
+  };
 }
 export function persistentChoice(
   current: string,
   proposed: string,
-  existing?: 2,
-  replacement?: 2,
+  existing?: 2 | 0.5,
+  replacement?: 2 | 0.5,
 ) {
   const a = persistentRange({ formula: current, multiplier: existing }),
     b = persistentRange({ formula: proposed, multiplier: replacement });
@@ -80,7 +83,10 @@ export function changePersistent(s: State, o: Change, diff: Diff) {
       formula: o.formula,
       multiplier: o.multiplier,
       origin: o.origin,
-      until: o.origin === "Phantom Pain" ? s.time + 60 : undefined,
+      until:
+        o.origin === "Phantom Pain" || o.origin === "Personal Blizzard"
+          ? s.time + 60
+          : undefined,
     };
     if (old) Object.assign(old, next);
     else (s.persistent ??= []).push(next);
@@ -113,7 +119,7 @@ export function resolveTick(s: State, rolls: Tick[]) {
       );
     const raw =
       roll.amount ??
-      rollDice(x.formula, roll.faces).total * (x.multiplier ?? 1);
+      scaleRoll(rollDice(x.formula, roll.faces).total, x.multiplier ?? 1);
     const { min, max } = persistentRange(x);
     if (raw < min || raw > max || raw % (x.multiplier ?? 1))
       throw Error(

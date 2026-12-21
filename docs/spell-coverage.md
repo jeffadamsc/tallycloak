@@ -4,20 +4,39 @@ The [builder list](../packages/content/spells.ts) contains 633 spells. Each has 
 
 | What the guide supplies | Local spells |
 | --- | ---: |
-| Initial damage formula in the default mode | 103 |
+| Initial damage formula in the default mode | 120 |
 | Healing amount or dice in the default mode | 17 |
-| Condition suggestions by degree in the default mode | 58 |
-| Spell use menu | 35 |
-| Damage formula selected by degree | 2 |
+| Spell use menu | 55 |
+| Damage formula selected by degree in the default mode | 4 |
 | Variable action cost | 17 |
-| Persistent damage suggestion | 11 |
-| Default mode retains manual resolution controls | 447 |
+| Default mode retains manual resolution controls | 353 |
+| Damage amount or dice in at least one use | 135 |
+| Healing amount or dice in at least one use | 18 |
+| Conditions by degree in at least one use | 136 |
+| Persistent damage in at least one use | 17 |
+| Recipient effect or timer in at least one use | 250 |
+| Caster Sustain reminder in at least one use | 39 |
+| Manual controls in at least one use | 355 |
 
 These counts overlap. A manual control supports a choice, another roll or a table ruling. A guide without that control can still require checking triggers, targets and exceptions. Each resolution handles one recipient or event.
 
 The [catalog workflows](../tests/catalog.e2e.ts) check all 633 incoming presets on desktop and phone. The [effect workflows](../tests/spell-guides.e2e.ts) exercise target selection, defense changes, Mirror Image, Sure Strike, battle form replacement, mixed damage and undo. The [action audit](action-audit.md) separately checks resource use and timing. Run `npm run rules:gaps` for the per-rank, per-mode formulas and outcomes in `test-results/spell-review.json`. A spell attack uses the attacker’s result. A save uses the recipient’s result.
 
-The [expanded catalog](../packages/content/core-spells.ts) covers the additional names and [selected outcomes](../packages/content/core-outcomes.ts) from both player books. The audit counts 186 detailed defaults. Resolve any additional damage types, conditions, special recipients, sustained rounds or follow-up saves in the reminder separately.
+The [expanded catalog](../packages/content/core-spells.ts) covers the additional names and [selected outcomes](../packages/content/core-outcomes.ts) from both player books. The audit counts 280 detailed defaults and 6,089 combinations of rank, use and casting cost. The [degree rules](../packages/content/degree-effects.ts) distinguish the four results after natural faces, defensive training and applicable incapacitation adjustments. The per-use report checks which conditions the app can record. A clock can still require applying a situational bonus, selecting an eligible target or moving a token at the table.
+
+## Follow-up saves
+
+When an incoming spell imposes an ongoing condition, confirm the suggested effect. The sheet can remember the spell rank, source and save DC with the condition. Choose **Next turn** to resolve a pending save before refreshing your actions. If another effect still needs a roll, choose **Next turn** again after confirming the first one. If a DC is private, report the displayed total to the GM and select the announced degree.
+
+- [Petrify](https://2e.aonprd.com/Spells.aspx?ID=1628) and Stone Bullet prompt for Fortitude after an initial failure or critical failure. The repeated save has incapacitation. Success reduces this source of Slowed by 1. Failure adds 1 and critical failure adds 2. Reaching zero ends the spell. Losing all your normal actions to this source petrifies you. Other sources of Slowed stay separate.
+- [Confusion](https://2e.aonprd.com/Spells.aspx?ID=1471) allows a Will save at turn end on a failure. Critical failure removes that opportunity. The duration still runs down. After damage from an attack or spell, **Incoming effect** separately offers the [DC 11 recovery check](https://2e.aonprd.com/Conditions.aspx?ID=63). Leave the die blank to decline. A success ends Confused while preserving any source tied to an ongoing affliction stage.
+- [Dominate](https://2e.aonprd.com/Spells.aspx?ID=1501) offers a Will save at turn end on a failure. After a critical failure, choose **Order against my nature** on the condition when that trigger occurs. Rank 10 can outlast daily preparations.
+
+The [repeat save tests](../tests/repeat-saves.test.ts) cover overlapping sources, Quickened, expiry, rank and incapacitation. [Browser tests](../tests/automation.e2e.ts) also check reload and undo. Effects saved before this change may lack the initial degree. Those still need a manual check.
+
+## Timed benefits
+
+For an eligible [sustained spell](https://2e.aonprd.com/Actions.aspx?ID=2317) on the caster’s sheet, choose **Sustain** under **Actions** on the following turn. The action extends the effect within its duration. If another character cast the spell, that caster handles Sustain. Check secondary effects such as commanding a summon or moving an area separately. Daily preparations clear qualifying daily effects even when using a rest override.
 
 ## Playing a spell
 

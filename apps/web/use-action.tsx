@@ -15,6 +15,7 @@ import {
 } from "../../packages/domain/feat-rules.ts";
 import { useRecipient, useCataclysm } from "./spell-effects.tsx";
 import {
+  apprenticeWeapons,
   casterGuide,
   outcomeDamage,
 } from "../../packages/domain/spell-effects.ts";
@@ -22,6 +23,24 @@ import {
   counteractGuide,
   counteractResult,
 } from "../../packages/domain/counteract.ts";
+import {
+  drinkProfile,
+  drinkChoices,
+  clash,
+  doseAction,
+  contextualDrink,
+  doseSkillGrade,
+  type Drink,
+} from "../../packages/domain/drinks.ts";
+import {
+  remedyTargets,
+  remedyOutcome,
+} from "../../packages/domain/remedies.ts";
+import { incomingCheck } from "../../packages/domain/play.ts";
+import {
+  saveBenefit,
+  saveOutcome,
+} from "../../packages/domain/save-benefits.ts";
 import { elixirProtection } from "../../packages/domain/elixirs.ts";
 import { thrownGuide } from "../../packages/domain/bombs.ts";
 import { BombStrike } from "./bomb.tsx";
@@ -29,6 +48,21 @@ import { currentMaxHP } from "../../packages/domain/health.ts";
 import { recoveryInfo } from "../../packages/domain/knockout.ts";
 import { restHealing } from "../../packages/domain/recovery.ts";
 import { Select, SuggestInput } from "./dropdown.tsx";
+import { setSnares } from "../../packages/domain/snares.ts";
+import { snares } from "../../packages/content/snares.ts";
+import { talismans } from "../../packages/content/talismans.ts";
+import { attached } from "../../packages/domain/talismans.ts";
+import { sustained } from "../../packages/content/spell-durations.ts";
+import { itemRules } from "../../packages/content/consumable-effects.ts";
+import { StoredSpell, Supply } from "./supplies.tsx";
+import { oils } from "../../packages/domain/oils.ts";
+import { ApplyOil } from "./oils.tsx";
+import { Attach, TalismanAction } from "./talismans.tsx";
+import { PlaceSnare, TriggerSnare } from "./snare.tsx";
+import { spellResult } from "../../packages/content/degree-effects.ts";
+import { spellPersistent } from "../../packages/content/spell-guides.ts";
+import { persistentText } from "../../packages/domain/persistent.ts";
+import { splitFormula } from "../../packages/domain/damage.ts";
 import { conditionTitle, durationText } from "../../packages/content/play.ts";
 import { currentSkillRank } from "../../packages/domain/health.ts";
 import { useVisibility } from "./visibility.tsx";
@@ -133,7 +167,13 @@ export function spellStatus(s: State, sp: Spell, rank = sp.rank, amp = false) {
       .join(" · "),
   };
 }
-export function itemStatus(x: Item) {
+export function itemStatus(x: Item): string {
+  if (x.talismans)
+    return (
+      itemStatus({ ...x, talismans: undefined }) +
+      " · " +
+      x.talismans.join(", ")
+    );
   const hp = durabilityText(x);
   if (hp && (unusable(x) || x.category === "Shields")) return hp;
   if (x.charges)
@@ -277,6 +317,14 @@ function Gear({ index }: { index: number }) {
       </>
     );
   }
+  const supply =
+    op?.kind === "use" && x.category === "Consumables"
+      ? itemRules.get(x.stockId ?? x.label)
+      : undefined;
+  const dose =
+    s.build.edition === "Remaster" && op?.kind === "use"
+      ? drinkProfile(x.stockId ?? x.label)
+      : undefined;
   const bomb =
     x.category === "Consumables" &&
     op?.kind === "use" &&
@@ -291,7 +339,14 @@ function Gear({ index }: { index: number }) {
       </b>
       {profile?.source && (
         <div className="actionbrief">
-          {consumableGuide(profile.label)?.use} {profile.detail}{" "}
+          {!supply &&
+            !bomb &&
+            !dose &&
+            !oils.has(profile.label) &&
+            !talismans.has(profile.label) &&
+            !snares.has(profile.label) &&
+            consumableGuide(profile.label)?.use}{" "}
+          {profile.detail}{" "}
           <a
             href={"https://2e.aonprd.com/" + profile.source}
             target="_blank"
@@ -397,8 +452,31 @@ function Gear({ index }: { index: number }) {
           </small>
           <button onClick={() => go("Inventory")}>Open inventory</button>
         </>
+      ) : op?.kind === "use" && oils.has(x.stockId ?? x.label) ? (
+        <ApplyOil index={index} label={x.stockId ?? x.label} />
+      ) : op?.kind === "use" && talismans.has(x.stockId ?? x.label) ? (
+        <Attach label={x.stockId ?? x.label} from={index} />
+      ) : op?.kind === "use" && snares.has(x.stockId ?? x.label) ? (
+        <PlaceSnare index={index} label={x.stockId ?? x.label} />
+      ) : dose ? (
+        <DrinkItem index={index} dose={dose} />
       ) : bomb ? (
         <BombStrike index={index} bomb={bomb} />
+      ) : supply?.spellRank && !supply.ammo ? (
+        <StoredSpell
+          rule={supply}
+          cast={(label) => (
+            <Resolve
+              key={label}
+              name={label}
+              rank={supply.spellRank}
+              equipment
+              op={op}
+            />
+          )}
+        />
+      ) : supply ? (
+        <Supply index={index} rule={supply} />
       ) : (
         <Resolve
           key={choice}
@@ -488,6 +566,16 @@ export function UseAction({ panel }: { panel: DialogState }) {
             "Confirm that the trigger occurred and the action is still available."),
       }
     : actions.find((a) => a.name === panel.label);
+  if (
+    action &&
+    !readied &&
+    attached(s).some((t) => t.name === action.name || t.remove === action.name)
+  )
+    return <TalismanAction name={action.name} />;
+  const snare = setSnares(s).find((x) => x.name === action?.name);
+  if (snare) return <TriggerSnare trap={snare} />;
+  const granted = action && !readied && doseAction(s, action.name);
+  if (granted) return <DoseAction item={granted} />;
   if (action && !readied && paired.has(action.name))
     return <PairedActivity action={action} />;
   if (action?.benefit) {
@@ -758,9 +846,30 @@ type Props = {
   strike?: ReturnType<typeof useStrike>;
 };
 function Resolve(props: Props) {
+  const {
+    v: { state: s },
+  } = useApp();
+  const weapons =
+    (props.spell?.label ?? props.name).toLowerCase() ===
+    "hand of the apprentice"
+      ? apprenticeWeapons(s)
+      : [];
   const [variant, setVariant] = useState<string>();
   return (
     <>
+      {weapons.length > 0 && (
+        <label>
+          Held weapon
+          <Select
+            value={variant ?? weapons[0].name}
+            onChange={(e) => setVariant(e.target.value)}
+          >
+            {weapons.map((w) => (
+              <option key={w.itemIndex}>{w.name}</option>
+            ))}
+          </Select>
+        </label>
+      )}
       {props.rank &&
         (!props.strike || props.spell?.label.toLowerCase() === "ignition") && (
           <SpellVariant
@@ -795,7 +904,9 @@ function ResolveForm({
   const [label, rename] = useState(name);
   const [cost, changeCost] = useState(
     action?.cost ??
-      (rank ? (spellGuide(name, rank)?.actions ?? 2) : (itemCost ?? 1)),
+      (rank
+        ? (casterGuide(s, spell?.label ?? name, rank)?.actions ?? 2)
+        : (itemCost ?? 1)),
   );
   const guide = rank
     ? casterGuide(
@@ -806,6 +917,9 @@ function ResolveForm({
         variant,
       )
     : undefined;
+  const [triggerDamage, triggerDamageChange] = useState("");
+  if (guide && name.toLowerCase() === "retributive pain" && +triggerDamage > 0)
+    guide.damage = String(Math.floor(+triggerDamage / 2));
   const custom =
     !guide && !healing && !protection && (!action || action.chooseCost);
   const [addRoll, setAddRoll] = useState(!equipment || !!rank);
@@ -855,8 +969,13 @@ function ResolveForm({
   const [manualAttack, setManualAttack] = useState(false);
   const [pool, spend] = useState("");
   const [target, setTarget] = useState<Degree | "">("");
+  const trackSummon =
+    !!guide &&
+    sustained.has(name.toLowerCase()) &&
+    /^(summon |phantasmal minion|illusory creature)/i.test(name);
   const [self, apply] = useState(
-    !!healing ||
+    trackSummon ||
+      !!healing ||
       !!protection ||
       [
         "kip up",
@@ -925,12 +1044,19 @@ function ResolveForm({
           : 0
       : 0;
   const deaf = traits.includes("auditory") && !!active(s, "Deafened");
+  const dreaming =
+    traits.includes("concentrate") && active(s, "Disrupted concentration");
+  const curse =
+    manipulate && active(s, "Silver weakness")?.origin === "Bestial Curse";
   const flatDC = Math.max(
+    dreaming || curse ? 5 : 0,
     stupefied ? 5 + stupefied.value : 0,
     gripCheck || deaf ? 5 : 0,
     cough,
   );
   const flatLabel = [
+    dreaming && "Veil of Dreams",
+    curse && "Bestial Curse",
     deaf && "Deafened",
     !!cough && "Tuberculosis",
     gripCheck && "Grabbed",
@@ -954,7 +1080,7 @@ function ResolveForm({
           total: magic?.attack ?? null,
           explanation: magic?.attackText ?? "Enter your spell attack modifier.",
         }
-      : checkInfo(s, check);
+      : checkInfo(s, check, contextualDrink(s, name, check));
   const mod =
     info.total === null
       ? null
@@ -1000,7 +1126,10 @@ function ResolveForm({
       ? undefined
       : targetRoll
         ? target || undefined
-        : (strike?.grade ?? (check ? roll.grade : undefined));
+        : (strike?.grade ??
+          (check && roll.grade
+            ? doseSkillGrade(s, check, roll.grade, name)
+            : undefined));
   const outcome =
     counteract && rank && grade
       ? counteractResult(
@@ -1009,10 +1138,12 @@ function ResolveForm({
           targetRank === "" ? undefined : +targetRank,
           spellName === "sound body" || spellName === "clear mind",
         )
-      : action && grade
-        ? (featOutcome(s, name, grade) ??
-          actionOutcome(name, grade, currentSkillRank(s, check)))
-        : undefined;
+      : guide && grade
+        ? spellResult(spellName, grade, variant)
+        : action && grade
+          ? (featOutcome(s, name, grade) ??
+            actionOutcome(name, grade, currentSkillRank(s, check)))
+          : undefined;
   const conditionSpell =
     spellName === "sound body" || spellName === "clear mind";
   const recipient = useRecipient(
@@ -1037,6 +1168,7 @@ function ResolveForm({
           },
         }
       : undefined,
+    true,
   );
   const [fortitude, setFortitude] = useState<Degree | "">("");
   const followUp =
@@ -1097,7 +1229,18 @@ function ResolveForm({
           (name === "Trip" && grade === "Critical success" ? "1d6" : "");
   const sting = !!guide && spellName === "spider sting" && !spellFailed;
   const piercing = useDice(sting ? "1d4" : "");
-  const dice = useDice(preset);
+  const split = guide && splitFormula(guide.type, guide.damage);
+  const secondPart =
+    spellName === "live wire" && grade === "Failure" ? undefined : split?.[1];
+  const secondDice = useDice(secondPart?.formula);
+  const dice = useDice(split?.[0].formula ?? preset);
+  const ongoing =
+    rank && grade && !spellFailed && !disrupted
+      ? spellPersistent(spellName, rank, grade, variant)
+      : undefined;
+  const ongoingText = ongoing
+    ? "Persistent " + ongoing.label + " · " + persistentText(ongoing)
+    : "";
   const cataclysm = useCataclysm(variant, factor, !!active(s, "Fiery Body"));
   const cat = !!guide && spellName === "cataclysm" && !!factor;
   const miss =
@@ -1320,6 +1463,7 @@ function ResolveForm({
                     .map((x) => x.type + " " + x.amount)
                     .join(", "),
                 effects.map(describeEffect).join(", "),
+                ongoingText,
               ]
                 .filter(Boolean)
                 .join(" · ");
@@ -1337,7 +1481,12 @@ function ResolveForm({
             name === "Escape" && grade === "Critical failure"
               ? true
               : undefined,
-          attacks: !disrupted && isAttack && cost !== -1 ? (strike ? 2 : 1) : 0,
+          attacks:
+            !disrupted && isAttack && cost !== -1
+              ? strike || spellName === "flurry of claws"
+                ? 2
+                : 1
+              : 0,
           detail,
         });
         if (flatDC && flatDC <= 20 && !externallyDisrupted)
@@ -1359,7 +1508,12 @@ function ResolveForm({
         if (!disrupted && visibility.check) ops.push(visibility.check);
         if (!disrupted && !visibility.failed) {
           if (strike) ops.push(...strike.ops(0, ""));
-          if (check && !hiddenCheck) ops.push(roll.op(check));
+          if (check && !hiddenCheck)
+            ops.push(
+              roll.op(
+                name === "Recall Knowledge" ? check + " · " + name : check,
+              ),
+            );
           if (secretOmen) ops.push({ kind: "secretSkill", label: check });
           if (dayRest) ops.push({ kind: "longTermRest" });
           else if (timed && +minutes > 0)
@@ -1373,11 +1527,13 @@ function ResolveForm({
                   : healFormula
                     ? "Healing"
                     : guide?.type
-                      ? guide.type + " damage"
+                      ? (split?.[0].type ?? guide.type) + " damage"
                       : label + " dice",
                 factor,
               ),
             );
+          if (secondPart && factor)
+            ops.push(...secondDice.ops(secondPart.type + " damage", factor));
           if (cat && cataclysm.complete) ops.push(...cataclysm.ops);
           if (self && guide && !mishap) ops.push(...recipient.ops);
           else if (self && escaping && canBuff) ops.push(...escaping.removes);
@@ -1847,6 +2003,7 @@ function ResolveForm({
             </label>
           )}
           {cat && cataclysm.controls}
+          {ongoing && <b className="outcome">{ongoingText} each turn</b>}
           {effects.length > 0 && (
             <b className="outcome">
               {effects
@@ -1904,6 +2061,7 @@ function ResolveForm({
             <D20
               title={check}
               roll={roll}
+              result={grade}
               required={needsDC}
               fixedDC={fixedDc || !!sourceDC}
               lockedDC={!!sourceDC}
@@ -1970,6 +2128,19 @@ function ResolveForm({
               </small>
             </label>
           )}
+          {spellName === "retributive pain" && (
+            <label>
+              Triggering damage
+              <input
+                type="number"
+                required
+                min={1}
+                max={99999}
+                value={triggerDamage}
+                onChange={(e) => triggerDamageChange(e.target.value)}
+              />
+            </label>
+          )}
           {outcome && <b className="outcome">{outcome}</b>}
           {sting && (
             <Dice
@@ -1996,7 +2167,7 @@ function ResolveForm({
                     : strike
                       ? "Spell damage dice"
                       : guide?.damage
-                        ? "Damage · " + guide.type
+                        ? "Damage · " + (split?.[0].type ?? guide.type)
                         : name === "Trip"
                           ? "Damage · bludgeoning"
                           : "Dice"
@@ -2013,6 +2184,14 @@ function ResolveForm({
               </details>
             )
           )}
+          {secondPart && !!factor && (!check || !!grade) && (
+            <Dice
+              dice={secondDice}
+              preset
+              title={"Damage · " + secondPart.type}
+              factor={factor}
+            />
+          )}
           {name === "Long-Term Rest" && !rest && (
             <small>
               Record time only. Automatic long-term recovery requires a known
@@ -2028,7 +2207,8 @@ function ResolveForm({
                   checked={self}
                   onChange={(e) => apply(e.target.checked)}
                 />
-                Apply to me{" "}
+                {trackSummon ? "Track summon" : "Apply to me"}
+                {buff?.seconds ? " · " + durationText(buff.seconds) : ""}{" "}
                 {canBuff && buff
                   ? " · " +
                     (buff.value
@@ -2146,6 +2326,308 @@ function ResolveForm({
           !!(!disrupted && self && healFormula && !canHeal)
         }
       />
+    </form>
+  );
+}
+function DrinkItem({ index, dose }: { index: number; dose: Drink }) {
+  const {
+    v: { state: s },
+    run,
+  } = useApp();
+  const [self, apply] = useState(true),
+    [choice, choose] = useState(""),
+    [face, setFace] = useState(""),
+    [replaceTemp, replace] = useState(false);
+  const choices = drinkChoices(s, dose);
+  const rolled =
+    Number.isInteger(+face) && +face >= 1 && +face <= 20 ? +face : undefined;
+  const conflict = clash(s, dose, rolled);
+  const blocked =
+    unavailable(s, 1, dose.label) ||
+    (self && active(s, "Sickened")
+      ? "Sickened prevents drinking. You can administer the dose to someone else."
+      : "");
+  const targets = dose.counter ? remedyTargets(s, dose.label) : [];
+  const [input, setInput] = useState<Record<string, Record<string, number>>>(
+    {},
+  );
+  const results = targets.map(({ key, rank, dc }) => ({
+    key,
+    rank: rank ?? input[key]?.rank,
+    dc: dc ?? input[key]?.dc,
+    face: input[key]?.face,
+  }));
+  const update = (key: string, k: string, v: number) =>
+    setInput((values) => ({ ...values, [key]: { ...values[key], [k]: v } }));
+  const truth = dose.label === "Truth Potion";
+  const will = incomingCheck(s, "Will", "mental, linguistic", "", false);
+  const save = useD20(will.total, "19", "Will");
+  const result =
+    choice ||
+    (save.grade &&
+      saveOutcome(
+        save.grade,
+        saveBenefit(s, "Will", "mental, linguistic"),
+        false,
+      ));
+  const time = dose.label === "Time Shield Potion",
+    duration = useDice("2d4"),
+    rounds = duration.value?.total;
+  const needsChoice = self && choices && !choices.includes(choice);
+  const ready =
+    !blocked &&
+    !needsChoice &&
+    (!self ||
+      ((!truth || result) &&
+        (!conflict || rolled) &&
+        (!time || (rounds && rounds >= 2 && rounds <= 8)) &&
+        results.every(
+          (r) => r.rank > 0 && r.dc > 0 && r.face >= 1 && r.face <= 20,
+        )));
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ready)
+          run([
+            ...(self && truth && !choice
+              ? [save.op("Truth Potion · Will")]
+              : []),
+            ...(self && time ? duration.ops("Time Shield rounds") : []),
+            {
+              kind: "activity",
+              label: dose.label,
+              cost: 1,
+              detail: self ? "Drink" : "Administer to another creature",
+            },
+            {
+              kind: "use",
+              index,
+              drink: self
+                ? {
+                    choice: (truth ? result : choice) || undefined,
+                    face: rolled,
+                    replaceTemp,
+                    results: dose.counter ? results : undefined,
+                    rounds: time ? rounds : undefined,
+                  }
+                : undefined,
+            },
+          ]);
+      }}
+    >
+      <div className="actionbrief">
+        <b>
+          1 action · use 1 dose
+          {dose.seconds ? " · " + durationText(dose.seconds) : ""}
+        </b>
+        <span>{dose.summary}</span>
+        {dose.label.startsWith("Quicksilver") && (
+          <b>
+            {2 * s.build.level} damage at level {s.build.level}
+          </b>
+        )}
+      </div>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={self}
+          onChange={(e) => apply(e.target.checked)}
+        />
+        Apply to me{!self ? " · spend the dose only" : ""}
+      </label>
+      {self && time && (
+        <Dice title="Time outside play · rounds" dice={duration} preset />
+      )}
+      {self && truth && (
+        <>
+          <label>
+            Will save
+            <Select value={choice} onChange={(e) => choose(e.target.value)}>
+              <option value="">Roll against DC 19</option>
+              <option value="Failure">Voluntarily fail</option>
+              <option value="Critical failure">
+                Voluntarily critically fail
+              </option>
+            </Select>
+          </label>
+          {!choice && (
+            <D20
+              title="Will"
+              roll={save}
+              explanation={will.explanation}
+              result={result}
+              lockedDC
+              fixedDC
+            />
+          )}
+        </>
+      )}
+      {self && dose.counter && (
+        <>
+          <b>
+            Counteract at rank {dose.counter.rank} · {plus(dose.counter.mod)}
+          </b>
+          {!targets.length && (
+            <small>
+              No eligible source found. Confirm only to spend the dose.
+            </small>
+          )}
+          {targets.map((x, i) => {
+            const r = results[i];
+            return (
+              <div key={x.key} className="actionbrief">
+                <strong>{x.label}</strong>
+                <div className="row">
+                  {(["rank", "dc", "face"] as const).map((k) => (
+                    <label key={k}>
+                      {k === "face" ? "d20 face" : k === "dc" ? "DC" : "Rank"}
+                      <input
+                        type="number"
+                        min={1}
+                        max={k === "dc" ? 99999 : 20}
+                        required
+                        readOnly={k !== "face" && x[k] !== undefined}
+                        value={r[k] || ""}
+                        onChange={(e) => update(x.key, k, +e.target.value)}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => update(x.key, "face", die(20))}
+                >
+                  Roll against {x.label}
+                </button>
+                {!!r.face && !!r.rank && !!r.dc && (
+                  <b>{remedyOutcome(dose, r)}</b>
+                )}
+              </div>
+            );
+          })}
+        </>
+      )}
+      {self && choices && (
+        <label>
+          {dose.prompt}
+          <Select value={choice} onChange={(e) => choose(e.target.value)}>
+            <option value="">Choose…</option>
+            {choices.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </Select>
+        </label>
+      )}
+      {self && conflict && (
+        <div className="actionbrief">
+          <b>Replace {conflict.old.label}</b>
+          <span>
+            Counteract {plus(conflict.mod)} against DC {conflict.dc}. Either
+            result spends the new dose.
+          </span>
+          <div className="row">
+            <label>
+              d20 face
+              <input
+                type="number"
+                min={1}
+                max={20}
+                required
+                value={face}
+                onChange={(e) => setFace(e.target.value)}
+              />
+            </label>
+            <button type="button" onClick={() => setFace(String(die(20)))}>
+              Roll d20
+            </button>
+          </div>
+          {rolled && (
+            <strong>
+              {conflict.success
+                ? "New mutagen takes effect"
+                : "Existing mutagen stays active"}
+            </strong>
+          )}
+        </div>
+      )}
+      {self &&
+        !!dose.temp &&
+        !!s.temp &&
+        (!conflict || s.tempSource !== conflict.old.label) && (
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={replaceTemp}
+              onChange={(e) => replace(e.target.checked)}
+            />
+            Replace {s.temp} temporary HP with {dose.temp}
+          </label>
+        )}
+      {blocked && <p>{blocked}</p>}
+      <Footer title="Review" disabled={!ready} />
+    </form>
+  );
+}
+function DoseAction({
+  item,
+}: {
+  item: NonNullable<ReturnType<typeof doseAction>>;
+}) {
+  const {
+    v: { state: s },
+    run,
+  } = useApp();
+  const damage = useDice(item.formula),
+    recharge = useDice("1d4");
+  const breath = item.name === "Energy Breath";
+  const blocked = item.cost ? unavailable(s, item.cost, item.name) : "";
+  const rounds = recharge.value?.total;
+  const ready =
+    !blocked &&
+    (!breath || (rounds && rounds >= 1 && rounds <= 4)) &&
+    (!item.formula || damage.value);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ready) return;
+        const ops: Op[] = [
+          {
+            kind: "activity",
+            label: item.name,
+            cost: item.cost,
+            timing: item.cost ? undefined : "Automatic",
+          },
+          ...damage.ops(item.name + " damage"),
+        ];
+        if (breath && rounds)
+          ops.push(...recharge.ops("Recharge"), {
+            kind: "condition",
+            label: "Breath recharge",
+            value: 1,
+            seconds: 6 * rounds,
+          });
+        if (item.name === "Final Surge")
+          ops.push({
+            kind: "condition",
+            label: item.source,
+            value: 0,
+            seconds: 0,
+          });
+        run(ops);
+      }}
+    >
+      <div className="actionbrief">
+        <b>
+          {item.cost ? "1 action" : "Automatic"} · {item.source}
+        </b>
+        <span>{item.hint}</span>
+      </div>
+      {item.formula && <Dice dice={damage} title="Damage" preset />}
+      {breath && <Dice dice={recharge} title="Recharge in rounds" preset />}
+      {blocked && <p>{blocked}</p>}
+      <Footer title="Review" disabled={!ready} />
     </form>
   );
 }

@@ -1,3 +1,4 @@
+import { pendingSave } from "../../packages/domain/repeat-saves.ts";
 import {
   persistentText,
   persistentRecoveryDC,
@@ -321,6 +322,20 @@ export function Dashboard() {
                         {e.ritualLock ? " · Cannot end early" : ""}
                       </small>
                     )}
+                    {e.repeat === "Turn end" && (
+                      <small>
+                        {e.repeatDone
+                          ? "Save resolved this turn"
+                          : "Save at turn end"}
+                      </small>
+                    )}
+                    {e.drinkChoice && <small>{e.drinkChoice}</small>}
+                    {!!e.sustainLimit &&
+                      e.until &&
+                      e.until < e.sustainLimit &&
+                      e.until <= s.time + 6 && (
+                        <small>Sustain this turn to continue</small>
+                      )}
                     {!!e.suppressedUntil && e.suppressedUntil > s.time && (
                       <small>Suppressed through your next turn</small>
                     )}
@@ -342,6 +357,14 @@ export function Dashboard() {
                         .join(" · ")}
                     </small>
                   </button>
+                  {e.repeat === "Against nature" && (
+                    <button
+                      className="link"
+                      onClick={() => open("Repeat save", e.origin)}
+                    >
+                      Order against my nature
+                    </button>
+                  )}
                   {!e.ritualLock &&
                     !e.stageBound &&
                     !(
@@ -412,7 +435,11 @@ export function Dashboard() {
             </div>
           ))}
           {s.persistent?.length && (
-            <button onClick={() => open("Persistent damage")}>
+            <button
+              onClick={() =>
+                pendingSave(s) ? open("Repeat save") : open("Persistent damage")
+              }
+            >
               {s.turn
                 ? "Resolve damage & end turn"
                 : "Resolve persistent damage"}

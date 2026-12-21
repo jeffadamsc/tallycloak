@@ -16,7 +16,7 @@ export const conditions = new Map<string, string>([
   ["Concealed", "Check the DC 5 flat check before targeting."],
   [
     "Confused",
-    "Off-guard. Resolve target selection, reactions and recovery with the GM.",
+    "Off-guard, no reactions. Strike or cast offensive cantrips at targets the GM chooses randomly. After attack or spell damage, you can roll a DC 11 flat check to recover.",
   ],
   ["Controlled", "Record who directs the creature’s actions."],
   ["Dazzled", "Check concealment when relying on sight."],

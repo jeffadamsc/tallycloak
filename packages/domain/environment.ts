@@ -1,3 +1,4 @@
+import { drinkProfile } from "./drinks.ts";
 import type { State, Op } from "./model.ts";
 import type { Degree } from "./dice.ts";
 import type { Diff } from "./market.ts";
@@ -23,7 +24,8 @@ export function fall(s: State, feet: number, depth = 0, dive = false) {
     s.build.edition === "Remaster" &&
     s.progress?.feats.some((f) => f.label === "Cat Fall");
   const legendary = !!cat && rank >= 4;
-  const reduction = cat ? ([0, 10, 25, 50][rank] ?? 0) : 0;
+  const reduction =
+    (cat ? ([0, 10, 25, 50][rank] ?? 0) : 0) + (active(s, "Jade Cat") ? 20 : 0);
   const cushion = Math.min(depth, dive ? 30 : 20);
   const distance = legendary
     ? 0
@@ -118,7 +120,23 @@ export function exposure(
 }
 export type Journey = Extract<Op, { kind: "journey" }>;
 export function journeyInfo(s: State, o: Journey) {
-  const risk = exposure(o.temperature, o);
+  const raw = exposure(o.temperature, o);
+  const climate = temperatures.indexOf(raw.name) - 4;
+  const protectedFor = Math.max(
+    0,
+    ...s.effects.map((e) => {
+      const limit = drinkProfile(e.label)?.climate;
+      return limit &&
+        Math.sign(limit) === Math.sign(climate) &&
+        Math.abs(climate) <= Math.abs(limit)
+        ? Math.floor(((e.until ?? s.time) - s.time) / 60)
+        : 0;
+    }),
+  );
+  const risk =
+    protectedFor >= o.minutes
+      ? { ...raw, interval: 0, fatigue: o.rain ? 240 : 480 }
+      : raw;
   const previous = s.journey?.wake === s.lastWake ? s.journey : undefined;
   const moving = !["Stationary exposure", "Sense Direction"].includes(
     o.activity,
@@ -132,7 +150,9 @@ export function journeyInfo(s: State, o: Journey) {
   const key = risk.type + "/" + risk.interval;
   const carried =
     continuous && previous.exposure === key ? previous.partial : 0;
-  const elapsed = carried + o.minutes;
+  const elapsed = protectedFor
+    ? Math.max(0, o.minutes - protectedFor)
+    : carried + o.minutes;
   const hits = risk.interval ? Math.floor(elapsed / risk.interval) : 0;
   const partial = risk.interval ? elapsed % risk.interval : 0;
   const fatigue = moving && minutes >= risk.fatigue && !active(s, "Fatigued");

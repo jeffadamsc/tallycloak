@@ -1,3 +1,4 @@
+import { spellDuration } from "./spell-durations.ts";
 import { coreOutcome } from "./core-outcomes.ts";
 import { spellRules } from "./spell-rules.ts";
 import { bySpellName } from "./spells.ts";
@@ -42,8 +43,58 @@ export function spellSelfEffect(
       return status("Speed", 10, rank >= 2 ? 28800 : 3600);
     case "blur":
       return effect("Concealed", 1, 60);
-    case "darkvision":
-      return timed(rank >= 5 ? 86400 : 3600);
+    case "life boost":
+      return { ...effect("Fast Healing", rank * 2, 24), origin: spell.label };
+    case "malignant sustenance":
+      return {
+        ...effect("Fast Healing", rank * 2 - 1, 60),
+        origin: spell.label,
+      };
+    case "protective wards":
+    case "magic hide":
+      return status("AC", 1);
+    case "protection":
+      return {
+        ...timed(60),
+        adjustment: { type: "status", amount: 1, targets: ["AC", "Saves"] },
+      };
+    case "song of strength":
+      return status("Athletics", 1, 6);
+    case "stoke the heart":
+      return status("damage", 2 + Math.floor((rank - 1) / 2));
+    case "athletic rush":
+      return status("Speed", 10, 6);
+    case "triple time":
+      return status("Speed", 10, 6);
+    case "competitive edge":
+      return {
+        ...timed(60),
+        adjustment: {
+          type: "status",
+          amount: rank >= 7 ? 2 : 1,
+          targets: ["Skills", "Attacks"],
+        },
+      };
+    case "invisibility cloak":
+    case "shared invisibility":
+    case "fey disappearance":
+      return {
+        ...effect("Invisible", 1, spellDuration(key, rank)),
+        origin: spell.label,
+      };
+    case "dirge of doom":
+      return { ...effect("Frightened", 1, 6), origin: spell.label };
+    case "false vitality":
+    case "zealous conviction":
+    case "fire shield":
+    case "armor of bones":
+    case "unusual anatomy":
+    case "protector's sphere":
+    case "healer's blessing":
+    case "flaming fusillade":
+    case "vital beacon":
+    case "hymn of healing":
+      return effect(spell.label, rank, spellDuration(key, rank));
     case "courageous anthem":
       return {
         ...timed(6),
@@ -123,6 +174,8 @@ export function spellSelfEffect(
     case "speak with animals":
       return timed(3600);
   }
+  const seconds = spellDuration(key, rank);
+  if (seconds !== undefined) return timed(seconds);
 }
 export type SpellGuide = {
   defense: Defense;
@@ -154,7 +207,108 @@ export type SpellGuide = {
 
 // Let the player describe the situation when it changes the roll.
 export const spellVariants = new Map<string, string[]>([
-  ["shadow blast", ["Reflex", "Will"]],
+  [
+    "shadow blast",
+    ["Reflex", "Will"].flatMap((defense) =>
+      [
+        "Acid",
+        "Bludgeoning",
+        "Cold",
+        "Electricity",
+        "Fire",
+        "Force",
+        "Piercing",
+        "Slashing",
+        "Sonic",
+        "Spirit",
+      ].map((type) => defense + " · " + type),
+    ),
+  ],
+  ["ignite ambition", ["Ordinary influence", "Advances ambitions"]],
+  ["confusing colors", ["1 round", "2 rounds", "3 rounds", "4 rounds"]],
+  [
+    "take its course",
+    [
+      "Affliction · help",
+      "Affliction · hinder",
+      "Poison · help",
+      "Poison · hinder",
+    ],
+  ],
+  ["sweet dream", ["Insight", "Glamor", "Voyaging"]],
+  ["creative splash", ["1 · White", "2 · Red", "3 · Yellow", "4 · Blue"]],
+  [
+    "chthonian wrath",
+    ["1 · Skies", "2 · Depths", "3 · Frozen", "4 · Volcanic"],
+  ],
+  ["malicious shadow", ["Bludgeoning", "Piercing", "Slashing"]],
+  [
+    "weapon storm",
+    ["Slashing", "Piercing", "Bludgeoning"].flatMap((type) =>
+      [4, 6, 8, 10, 12].map((die) => type + " d" + die),
+    ),
+  ],
+  [
+    "flurry of claws",
+    [
+      "Force",
+      "Spirit",
+      "Mental",
+      "Fire",
+      "Acid",
+      "Cold",
+      "Electricity",
+      "Poison",
+      "Sonic",
+    ],
+  ],
+  [
+    "dragon breath",
+    [
+      "Force",
+      "Spirit",
+      "Mental",
+      "Fire",
+      "Acid",
+      "Cold",
+      "Electricity",
+      "Poison",
+      "Sonic",
+    ],
+  ],
+  ["elemental blast", ["Slashing", "Fire", "Bludgeoning", "Piercing"]],
+  ["elemental toss", ["Slashing", "Fire", "Bludgeoning", "Piercing"]],
+  ["curse of lost time", ["Living creature", "Construct", "Object"]],
+  ["reaper's lantern", ["Living target", "Undead target"]],
+  ["waking nightmare", ["Awake", "Asleep"]],
+  ["holy cascade", ["Standard target", "Unholy target"]],
+  ["ice storm", ["Initial hail", "End of turn"]],
+  ["blister", ["Grow blisters", "Burst a blister"]],
+  [
+    "jealous hex",
+    [
+      "Strength",
+      "Dexterity",
+      "Constitution",
+      "Intelligence",
+      "Wisdom",
+      "Charisma",
+    ],
+  ],
+  [
+    "seal fate",
+    [
+      "Acid",
+      "Bludgeoning",
+      "Cold",
+      "Electricity",
+      "Fire",
+      "Piercing",
+      "Slashing",
+      "Sonic",
+      "Void",
+    ],
+  ],
   ["cry of destruction", ["First damage", "Already dealt damage"]],
   ["animated assault", ["Initial damage", "Sustained damage"]],
   ["lay on hands", ["Living target", "Undead target"]],
@@ -204,13 +358,43 @@ export function spellPersistent(
   rank: number,
   outcome: Degree | undefined,
   variant?: string,
-): { label: string; formula: string; multiplier?: 2 } | undefined {
+): { label: string; formula: string; multiplier?: 2 | 0.5 } | undefined {
   const key = name.trim().replaceAll("’", "'").toLowerCase();
   if (!outcome || !spellAtRank(key, rank)) return;
   const critHit = outcome === "Critical success";
   const hit = critHit || outcome === "Success";
   const critFail = outcome === "Critical failure";
   switch (key) {
+    case "blood vendetta":
+    case "blistering invective":
+    case "fungal infestation":
+      if (!critHit)
+        return {
+          label:
+            key === "blood vendetta"
+              ? "bleed"
+              : key === "blistering invective"
+                ? "fire"
+                : "poison",
+          formula: 2 * Math.floor(rank / 2) + "d6",
+          ...(critFail ? { multiplier: 2 } : hit ? { multiplier: 0.5 } : {}),
+        };
+      break;
+    case "personal blizzard":
+      if (!hit)
+        return {
+          label: "cold",
+          formula: "1d6" + (rank > 3 ? "+" + (rank - 3) : ""),
+          ...(critFail ? { multiplier: 2 } : {}),
+        };
+      break;
+    case "whispers of the void":
+      if (!critHit)
+        return {
+          label: "void",
+          formula: Math.floor(rank / 2) * (hit ? 1 : 2) + "d8",
+        };
+      break;
     case "live wire":
       if (critHit)
         return { label: "electricity", formula: Math.ceil(rank / 2) + "d4" };
@@ -281,6 +465,7 @@ export function spellGuide(
   const key = name.trim().replaceAll("’", "'").toLowerCase();
   const rule = spellRules.get(key);
   const options = spellVariants.get(key);
+  if (key === "shadow blast" && variant === "Will") variant = "Will · Acid";
   if (options && (!variant || !options.includes(variant))) variant = options[0];
   const count = rule?.variable?.includes(actions)
     ? actions

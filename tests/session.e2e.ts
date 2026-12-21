@@ -45,8 +45,14 @@ test("play, import, change characters, undo, reload, restore", async ({
   await expect(hp).toHaveAttribute("aria-valuenow", "15");
   for (const action of ["Cancel", "Confirm damage"]) {
     await button("Damage").click();
+    const preview = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/v1/preview",
+    );
     await dialog.getByLabel("Final damage after mitigation").fill("5");
-    await expect(dialog).toContainText("HP 15 → 13");
+    expect((await preview).status()).toBe(200);
+    await expect(dialog).toContainText("HP 15 → 13", { timeout: 15000 });
     await button(action).click();
     await expect(hp).toHaveAttribute(
       "aria-valuenow",

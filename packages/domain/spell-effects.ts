@@ -1,3 +1,8 @@
+import { strikes } from "./strikes.ts";
+import { castingInfo } from "./play.ts";
+import { sustained } from "../content/spell-durations.ts";
+import { skillKey } from "../content/creation.ts";
+import { activeDrink } from "./drinks.ts";
 import {
   counteractConditions,
   effect,
@@ -16,6 +21,9 @@ import { selfEffect } from "./play.ts";
 import { currentForm, frenzyHP } from "./spell-defense.ts";
 import { spontaneous } from "./spells.ts";
 
+export function apprenticeWeapons(s: State) {
+  return strikes(s).filter((w) => w.weapon && !w.ranged && w.rank > 0);
+}
 export function casterGuide(
   s: State,
   name: string,
@@ -26,6 +34,22 @@ export function casterGuide(
   const guide = spellGuide(name, rank, actions, variant);
   if (!guide) return;
   const key = name.toLowerCase().trim();
+  if (key === "hand of the apprentice") {
+    const options = apprenticeWeapons(s);
+    const w = options.find((w) => w.name === variant) ?? options[0];
+    const magic = castingInfo(s);
+    if (w && magic) {
+      const base = w.components[0].amount.split(" ")[0];
+      const mod =
+        w.damageBase - w.abilityDamage + magic.attribute + w.damageMods.total;
+      guide.damage = base + (mod ? (mod > 0 ? "+" : "") + mod : "");
+      guide.type = w.damageType;
+      guide.hint =
+        "Hurl " +
+        w.name +
+        " using your spellcasting modifier for damage. Apply critical specialization on a critical hit.";
+    }
+  }
   const feat =
     key === "heal"
       ? "Healing Hands"
@@ -48,6 +72,44 @@ export function casterGuide(
       (_, dice) => String(+dice + 1) + "d",
     );
     guide.hint = "Fiery Body adds one fire die. " + guide.hint;
+  }
+  if (
+    key !== "hand of the apprentice" &&
+    activeDrink(s, "Serene Mutagen") &&
+    guide.damage
+  ) {
+    const dice = Array.from(guide.damage.matchAll(/(\d+)d\d+/gi)).reduce(
+      (sum, m) => sum + Number(m[1]),
+      0,
+    );
+    if (dice) {
+      guide.damage += "-" + dice;
+      guide.hint =
+        "Serene Mutagen subtracts " + dice + " damage. " + guide.hint;
+    }
+  }
+  const fusillade =
+    key === "ignition" ? active(s, "Flaming Fusillade") : undefined;
+  if (fusillade) guide.actions = 1;
+  if (
+    key !== "hand of the apprentice" &&
+    guide.damage &&
+    !guide.type?.includes("+")
+  ) {
+    const bonus = Math.max(
+      fusillade && fusillade.value >= 9 ? fusillade.value : 0,
+      ...s.effects
+        .filter(
+          (e) =>
+            e.adjustment?.targets.includes("damage") &&
+            e.adjustment.type === "status",
+        )
+        .map((e) => e.adjustment!.amount),
+    );
+    if (bonus) {
+      guide.damage += "+" + bonus;
+      guide.hint += " Includes +" + bonus + " status to damage.";
+    }
   }
   const has = (label: string) =>
     s.progress?.feats.some((x) => x.label === label);
@@ -112,7 +174,31 @@ export function spellBuff(
   if (spellGuide(key, rank, 2, variant)?.defense !== "None") return;
   const buff = selfEffect(s, name, rank);
   if (!buff) return;
+  if (key === "illusory creature" && variant === "Image Strike") return;
   if (key === "fiery body" && variant === "Contact") return;
+  if (key === "sweet dream") {
+    const skills = [
+      ...new Set([
+        ...Object.keys(skillKey),
+        ...Object.keys(s.progress?.skills ?? {}),
+      ]),
+    ];
+    const speed = variant === "Voyaging";
+    const targets = speed
+      ? ["Speed"]
+      : skills.filter(
+          (k) =>
+            (skillKey[k] ?? "Int") === (variant === "Glamor" ? "Cha" : "Int"),
+        );
+    return {
+      ...buff,
+      adjustment: {
+        targets,
+        type: "status" as const,
+        amount: speed ? 5 : Math.ceil(rank / 3),
+      },
+    };
+  }
   if (key === "sure strike" && active(s, "Sure Strike immunity")) return;
   if (key === "resist energy") {
     const options = spellVariants.get(key)!;
@@ -266,6 +352,9 @@ export function spellChoices(
 }
 export function spellTemp(name: string, rank: number) {
   const key = name.toLowerCase().trim();
+  if (key === "false vitality") return 10 + 3 * (rank - 2);
+  if (key === "zealous conviction") return rank >= 9 ? 18 : 12;
+  if (key === "hymn of healing") return 2 * rank;
   if (key === "moon frenzy") return frenzyHP(rank);
   if (key === "metamorphosis") return 40;
   return formStats(key, rank)?.hp ?? 0;
@@ -277,13 +366,19 @@ export function applySpell(
   variant?: string,
   choice?: string,
   replaceTemp = false,
+  caster = false,
 ): Op[] {
   const key = name.trim().toLowerCase();
   const ops: Op[] = [];
   const buff = spellBuff(s, name, rank, variant);
   const condition = (x: Effect) => ops.push({ kind: "condition", ...x });
   if (buff) {
-    const old = active(s, buff.label);
+    if (caster && s.turn && sustained.has(key)) buff.sustain = true;
+    const old = buff.origin
+      ? s.effects.find(
+          (e) => e.origin === buff.origin && e.label === buff.label,
+        )
+      : active(s, buff.label);
     if (old && old.value > buff.value && key !== "enlarge") return [];
     const form = currentForm(s);
     if (form && form.key !== key && formStats(key, rank))
@@ -296,6 +391,11 @@ export function applySpell(
         (!buff.seconds || old.until < s.time + buff.seconds))
     )
       condition(buff);
+    if (key === "athletic rush")
+      condition({
+        ...effect("Athletic Rush · Athletics", 1, 6),
+        adjustment: { targets: ["Athletics"], type: "status", amount: 2 },
+      });
     const hp = spellTemp(key, rank);
     if (
       hp &&

@@ -36,7 +36,7 @@ Existing equipment without a recorded load starts ready to fire. Select matching
 | [Pepperbox](https://2e.aonprd.com/Weapons.aspx?ID=205)                               | After firing, rotate to another loaded barrel without a free hand or reload one barrel. Each costs one Interact.                                        |
 | [Air repeater](https://2e.aonprd.com/Weapons.aspx?ID=188)                            | Fire up to six pellets with Reload 0. Replacing the magazine takes three separate Interacts, which can cross turns. Track spare magazines separately.   |
 
-Hand availability, starting partial loads, maintenance, misfires, special ammunition and external inventory remain table checks. The sheet records outgoing damage rolls. Apply enemy defenses, persistent damage, critical specialization and [scatter](https://2e.aonprd.com/Weapons.aspx?ID=196) to the affected creatures separately. Check line of sight, cover, target eligibility and exceptional grips at the table.
+For [special ammunition and injury poison](consumables.md), start from **Equipment**. A special shot uses the selected weapon and spends the chosen round. Check the load state before firing. Hand availability, starting partial loads, maintenance, misfires, unusual ammunition interactions and external inventory remain table checks. The sheet records outgoing damage rolls. Apply enemy defenses, persistent damage, critical specialization and [scatter](https://2e.aonprd.com/Weapons.aspx?ID=196) to the affected creatures separately. Check line of sight, cover, target eligibility and exceptional grips at the table.
 
 ## Verification
 

@@ -1,3 +1,4 @@
+import { spellDuration } from "../content/spell-durations.ts";
 import { refreshStamina } from "./stamina.ts";
 import { currentMaxHP, healingLimit, activeStage } from "./health.ts";
 import type { State, Op } from "./model.ts";
@@ -89,6 +90,17 @@ export function recoverConditions(
 // Ordinary and GM-approved preparations share exactly the same resource reset.
 export function dailyRecovery(s: State, diff: Diff) {
   s.effects = s.effects.filter((e) => {
+    if (
+      e.until === null &&
+      (e.label === "Pending suggestion" ||
+        spellDuration(e.label.toLowerCase(), 10) === 0 ||
+        (e.label === "Controlled" &&
+          e.origin?.toLowerCase() === "dominate" &&
+          (e.sourceRank ?? 0) < 10))
+    ) {
+      diff(e.label, "Active", "Expired at preparation");
+      return false;
+    }
     if (!e.label.startsWith("Used · ") || e.until !== null) return true;
     diff(e.label.slice(7), "Daily use spent", "Ready");
     return false;

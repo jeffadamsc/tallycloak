@@ -22,8 +22,10 @@ export function actionCost(cost: number, timing?: Timing, minutes?: number) {
   const duration = minutes % 60 ? minutes + " min" : minutes / 60 + " h";
   return timing + " · " + duration;
 }
-function canUseHaste(label: string) {
-  return label === "Strike" || label === "Stride";
+function canUseHaste(label: string, allegro = false) {
+  return (
+    label === "Strike" || label === "Stride" || (allegro && label === "Step")
+  );
 }
 function flourish(label: string) {
   return (
@@ -57,9 +59,13 @@ export function unavailable(
   const limitation = featRestriction(s, label);
   if (limitation) return limitation;
   if (s.build.edition === "Remaster") {
-    const disabled = ["Stunned", "Unconscious", "Dying", "Petrified"].find(
-      (x) => active(s, x),
-    );
+    const disabled = [
+      "Time Shield Potion",
+      "Stunned",
+      "Unconscious",
+      "Dying",
+      "Petrified",
+    ].find((x) => active(s, x));
     if (disabled) return disabled + " · cannot act";
     if (
       active(s, "Paralyzed") &&
@@ -99,6 +105,9 @@ export function unavailable(
       return "Immobilized · cannot use move actions";
     if (["Retch", "Shake It Off"].includes(label) && sickenedBlocker(s))
       return sickenedBlocker(s) + " prevents reducing Sickened.";
+    if (label === "Fly" && active(s, "Grounded"))
+      return "Grounded · cannot Fly";
+    if (cost === -1 && active(s, "No reactions")) return "Cannot use reactions";
     if (cost === -1 && active(s, "Confused")) return "Confused · no reactions";
   }
   if (label === "Spellstrike" && active(s, "Spellstrike expended"))
@@ -119,26 +128,45 @@ export function unavailable(
   if (cost === -1 && !t.reaction && !extraReactions(s).some((x) => x === label))
     return "Reaction spent";
   if (cost > t.actions) return "Not enough actions";
-  if (t.haste && cost > 0 && cost === t.actions && !canUseHaste(label))
-    return "Save one action for Strike or Stride";
+  if (
+    t.haste &&
+    cost > 0 &&
+    cost === t.actions &&
+    !canUseHaste(label, t.allegro)
+  )
+    return t.allegro
+      ? "Save one action for Strike, Stride or Step"
+      : "Save one action for Strike or Stride";
   return "";
 }
+function nextActions(s: State) {
+  const source = active(s, "Haste");
+  const allegro = active(s, "Allegro");
+  const remaster = s.build.edition === "Remaster";
+  const haste =
+    remaster &&
+    (allegro ||
+      (source && (!source.until || source.until > s.time + (s.turn ? 6 : 0))));
+  return {
+    haste,
+    allegro,
+    full: remaster && (haste || active(s, "Quickened")) ? 4 : 3,
+  };
+}
+export function turnCapacity(s: State) {
+  return nextActions(s).full;
+}
 export function startTurn(s: State, diff: Diff, warnings: string[]) {
+  for (const effect of s.effects) delete effect.repeatDone;
   const before = s.turn;
   const remaster = s.build.edition === "Remaster";
   const slowed = remaster ? (active(s, "Slowed")?.value ?? 0) : 0;
   const stunned = remaster && active(s, "Stunned");
-  const source = active(s, "Haste");
-  const haste =
-    remaster &&
-    source &&
-    (!source.until || source.until > s.time + (before ? 6 : 0));
-  const quickened = remaster && (active(s, "Quickened") || haste);
-  if (quickened && !haste)
+  const { allegro, haste, full } = nextActions(s);
+  if (full === 4 && !haste)
     warnings.push(
       "Spend the extra action only as allowed by the source of Quickened.",
     );
-  const full = quickened ? 4 : 3;
   const lost = stunned
     ? stunned.until
       ? full
@@ -155,7 +183,9 @@ export function startTurn(s: State, diff: Diff, warnings: string[]) {
     actions: Math.max(0, full - Math.max(lost, slowed)),
     reaction: true,
     attacks: 0,
-    ...(haste && !lost && !slowed ? { haste: true } : {}),
+    ...(haste && !lost && !slowed
+      ? { haste: true, ...(allegro ? { allegro: true as const } : {}) }
+      : {}),
   };
   diff("Turn", before?.number, s.turn.number);
   diff("Actions", before?.actions, s.turn.actions);
@@ -219,7 +249,8 @@ export function spend(
       t.begun = true;
       diff("Actions", t.actions, t.actions - cost);
       t.actions -= cost;
-      if (cost === 1 && t.haste && canUseHaste(label)) delete t.haste;
+      if (cost === 1 && t.haste && canUseHaste(label, t.allegro))
+        delete t.haste;
     }
     if (flourish(label)) t.flourish = true;
     if (op.failedEscape && label === "Escape") t.escapeFailed = true;

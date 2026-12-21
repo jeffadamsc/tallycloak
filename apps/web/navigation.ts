@@ -47,6 +47,7 @@ export const panels = [
   "Statistic",
   "Affliction",
   "Persistent damage",
+  "Repeat save",
   "Travel & hazards",
   "Campaign",
   "Rituals",

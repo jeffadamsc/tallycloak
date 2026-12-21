@@ -110,7 +110,7 @@ test("Protective spells and composition cantrips retain their heightened clocks 
   assert.equal(spellSelfEffect("Tailwind", 2)?.seconds, 28800);
   assert.equal(spellSelfEffect("Blur", 2)?.label, "Concealed");
   assert.equal(spellSelfEffect("Darkvision", 2)?.seconds, 3600);
-  assert.equal(spellSelfEffect("Darkvision", 5)?.seconds, 86400);
+  assert.equal(spellSelfEffect("Darkvision", 5)?.seconds, 0);
   for (const [label, targets] of [
     ["Courageous Anthem", ["Attacks", "damage"]],
     ["Rallying Anthem", ["AC", "Saves"]],

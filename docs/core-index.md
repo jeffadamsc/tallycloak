@@ -1,6 +1,6 @@
 # Comparison with the core source indexes
 
-This snapshot compares the Archives of Nethys book indexes with the 7,407 rows in the [local review queue](rules-gaps.md) on December 21, 2026. The two player books have matches for all 630 spell positions, 32 rituals, 1,855 feat positions and 64 backgrounds. These are name matches. Use the [chapter audit](player-rules-audit.md) for the mechanics, remaining exceptions and test results.
+This snapshot compares the Archives of Nethys book indexes with the 7,410 rows in the [local review queue](rules-gaps.md) on December 21, 2026. The two player books have matches for all 630 spell positions, 32 rituals, 1,855 feat positions and 64 backgrounds. These are name matches. Use the [chapter audit](player-rules-audit.md) for the mechanics, remaining exceptions and test results.
 
 ## Reading the counts
 
@@ -15,9 +15,9 @@ Each position in a source heading counts once, including a repeated name. A matc
 | Backgrounds | 40 | 40 | 0 |
 | Classes | 8 | 8 | 0 |
 | Archetypes | 8 | 8 | 0 |
-| Armor | 13 | 12 | 1 |
+| Armor | 13 | 13 | 0 |
 | Shields | 4 | 4 | 0 |
-| Weapons | 88 | 86 | 2 |
+| Weapons | 88 | 88 | 0 |
 | Equipment | 79 | 78 | 1 |
 | Feats | 853 | 853 | 0 |
 | Spells | 472 | 472 | 0 |
@@ -45,11 +45,9 @@ Each position in a source heading counts once, including a repeated name. A matc
 | Skills (General) | 6 | 6 | 0 |
 | Traits | 173 | 173 | 0 |
 
-- Armor has unmatched names including Unarmored.
-- Weapons has unmatched names including Alchemical Bomb, Fist.
-- Equipment has unmatched names including Meals.
+- The equipment heading Meals uses singular item names in the shop.
 
-Unarmored uses the character’s default defense. Fist is an unarmed Strike. Alchemical Bomb is represented by specific thrown items. Meals are sold under singular Meal variants.
+Reference includes direct entries for [Unarmored](https://2e.aonprd.com/Armor.aspx?ID=38), [Fist](https://2e.aonprd.com/Weapons.aspx?ID=356) and [Alchemical Bomb](https://2e.aonprd.com/Weapons.aspx?ID=431). These point to the default defense, the unarmed Strike and the specific thrown items. Searching for Meals returns individual meal options.
 
 Headings outside this comparison include Class Sample Builds (15), Monsters (1), Rules (9).
 
@@ -107,3 +105,7 @@ Headings outside this comparison include Class Sample Builds (15), Rules (1).
 The materials have specific object, chunk, ingot or equipment records. Potency is tiered. Scrolls and wands are organized by rank. The index spelling of Alacritous Horseshoes differs from the stock label. The two curse names have spelling aliases in [affliction profiles](../packages/content/affliction-guides.ts).
 
 Headings outside this comparison include Rules (6).
+
+## Lookup checks
+
+The [source-name tests](../tests/reference.test.ts) search for every exception above after a catalog refresh. They check the three base rule links and the results for the 16 family names or spelling differences. The [browser workflow](../tests/equipment-effects.e2e.ts) uses the kind filter and checks selected player and GM entries. Inventory and affliction records retain their existing identifiers. The counts in the tables use names, so aliases and grouped results remain visible as differences.

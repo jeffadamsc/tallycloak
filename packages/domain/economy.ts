@@ -82,6 +82,7 @@ export const objectStats = z
   .strict()
   .refine((d) => d.bt < d.max, "Broken Threshold must be below maximum HP.");
 const properties = {
+  talismans: z.array(name).min(1).max(2).optional(),
   reloadLeft: quantity.max(3).optional(),
   shotsLeft: count.max(6).optional(),
   hpLost: quantity.optional(),

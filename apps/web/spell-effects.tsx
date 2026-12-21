@@ -21,6 +21,7 @@ export function useRecipient(
   variant?: string,
   canCounteract = true,
   counter?: { outcome?: string; choose: (dc?: number, rank?: number) => void },
+  caster = false,
 ) {
   const key = name.toLowerCase().trim();
   const [choice, choose] = useState("");
@@ -35,7 +36,7 @@ export function useRecipient(
   const hp = buff ? spellTemp(key, rank) : 0;
   const target = options.find((x) => x.value === selected);
   const condition = target?.op.kind === "counteractCondition";
-  const ops = applySpell(s, name, rank, variant, selected, replace)
+  const ops = applySpell(s, name, rank, variant, selected, replace, caster)
     .filter(
       (x) => canCounteract || (suppress && x.kind === "counteractCondition"),
     )
@@ -103,6 +104,9 @@ export function useRecipient(
                 ? "Pause this source and its duration for 1 round."
                 : "Remove this source and its linked effects on confirmation."}
         </small>
+      )}
+      {ops.some((x) => x.kind === "condition" && x.sustain) && (
+        <small>Use Sustain on your next turn to keep this spell active.</small>
       )}
       {note.length > 0 && <small>{note.join(" · ")}</small>}
       {hp > 0 && (

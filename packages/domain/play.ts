@@ -1,3 +1,6 @@
+import { attached } from "./talismans.ts";
+import { setSnares } from "./snares.ts";
+import { doseAction } from "./drinks.ts";
 import { grantedActions } from "../content/feat-facts.ts";
 import { featActivity, hasFeat, mythicSelections } from "./feat-rules.ts";
 import { heldShield, durability } from "./durability.ts";
@@ -135,8 +138,9 @@ export function checkInfo(
     };
   const ability = s.progress.attributes[v.attr],
     other = v.base - v.trained - ability;
+  const mods = stack([...v.applied, ...contextual]);
   return {
-    total: v.total,
+    total: v.base + mods.total,
     explanation: explain(
       v.attr +
         " " +
@@ -146,8 +150,8 @@ export function checkInfo(
         " " +
         plus(v.trained) +
         (other ? " · Potency " + plus(other) : ""),
-      v.applied,
-      v.suppressed,
+      mods.applied,
+      [...v.suppressed, ...mods.suppressed],
     ),
   };
 }
@@ -161,6 +165,7 @@ export function castingInfo(s: State, spell?: Spell) {
   const atk = penalties(s, attr, "Spell attacks"),
     dc = penalties(s, attr, "Spell DC");
   return {
+    attribute: p.attributes[attr],
     attack: value.spell + atk.total,
     counteract: value.spell + penalties(s, attr, "check").total,
     dc: value.dc + dc.total,
@@ -277,6 +282,67 @@ export function actionList(s: State) {
         jump.hint = "Quick Jump · Skip the initial Stride. " + jump.hint;
       }
     }
+  for (const name of ["Final Surge", "Energy Breath", "Retaliation"]) {
+    const item = doseAction(s, name);
+    if (item)
+      list.set(name, {
+        name,
+        cost: item.cost,
+        hint: item.hint,
+        ...(name === "Retaliation" ? { timing: "Automatic" as const } : {}),
+      });
+  }
+  for (const e of s.effects) {
+    if (
+      e.sustainLimit &&
+      e.until &&
+      e.until < e.sustainLimit &&
+      e.until <= s.time + 6
+    ) {
+      const name = "Sustain · " + e.label;
+      list.set(name, {
+        name,
+        cost: 1,
+        hint:
+          "Continue " +
+          e.label +
+          " through your next turn. Skipping this action ends the effect.",
+        traits: ["Concentrate"],
+      });
+    }
+  }
+  if (
+    s.effects.some(
+      (e) => e.origin === "Terrifying Ammunition" && e.label === "Frightened",
+    )
+  )
+    list.set("Calm down", {
+      name: "Calm down",
+      cost: 1,
+      traits: ["Concentrate"],
+      hint: "Allow frightened from Terrifying Ammunition to decrease again at turn end.",
+    });
+  for (const x of attached(s)) {
+    list.set(x.name, {
+      name: x.name,
+      cost: x.cost,
+      hint: [x.rule.trigger, x.rule.hint].filter(Boolean).join(" · "),
+      timing: x.cost === 0 ? "Triggered free" : undefined,
+    });
+    list.set(x.remove, {
+      name: x.remove,
+      cost: 0,
+      timing: "Exploration",
+      hint: "Recover the talisman without activating it.",
+    });
+  }
+  for (const snare of setSnares(s))
+    list.set(snare.name, {
+      name: snare.name,
+      cost: 0,
+      timing: "Automatic",
+      hint: snare.rule.hint,
+    });
   return [...list.values()].map((a) => ({ ...requirements(a.name), ...a }));
 }
 
@@ -320,7 +386,15 @@ export function escapeTargets(s: State) {
   for (const e of s.effects) {
     if (
       e.stageBound ||
-      !["Grabbed", "Restrained", "Immobilized", "Tangle Vine"].includes(e.label)
+      ![
+        "Grabbed",
+        "Restrained",
+        "Immobilized",
+        "Tangle Vine",
+        "Snared",
+        "Deadweight",
+        "Engulfed",
+      ].includes(e.label)
     )
       continue;
     const key = e.origin ? "source:" + e.origin : e.label;

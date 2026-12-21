@@ -173,7 +173,7 @@ test("Every built-in player reference is reachable through the kind filter and p
       group.push(row);
       byKind.set(row.kind, group);
     }
-    assert.equal(c.browse("").total, 6690);
+    assert.equal(c.browse("").total, 6693);
     for (const [kind, rows] of byKind) {
       const listed = [];
       for (let page = 0; listed.length < rows.length; page++) {
@@ -184,6 +184,72 @@ test("Every built-in player reference is reachable through the kind filter and p
       }
       assert.deepEqual(listed, rows, kind);
     }
+  } finally {
+    db.close();
+  }
+});
+
+test("Affliction references distinguish spell venom from purchased poison and GM profiles", () => {
+  const profiles = playReferences.filter((r) => r.kind === "Affliction");
+  assert.equal(profiles.length, 60);
+  for (const entry of profiles) {
+    const source = entry.path.startsWith("Spells.aspx")
+      ? "Player Core"
+      : entry.path.startsWith("Equipment.aspx")
+        ? "Player Core 2"
+        : "GM Core";
+    assert.equal(entry.page, source + " · " + entry.name, entry.name);
+  }
+});
+test("Core index names resolve to working base rules, equipment families and afflictions after refresh", () => {
+  const db = new Store(":memory:");
+  try {
+    const c = new PlayerCatalog(db.db);
+    c.refresh([]);
+    for (const [name, path] of [
+      ["Fist", "Weapons.aspx?ID=356"],
+      ["Unarmored", "Armor.aspx?ID=38"],
+      ["Alchemical Bomb", "Weapons.aspx?ID=431"],
+    ]) {
+      const [row] = c.search(name);
+      assert.equal(row.name, name);
+      assert.equal(row.kind, "Rule");
+      assert.equal(row.path, path);
+      assert.equal(row.status, "Partial");
+    }
+    const terms = [
+      ["Meals", "Meal ("],
+      ["Blasting Stone", "Thunderstone ("],
+      ["Dragonhide", "Dragonhide"],
+      ["Adamantine", "Adamantine"],
+      ["Alacritous Horsehoes", "Alacritous Horseshoes"],
+      ["Armor Potency", "Armor potency"],
+      ["Cold Iron", "Cold Iron"],
+      ["Dawnsilver", "Dawnsilver"],
+      ["Duskwood", "Duskwood"],
+      ["Magic Scroll", "1st-rank Scroll"],
+      ["Magic Wand", "Magic wand"],
+      ["Orichalcum", "Orichalcum"],
+      ["Silver", "Silver"],
+      ["Weapon Potency", "Weapon potency"],
+    ];
+    for (const [query, prefix] of terms)
+      assert.ok(
+        c
+          .search(query, "Equipment")
+          .some((row) =>
+            row.name.toLowerCase().startsWith(prefix.toLowerCase()),
+          ),
+        query,
+      );
+    assert.equal(
+      c.search("Cowards's Roots", "Affliction")[0]?.name,
+      "Coward's Roots",
+    );
+    assert.equal(
+      c.search("Sellswords's Folly", "Affliction")[0]?.name,
+      "Sellsword's Folly",
+    );
   } finally {
     db.close();
   }

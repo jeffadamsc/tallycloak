@@ -32,7 +32,20 @@ import {
 } from "../packages/content/spell-guides.ts";
 import { spellList } from "../packages/content/spells.ts";
 import { degrees, rollRange } from "../packages/domain/dice.ts";
-import { outcomeDamage } from "../packages/domain/spell-effects.ts";
+import { batch } from "../packages/domain/model.ts";
+import { repeatTiming } from "../packages/domain/repeat-saves.ts";
+import { sustained } from "../packages/content/spell-durations.ts";
+import { outcomeDamage, spellBuff } from "../packages/domain/spell-effects.ts";
+import {
+  itemRules,
+  itemOutcome,
+  itemSaves,
+} from "../packages/content/consumable-effects.ts";
+import { oils } from "../packages/domain/oils.ts";
+import { talismans } from "../packages/content/talismans.ts";
+import { snares, snareBleed } from "../packages/content/snares.ts";
+import { spellResult } from "../packages/content/degree-effects.ts";
+import { drinkProfile } from "../packages/domain/drinks.ts";
 import { stockByName, consumableGuide } from "../packages/content/gear.ts";
 import {
   actionList,
@@ -88,11 +101,21 @@ for (const spell of spellList) {
         const outcomes = {};
         for (const degree of g.defense === "None" ? [undefined] : degrees) {
           const formula = outcomeDamage(g, degree);
-          const modifiers = degree && g.effects?.(degree);
+          const modifiers =
+            degree &&
+            g.effects?.(degree)?.map((effect) => ({
+              ...effect,
+              repeat: repeatTiming(label, effect.label, degree),
+            }));
+          if (modifiers?.length)
+            batch.parse(
+              modifiers.map((effect) => ({ kind: "condition", ...effect })),
+            );
           const persistent = spellPersistent(label, rank, degree, mode);
           for (const dice of [formula, persistent?.formula, g.healing])
             if (dice) assert.ok(rollRange(dice).max > 0, label);
-          if (formula || modifiers?.length || persistent)
+          const result = spellResult(label, degree, mode);
+          if (formula || modifiers?.length || persistent || result)
             outcomes[degree ?? "No defense roll"] = {
               damage: formula && {
                 formula,
@@ -101,8 +124,14 @@ for (const spell of spellList) {
               },
               effects: modifiers?.length ? modifiers : undefined,
               persistent,
+              result,
             };
         }
+        const recipient =
+          g.defense === "None"
+            ? spellBuff(holder, label, rank, mode)
+            : undefined;
+        if (recipient) batch.parse([{ kind: "condition", ...recipient }]);
         spellReview.push({
           name: label,
           rank,
@@ -114,6 +143,8 @@ for (const spell of spellList) {
           basic: g.basic,
           traits: g.traits,
           healing: g.healing,
+          recipient,
+          sustained: (recipient && sustained.has(key)) || undefined,
           outcomes,
           manual: !!g.atTable,
           hint: g.hint,
@@ -143,6 +174,18 @@ function review({ kind, name, status }) {
     return featureActions.has(name)
       ? "Check prompt, trigger, cost, duration and exceptions"
       : "Classify passive benefits, granted actions, gates and costs";
+  if (kind === "Equipment") {
+    if (itemRules.get(name)?.ammo)
+      return "Check weapon eligibility, activation, ammunition, the hit and any secondary roll";
+    if (itemRules.get(name)?.poison)
+      return "Confirm delivery, exposure, onset and stages on the affected creature";
+    if (snares.has(name))
+      return "Check site, crafting requirements, trigger, reuse and area";
+    if (talismans.has(name))
+      return "Check the affixed item, trigger, training and subordinate action";
+    if (oils.has(name) || drinkProfile(name))
+      return "Verify eligible recipient, duration, stacking, counteracts and external effects";
+  }
   if (kind === "Equipment")
     return thrownGuide(name)
       ? "Check splash, follow-up saves, thrower choices and exceptions"
@@ -157,6 +200,40 @@ function review({ kind, name, status }) {
     ? "Manual resolution"
     : "Check eligibility, effects and exceptions";
 }
+const spellMetrics = [
+  [
+    "Damage dice or a fixed amount",
+    (s) => Object.values(s.outcomes).some((row) => row.damage),
+  ],
+  ["Healing dice or a fixed amount", (s) => s.healing],
+  [
+    "Conditions by degree",
+    (s) => Object.values(s.outcomes).some((row) => row.effects),
+  ],
+  [
+    "Persistent damage",
+    (s) => Object.values(s.outcomes).some((row) => row.persistent),
+  ],
+  [
+    "Repeat save prompts",
+    (s) =>
+      Object.values(s.outcomes).some((row) =>
+        row.effects?.some((e) => e.repeat),
+      ),
+  ],
+  ["Recipient effects or clocks", (s) => s.recipient],
+  ["Sustain reminders for the caster", (s) => s.sustained],
+  ["Manual controls", (s) => s.manual],
+];
+const spellRows = Object.groupBy(spellReview, (s) => s.name);
+const spellSummary = Object.entries(spellRows).map(([name, rows]) => ({
+  name,
+  source: rows[0].source,
+  combinations: rows.length,
+  features: spellMetrics
+    .filter(([, test]) => rows.some(test))
+    .map(([feature]) => feature),
+}));
 const queue = records.map((r) => {
   const feat =
     r.kind.endsWith(" feat") || (r.kind === "Archetype" && !!featFact(r.name));
@@ -178,6 +255,10 @@ const queue = records.map((r) => {
   const item = r.kind === "Equipment";
   const thrown = item && thrownGuide(r.name);
   const protection = item && elixirProtection(r.name);
+  const drink = item ? drinkProfile(r.name) : undefined;
+  const snare = snares.get(r.name);
+  const supply = itemRules.get(r.name),
+    charm = talismans.get(r.name);
   return {
     kind: r.kind,
     name: r.name,
@@ -187,12 +268,75 @@ const queue = records.map((r) => {
     source: row?.source ?? guide?.source ?? r.url,
     ...(item
       ? {
-          activationCost: stockByName.get(r.name)?.cost,
+          incomingSave: itemSaves.has(r.name)
+            ? {
+                defense: itemSaves.get(r.name).defense,
+                dc: itemSaves.get(r.name).dc,
+                outcomes: degrees.map((grade) => {
+                  const effects = itemSaves
+                    .get(r.name)
+                    .effects?.(grade)
+                    .map((e) => ({
+                      ...e,
+                      repeat: repeatTiming(r.name, e.label, grade),
+                    }));
+                  if (effects?.length)
+                    batch.parse(
+                      effects.map((e) => ({ kind: "condition", ...e })),
+                    );
+                  return { grade, effects };
+                }),
+              }
+            : undefined,
+          activationCost:
+            charm?.cost ?? supply?.cost ?? stockByName.get(r.name)?.cost,
+          supply: supply
+            ? {
+                ...supply,
+                outcomes: supply.save
+                  ? degrees.map((grade) => itemOutcome(supply, grade))
+                  : undefined,
+              }
+            : undefined,
           dailyUses: stockByName.get(r.name)?.daily,
-          use: consumableGuide(r.name)?.use,
+          oil: oils.get(r.name),
+          talisman: charm
+            ? {
+                ...charm,
+                outcomes: charm.result
+                  ? {
+                      Failure: charm.result(false),
+                      "Critical failure": charm.result(true),
+                    }
+                  : undefined,
+              }
+            : undefined,
+          use:
+            supply?.hint ??
+            oils.get(r.name)?.hint ??
+            talismans.get(r.name)?.hint ??
+            drink?.summary ??
+            snare?.hint ??
+            consumableGuide(r.name)?.use,
+          snare: snare
+            ? {
+                ...snare,
+                outcomes: degrees.map((d) => ({
+                  degree: d,
+                  effects: snare.effects?.(d),
+                  bleed: snareBleed(r.name, d),
+                })),
+              }
+            : undefined,
+          drink,
           healing: healingDice(r.name),
           protection: protection?.summary,
-          seconds: protection?.effect.seconds,
+          seconds:
+            supply?.duration ??
+            charm?.seconds ??
+            oils.get(r.name)?.seconds ??
+            drink?.seconds ??
+            protection?.effect.seconds,
           thrown: thrown || undefined,
         }
       : {}),
@@ -431,7 +575,7 @@ console.log("Review queue by family (includes partially automated entries)");
 for (const [kind, rows] of Object.entries(Object.groupBy(queue, (r) => r.kind)))
   console.log(kind, rows.length);
 console.log(
-  "Spells relying on table adjudication",
+  "Spells with manual resolution controls in the default mode",
   queue.filter((r) => r.manualDefault).length,
 );
 console.log(queue.length, "checks in test-results/rules-review.json");
@@ -449,6 +593,42 @@ const printed = [
   "See [spell-review.json](spell-review.json) for " +
     spellReview.length +
     " rank, mode and cost combinations. Outcomes list calculable damage, conditions and persistent damage before target-specific adjustments. Empty outcomes can include healing or a table ruling. Check the linked text for other costs and riders.",
+  "",
+  "## Spell outcomes across all ranks and uses",
+  "",
+  "Each spell counts once per row if any supported use includes that feature. A timed effect can be a reminder only. Other operations such as resource use, attacks, counteract checks and spell-specific dialogs are outside this table.",
+  "",
+  "| Feature | Spells | Combinations |",
+  "| --- | ---: | ---: |",
+  ...spellMetrics.map(
+    ([feature, test]) =>
+      "| " +
+      feature +
+      " | " +
+      spellSummary.filter((x) => x.features.includes(feature)).length +
+      " | " +
+      spellReview.filter(test).length +
+      " |",
+  ),
+  "",
+  "<details><summary>Show the individual spell checks</summary>",
+  "",
+  "| Spell | Combinations | Features in one or more uses |",
+  "| --- | ---: | --- |",
+  ...spellSummary.map(
+    (x) =>
+      "| [" +
+      x.name +
+      "](" +
+      x.source +
+      ") | " +
+      x.combinations +
+      " | " +
+      (x.features.join(", ") || "Check the individual guide") +
+      " |",
+  ),
+  "",
+  "</details>",
   "",
   heading("Spells with manual resolution controls in the default mode", manual),
   "",
@@ -473,20 +653,30 @@ const printed = [
   "",
   heading("Consumable effects", consumables),
   "",
-  "See [item use and remaining exceptions](../docs/damage-and-reactions.md). A successful attack still requires checking the target’s traits and defenses.",
+  "See [item use and remaining exceptions](../docs/consumables.md). A successful attack still requires checking the target’s traits and defenses.",
   "",
-  "| Item | Initial hit or healing | Additional effect |",
-  "| --- | --- | --- |",
+  "| Item | Initial hit or healing | Incoming item save | Additional effect |",
+  "| --- | --- | --- | --- |",
   ...consumables.map(
     (row) =>
       "| " +
       row.name +
       " | " +
-      (row.healing
-        ? row.healing + " healing"
-        : row.thrown
-          ? row.thrown.direct + " " + row.thrown.type
-          : "—") +
+      (row.oil?.heal
+        ? row.oil.heal + " void healing"
+        : row.snare?.damage
+          ? row.snare.damage + " " + row.snare.type
+          : row.supply?.dice
+            ? [row.supply.dice, row.supply.type].filter(Boolean).join(" ")
+            : row.healing
+              ? row.healing + " healing"
+              : row.thrown
+                ? row.thrown.direct + " " + row.thrown.type
+                : "—") +
+      " | " +
+      (row.incomingSave
+        ? row.incomingSave.defense + " DC " + row.incomingSave.dc
+        : "—") +
       " | " +
       (row.protection
         ? row.protection + " · " + row.seconds / 60 + " min"

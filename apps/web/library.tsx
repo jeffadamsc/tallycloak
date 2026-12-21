@@ -1,3 +1,4 @@
+import { pendingSave } from "../../packages/domain/repeat-saves.ts";
 import { stockByName } from "../../packages/content/gear.ts";
 import { effectiveRank } from "../../packages/domain/spells.ts";
 import { limitText, featCosts } from "../../packages/domain/feat-rules.ts";
@@ -248,9 +249,13 @@ export function ActionLibrary() {
             <button
               title="Advance six seconds and refresh actions and reaction"
               onClick={() =>
-                s.persistent?.length
-                  ? open("Persistent damage")
-                  : run({ kind: "nextTurn" })
+                !s.effects.some((e) => e.label === "Time Shield Potion") &&
+                pendingSave(s)
+                  ? open("Repeat save")
+                  : s.persistent?.length &&
+                      !s.effects.some((e) => e.label === "Time Shield Potion")
+                    ? open("Persistent damage")
+                    : run({ kind: "nextTurn" })
               }
             >
               Next turn

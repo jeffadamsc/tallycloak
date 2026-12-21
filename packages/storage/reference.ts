@@ -1,3 +1,9 @@
+import { itemRules } from "../content/consumable-effects.ts";
+import { durationText } from "../content/play.ts";
+import { talismans } from "../content/talismans.ts";
+import { snares } from "../content/snares.ts";
+import { oils } from "../domain/oils.ts";
+import { drinkProfile } from "../domain/drinks.ts";
 import { attrName, skillKey } from "../content/creation.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { healingDice, spellGuide, spellVariants } from "../content/guidance.ts";
@@ -55,6 +61,26 @@ function add(
   });
 }
 for (const args of gmReferences) add(...args);
+
+// These headings lead to existing play controls, not items for sale.
+for (const [name, path, detail] of [
+  [
+    "Fist",
+    "Weapons.aspx?ID=356",
+    "Strikes · Unarmed melee attack · 1d4 bludgeoning · agile, finesse, nonlethal, unarmed. Use the damage and proficiency on your sheet for class upgrades.",
+  ],
+  [
+    "Unarmored",
+    "Armor.aspx?ID=38",
+    "Build · Use unarmored proficiency and your full Dexterity modifier without armor. No armor bonus, check penalty or Speed penalty from this entry.",
+  ],
+  [
+    "Alchemical Bomb",
+    "Weapons.aspx?ID=431",
+    "Equipment · Select the specific bomb to throw. Martial ranged weapon · 20-foot range increment. Apply the item’s direct and splash damage separately.",
+  ],
+])
+  add(name, "Rule", path, detail, undefined, "Player Core", "Partial");
 for (const [name, group, id, book, hint] of traitReferences) {
   const skill = identifyWith(name);
   const detail = [
@@ -261,7 +287,7 @@ for (const f of afflictionGuides.values()) {
       .join(" · "),
     undefined,
     p.type === "Poison"
-      ? f.name === "Spider Sting"
+      ? f.id === 1684
         ? "Player Core"
         : "Player Core 2"
       : "GM Core",
@@ -374,10 +400,40 @@ function explain(note: Note): Note {
     const bomb = thrownGuide(name);
     const healing = healingDice(name);
     const guide = consumableGuide(name);
+    const supply = itemRules.get(name),
+      charm = talismans.get(name),
+      oil = oils.get(name),
+      trap = snares.get(name),
+      drink = drinkProfile(name);
+    const seconds =
+      supply?.duration ?? charm?.seconds ?? oil?.seconds ?? drink?.seconds;
+    const cost = charm?.cost ?? supply?.cost ?? stock.cost;
     fields.push(
-      stock.cost !== undefined && actionCost(stock.cost),
+      supply?.minutes
+        ? durationText(supply.minutes * 60)
+        : trap
+          ? "Set in 1 minute"
+          : supply?.ammo
+            ? actionCost(supply.cost + 1) + " including Strike"
+            : supply?.spellRank && !cost
+              ? "Cast from scroll"
+              : cost !== undefined && actionCost(cost),
       stock.daily ? stock.daily + " per day" : undefined,
-      guide?.use,
+      charm && "Affix to " + charm.slots.join(" or ").toLowerCase(),
+      charm?.trigger,
+      charm?.training && "Trained in " + charm.training,
+      supply?.hint ??
+        charm?.hint ??
+        trap?.hint ??
+        oil?.hint ??
+        drink?.summary ??
+        (!bomb && guide?.use),
+      !!seconds && durationText(seconds),
+      !!trap?.dc && trap.defense + " DC " + trap.dc,
+      trap?.damage && trap.damage + " " + trap.type,
+      supply?.save && !supply.poison && supply.save + " DC " + supply.dc,
+      supply?.dice && [supply.dice, supply.type].filter(Boolean).join(" "),
+      oil?.heal && "Heal " + oil.heal,
       healing && "Heal " + healing,
       bomb && bomb.label !== name && bomb.label,
       bomb && bomb.direct + " " + bomb.type + " + " + bomb.splash + " splash",
@@ -390,7 +446,22 @@ function explain(note: Note): Note {
     detail: fields.filter(Boolean).join(" · "),
   };
 }
-const builtins = [...records.map(explain), ...playReferences];
+// Keep source-index spellings searchable without rewriting saved stock IDs,
+// adding duplicate records or changing imported content pack search terms.
+function indexTerms(note: Note): Note {
+  let alias: string | undefined;
+  if (note.kind === "Equipment") {
+    if (note.name.startsWith("Meal (")) alias = "Meals";
+    if (note.name.startsWith("Alacritous Horseshoes"))
+      alias = "Alacritous Horsehoes";
+  }
+  if (note.kind === "Affliction") {
+    if (note.name === "Coward's Roots") alias = "Cowards's Roots";
+    if (note.name === "Sellsword's Folly") alias = "Sellswords's Folly";
+  }
+  return alias ? { ...note, terms: note.terms + " " + alias } : note;
+}
+const builtins = [...records.map(explain), ...playReferences].map(indexTerms);
 export class PlayerCatalog extends Catalog {
   constructor(db: DatabaseSync) {
     super(db, builtins);

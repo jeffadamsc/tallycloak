@@ -37,12 +37,16 @@ export function turnHealing(s: State, diff: Diff) {
   const cap = healingLimit(s);
   const regeneration = regenerating(s);
   const fast = active(s, "Fast Healing");
-  const total = (regeneration?.value ?? 0) + (fast?.value ?? 0);
+  const total =
+    (regeneration?.value ?? 0) +
+    Math.max(fast?.value ?? 0, 2 * (active(s, "Hymn of Healing")?.value ?? 0));
   if (!total || s.hp >= cap) return;
   if (!s.hp) wake(s, diff, !!regeneration);
   const next = Math.min(cap, s.hp + total);
   diff(
-    [regeneration?.label, fast?.label].filter(Boolean).join(" + ") + " · HP",
+    [regeneration?.label, fast?.label, active(s, "Hymn of Healing")?.label]
+      .filter(Boolean)
+      .join(" + ") + " · HP",
     s.hp,
     next,
   );

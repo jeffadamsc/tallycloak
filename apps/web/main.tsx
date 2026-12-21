@@ -1,3 +1,4 @@
+import { RepeatSave } from "./repeat-save.tsx";
 import { Persistent } from "./persistent.tsx";
 import { Stamina } from "./stamina.tsx";
 import { Rituals } from "./rituals.tsx";
@@ -125,6 +126,8 @@ function Content({ panel }: { panel: DialogState }) {
     case "Short Rest":
     case "Long Rest":
       return <Rest night={panel.name === "Long Rest"} />;
+    case "Repeat save":
+      return <RepeatSave origin={panel.label} />;
     case "Persistent damage":
       return <Persistent label={panel.label} />;
     case "Travel & hazards":

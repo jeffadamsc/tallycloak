@@ -1,7 +1,12 @@
 import { hpAfterDamage } from "../../packages/domain/health.ts";
 import { useState } from "react";
 import type { Op, State } from "../../packages/domain/model.ts";
-import { die, rollDice, rollRange } from "../../packages/domain/dice.ts";
+import {
+  die,
+  rollDice,
+  rollRange,
+  scaleRoll,
+} from "../../packages/domain/dice.ts";
 import {
   persistentText,
   persistentRecoveryDC,
@@ -220,7 +225,10 @@ export function Persistent({ label }: { label?: string }) {
                   max={range.max}
                   value={
                     t.faces
-                      ? rollDice(x.formula, t.faces).total * (x.multiplier ?? 1)
+                      ? scaleRoll(
+                          rollDice(x.formula, t.faces).total,
+                          x.multiplier ?? 1,
+                        )
                       : t.amount || ""
                   }
                   onChange={(e) =>

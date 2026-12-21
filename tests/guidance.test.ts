@@ -33,12 +33,23 @@ test("Every local spell variant and legal rank offers replayable dice and valid 
               seen.add(id);
               const t = act(sample, [{ kind: "condition", ...effect }]).state;
               assert.equal(t.effects[0].value, effect.value);
-              if (effect.seconds)
-                assert.equal(
-                  act(t, [{ kind: "advance", seconds: effect.seconds }]).state
-                    .effects.length,
-                  0,
-                );
+              if (effect.seconds) {
+                const after = act(t, [
+                  { kind: "advance", seconds: effect.seconds },
+                ]).state;
+                if (effect.label === "Delayed confusion") {
+                  assert.deepEqual(
+                    after.effects.map((x) => x.label),
+                    ["Confused"],
+                  );
+                  assert.equal(
+                    act(after, [
+                      { kind: "advance", seconds: 60 - effect.seconds },
+                    ]).state.effects.length,
+                    0,
+                  );
+                } else assert.equal(after.effects.length, 0, label);
+              }
             }
           }
         }

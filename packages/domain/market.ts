@@ -242,6 +242,8 @@ export function heldBulk(s: State) {
     if (!x.quantity || x.location === "Storage") continue;
     const bag = !x.equipped && x.location ? bags.get(x.location) : undefined;
     if (bag) bag.entries++;
+    if (s.effects.some((e) => e.label === "Oil of Weightlessness · " + x.label))
+      continue;
     if (x.bulk === undefined) {
       unknown++;
       continue;
@@ -289,6 +291,8 @@ export function encumbered(s: State) {
   if (!p || p.source !== "guided") return false;
   const threshold =
     5 +
+    (s.effects.some((e) => e.label === "Ant Haul") ? 3 : 0) -
+    (s.effects.some((e) => e.label.startsWith("Cognitive Mutagen (")) ? 2 : 0) +
     p.attributes.Str +
     Number(p.feats.some((f) => f.label === "Hefty Hauler")) * 2;
   return Math.floor(heldBulk(s).light / 10) > threshold;
@@ -450,7 +454,7 @@ export function trade(
     if (split && split >= item.quantity)
       throw new Error("Leave at least one item in the original stack.");
     if (
-      (item.runes?.length || item.material) &&
+      (item.runes?.length || item.material || item.talismans) &&
       edits.category !== item.category
     )
       throw new Error("Keep the original category for etched gear.");
@@ -633,6 +637,7 @@ export function trade(
     throw new Error(
       "Only consume carried ammunition, supplies, consumables, scrolls or custom items.",
     );
+  if (item.talismans) throw Error("Remove the talisman first.");
   const q = o.kind === "use" ? 1 : o.quantity;
   if (q > item.quantity) throw new Error("Not enough items.");
   if (o.kind === "dispose" && o.mode !== "drop") {
@@ -646,7 +651,7 @@ export function trade(
     item.equipped = false;
     item.invested = false;
   }
-  if (o.kind === "use")
+  if (o.kind === "use" && !o.drink)
     warnings.push("Check any additional item effects before confirming.");
   return (
     (o.kind === "use" ? "Used " : o.mode === "drop" ? "Removed " : "Sold ") +

@@ -42,7 +42,13 @@ The highest matching item bonus applies, including a bonus from an invested resi
 
 [Holy water](https://2e.aonprd.com/Equipment.aspx?ID=3001) uses a simple thrown Strike with a 20-foot range increment. Its 1d6 spirit damage and 1 splash damage affect only unholy creatures. When targeted, check **I have the unholy trait** only if it applies. When throwing, check the traits of the target and anyone in the splash area at the table. Custom items and exceptions to these traits require manual review.
 
+[Unholy water](https://2e.aonprd.com/Equipment.aspx?ID=3006) uses the corresponding holy target check. The [consumables guide](consumables.md) covers other potions, oils, remedies, ammunition and poisons.
+
 ## Reactions and gear
+
+An affixed Swift Block Cabochon can supply the trigger on a lowered, usable shield. Choose the block in **Incoming effect** and review the reaction, talisman, Hardness and HP changes together. The [equipment tests](../tests/automation.e2e.ts) include a hit for 16 against Hardness 10.
+
+For an incoming item, enter its name. A printed DC can be filled in immediately. For example, Terrifying Ammunition calls for Will against DC 20. A failure or critical failure keeps Frightened at a minimum of 1. **Actions → Calm down** spends the required action so the condition can decrease again at turn end. Stone Bullet can start [repeat Fortitude saves](spell-coverage.md#follow-up-saves).
 
 [Reactive Shield](https://2e.aonprd.com/Feats.aspx?ID=4772) is offered on a would-be melee hit with a known total. Confirm the attack is melee. The sheet raises the held shield and rechecks the hit with the new AC. [Quick Shield Block](https://2e.aonprd.com/Feats.aspx?ID=4816) and [Tactical Reflexes](https://2e.aonprd.com/Feats.aspx?ID=4830) add restricted reactions. A qualifying action spends the restricted reaction first. Other reactions can still spend the general reaction. Refresh them with **Next turn**.
 

@@ -52,7 +52,7 @@ export function currentMaxHP(s: State, drainedRecovery = 0) {
 // Damage that cannot heal remains separate from a change to maximum HP.
 export function healingLimit(s: State, recovery = 0) {
   const maximum = currentMaxHP(s, recovery);
-  let locked = 0;
+  let locked = s.effects.reduce((sum, e) => sum + (e.lockedHP ?? 0), 0);
   for (const a of s.afflictions ?? []) {
     if (a.profile === 32 && !a.onset && a.stage === 3) return s.hp;
     locked += a.unhealable ?? 0;
@@ -70,7 +70,12 @@ export function sickenedBlocker(s: State) {
 
 // Preview the reduced rank on each eligible check until the first one commits.
 export function currentSkillRank(s: State, skill: string) {
-  const base = s.progress?.skills[skill] ?? 0;
+  let base = s.progress?.skills[skill] ?? 0;
+  for (const e of s.effects)
+    if (e.drinkChoice === skill) {
+      if (e.label.startsWith("Silvertongue Mutagen")) return 0;
+      if (e.label.startsWith("Cognitive Mutagen")) base = Math.max(base, 1);
+    }
   const thought = s.afflictions?.find((a) => a.profile === 116);
   return base && thought && (!thought.skill || thought.skill === skill)
     ? base - 1

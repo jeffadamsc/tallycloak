@@ -22,18 +22,67 @@ export function damageProfile(s: State) {
     if (label === "Sanguine Mastery")
       add("resistances", "bleed " + Math.floor(s.build.level / 2));
   }
+  for (const p of s.persistent ?? []) {
+    if (p.multiplier === 0.5) continue;
+    if (p.origin === "Blood Vendetta" && p.label === "bleed")
+      add("weaknesses", "piercing 1, slashing 1");
+    if (
+      p.origin === "Fungal Infestation" &&
+      p.label === "poison" &&
+      /^\d+d6$/.test(p.formula)
+    ) {
+      const n = (parseInt(p.formula) * (p.multiplier ?? 1)) / 2;
+      add("weaknesses", "fire " + n + ", slashing " + n);
+    }
+  }
   for (const e of s.effects) {
+    if (
+      e.origin &&
+      ["Seal Fate", "Leaden Steps", "Bestial Curse"].includes(e.origin) &&
+      e.label.endsWith(" weakness")
+    )
+      add("weaknesses", e.label.split(" ")[0].toLowerCase() + " " + e.value);
+
     const key = e.label.toLowerCase(),
       rank = e.value;
     const energy = key.match(
       /^resist energy · (acid|cold|electricity|fire|sonic)$/,
     );
+    if (key.startsWith("potion of resistance (") && e.drinkChoice)
+      add("resistances", e.drinkChoice.toLowerCase() + " " + rank);
     if (energy)
       add(
         "resistances",
         energy[1] + " " + (rank >= 7 ? 15 : rank >= 4 ? 10 : 5),
       );
     switch (key) {
+      case "time shield potion":
+        add("immunities", "all");
+        break;
+      case "armor of bones":
+        add(
+          "resistances",
+          ["cold", "electricity", "fire", "piercing", "slashing"]
+            .map((t) => t + " " + rank)
+            .join(", "),
+        );
+        break;
+      case "fire shield":
+        add("resistances", "cold " + (5 + 5 * Math.floor((rank - 4) / 2)));
+        break;
+      case "unusual anatomy":
+        add(
+          "resistances",
+          "precision " + (10 + 5 * Math.floor((rank - 5) / 2)),
+        );
+        break;
+      case "protector's sphere":
+        add("resistances", "all " + (rank - 1));
+        break;
+      case "vapor form":
+        add("resistances", "physical 8");
+        add("immunities", "precision");
+        break;
       case "unconscious":
       case "blinded":
         add("immunities", "visual");

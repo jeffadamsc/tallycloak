@@ -16,7 +16,14 @@ export function useVisibility(enabled: boolean, sure = false, aim = false) {
   const initial = targetVisibility(s);
   const [visibility, set] = useState<Visibility>(initial);
   const [face, roll] = useState("");
-  const dc = enabled ? visibilityDC(s, visibility, sure, aim) : 0;
+  const [near, setNear] = useState(false);
+  const eye =
+    enabled &&
+    visibility !== "Observed" &&
+    s.effects.some((e) => e.label === "Cat's Eye Elixir");
+  const dc = enabled
+    ? visibilityDC(s, visibility, sure, aim, !!eye && near)
+    : 0;
   const waiting = !!dc && (!Number.isInteger(+face) || +face < 1 || +face > 20);
   const failed = !!dc && !waiting && +face < dc;
   const check: Extract<Op, { kind: "check" }> | undefined =
@@ -61,6 +68,16 @@ export function useVisibility(enabled: boolean, sure = false, aim = false) {
           </small>
           {choice}
         </div>
+      )}
+      {eye && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={near}
+            onChange={(e) => setNear(e.target.checked)}
+          />
+          Cat’s Eye Elixir · target within 30 feet
+        </label>
       )}
       {dc ? (
         <div className="actionbrief">

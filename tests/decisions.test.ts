@@ -54,3 +54,12 @@ test("Older feat and patron names resolve to the corresponding guide and unknown
   );
   assert.match(heritageNote("Unknown heritage"), /GM/);
 });
+
+test("Martial Disciple's background feat follows the selected training", () => {
+  const background = "Martial Disciple";
+  assert.equal(backgroundInfo({ background }).feat, "Cat Fall");
+  assert.equal(
+    backgroundInfo({ background, backgroundSkill: "Athletics" }).feat,
+    "Quick Jump",
+  );
+});

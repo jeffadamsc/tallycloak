@@ -2,7 +2,7 @@
 
 See the [player rules audit](player-rules-audit.md) for a chapter-by-chapter review of character mechanics, related GM rules and remaining gaps.
 
-The `solo-1` engine treats imported and manual sheet totals as confirmed baselines. Guided characters start from calculated values. Reference searches 6,690 local entries with category, level, rank and page controls. Legacy and manual variant profiles use explicit modifiers. Guided Remaster builds support the optional rules below.
+The `solo-1` engine treats imported and manual sheet totals as confirmed baselines. Guided characters start from calculated values. Reference searches 6,693 local entries with category, level, rank and page controls. Legacy and manual variant profiles use explicit modifiers. Guided Remaster builds support the optional rules below.
 
 | Area | Supported now | Manual or deferred |
 | --- | --- | --- |

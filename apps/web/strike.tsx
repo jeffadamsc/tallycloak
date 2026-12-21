@@ -10,6 +10,8 @@ import {
 import { featFact } from "../../packages/content/feat-facts.ts";
 import { featReminder } from "../../packages/domain/feat-rules.ts";
 import { hasClass } from "../../packages/domain/dual.ts";
+import { injurySources, poisonSpent } from "../../packages/domain/supplies.ts";
+import { keenResult } from "../../packages/domain/oils.ts";
 import { die } from "../../packages/domain/dice.ts";
 import { useVisibility } from "./visibility.tsx";
 import { Select } from "./dropdown.tsx";
@@ -36,6 +38,7 @@ export function useStrike(
   exacting = false,
   adjustment = 0,
   allowSureStrike = true,
+  harmless = false,
 ) {
   const add = aim
     ? Math.max(
@@ -70,6 +73,7 @@ export function useStrike(
   const [boost, toggle] = useState(
     !!s.turn && s.turn.attacks === 0 && number === 0,
   );
+  const poisons = injurySources(s, attack.name);
   const gravity = !!(attack.weapon && active(s, "Gravity Weapon"));
   const bonusDamage =
     gravity && boost
@@ -90,7 +94,8 @@ export function useStrike(
     attack.offGuard.length > 0 ||
     precisionEdge;
   const noPrecision = suppressPrecision || immune;
-  const success = roll.grade === "Success" || roll.grade === "Critical success";
+  const grade = keenResult(roll.grade, +roll.face, attack.keen);
+  const success = grade === "Success" || grade === "Critical success";
   const pressFailure =
     !visibility.failed &&
     exacting &&
@@ -100,7 +105,7 @@ export function useStrike(
     pressFailure ||
     roll.grade === "Failure" ||
     roll.grade === "Critical failure";
-  const factor = roll.grade === "Critical success" ? 2 : 1;
+  const factor = grade === "Critical success" ? 2 : 1;
   const critical = factor === 2 && !!attack.fatal;
   const components = [
     ...(critical ? attack.criticalComponents : attack.components).filter(
@@ -131,11 +136,14 @@ export function useStrike(
     return [
       ...(!visibility.failed && visibility.check ? [visibility.check] : []),
       check,
-      ...(!success || missed ? [] : dice.ops(attack.name + " damage", factor)),
-      ...(!missed && dice.value && deadly
+      ...poisonSpent(s, attack.name, visibility.failed ? undefined : grade),
+      ...(!success || missed || harmless
+        ? []
+        : dice.ops(attack.name + " damage", factor)),
+      ...(!harmless && !missed && dice.value && deadly
         ? deadly.ops(attack.name + " · " + extraLabel)
         : []),
-      ...(!missed && roll.grade && attack.scatter
+      ...(!harmless && !missed && roll.grade && attack.scatter
         ? [
             {
               kind: "dice",
@@ -149,11 +157,24 @@ export function useStrike(
   }
   const fields = (
     <>
+      {poisons.map((e) => (
+        <div key={e.label} className="actionbrief">
+          {e.label} ·{" "}
+          {grade === "Failure"
+            ? "Miss. Poison remains."
+            : grade === "Critical failure"
+              ? "Lost on critical failure."
+              : "On piercing or slashing damage, target rolls Fortitude DC " +
+                e.sourceDC +
+                ". A hit spends the dose."}
+        </div>
+      ))}
       {visibility.fields}
       {!visibility.waiting && !visibility.failed && (
         <>
           <D20
             roll={roll}
+            result={grade}
             previousRoll={attack.stratagem}
             title={attack.name + " · Attack " + (number + 1)}
             required={requireAC}
@@ -200,7 +221,7 @@ export function useStrike(
           ) : (
             missed && <b>Miss · no damage</b>
           )}
-          {roll.grade && !missed && (
+          {!harmless && roll.grade && !missed && (
             <>
               {gravity && (
                 <label className="row">
@@ -317,7 +338,7 @@ export function useStrike(
   return {
     ops,
     fields,
-    grade: visibility.failed || visibility.waiting ? undefined : roll.grade,
+    grade: visibility.failed || visibility.waiting ? undefined : grade,
     missedTarget: visibility.failed,
     pressFailure,
     ready:

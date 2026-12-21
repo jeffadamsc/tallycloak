@@ -1,4 +1,12 @@
 // Local reachability and execution checks. Published rules and remaining manual decisions are in docs/action-audit.md.
+import {
+  itemRules,
+  itemOutcome,
+} from "../packages/content/consumable-effects.ts";
+import { drinkProfile } from "../packages/domain/drinks.ts";
+import { snares } from "../packages/content/snares.ts";
+import { oils } from "../packages/domain/oils.ts";
+import { talismans } from "../packages/content/talismans.ts";
 import { coreFeat } from "../packages/content/core-feats.ts";
 import { rituals, recipe } from "../packages/content/rituals.ts";
 import { ritualCheck } from "../packages/domain/rituals.ts";
@@ -337,7 +345,7 @@ console.log(
   castScenarios,
   "with detailed guidance",
   detailed,
-  "with effects resolved at the table",
+  "with manual resolution controls",
   spellList.length - detailed,
 );
 let uses = 0,
@@ -379,6 +387,29 @@ for (const { label, category } of stock) {
     );
     protectiveCount++;
   }
+  const profiles = [
+    !!healingDice(label) || !!dose,
+    !!thrownGuide(label),
+    !!drinkProfile(label),
+    snares.has(label),
+    oils.has(label),
+    talismans.has(label),
+    itemRules.has(label),
+  ];
+  assert.equal(
+    profiles.filter(Boolean).length,
+    1,
+    label + " must have one inventory route",
+  );
+  const supply = itemRules.get(label);
+  if (supply) {
+    assert.ok(supply.hint, label);
+    if (supply.dice) assert.ok(rollRange(supply.dice).max > 0, label);
+    if (supply.save) {
+      assert.ok(supply.dc, label);
+      for (const grade of degrees) assert.ok(itemOutcome(supply, grade), label);
+    }
+  }
   if (!healingDice(label) && !dose && !thrownGuide(label)) {
     const g = consumableGuide(label);
     assert.ok(
@@ -418,7 +449,7 @@ console.log(
   protectiveCount,
   "splash weapons tested at four degrees",
   thrownCount,
-  "guided uses with table effects",
+  "additional consumables with item profiles",
   guidedUses,
   "items in the Consumables category",
   consumables,

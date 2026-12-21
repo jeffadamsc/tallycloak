@@ -98,6 +98,7 @@ export const targets = [
   "Attacks",
   "Strikes",
   "Strike damage",
+  "damage",
   "Spell attacks",
   "Spell DC",
   "Class DC",
@@ -135,6 +136,7 @@ export function modifierText(value: z.infer<typeof adjustment>) {
         value.targets.join(", ")
     : undefined;
 }
+const repeat = z.enum(["Turn end", "Against nature"]).optional();
 const effect = z
   .object({
     label,
@@ -143,6 +145,13 @@ const effect = z
     origin: label.optional(),
     sourceDC: count.optional(),
     sourceRank: positive.max(10).optional(),
+    repeat,
+    repeatDone: z.literal(true).optional(),
+    fullUntil: clock.optional(),
+    sustainLimit: clock.optional(),
+    drinkChoice: label.optional(),
+    lockedHP: count.optional(),
+    fullSince: clock.optional(),
     stageBound: z.literal(true).optional(),
     ritualLock: z.literal(true).optional(),
     massive: z.literal(true).optional(),
@@ -213,7 +222,7 @@ const ongoing = z
   .object({
     label: damageType,
     origin: label.optional(),
-    multiplier: z.literal(2).optional(),
+    multiplier: z.union([z.literal(2), z.literal(0.5)]).optional(),
     formula: label.refine((f) => {
       try {
         const { min, max } = rollRange(f);
@@ -286,6 +295,7 @@ export const frame = z
         ended: z.boolean().optional(),
         flourish: z.boolean().optional(),
         haste: z.boolean().optional(),
+        allegro: z.literal(true).optional(),
         escapeFailed: z.boolean().optional(),
       })
       .strict()
@@ -708,13 +718,16 @@ export const operation = z.discriminatedUnion("kind", [
     origin: label.optional(),
     suppress: z.literal(true).optional(),
   }),
+  command("repeatSave", { origin: label, grade: z.enum(degrees).nullable() }),
   command("condition", {
+    repeat,
     label,
     origin: label.optional(),
     sourceDC: count.optional(),
     sourceRank: positive.max(10).optional(),
     value: count,
     seconds,
+    sustain: z.literal(true).optional(),
     adjustment,
     suppressors: label.optional(),
   }),
@@ -767,7 +780,37 @@ export const operation = z.discriminatedUnion("kind", [
   ...marketOps,
   ...progressionOps,
   command("item", { label, quantity: positive, price: count }),
-  command("use", { index: count }),
+  command("affix", {
+    index: count,
+    from: count.optional(),
+    remove: label.optional(),
+  }),
+  command("discharge", { index: count, label }),
+  command("use", {
+    index: count,
+    drink: z
+      .object({
+        choice: label.optional(),
+        face: positive.max(20).optional(),
+        replaceTemp: z.boolean().optional(),
+        rounds: positive.min(2).max(8).optional(),
+        results: z
+          .array(
+            z
+              .object({
+                key: label,
+                rank: positive.max(20),
+                dc: positive,
+                face: positive.max(20),
+              })
+              .strict(),
+          )
+          .max(80)
+          .optional(),
+      })
+      .strict()
+      .optional(),
+  }),
   command("wand", { index: count, overcharge: positive.max(20).optional() }),
   command("repairWand", { index: count }),
   command("activate", { index: count, amount: positive }),

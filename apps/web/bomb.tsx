@@ -65,7 +65,9 @@ export function BombStrike({ index, bomb }: { index: number; bomb: Bomb }) {
       </small>
       {holy && (
         <small>
-          Only creatures with the unholy trait take damage, including splash.
+          Only creatures with the{" "}
+          {bomb.label === "Unholy Water" ? "holy" : "unholy"} trait take damage,
+          including splash.
         </small>
       )}
       <label className="row">
@@ -90,7 +92,7 @@ export function BombStrike({ index, bomb }: { index: number; bomb: Bomb }) {
         </label>
       )}
       <D20
-        title={holy ? "Holy water Strike" : "Bomb Strike"}
+        title={holy ? bomb.label + " Strike" : "Bomb Strike"}
         roll={roll}
         report="attack"
         dcLabel="Target AC (optional)"

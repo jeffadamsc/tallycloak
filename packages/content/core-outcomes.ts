@@ -1,3 +1,4 @@
+import { degreeEffects } from "./degree-effects.ts";
 import { coreByName } from "./core-spells.ts";
 import type { Effect, SpellGuide } from "./spell-guides.ts";
 import type { Degree } from "../domain/dice.ts";
@@ -144,6 +145,12 @@ export function coreOutcome(
     if (x.defense !== "None" && x.defense !== "AC" && !x.basic)
       g.scaling = save;
   };
+  const outcomes = degreeEffects(key, rank, variant);
+  if (outcomes) {
+    g.effects = outcomes;
+    g.atTable = false;
+    g.reminder = true;
+  }
   const condition = conditions[key];
   if (condition) {
     g.effects = (grade: Degree) =>
@@ -260,9 +267,181 @@ export function coreOutcome(
       }
       break;
     }
+    case "collective transposition":
+      g.hint =
+        "Up to " +
+        (2 + delta) +
+        " creatures in a 30-foot emanation. Only unwilling targets save.";
+      g.atTable = false;
+      break;
+    case "gravity well":
+    case "ignite ambition":
+    case "take its course":
+      g.atTable = false;
+      g.reminder = true;
+      break;
+    case "retributive pain":
+      g.type = "mental";
+      g.hint =
+        "Enter the damage that triggered this reaction. Reflect half before the Fortitude save.";
+      break;
     case "shadow blast":
-      g.defense = variant === "Will" ? "Will" : "Reflex";
-      g.hint += " Roll " + (6 + delta) + "d8 of the selected type.";
+      g.defense = variant?.startsWith("Will") ? "Will" : "Reflex";
+      setDamage(variant!.split(" · ")[1].toLowerCase(), 6 + delta + "d8");
+      break;
+    case "malicious shadow":
+      setDamage(variant!.toLowerCase(), 2 + Math.floor(delta / 2) + "d10");
+      break;
+    case "needle of vengeance":
+      setDamage("mental", String(rank * 2));
+      g.hint = "Save each time the target acts against the named creature.";
+      break;
+    case "personal blizzard":
+      setDamage("cold", "1d6" + (delta ? "+" + delta : ""));
+      g.scaling = [2, 1, 1, 0];
+      g.hint =
+        "A success ends the storm. On failure, each side is concealed from the other while sustained.";
+      break;
+    case "weapon storm": {
+      const [type, die] = variant!.toLowerCase().split(" ");
+      setDamage(type, rank + die);
+      g.hint =
+        "Use the held weapon’s damage die. On a critical failure, apply its critical specialization.";
+      break;
+    }
+    case "blister":
+      if (variant === "Burst a blister") {
+        setDamage("acid", 7 + delta + "d6");
+        g.basic = true;
+      }
+      g.hint =
+        "Spend one concentrate action per blister. Each burst hits the target and a 15-foot cone with a basic Fortitude save.";
+      break;
+    case "blood vendetta":
+    case "fungal infestation":
+      g.atTable = false;
+      g.reminder = true;
+      g.hint +=
+        key === "blood vendetta"
+          ? " On failure, piercing and slashing weakness 1 lasts until bleeding stops."
+          : " On failure, fire and slashing weaknesses last until the poison damage stops.";
+      break;
+    case "curse of death":
+      g.type = "void";
+      g.damageByDegree = {
+        "Critical failure": 8 + delta + "d6",
+        Failure: 4 + delta + "d6",
+        Success: 4 + delta + "d6",
+      };
+      g.hint =
+        "Start at stage 1, or stage 2 on a critical failure. Success caps the curse at stage 1. While sustained, advance each round. Stage 3 deals " +
+        (12 + delta) +
+        "d6, stage 4 kills.";
+      break;
+    case "curse of lost time":
+      if (variant !== "Living creature") {
+        setDamage("untyped", 4 + delta + "d6");
+        if (variant === "Object") g.scaling = [1, 1, 0, 0];
+      }
+      break;
+    case "chthonian wrath": {
+      const types = [
+        "bludgeoning+electricity",
+        "acid+slashing",
+        "bludgeoning+cold",
+        "fire+piercing",
+      ];
+      const formula = 4 + delta + "d6";
+      setDamage(types[Number(variant![0]) - 1], formula + "+" + formula);
+      break;
+    }
+    case "dragon breath":
+    case "elemental blast":
+      setDamage(
+        variant!.toLowerCase(),
+        (key === "dragon breath" ? 5 : 8) + delta * 2 + "d6",
+      );
+      break;
+    case "elemental toss":
+      setDamage(variant!.toLowerCase(), rank + "d8");
+      break;
+    case "flurry of claws":
+      setDamage(
+        "slashing+" + variant!.toLowerCase(),
+        rank + "d8+" + rank + "d4",
+      );
+      g.hint =
+        "Roll against two targets at the same penalty. Count both attacks afterward.";
+      break;
+    case "hellfire plume":
+      setDamage("fire+spirit", 4 + delta + "d6+" + (4 + delta) + "d6");
+      break;
+    case "holy cascade":
+      if (variant === "Unholy target")
+        setDamage(
+          "bludgeoning+spirit",
+          3 + delta + "d6+" + (6 + 2 * delta) + "d6",
+        );
+      else setDamage("bludgeoning", 3 + delta + "d6");
+      break;
+    case "ice storm": {
+      const n = 2 + Math.floor(delta / 2);
+      if (variant === "End of turn") {
+        setDamage("cold", String(n));
+        g.defense = "None";
+        g.basic = false;
+      } else setDamage("bludgeoning+cold", n + "d8+" + n + "d8");
+      break;
+    }
+    case "tempest touch":
+      setDamage("bludgeoning+cold", rank + "d4+" + rank + "d4");
+      break;
+    case "thunderburst": {
+      const n = 2 + 2 * Math.floor(delta / 2);
+      setDamage("bludgeoning+sonic", n + "d6+" + n + "d6");
+      break;
+    }
+    case "vampiric maiden":
+      setDamage("piercing+void", rank + "d4+" + rank + "d4");
+      g.hint =
+        "Gain temporary HP equal to void damage taken for one minute. Interact to leave on a failure, Escape on a critical failure.";
+      break;
+    case "touch of death":
+      g.damageByDegree = {
+        Success: String(40 + 5 * delta),
+        Failure: String(80 + 10 * delta),
+      };
+      g.type = "untyped";
+      g.hint =
+        "Critical failure causes death. Check immunity and any protection before recording death.";
+      break;
+    case "waking nightmare":
+      g.hint =
+        "While frightened by the nightmare, each Strike that hits adds " +
+        rank +
+        " mental damage. A sleeping target wakes on a failed save.";
+      break;
+    case "seal fate":
+      g.hint =
+        "After a failed save, dropping to 0 HP from this damage can kill a creature up to level " +
+        (7 + 4 * Math.floor(delta / 2)) +
+        ".";
+      break;
+    case "leaden steps":
+      g.hint =
+        "A successful save ends the effect after one round. Otherwise Sustain up to a minute.";
+      break;
+    case "earthbind":
+      g.hint =
+        "Descend safely up to 120 feet unless critically successful. Only apply Grounded if you land.";
+      break;
+    case "nightmare":
+      g.hint =
+        "Apply these conditions on waking. End the drain when fatigue ends.";
+      break;
+    case "faerie dust":
+      g.hint =
+        "No reactions for one round on a failed save. Use the stronger penalty first.";
       break;
     case "aberrant whispers":
       g.hint =
@@ -296,6 +475,11 @@ export function coreOutcome(
         " status to AC and saves against it for one minute.";
       break;
     case "live wire":
+      setDamage(
+        "electricity+slashing",
+        Math.ceil(rank / 2) + "d4+" + Math.ceil(rank / 2) + "d4",
+      );
+      g.scaling = [0, 1, 1, 2];
       g.hint =
         "Roll " +
         Math.ceil(rank / 2) +

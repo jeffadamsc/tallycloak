@@ -4,6 +4,7 @@ import { stockByName } from "../content/gear.ts";
 import { degrees, type Degree } from "./dice.ts";
 import { hasClass } from "./dual.ts";
 import type { State } from "./model.ts";
+import { activeDrink, drinkProfile } from "./drinks.ts";
 import { elixirProtection } from "./elixirs.ts";
 import { active } from "./turn.ts";
 
@@ -158,6 +159,8 @@ function context(s: State, traits: string) {
 // The UI passes a single source label back to resolveSave. Distinct labels
 // preserve the cases that protect against a critical failure but don't halve damage.
 const paired = new Set([
+  "Juggernaut Mutagen (Major)",
+  "Serene Mutagen (Major)",
   "Sewer Rat (combined)",
   "Affliction Resistance (combined)",
   "Gutsy Halfling + Irrepressible",
@@ -189,6 +192,16 @@ export function saveBenefit(
   if (strong) return strong;
 
   const grants: string[] = [];
+  const dose =
+    defense === "Fortitude"
+      ? activeDrink(s, "Juggernaut Mutagen")
+      : defense === "Will" && any("mental")
+        ? activeDrink(s, "Serene Mutagen")
+        : undefined;
+  if (dose && paired.has(dose.label)) return dose.label;
+  if (dose && drinkProfile(dose.label)!.mutagen! >= 3) grants.push(dose.label);
+  if (any("fear") && active(s, "Bravo's Brew (Greater)"))
+    grants.push("Bravo's Brew (Greater)");
   if (active(s, "Raised symbol") && any("void", "vitality"))
     grants.push("Raise Symbol");
   if (defense === "Will") {
@@ -274,7 +287,13 @@ export function saveOutcome(
   // roll so that turning a failure into a success cannot trigger another step.
   if (grade === "Failure" && fearDrawback(benefit))
     return incapacitation ? grade : "Critical failure";
-  if (incapacitation || benefit === sleep)
+  if (
+    benefit === "Iron Medallion" &&
+    !incapacitation &&
+    !grade.endsWith("ailure")
+  )
+    return grade;
+  if (incapacitation || benefit === sleep || benefit === "Iron Medallion")
     return degrees[Math.min(3, degrees.indexOf(grade) + 1)];
   if (benefit && grade === "Success") return "Critical success";
   if (
@@ -298,7 +317,29 @@ export function saveModifiers(
   function bonus(source: string, value = 1, type = "circumstance") {
     mods.push({ source, value, type });
   }
+  if (save === "Will")
+    for (const e of s.effects) {
+      if (
+        (any("fear") && e.label.startsWith("Bravo's Brew (")) ||
+        (any("mental") && e.label.startsWith("Serene Mutagen ("))
+      ) {
+        const d = drinkProfile(e.label);
+        if (d) bonus(e.label, Math.min(4, d.bonus! + 1), "item");
+      }
+    }
   if (active(s, "Averted gaze") && any("visual")) bonus("Averted gaze", 2);
+  if (any("mental")) {
+    if (active(s, "Hidden Mind")) bonus("Hidden Mind", 4, "status");
+    const conviction = active(s, "Zealous Conviction");
+    if (save === "Will" && conviction)
+      bonus(conviction.label, conviction.value >= 9 ? 3 : 2, "status");
+  }
+  if (any("fear") && active(s, "Iron Medallion"))
+    bonus("Iron Medallion", 2, "status");
+  if (any("fear") && active(s, "Courageous Anthem"))
+    bonus("Courageous Anthem", 1, "status");
+  if (save === "Will" && any("sleep") && active(s, "Veil of Dreams"))
+    bonus("Veil of Dreams", -2, "status");
   if (active(s, "Soothed") && any("mental")) bonus("Soothe", 2, "status");
   if (any("emotion")) {
     if (feat("Forlorn")) bonus("Forlorn");

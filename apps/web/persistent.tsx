@@ -1,3 +1,4 @@
+import { hpAfterDamage } from "../../packages/domain/health.ts";
 import { useState } from "react";
 import type { Op, State } from "../../packages/domain/model.ts";
 import { die, rollDice, rollRange } from "../../packages/domain/dice.ts";
@@ -296,7 +297,7 @@ export function Persistent({ label }: { label?: string }) {
         <div className="resolution">
           <b>
             {preview.amount} damage · HP {s.hp} →{" "}
-            {Math.max(0, s.hp - Math.max(0, preview.amount - s.temp))}
+            {hpAfterDamage(s, preview.amount)}
           </b>
           {s.temp > 0 && (
             <small>

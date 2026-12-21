@@ -6,13 +6,15 @@ The `solo-1` engine treats imported and manual sheet totals as confirmed baselin
 
 | Area | Supported now | Manual or deferred |
 | --- | --- | --- |
-| HP | Final damage entry, guided incoming damage, temporary absorption and replacement, healing cap, Drained, knocking out, dying, wounded, unconscious, recovery and Heroic Recovery | Mixed damage, shield HP, regeneration, death and unusual recovery triggers |
+| HP | Final damage entry, guided incoming damage, temporary absorption and replacement, healing cap, Drained, knocking out, dying, wounded, unconscious, recovery, Heroic Recovery, [Stamina and Resolve](campaign.md#stamina-variant), [mixed damage, shield HP and regeneration](damage-and-reactions.md) | Death and unusual recovery triggers |
 | Checks | Physical or generated d20, natural face adjustment, skills, saves, Perception, spell attacks, weapon Strikes, [multiple attacks](https://2e.aonprd.com/Rules.aspx?ID=2289) and damage dice | Situational overrides, alternate attack modes, special critical effects, fortune and misfortune |
 | Conditions | Selected Remaster modifiers, turn refresh, named sources, timers, [guided afflictions](afflictions.md) and supported spell effects | Specific targets, other creatures’ turns and most actions caused by conditions |
 | Spells | Suggested spells by rank, signatures, prepared copies, class grants, daily pools, spellbooks, Psychic amps and shared [casting and defense presets](action-audit.md#spell-presets) for the 187 local spells | Complete spell access, additional costs, special slots, targeting and unlisted effects |
 | Equipment | Shop, custom orders, sale, investments, lots, storage, runes, material pricing, armor, ammunition, consumables, [bombs](damage-and-reactions.md#bombs), charges and selected activations | Imported bonuses, exceptional armor penalties, unlisted magical item effects and container exceptions |
 | Advancement | Levels 1–20, XP or milestone, staged boosts, skill ranks, selected feats, class choices and 29 class dedications, ten other archetypes, downtime retraining and seven variant options | Unlisted prerequisites, subclass effects, other archetypes and spell retraining |
 | Time | Optional solo turns, explicit seconds, standard one-point Refocus over ten minutes, GM-declared breaks and nights, Constitution and Fast Recovery, clock-independent preparations and full-day downtime rest | Concurrent shared time, feat exceptions, advanced Treat Wounds outcomes and initiative order |
+| Campaign | [Point systems, duels, organization and vehicle state, hex travel and 19 rituals](campaign.md) | Party coordination, opponent state, additional rituals and special consequences |
+| Downtime | [Saved projects, known formulas, materials, expenses and work outcomes](downtime.md) | Table-specific ingredients, access and special cases |
 | Companions | Familiar abilities, animal and construct progression, shared eidolon HP, attacks and saves | Remaining templates, trait effects, action limits and detailed eidolon choices |
 | Assistant | Local structured proposals, fixed summaries, filtered lookup, confirmation and receipts | Broad compendium retrieval, multi-turn planning, live model validation |
 | Roster | Independent solo saves and reversible runtime changes | Shared parties, GM permissions, mapless encounter automation |

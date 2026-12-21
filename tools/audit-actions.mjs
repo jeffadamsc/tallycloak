@@ -1,4 +1,6 @@
 // Local reachability and execution checks. Published rules and remaining manual decisions are in docs/action-audit.md.
+import { rituals, recipe } from "../packages/content/rituals.ts";
+import { ritualCheck } from "../packages/domain/rituals.ts";
 import assert from "node:assert/strict";
 import { grantedActions } from "../packages/content/feat-facts.ts";
 import { mythicCost, featReminder } from "../packages/domain/feat-rules.ts";
@@ -393,4 +395,69 @@ console.log(
   thrownCount,
   "items in the Consumables category",
   consumables,
+);
+
+const caster = rangerSample();
+caster.build.level = 20;
+caster.rituals = rituals.map((r) => r.id);
+assert.equal(new Set(caster.rituals).size, 19);
+let leads = 0,
+  helpers = 0;
+for (const ritual of rituals) {
+  for (const skill of ritual.skills) {
+    caster.progress.skills[skill] = 4;
+    for (let rank = ritual.rank; rank <= 10; rank++) {
+      const { count, assists, cost, hours, outcomes } = recipe(
+        ritual.id,
+        rank,
+        skill,
+        1,
+      );
+      assert.ok(count >= assists.length && cost >= 0 && hours > 0);
+      assert.equal(outcomes.length, 4);
+      const base = {
+        kind: "ritual",
+        id: ritual.id,
+        rank,
+        skill,
+        target: 1,
+        modifier: 15,
+        dc: 25,
+      };
+      for (const [i, face] of [1, 4, 10, 20].entries()) {
+        const check = ritualCheck(caster, {
+          ...base,
+          face,
+          results: assists.map(() => "Success"),
+        });
+        assert.equal(check.grade, degrees[i]);
+        assert.equal(check.outcome, outcomes[i]);
+        assert.ok(check.outcome.length > 0);
+        assert.equal(check.cost, cost);
+        leads++;
+        for (const list of assists) {
+          assert.ok(list.length);
+          for (const assist of list) {
+            const helper = ritualCheck(caster, {
+              ...base,
+              face,
+              results: [],
+              assist,
+            });
+            assert.equal(helper.grade, degrees[i]);
+            assert.equal(helper.cost, 0);
+            helpers++;
+          }
+        }
+      }
+    }
+  }
+}
+console.log(
+  "Rituals",
+  rituals.length,
+  "primary results",
+  leads,
+  "secondary results",
+  helpers,
 );

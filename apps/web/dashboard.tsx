@@ -4,6 +4,8 @@ import {
   lastingEffect,
 } from "../../packages/domain/persistent.ts";
 import { airCheck } from "../../packages/domain/environment.ts";
+import { staminaLimits } from "../../packages/domain/stamina.ts";
+import { describe } from "../../packages/domain/campaign.ts";
 import { currentMaxHP } from "../../packages/domain/health.ts";
 import { recoveryInfo, canRecover } from "../../packages/domain/knockout.ts";
 import { RestButtons } from "./rest.tsx";
@@ -76,6 +78,22 @@ export function Dashboard() {
             />
           </div>
         </div>
+        {s.stamina && (
+          <button
+            className="link"
+            aria-label="Stamina actions"
+            onClick={() => open("Stamina")}
+          >
+            Stamina {s.stamina.current} / {staminaLimits(s).max}
+            {s.stamina.unlimited
+              ? " · No limit"
+              : " · Resolve " +
+                s.stamina.resolve +
+                " / " +
+                staminaLimits(s).resolve}
+            {s.stamina.wake && " · Wake next turn"}
+          </button>
+        )}
         <div className="trio">
           <Button
             text="Damage"
@@ -289,6 +307,7 @@ export function Dashboard() {
                   </div>
                   <button
                     className="plain grow"
+                    disabled={e.ritualLock}
                     onClick={() =>
                       e.stageBound
                         ? open("Affliction", e.origin)
@@ -296,7 +315,12 @@ export function Dashboard() {
                     }
                   >
                     <b>{conditionTitle(e.label, e.value, !!e.until)}</b>
-                    {e.origin && <small>From {e.origin}</small>}
+                    {e.origin && (
+                      <small>
+                        From {e.origin}
+                        {e.ritualLock ? " · Cannot end early" : ""}
+                      </small>
+                    )}
                     {!!e.suppressedUntil && e.suppressedUntil > s.time && (
                       <small>Suppressed through your next turn</small>
                     )}
@@ -318,7 +342,8 @@ export function Dashboard() {
                         .join(" · ")}
                     </small>
                   </button>
-                  {!e.stageBound &&
+                  {!e.ritualLock &&
+                    !e.stageBound &&
                     !(
                       e.origin === "King's Sleep" &&
                       e.label === "Drained" &&
@@ -519,7 +544,18 @@ export function Dashboard() {
       </Card>
       <Card title="Session tools" icon="bolt" className="quick">
         <div className="wrap">
+          {s.projects?.map((t) => (
+            <button
+              key={t.name}
+              className="link"
+              aria-label={"Continue " + t.name}
+              onClick={() => open("Campaign", t.name)}
+            >
+              {t.name} · {describe(t.data)}
+            </button>
+          ))}
           <RestButtons />
+          <Button text="Rituals" icon="book" click={() => open("Rituals")} />
           <Button
             text="Time & recovery"
             icon="clock"
@@ -529,6 +565,11 @@ export function Dashboard() {
             text={s.familiar?.name || "Familiar"}
             icon="users"
             click={() => open("Familiar")}
+          />
+          <Button
+            text="Campaign"
+            icon="scroll"
+            click={() => open("Campaign")}
           />
           <Button text="Notes" icon="edit" click={() => open("Notes")} />
         </div>
@@ -718,6 +759,7 @@ export function Collection({ page }: { page: Page }) {
       action={
         ref ? undefined : (
           <div className="wrap">
+            <Button text="Rituals" icon="book" click={() => open("Rituals")} />
             {suggestMagic(s).length > 0 && (
               <button className="primary" onClick={() => open("Choose spells")}>
                 Choose spells

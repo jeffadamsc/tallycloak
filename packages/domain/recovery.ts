@@ -1,3 +1,4 @@
+import { refreshStamina } from "./stamina.ts";
 import { currentMaxHP, healingLimit, activeStage } from "./health.ts";
 import type { State, Op } from "./model.ts";
 import type { Diff } from "./market.ts";
@@ -40,10 +41,14 @@ export function recoverConditions(
   diff: Diff,
   warnings: string[],
 ) {
+  if (night) refreshStamina(s, diff);
   if (s.build.edition !== "Remaster") return;
   const remove = (name: string, reduce?: number) => {
     for (const condition of s.effects.filter(
-      (e) => e.label.toLowerCase() === name.toLowerCase() && !e.stageBound,
+      (e) =>
+        e.label.toLowerCase() === name.toLowerCase() &&
+        !e.stageBound &&
+        !e.ritualLock,
     )) {
       if (
         name === "Drained" &&

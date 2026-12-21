@@ -44,6 +44,8 @@ import {
 } from "../../packages/domain/decisions.ts";
 import { classFeature } from "../../packages/content/features.ts";
 import {
+  staminaFeats,
+  staminaRequirement,
   allowedKeys,
   advanceNeeds,
   creationSlots,
@@ -345,6 +347,7 @@ function Pick({
   );
 }
 function Picks({
+  stamina,
   slots,
   attrs,
   role: primary,
@@ -360,6 +363,7 @@ function Picks({
   multiclass = [],
   path: primaryPath,
 }: {
+  stamina?: { unlimited: boolean };
   dual?: Creation["dual"];
   slots: Slot[];
   attrs: Record<Attribute, number>;
@@ -397,6 +401,15 @@ function Picks({
           attrs,
           heritage,
         );
+        if (stamina)
+          options.push(
+            ...staminaFeats.filter(
+              (x) =>
+                !chosen.includes(x) &&
+                !(x === "Steel Your Resolve" && stamina.unlimited) &&
+                !staminaRequirement(x, slot, level, skills, style),
+            ),
+          );
         if (slot === "Class" || slot === "Second class" || slot === "Archetype")
           options.push(
             ...multiclass.filter(
@@ -442,6 +455,7 @@ function Picks({
             : [],
         );
         function group(name: string) {
+          if (staminaFeats.includes(name)) return "Stamina";
           const entry = archetypeEntry(name);
           if (entry) return entry.path.role + " archetype";
           const skill = skillFeats[name];
@@ -1551,6 +1565,7 @@ function AdvanceFields({
           <h3>Level {level} feats</h3>
           <Picks
             slots={needs.slots}
+            stamina={s.stamina}
             attrs={growth.attributes}
             path={p.path}
             role={role}

@@ -12,6 +12,7 @@ import {
   craft,
   forgery,
   craftFeat,
+  knownFormula,
   earnIncome,
   livingCost,
   livingRates,
@@ -253,6 +254,7 @@ type TaskProps = {
   level: number;
   adjustment?: number;
   resume?: boolean;
+  original?: Degree;
   disabled?: boolean;
   children?: (grade: Degree | undefined, rank: number) => ReactNode;
   resolve: (grade: Degree, rank: number, expenses: number) => Plan;
@@ -267,6 +269,7 @@ function Task({
   level,
   adjustment = 0,
   resume,
+  original,
   disabled,
   children,
   resolve,
@@ -301,7 +304,7 @@ function Task({
   const [assured, setAssured] = useState(false);
   const assuredTotal = 10 + proficiency(s.build.level, rank, sheet);
   const grade = resume
-    ? previous
+    ? (original ?? previous)
     : assured
       ? roll.dc === ""
         ? roll.reported
@@ -376,7 +379,9 @@ function Task({
         <small role="alert">This activity requires training in {skill}.</small>
       )}
       {reasons && <small role="alert">{reasons}</small>}
-      {resume ? (
+      {original ? (
+        <small>Original result · {original} · No new check or setup.</small>
+      ) : resume ? (
         <>
           <small>
             Use the result from History only if this work can continue. No new
@@ -590,8 +595,89 @@ export function EarnIncome() {
 }
 
 const craftable = stock.filter((x) => x.category !== "Services" && x.price > 0);
+function ContinueCraft({ index, back }: { index: number; back: () => void }) {
+  const {
+    v: { state: s },
+    run,
+  } = useApp();
+  const p = s.crafts![index];
+  const [extra, setExtra] = useState("0");
+  const [finish, setFinish] = useState(true);
+  return (
+    <>
+      <button className="link" onClick={back}>
+        All crafting projects
+      </button>
+      <div className="actionbrief">
+        <b>
+          {p.quantity} × {p.id}
+          {p.spell ? " · " + p.spell : ""}
+        </b>
+        {p.balance} cp remaining · Materials paid
+      </div>
+      <Task
+        name="Craft"
+        skill="Crafting"
+        level={p.custom?.level ?? stockByName.get(p.id)?.level ?? 0}
+        resume
+        original={p.grade}
+        resolve={(grade, rank, expenses) =>
+          craft({
+            ...p,
+            grade,
+            rank,
+            expenses,
+            level: s.build.level,
+            saved: index,
+            extra: +extra,
+            finish,
+          })
+        }
+      >
+        {() => (
+          <>
+            <NumberField
+              title="Extra days"
+              max={365}
+              value={extra}
+              set={setExtra}
+            />
+            <Toggle value={finish} set={setFinish}>
+              Finish now after these days
+            </Toggle>
+          </>
+        )}
+      </Task>
+      <details className="adjust">
+        <summary>Abandon this work</summary>
+        <small>Materials already spent stay spent.</small>
+        <button
+          type="button"
+          onClick={() =>
+            run({
+              kind: "craftProgress",
+              project: p,
+              saved: index,
+              previous: p.balance,
+              complete: true,
+            })
+          }
+        >
+          Review abandoning project
+        </button>
+      </details>
+    </>
+  );
+}
 export function Craft() {
+  const {
+    v: { state: s },
+    run,
+  } = useApp();
+  const [saved, choose] = useState<number>();
   const [name, set] = useState("");
+  if (saved !== undefined && s.crafts?.[saved])
+    return <ContinueCraft index={saved} back={() => choose(undefined)} />;
   const item = craftable.find(
     (x) => x.label.toLowerCase() === name.trim().toLowerCase(),
   );
@@ -601,6 +687,32 @@ export function Craft() {
         <b>Craft · Downtime</b>Confirm tools, workspace and access with the GM.
         Pay for materials from your wallet.
       </div>
+      {s.crafts?.map((p, i) => (
+        <button type="button" key={i} onClick={() => choose(i)}>
+          Resume {p.id}
+          {p.spell ? " · " + p.spell : ""} · {p.balance} cp
+        </button>
+      ))}
+      {!!s.formulas?.length && (
+        <details className="adjust">
+          <summary>Known formulas · {s.formulas.length}</summary>
+          {s.formulas.map((f, i) => (
+            <div className="row" key={i}>
+              <button type="button" className="link" onClick={() => set(f.id)}>
+                {f.id}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  run({ kind: "formula", formula: f, remove: true })
+                }
+              >
+                Forget {f.id}
+              </button>
+            </div>
+          ))}
+        </details>
+      )}
       <label>
         Item to craft
         <SuggestInput
@@ -637,8 +749,19 @@ function Project({ name, item }: { name: string; item?: Stock }) {
   const [price, setPrice] = useState("");
   const [customLevel, setLevel] = useState("0");
   const [category, setCategory] = useState<Category>("Other");
-  const [formula, setFormula] = useState(false);
+  const [confirmation, confirmFormula] = useState<{
+    name: string;
+    rarity: number;
+    value: boolean;
+  }>();
   const [rarity, setRarity] = useState(0);
+  const known = knownFormula(s, name, rarity);
+  const formula =
+    confirmation?.name === name && confirmation.rarity === rarity
+      ? confirmation.value
+      : known;
+  const setFormula = (value: boolean) =>
+    confirmFormula({ name, rarity, value });
   const [materials, setMaterials] = useState("");
   const [resume, setResume] = useState(false);
   const [balance, setBalance] = useState("");
@@ -668,6 +791,15 @@ function Project({ name, item }: { name: string; item?: Stock }) {
     entry.level <= 20 &&
     (item || customLevel !== "");
   const unavailable = entry.level > s.build.level;
+  const matched = resume
+    ? s.crafts?.findIndex(
+        (c) =>
+          c.id === name &&
+          c.balance === +balance &&
+          c.quantity === amount &&
+          c.spell === (requiresSpell ? spell.trim() : undefined),
+      )
+    : undefined;
   const blocked =
     !!((missing || disputed) && !permission) ||
     !!(requiresSpell && !spell.trim()) ||
@@ -771,6 +903,7 @@ function Project({ name, item }: { name: string; item?: Stock }) {
           <Toggle value={formula} set={setFormula}>
             I have the formula ·{" "}
             {formula ? "1 setup day" : "otherwise 2 setup days"}
+            {known ? " · Known" : formula ? " · Save formula" : ""}
           </Toggle>
           <details className="adjust">
             <summary>
@@ -848,6 +981,8 @@ function Project({ name, item }: { name: string; item?: Stock }) {
               extra: +extra,
               finish,
               balance: resume ? +balance : undefined,
+              saved:
+                matched !== undefined && matched >= 0 ? matched : undefined,
             })
           }
         >
@@ -865,7 +1000,7 @@ function Project({ name, item }: { name: string; item?: Stock }) {
                 </Toggle>
                 {!finish && (
                   <small>
-                    History records the balance. Work stops when the balance
+                    Craft saves your progress. Work stops when the balance
                     reaches zero.
                   </small>
                 )}

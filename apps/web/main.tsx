@@ -1,4 +1,7 @@
 import { Persistent } from "./persistent.tsx";
+import { Stamina } from "./stamina.tsx";
+import { Rituals } from "./rituals.tsx";
+import { Campaign } from "./campaign.tsx";
 import { Travel } from "./travel.tsx";
 import { Affliction } from "./affliction.tsx";
 import { Rest } from "./rest.tsx";
@@ -126,6 +129,12 @@ function Content({ panel }: { panel: DialogState }) {
       return <Persistent label={panel.label} />;
     case "Travel & hazards":
       return <Travel initial={panel.label} />;
+    case "Stamina":
+      return <Stamina setup={panel.label === "rules"} />;
+    case "Rituals":
+      return <Rituals />;
+    case "Campaign":
+      return <Campaign label={panel.label} />;
     case "Affliction":
       return <Affliction label={panel.label} />;
     case "Incoming effect":

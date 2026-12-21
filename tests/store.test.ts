@@ -75,3 +75,84 @@ test("Preview capacity evicts the oldest unsaved review and preserves committed 
     store.close();
   }
 });
+
+test("Campaign, ritual, Stamina, formulas and interrupted work survive a JSON backup, replay and an independent restore", async () => {
+  const { rangerSample } = await import("../packages/test-fixtures/ranger.ts");
+  const { craft } = await import("../packages/domain/downtime.ts");
+  const { batch } = await import("../packages/domain/model.ts");
+  const db = new Store(":memory:");
+  try {
+    const hero = rangerSample();
+    const original = db.create(hero, "");
+    const paused = craft({
+      id: "Steel shield",
+      rank: 1,
+      level: 5,
+      grade: "Critical success",
+      formula: true,
+      finish: false,
+      extra: 0,
+    });
+    const first = db.preview(
+      original.id,
+      1,
+      batch.parse([
+        { kind: "staminaRules", enabled: true, stabilize: true },
+        { kind: "damage", amount: 5 },
+        { kind: "learnRitual", id: 107 },
+        {
+          kind: "startProject",
+          name: "Bridge",
+          setup: { type: "Infiltration", goal: 3, edge: 1, alarm: 15 },
+        },
+        {
+          kind: "project",
+          name: "Bridge",
+          step: { action: "Infiltrate", grade: "Failure", edge: true },
+        },
+        ...paused.ops,
+      ]),
+      "ui",
+    );
+    assert.deepEqual(db.view(original.id).state, original.state);
+    const before = db.execute(first.id);
+    const exported = JSON.parse(JSON.stringify(db.backup(original.id)));
+    const copy = db.restore(exported);
+    assert.deepEqual(copy.state, before.state);
+    assert.deepEqual(copy.state.rituals, [107]);
+    assert.equal(copy.state.stamina?.current, 30);
+    assert.equal(copy.state.formulas?.[0].id, "Steel shield");
+    assert.equal(copy.state.crafts?.[0].balance, 100);
+    const project = copy.state.projects![0].data;
+    assert.ok(
+      project.type === "Infiltration" &&
+        project.edge === 0 &&
+        project.points === 1,
+    );
+    const saved = copy.state.crafts![0];
+    const finish = craft({
+      ...saved,
+      saved: 0,
+      level: 5,
+      rank: 1,
+      extra: 1,
+      finish: true,
+    });
+    const final = db.execute(
+      db.preview(copy.id, copy.revision, batch.parse(finish.ops), "ui").id,
+    );
+    assert.equal(final.state.crafts, undefined);
+    assert.equal(final.state.items.at(-1)?.label, "Steel shield");
+    assert.deepEqual(db.replay(copy.id), final.state);
+    assert.deepEqual(db.view(original.id).state, copy.state);
+    assert.deepEqual(
+      db.reverse(copy.id, final.revision, "undo", "craft-back").state,
+      copy.state,
+    );
+    const invalid = structuredClone(exported);
+    invalid.events.at(-1).state.stamina.current = 1000;
+    assert.throws(() => db.restore(invalid), /Stamina/);
+  } finally {
+    db.close();
+  }
+});

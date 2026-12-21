@@ -98,6 +98,11 @@ export function Rest({ night }: { night: boolean }) {
             <small>Active affliction limits healing to {limit} HP.</small>
           )}
         </b>
+        {night && s.stamina && !nightmares && (
+          <small>
+            Restore all Stamina{!s.stamina.unlimited && " and Resolve"}.
+          </small>
+        )}
         {nightmares ? (
           <small>
             Curse of Nightmares · Rest for 12 hours to avoid fatigue. No HP or

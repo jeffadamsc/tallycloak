@@ -113,6 +113,35 @@ test("Craft pauses with a balance and finishes without charging setup or rolling
   ).toHaveCount(0);
 });
 
+test("Craft reopens saved work and keeps the formula without repeating the initial check", async ({
+  page,
+}) => {
+  const { dialog, click, review, confirm, clock } = await openDowntime(page);
+  await click("Use Craft");
+  await dialog.getByLabel("Item to craft").fill("Steel shield");
+  await dialog.getByLabel("I have the formula").check();
+  await dialog.getByLabel("d20 face").fill("20");
+  await dialog.getByLabel("Finish now").uncheck();
+  await review();
+  await confirm();
+  await click("Use Craft");
+  await click("Resume Steel shield · 100 cp");
+  await expect(dialog).toContainText("Original result · Critical success");
+  await expect(dialog.getByLabel("d20 face")).toHaveCount(0);
+  await dialog.getByLabel("Extra days").fill("1");
+  await review();
+  await confirm();
+  await expect(clock).toContainText("Day 3");
+  await click("Use Craft");
+  await expect(dialog).not.toContainText("Resume Steel shield");
+  await dialog.getByLabel("Item to craft").fill("Steel shield");
+  await expect(dialog.getByLabel("I have the formula")).toBeChecked();
+  await expect(dialog).toContainText("1 setup day");
+  await dialog.getByLabel("d20 face").fill("20");
+  await review();
+  await confirm();
+  await expect(clock).toContainText("Day 4");
+});
 test("Repair records physical 2d6 damage after Hardness and spends exploration time", async ({
   page,
 }) => {

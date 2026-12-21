@@ -457,6 +457,9 @@ export function BuildPage() {
               )}
             </>
           )}
+          <button className="link" onClick={() => open("Stamina", "rules")}>
+            Stamina rules
+          </button>
           <Source role={b.role} />
           {p?.origin?.dual && (
             <>

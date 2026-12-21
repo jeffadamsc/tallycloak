@@ -1,5 +1,7 @@
 import { afflictionGuides, sourceFor } from "../content/affliction-guides.ts";
-import { rollRange } from "./dice.ts";
+import { staminaLimits } from "./health.ts";
+import { projects, projectSetup, stepSchema } from "./campaign-model.ts";
+import { degrees, rollRange } from "./dice.ts";
 import { timings } from "../content/action-rules.ts";
 import { companion } from "./companions.ts";
 import { profile } from "./profile.ts";
@@ -18,6 +20,7 @@ import {
   amount,
   marketOps,
   inventoryItem,
+  shopLine,
 } from "./economy.ts";
 import { z } from "zod";
 
@@ -30,6 +33,20 @@ export const label = z
 const count = z.number().int().min(0).max(99999);
 const positive = count.min(1);
 const signed = z.number().int().min(-9999).max(9999);
+const formula = z.object({ id: label, rarity: count.max(10) }).strict();
+const pendingCraft = z
+  .object({
+    id: label,
+    quantity: positive.max(4),
+    spell: label.optional(),
+    grade: z.enum(["Success", "Critical success"]),
+    balance: z.number().int().positive().max(1e10),
+    custom: shopLine.shape.entry
+      .unwrap()
+      .extend({ level: count.max(20) })
+      .optional(),
+  })
+  .strict();
 const seconds = z.number().int().min(0).max(31536000);
 const clock = z.number().int().min(0).max(1e12);
 export const modes = ["Exploration", "Encounter", "Downtime"] as const;
@@ -122,6 +139,7 @@ const effect = z
     sourceDC: count.optional(),
     sourceRank: positive.max(10).optional(),
     stageBound: z.literal(true).optional(),
+    ritualLock: z.literal(true).optional(),
     massive: z.literal(true).optional(),
     adjustment,
     suppressors: label.optional(),
@@ -214,6 +232,25 @@ const ticks = z
 export const frame = z
   .object({
     build: buildSchema,
+    projects: projects.optional(),
+    crafts: z.array(pendingCraft).max(100).optional(),
+    formulas: z.array(formula).max(1000).optional(),
+    stamina: z
+      .object({
+        current: count,
+        resolve: count,
+        unlimited: z.boolean(),
+        stabilize: z.boolean(),
+        wake: z.literal(true).optional(),
+        immune: z.literal(true).optional(),
+      })
+      .strict()
+      .optional(),
+    rituals: z
+      .array(count.min(107).max(125))
+      .max(19)
+      .refine((list) => new Set(list).size === list.length)
+      .optional(),
     hp: count,
     temp: count,
     tempSource: label.optional(),
@@ -349,6 +386,20 @@ export const frame = z
     }
     if (s.wallet && amount(s.wallet) !== s.copper)
       c.addIssue({ code: "custom", message: "Wallet total mismatch" });
+    if (s.stamina) {
+      const caps = staminaLimits(s);
+      if (
+        !s.progress ||
+        s.stamina.current > caps.max ||
+        s.stamina.resolve > caps.resolve ||
+        s.hp > s.build.maxHP - caps.max ||
+        (s.stamina.unlimited && (s.stamina.stabilize || s.stamina.resolve))
+      )
+        c.addIssue({
+          code: "custom",
+          message: "Invalid Stamina or Resolve totals.",
+        });
+    }
     if (s.hp > s.build.maxHP)
       c.addIssue({ code: "custom", message: "HP exceeds maximum" });
     for (const pause of s.suspensions ?? []) {
@@ -478,6 +529,55 @@ const command = <K extends string, S extends z.ZodRawShape>(
   shape: S,
 ) => z.object({ kind: z.literal(kind), ...shape }).strict();
 export const operation = z.discriminatedUnion("kind", [
+  command("staminaRules", {
+    enabled: z.boolean(),
+    unlimited: z.boolean().optional(),
+    stabilize: z.boolean().optional(),
+  }),
+  command("stamina", {
+    action: z.enum([
+      "Take a Breather",
+      "Stabilize",
+      "Steel Your Resolve",
+      "Receive Rally",
+      "Receive Encouraging Words",
+    ]),
+    grade: z.enum(degrees).optional(),
+    amount: count.max(41).optional(),
+    advance: z.boolean().optional(),
+    tier: positive.max(4).optional(),
+  }),
+  command("learnRitual", {
+    id: count.min(107).max(125),
+    forget: z.boolean().optional(),
+  }),
+  command("ritual", {
+    id: count.min(107).max(125),
+    rank: positive.max(10),
+    skill: label,
+    target: signed.min(-1).max(20),
+    assist: label.optional(),
+    results: z.array(z.enum(degrees)).max(3),
+    face: positive.max(20),
+    modifier: signed.optional(),
+    proficiency: count.max(4).optional(),
+    dc: positive.optional(),
+    advance: z.boolean().optional(),
+    pay: z.boolean().optional(),
+    retry: z.boolean().optional(),
+    destination: count.max(1).optional(),
+    unwilling: z.boolean().optional(),
+  }),
+  command("revive", { rank: positive.min(5).max(10), critical: z.boolean() }),
+  command("formula", { formula, remove: z.boolean().optional() }),
+  command("craftProgress", {
+    project: pendingCraft,
+    saved: count.max(99).optional(),
+    previous: z.number().int().positive().max(1e10).optional(),
+    complete: z.boolean().optional(),
+  }),
+  command("startProject", { name: label.max(80), setup: projectSetup }),
+  command("project", { name: label.max(80), step: stepSchema }),
   command("journey", {
     activity: label,
     minutes: positive.max(1440),

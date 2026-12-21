@@ -1,3 +1,4 @@
+import { hpAfterDamage } from "../../packages/domain/health.ts";
 import { useState } from "react";
 import {
   environmentalDice,
@@ -89,7 +90,7 @@ export function Environment({ name }: { name: Hazard }) {
             impact:
               struck && outcome === "Critical failure" ? "critical" : undefined,
           });
-        if (prone && final < s.hp + s.temp)
+        if (prone && hpAfterDamage(s, final) > 0)
           ops.push({ kind: "condition", label: "Prone", value: 1, seconds: 0 });
         run(ops);
       }}
@@ -227,8 +228,7 @@ export function Environment({ name }: { name: Hazard }) {
             </small>
           )}
           <b>
-            {final} damage · HP {s.hp} →{" "}
-            {Math.max(0, s.hp - Math.max(0, final - s.temp))}
+            {final} damage · HP {s.hp} → {hpAfterDamage(s, final)}
             {prone ? " · Prone" : ""}
           </b>
           <details>

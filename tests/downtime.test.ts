@@ -11,6 +11,7 @@ import {
   earnIncome,
   livingCost,
   craft,
+  knownFormula,
   repair,
   repairTiming,
   repairPlan,
@@ -544,4 +545,89 @@ test("Create Forgery keeps the check secret, stacks a GM circumstance bonus once
   assert.equal(forgery(manual, { days: 1, bonus: 0, manual: 6 }).total, 6);
   assert.throws(() => forgery(s, { days: 0, bonus: 0 }), /days/i);
   assert.throws(() => forgery(s, { days: 1, bonus: 5 }), /bonus/i);
+});
+
+test("Craft saves charged work, updates only that project and remembers confirmed formulas", () => {
+  const order = {
+    ...project,
+    id: "Healing potion (minor)",
+    quantity: 4,
+    formula: true,
+    finish: false,
+  };
+  const initial = act(rangerSample(), batch.parse(craft(order).ops)).state;
+  assert.equal(initial.crafts?.[0].balance, 710);
+  assert.equal(initial.formulas?.[0].id, order.id);
+  const saved = initial.crafts![0];
+  const more = craft({ ...order, ...saved, saved: 0 });
+  const next = act(initial, batch.parse(more.ops)).state;
+  assert.equal(next.crafts?.length, 1);
+  assert.equal(next.crafts![0].balance, 620);
+  assert.equal(next.copper, initial.copper);
+  assert.equal(next.formulas?.length, 1);
+  assert.throws(() => act(next, batch.parse(more.ops)), /changed/);
+  const complete = craft({
+    ...order,
+    ...next.crafts![0],
+    saved: 0,
+    extra: 0,
+    finish: true,
+  });
+  const result = act(next, batch.parse(complete.ops)).state;
+  assert.equal(result.crafts, undefined);
+  assert.equal(result.copper, next.copper - 620);
+  assert.equal(result.items.at(-1)?.quantity, 4);
+});
+
+test("Known formulas extend to related upgrades at matching rarity, stay distinct for custom work, and can be forgotten", () => {
+  const formula = { id: "Healing potion (minor)", rarity: 0 };
+  const s = act(rangerSample(), [{ kind: "formula", formula }]).state;
+  assert.ok(knownFormula(s, "Healing potion (greater)", 0));
+  assert.ok(!knownFormula(s, "Healing potion (major)", 2));
+  assert.ok(!knownFormula(s, "Elixir of life (minor)", 0));
+  assert.ok(!knownFormula(s, "Dagger", 0));
+  assert.ok(knownFormula(s, formula.id.toUpperCase(), 0));
+  const t = act(s, [
+    { kind: "formula", formula },
+    { kind: "formula", formula: { id: "River sextant", rarity: 2 } },
+  ]).state;
+  assert.equal(t.formulas?.length, 2);
+  assert.ok(knownFormula(t, "River sextant", 2));
+  assert.ok(!knownFormula(t, "River sextant (major)", 2));
+  const next = act(s, [{ kind: "formula", formula, remove: true }]).state;
+  assert.equal(next.formulas, undefined);
+  assert.throws(
+    () => act(next, [{ kind: "formula", formula, remove: true }]),
+    /not found/,
+  );
+});
+test("A saved custom project retains the agreed value even if a later attempt would replace its specification", () => {
+  const paused = craft({
+    ...project,
+    id: "River sextant",
+    custom: { level: 2, category: "Other", price: 1000, pack: 1, bulk: 1 },
+    finish: false,
+  });
+  const s = act(rangerSample(), batch.parse(paused.ops)).state;
+  const p = s.crafts![0];
+  assert.equal(p.balance, 410);
+  const close = {
+    kind: "craftProgress" as const,
+    project: p,
+    complete: true,
+    saved: 0,
+    previous: p.balance,
+  };
+  assert.throws(
+    () =>
+      act(s, [
+        { ...close, project: { ...p, custom: { ...p.custom!, price: 1 } } },
+      ]),
+    /changed/,
+  );
+  assert.throws(() => act(s, [{ ...close, saved: undefined }]), /saved/);
+  const next = act(s, [close]).state;
+  assert.equal(next.crafts, undefined);
+  assert.deepEqual(next.items, s.items);
+  assert.equal(next.copper, s.copper);
 });

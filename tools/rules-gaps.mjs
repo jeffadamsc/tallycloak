@@ -1,4 +1,6 @@
 // Every local record stays in the review queue until its individual rules are verified.
+import { rituals, recipe } from "../packages/content/rituals.ts";
+import { sources as campaignSources } from "../packages/domain/campaign-model.ts";
 import assert from "node:assert/strict";
 import {
   afflictionGuides,
@@ -253,6 +255,50 @@ const profilesForReview = [...afflictionGuides.values()].map((g) => {
   };
 });
 queue.push(...profilesForReview);
+const ritualRows = rituals.map((r) => ({
+  kind: "Ritual",
+  name: r.name,
+  level: r.rank,
+  reference: r.id,
+  context: "Player Core · " + r.skills.join(" or "),
+  source: "https://2e.aonprd.com/Rituals.aspx?ID=" + r.id,
+  training: r.training,
+  outcomes: r.outcomes,
+  casting: Array.from({ length: 11 - r.rank }, (_, index) => {
+    const rank = r.rank + index;
+    const { count, hours } = recipe(r.id, rank, r.skills[0], 1);
+    return {
+      rank,
+      count,
+      hours,
+      roles: r.skills.map((skill) => ({
+        skill,
+        checks: recipe(r.id, rank, skill, 1).assists,
+      })),
+    };
+  }),
+  review:
+    "Check access, participant roles, target, components, heightened effects, interruption and duration",
+}));
+const systems = [
+  ...Object.entries(campaignSources).map(([name, id]) => ({
+    kind: "Campaign",
+    name,
+    context: "GM Core",
+    source: "https://2e.aonprd.com/Rules.aspx?ID=" + id,
+    review:
+      "Check player actions, group progress, scene-specific decisions and exceptions",
+  })),
+  {
+    kind: "Variant",
+    name: "Stamina",
+    context: "Gamemastery Guide",
+    source: "https://2e.aonprd.com/Rules.aspx?ID=1378",
+    review:
+      "Check Stamina, Resolve, recovery, optional stabilization, feats and class exceptions",
+  },
+];
+queue.push(...ritualRows, ...systems);
 // Repeated feat names in different classes must remain distinguishable.
 const ids = new Set();
 for (const row of queue) {
@@ -520,5 +566,32 @@ for (const row of profilesForReview) {
   }
   printed.push("");
 }
+printed.push(
+  heading("Rituals", ritualRows),
+  "",
+  "| Ritual | Rank | Primary skills | Secondary casters at base rank |",
+  "| --- | ---: | --- | ---: |",
+  ...ritualRows.map(
+    (r, i) =>
+      "| [" +
+      r.name +
+      "](" +
+      r.source +
+      ") | " +
+      r.level +
+      " | " +
+      rituals[i].skills.join(", ") +
+      " | " +
+      r.casting[0].count +
+      " |",
+  ),
+  "",
+  heading("Campaign systems and Stamina", systems),
+  "",
+  ...systems.map(
+    (row) => "- [" + row.name + "](" + row.source + ") · " + row.review,
+  ),
+  "",
+);
 writeFileSync("test-results/rules-review.md", printed.join("\n") + "\n");
 console.log("Review tables in test-results/rules-review.md");

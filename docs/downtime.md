@@ -22,7 +22,9 @@ Select the item or enter a name, level and price in copper. Confirm rarity under
 
 The wallet pays for raw materials. The minimum rounds up to a whole copper piece. A critical failure loses 10% of the supplied materials, rounded down to whole copper. A successful project can be finished immediately or discounted with extra work. Days stop when the remaining cost reaches zero.
 
-To pause, clear **Finish now after these days**. Check **History** for the original result, item, quantity and remaining copper. To continue, select the same item and quantity, choose **Resume a project**, and enter that balance and result. Setup and the original deposit are skipped. Confirm the rate with the GM if your level or rank changed. History is a record of the agreement. The sheet does not match resumed projects to earlier entries or maintain a formula book.
+To pause, clear **Finish now after these days**. On your next visit to **Craft**, select **Resume** beside the saved item and balance. The sheet carries over the original success, quantity, item details and remaining copper. It skips the check, setup and initial payment. Enter more days to lower the balance or finish it immediately. The project closes when the item enters Inventory. Abandoning a project does not refund its materials. For older saves without a project, use **Resume a project** and the balance and result from History. Confirm the daily rate if your level or rank changed.
+
+Checking **I have the formula** records a formula on confirmation. **Known formulas** lets you reuse or forget it. The sheet recognizes matching catalog grades and potency upgrades of the same category and checks the selected rarity. Check [item types and upgrades](https://2e.aonprd.com/Rules.aspx?ID=3157) with the GM for custom items, unusual variants or different rarities. Record acquisition costs, copies and physical books separately.
 
 ## Repairs, shelter and treatment
 

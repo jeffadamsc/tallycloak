@@ -14,17 +14,39 @@ export function active(s: State, label: string) {
   return best;
 }
 
+export function staminaLimits(s: Pick<State, "progress" | "build">) {
+  const p = s.progress;
+  if (!p) return { max: 0, resolve: 0 };
+  return {
+    max:
+      Math.max(0, Math.floor(p.hpPerLevel / 2) + p.attributes.Con) *
+      s.build.level,
+    resolve: Math.max(0, p.attributes[p.key]),
+  };
+}
+export function hpAfterDamage(s: State, amount: number) {
+  return Math.max(
+    0,
+    s.hp - Math.max(0, amount - s.temp - (s.stamina?.current ?? 0)),
+  );
+}
 // Build always retains the unconditioned maximum, including while leveling.
 export function currentMaxHP(s: State, drainedRecovery = 0) {
   let drained = 0;
   if (s.build.edition === "Remaster") {
     for (const e of s.effects) {
       if (e.label.toLowerCase() !== "drained") continue;
-      const locked = e.origin === "King's Sleep" && activeStage(s, 3338);
+      const locked =
+        e.ritualLock || (e.origin === "King's Sleep" && activeStage(s, 3338));
       drained = Math.max(drained, e.value - (locked ? 0 : drainedRecovery));
     }
   }
-  return Math.max(0, s.build.maxHP - s.build.level * drained);
+  return Math.max(
+    0,
+    s.build.maxHP -
+      (s.stamina ? staminaLimits(s).max : 0) -
+      s.build.level * drained,
+  );
 }
 
 // Damage that cannot heal remains separate from a change to maximum HP.

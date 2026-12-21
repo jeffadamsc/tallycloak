@@ -225,6 +225,7 @@ export function spellChoices(
     const eligible = counteractConditions(key, rank);
     for (const e of s.effects) {
       if (
+        e.ritualLock ||
         !eligible.includes(e.label.toLowerCase()) ||
         (e.origin &&
           options.some(
@@ -336,6 +337,7 @@ export function applySpell(
       for (const old of s.effects.filter(
         (x) =>
           x.label === label &&
+          !x.ritualLock &&
           !x.stageBound &&
           !s.afflictions?.some((a) => a.label === x.origin),
       ))

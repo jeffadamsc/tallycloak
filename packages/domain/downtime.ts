@@ -170,7 +170,23 @@ export function craftFeat(item: Pick<Stock, "label" | "category">) {
 export function maxBatch(category: Stock["category"]) {
   return category === "Consumables" || category === "Scrolls" ? 4 : 1;
 }
+export function knownFormula(s: State, id: string, rarity: number) {
+  const family = (x: string) =>
+    x
+      .replace(/ \((minor|lesser|moderate|greater|major|true)\)$/i, "")
+      .replace(/^(Weapon potency|Armor potency) \+\d+$/i, "$1");
+  return !!s.formulas?.some(
+    (f) =>
+      f.rarity >= rarity &&
+      (f.id.toLowerCase() === id.toLowerCase() ||
+        (stockByName.has(id) &&
+          stockByName.has(f.id) &&
+          family(f.id) === family(id) &&
+          stockByName.get(f.id)?.category === stockByName.get(id)?.category)),
+  );
+}
 export type Project = Work & {
+  saved?: number;
   id: string;
   quantity?: number;
   spell?: string;
@@ -278,6 +294,23 @@ export function craft(p: Project) {
     .filter(Boolean)
     .join(" · ");
   const ops = work("Craft", detail, days, -cost, p.expenses);
+  if (formula && !resume)
+    ops.push({ kind: "formula", formula: { id, rarity: p.rarity ?? 0 } });
+  if (success && (!complete || p.saved !== undefined))
+    ops.push({
+      kind: "craftProgress",
+      project: {
+        id,
+        quantity,
+        spell,
+        grade,
+        balance: complete ? balance! : remaining,
+        custom,
+      },
+      saved: p.saved,
+      previous: balance,
+      complete,
+    });
   if (complete) ops.push({ kind: "shop", lines: [{ ...line, mode: "free" }] });
   return { cost, days, daily, remaining, complete, detail, ops };
 }

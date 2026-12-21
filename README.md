@@ -33,6 +33,13 @@ Use the buttons in **Overview → Session tools** or **Time & recovery**. Both a
 - **Include daily preparations** resets daily pools, eligible focus pools, spent prepared copies and daily item uses. Previous staff charges expire. Leave this unchecked to prepare later from the clock. A declared night allows one preparation even when game time stays still. Short Rest never refreshes daily uses.
 - A timed break advances 10 minutes. A timed night advances 8 hours, plus 1 hour for included preparations. The clock drives unrelated timers. Wounded clears after resting at full HP. For an entire day and night use **Actions → Downtime → Long-Term Rest**.
 
+## Campaign play and character options
+
+- **Overview → Campaign** starts an activity for a named NPC, chase, research source, infiltration, faction, organization, duel, expedition, vehicle or Victory Point goal. Use **Continue** to resume and review the next roll, cost and change.
+- **Overview → Rituals** or **Spells → Rituals** handles learning, casting, assisting and receiving Resurrect. Use the [campaign guide](docs/campaign.md) for participant checks, costs and rulings.
+- **Build → Stamina rules** enables the optional Stamina and Resolve pools. Use **Stamina actions** on Overview for recovery, trained assistance, eligible feats and optional stabilization.
+- **Craft** under Downtime saves unfinished items and confirmed formulas. Select a saved project to continue with the original result and balance. [Crafting details](docs/downtime.md#crafting)
+
 ## Incoming effects and recovery rolls
 
 - Under **Time & recovery**, select **Start session** for the initial Hero Point or **End session** to clear unspent points. These controls work independently of rests.
@@ -118,7 +125,7 @@ The sheet and local reference search work offline. Source links require a connec
 
 ## Development
 
-Use `npm run rules:gaps` for the itemized [rules review queue](docs/rules-gaps.md). It writes `test-results/rules-review.json` and a readable `test-results/rules-review.md` with tables of affliction outcomes, manual spell defaults, consumables, shared actions, feature prompts, weapon loading, feat guidance and granted actions. The JSON also lists spell costs, variants, default formulas and individual source status. The [chapter audit](docs/player-rules-audit.md) separates installed content checks from missing options and player-facing GM rules.
+The [core book comparison](docs/core-index.md) lists indexed player options without a local name match. Use `npm run rules:gaps` for the itemized [rules review queue](docs/rules-gaps.md). It writes `test-results/rules-review.json` and a readable `test-results/rules-review.md` with tables of affliction outcomes, manual spell defaults, consumables, shared actions, feature prompts, weapon loading, feat guidance and granted actions. The JSON also lists spell costs, variants, default formulas and individual source status. The [chapter audit](docs/player-rules-audit.md) separates installed content checks from missing options and player-facing GM rules.
 
 | Command | Purpose |
 | --- | --- |

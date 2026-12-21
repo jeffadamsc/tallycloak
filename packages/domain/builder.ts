@@ -296,6 +296,28 @@ export function suggestedFeats(
 function requireThat(ok: unknown, reason: string): asserts ok {
   if (!ok) throw new Error(reason);
 }
+export const staminaFeats = ["Steel Your Resolve", "Encouraging Words"];
+export function staminaRequirement(
+  name: string,
+  slot: Slot,
+  level: number,
+  skills: Record<string, number>,
+  style?: string,
+) {
+  if (name === "Steel Your Resolve")
+    return slot !== "General" || level < 3
+      ? "Requires a General feat at level 3 or higher."
+      : undefined;
+  if (
+    level < 2 ||
+    !(
+      ["General", "Skill", "Skillful lesson"].includes(slot) ||
+      (slot === "Stylish tricks" && style === "Diplomacy")
+    )
+  )
+    return "Choose a skill or general feat slot at level 2 or higher.";
+  if (!skills.Diplomacy) return "Requires trained proficiency in Diplomacy.";
+}
 function chooseFeats(
   p: Progress,
   slots: Slot[],
@@ -336,6 +358,19 @@ function chooseFeats(
       throw new Error(
         "Choose an eligible archetype feat, or prefix a manually verified choice with Custom · .",
       );
+    const variant = staminaFeats.find((x) => x.toLowerCase() === canonical);
+    if (variant) {
+      const reason = staminaRequirement(
+        variant,
+        kind,
+        level,
+        p.skills,
+        p.classSkill,
+      );
+      requireThat(!reason, reason ?? "");
+      p.feats.push({ label: variant, kind, level });
+      continue;
+    }
     const knownSkill = Object.keys(skillFeats).find(
       (k) => k.toLowerCase() === canonical,
     );

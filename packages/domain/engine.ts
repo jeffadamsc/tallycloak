@@ -1,3 +1,10 @@
+import {
+  staminaAction,
+  staminaLimits,
+  adjustStamina,
+  wakeFromResolve,
+} from "./stamina.ts";
+import { ritualAction } from "./rituals.ts";
 import { counteractCondition, resumeEffects } from "./counteract.ts";
 import { reliesOnVision } from "./senses.ts";
 import { currentForm, mysticArmor } from "./spell-defense.ts";
@@ -473,6 +480,7 @@ function requireValue<T>(x: T | undefined, msg: string): T {
   if (x === undefined) throw new Error(msg);
   return x;
 }
+import { applyProject, endProjectTurn } from "./campaign.ts";
 export function act(previous: State, input: Op[]): Result {
   const s = structuredClone(previous),
     changes: Result["changes"] = [],
@@ -581,9 +589,15 @@ export function act(previous: State, input: Op[]): Result {
       if (expires <= s.time) s.effects.splice(s.effects.indexOf(mountain), 1);
       else mountain.until = expires;
     }
-    const absorbed = Math.min(o.amount, s.temp);
+    let absorbed = Math.min(o.amount, s.temp);
     diff("Temporary HP", s.temp, s.temp - absorbed);
     s.temp -= absorbed;
+    if (s.stamina) {
+      const spent = Math.min(s.stamina.current, o.amount - absorbed);
+      diff("Stamina", s.stamina.current, s.stamina.current - spent);
+      s.stamina.current -= spent;
+      absorbed += spent;
+    }
     if (o.ferocity) {
       if (
         !hasFeat(s, "Orc Ferocity") ||
@@ -634,12 +648,16 @@ export function act(previous: State, input: Op[]): Result {
     if (omen.value === 1) s.effects.splice(s.effects.indexOf(omen), 1);
   }
   for (const o of batch.parse(input)) {
+    const protectedEffects = s.effects
+      .filter((e) => e.ritualLock)
+      .map((e) => ({ ...e }));
     const linked = s.effects.filter(
       (e) =>
         (e.label === "Sickened" &&
           (e.origin === "Phantom Pain" || e.origin === "Divine Wrath")) ||
         (e.label === "Frightened" && e.origin === "Vision of Death"),
     );
+    const limitsBefore = s.stamina ? staminaLimits(s) : undefined;
     const hpBefore = s.hp;
     const shieldBefore = heldShield(s);
     const investedBefore = s.items.filter((x) => x.invested).length;
@@ -647,6 +665,75 @@ export function act(previous: State, input: Op[]): Result {
     const capBefore = currentMaxHP(s),
       drainedBefore = active(s, "Drained");
     switch (o.kind) {
+      case "formula": {
+        const formulas = (s.formulas ??= []);
+        const i = formulas.findIndex(
+          (f) =>
+            f.id.toLowerCase() === o.formula.id.toLowerCase() &&
+            f.rarity === o.formula.rarity,
+        );
+        if (o.remove) {
+          if (i < 0) throw Error("Formula not found.");
+          formulas.splice(i, 1);
+          if (!formulas.length) delete s.formulas;
+          diff("Formula", o.formula.id, "Removed");
+        } else if (i < 0) {
+          formulas.push(o.formula);
+          diff("Formula", "Learned", o.formula.id);
+        } else diff("Formula used", undefined, o.formula.id);
+        titles.push(
+          (o.remove ? "Remove" : "Record") + " formula · " + o.formula.id,
+        );
+        break;
+      }
+      case "craftProgress": {
+        const list = (s.crafts ??= []);
+        const p = o.project;
+        const index = o.saved;
+        const last = index === undefined ? undefined : list[index];
+        if (
+          index !== undefined &&
+          (!last ||
+            last.id !== p.id ||
+            last.quantity !== p.quantity ||
+            last.spell !== p.spell ||
+            last.grade !== p.grade ||
+            last.balance !== o.previous ||
+            JSON.stringify(last.custom) !== JSON.stringify(p.custom) ||
+            (!o.complete && p.balance >= last.balance))
+        )
+          throw Error("Saved work changed. Reopen Craft.");
+        if (o.complete) {
+          if (index === undefined) throw Error("Choose saved work.");
+          list.splice(index, 1);
+          if (!list.length) delete s.crafts;
+        } else if (index === undefined) list.push(p);
+        else list[index] = p;
+        diff(
+          "Project · " + p.id,
+          last ? last.balance + " cp" : "New",
+          o.complete ? "Closed" : p.balance + " cp left",
+        );
+        titles.push(o.complete ? "Close project" : "Save work");
+        break;
+      }
+      case "stamina":
+      case "staminaRules":
+        titles.push(staminaAction(s, o, diff, advance));
+        break;
+      case "ritual":
+      case "learnRitual":
+      case "revive":
+        titles.push(ritualAction(s, o, diff, advance, warnings));
+        break;
+      case "project":
+      case "startProject":
+        titles.push(
+          applyProject(s, o, diff, warnings, (label, cost) =>
+            spend(s, { kind: "activity", label, cost }, diff),
+          ),
+        );
+        break;
       case "counteractCondition":
         titles.push(counteractCondition(s, o, diff));
         break;
@@ -1043,8 +1130,10 @@ export function act(previous: State, input: Op[]): Result {
         }
         // Sample lost actions before a one-round incoming effect expires.
         const elapsed = !!s.turn;
+        if (elapsed) endProjectTurn(s, diff);
         startTurn(s, diff, warnings);
         if (elapsed) advance(6);
+        wakeFromResolve(s, diff);
         turnHealing(s, diff);
         titles.push("Turn " + s.turn!.number);
         break;
@@ -1069,6 +1158,7 @@ export function act(previous: State, input: Op[]): Result {
             endStances(s, diff);
             finishRage(s, diff);
           }
+          endProjectTurn(s, diff, true);
           delete s.turn;
         }
         titles.push(o.mode + " mode");
@@ -1198,6 +1288,20 @@ export function act(previous: State, input: Op[]): Result {
       case "xp":
       case "foundation":
       case "levelUp":
+        if (o.kind === "levelUp") {
+          for (const choice of Object.values(o.data.choices)) {
+            const feat = choice?.toLowerCase();
+            if (
+              !s.stamina &&
+              (feat === "steel your resolve" || feat === "encouraging words")
+            )
+              throw Error(
+                "Enable Stamina in Build before choosing a Stamina feat.",
+              );
+            if (s.stamina?.unlimited && feat === "steel your resolve")
+              throw Error("Steel Your Resolve requires limited Resolve.");
+          }
+        }
         titles.push(advanceBuild(s, o, diff, warnings));
         if (o.kind === "levelUp" && s.future?.length) {
           const planned = s.future.shift();
@@ -1771,6 +1875,16 @@ export function act(previous: State, input: Op[]): Result {
         break;
       }
     }
+    if (s.stamina) {
+      if (limitsBefore)
+        adjustStamina(
+          s,
+          limitsBefore,
+          diff,
+          o.kind === "rebuild" || (o.kind === "levelUp" && o.data.heal),
+        );
+      if (s.hp || active(s, "Dying")) delete s.stamina.wake;
+    }
     if (active(s, "Unconscious")) finishRage(s, diff);
     if (s.tempSource && (!s.temp || !active(s, s.tempSource))) {
       diff("Temporary HP", s.temp, 0);
@@ -1854,6 +1968,20 @@ export function act(previous: State, input: Op[]): Result {
           );
       }
     }
+    for (const e of protectedEffects)
+      if (
+        e.until !== null &&
+        e.until > s.time &&
+        !s.effects.some(
+          (x) =>
+            x.ritualLock &&
+            x.label === e.label &&
+            x.origin === e.origin &&
+            x.value === e.value &&
+            x.until === e.until,
+        )
+      )
+        throw Error(e.origin + " lasts one week and cannot be removed early.");
     if (before === changes.length)
       throw new Error("No change. Check the current value and limits.");
   }

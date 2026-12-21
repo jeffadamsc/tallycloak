@@ -4,6 +4,8 @@ The audit compares the solo tracker with the Remaster [action types](https://2e.
 
 [Affliction profiles and secondary saves](afflictions.md) share the sheet’s incoming save calculation. A save due after damage appears in **Conditions & effects**. Resolving it leaves the ordinary turn budget intact. For a Strike or spell attack, confirm a concealed or hidden target before rolling. On a failed targeting check the committed attack, ammunition and spell costs still apply.
 
+The [campaign guide](campaign.md) lists separate, context-dependent activities. Piloting, duels and optional Stamina actions can spend actions or reactions. Rituals use participant checks and casting time. These workflows are separate from the shared action count. The audit runs 860 primary and 1,300 secondary ritual outcomes over the 19 Player Core profiles.
+
 ## What the four action types do
 
 | Type | Try in Overview | What changes |

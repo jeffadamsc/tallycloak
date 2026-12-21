@@ -76,7 +76,13 @@ export function Sheet({ s }: { s: State }) {
       </div>
       <p>
         <b>
-          HP {s.hp} / {currentMaxHP(s)} · Temp {s.temp}{" "}
+          HP {s.hp} / {currentMaxHP(s)} · Temp {s.temp}
+          {s.stamina &&
+            " · " +
+              s.stamina.current +
+              " SP · " +
+              s.stamina.resolve +
+              " Resolve"}{" "}
         </b>
         {magic &&
           s.progress &&

@@ -704,8 +704,8 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
   const knockout =
     name === "Damage" &&
     v.state.build.edition === "Remaster" &&
-    +input > v.state.temp &&
-    +input >= v.state.hp + v.state.temp;
+    +input > v.state.temp + (v.state.stamina?.current ?? 0) &&
+    +input >= v.state.hp + v.state.temp + (v.state.stamina?.current ?? 0);
   const kind = name === "Damage" ? "damage" : name === "Heal" ? "heal" : "temp";
   useEffect(() => {
     let mounted = true;
@@ -757,6 +757,7 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
       <p>
         {v.state.build.name} · {v.state.hp} / {currentMaxHP(v.state)} HP ·{" "}
         {v.state.temp} temporary
+        {v.state.stamina && " · " + v.state.stamina.current + " SP"}
       </p>
       <label>
         {kind === "damage"

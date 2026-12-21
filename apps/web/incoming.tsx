@@ -27,7 +27,7 @@ import { MoreDamage, DamageBreakdown } from "./damage-parts.tsx";
 import { heldShield, durability } from "../../packages/domain/durability.ts";
 import { hazards } from "../../packages/domain/environment.ts";
 import { Environment } from "./environment.tsx";
-import { currentMaxHP } from "../../packages/domain/health.ts";
+import { currentMaxHP, hpAfterDamage } from "../../packages/domain/health.ts";
 import { Select, SuggestInput } from "./dropdown.tsx";
 import { useState } from "react";
 import { conditionTitle, durationText } from "../../packages/content/play.ts";
@@ -662,7 +662,7 @@ function Resolve({
     (catRoll && cat.complete) ||
     (raw !== undefined && raw >= 0) ||
     (!!secondary && otherTotal !== undefined);
-  const hpAfter = Math.max(0, s.hp - Math.max(0, damage.final - s.temp));
+  const hpAfter = hpAfterDamage(s, damage.final);
   const [rescue, chooseRescue] = useState(false);
   const offerFerocity =
     showDamage &&
@@ -1445,6 +1445,13 @@ function Resolve({
                             "Blocked " + (damage.mitigated - damage.final),
                           s.temp > 0 &&
                             "Temp HP absorbs " + Math.min(s.temp, damage.final),
+                          s.stamina &&
+                            damage.final > s.temp &&
+                            "Stamina absorbs " +
+                              Math.min(
+                                s.stamina.current,
+                                damage.final - s.temp,
+                              ),
                         ]
                           .filter(Boolean)
                           .join(" · ")}
@@ -1469,7 +1476,7 @@ function Resolve({
               </small>
             )}
             {spellKey === "vision of death" &&
-              damage.final > s.temp &&
+              damage.final > s.temp + (s.stamina?.current ?? 0) &&
               !hpAfter &&
               !ferocity && (
                 <b role="alert">
@@ -1483,7 +1490,7 @@ function Resolve({
             {showDamage &&
               !hpAfter &&
               !ferocity &&
-              damage.final > s.temp &&
+              damage.final > s.temp + (s.stamina?.current ?? 0) &&
               !active(s, "Dying") &&
               s.build.edition === "Remaster" && (
                 <label className="row">

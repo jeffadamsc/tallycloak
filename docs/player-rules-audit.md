@@ -1,5 +1,7 @@
 # Pathfinder 2e player rules audit
 
+The [rulebook handoff](rulebook-handoff.md) collects the remaining work across these chapters, the per-entry review data and the test coverage gaps.
+
 The goal is a sheet that tells the player what to roll, explains the modifiers, previews what will change and records the result. **Coverage is partial.** This review follows the [Archives of Nethys rules index](https://2e.aonprd.com/Rules.aspx) by topic, including GM chapters that change a player’s choices, checks, resources or state. Individual feats, items, class features, spells, adventures, errata and supplements still need entry-by-entry verification. There is no defensible percentage for the whole published game.
 
 The default rules profile is Remaster. Legacy and Variant imports retain manual totals and have limited automation. Variant options in a guided Remaster build are a separate feature. The last column identifies work the app still leaves to the table. A rule can require a GM decision even when all the arithmetic is automatic.

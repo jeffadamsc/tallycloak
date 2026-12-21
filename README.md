@@ -126,6 +126,8 @@ The sheet and local reference search work offline. Source links require a connec
 
 ## Development
 
+Continue the player automation work from the [rulebook handoff](docs/rulebook-handoff.md). It lists outstanding mechanics, verification gaps and commands for rebuilding the detailed review queue.
+
 The [core book comparison](docs/core-index.md) lists source counts, name matches and exceptions. The [chapter audit](docs/player-rules-audit.md) separates automation from prompts and table rulings. Use `npm run rules:gaps` for the itemized [rules review queue](docs/rules-gaps.md). It writes `test-results/rules-review.json` and a readable `test-results/rules-review.md` with tables of affliction outcomes, manual spell defaults, consumables, shared actions, feature prompts, weapon loading, feat guidance and granted actions. The JSON also lists spell costs, variants, default formulas and individual source status. The [chapter audit](docs/player-rules-audit.md) separates installed content checks from missing options and player-facing GM rules.
 
 | Command | Purpose |

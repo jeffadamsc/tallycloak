@@ -9,5 +9,5 @@ fi
 if [[ ! -d node_modules ]]; then
   npm ci --no-fund --no-audit
 fi
-export WAYFINDER_OPEN=1
+export TALLYCLOAK_OPEN=1
 exec npm start

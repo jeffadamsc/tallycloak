@@ -1,5 +1,7 @@
 # Local content packs
 
+Tallycloak keeps the original `wayfinder-1` format identifier so existing files and their review digests stay valid.
+
 Use **Settings → Content packs** for original material or content you have permission to use locally. Select a JSON file up to 3 MB, paste JSON, or choose **Load example**. Review the records, source, revision and digest. Confirm your rights before enabling the pack. Enabling or disabling affects the entire local roster and invalidates outstanding action previews. Refresh other windows.
 
 ```json

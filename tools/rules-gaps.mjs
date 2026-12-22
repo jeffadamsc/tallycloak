@@ -610,7 +610,7 @@ const consumables = queue.filter(
   (r) => r.kind === "Equipment" && r.context.startsWith("Consumables ·"),
 );
 const printed = [
-  "# Wayfinder rules review",
+  "# Tallycloak rules review",
   "",
   "This report covers the built-in catalog. The complete list, including class levels and individual feat records, is in [rules-review.json](rules-review.json). For chapter gaps and GM rules affecting characters, see the [player audit](../docs/player-rules-audit.md).",
   "",

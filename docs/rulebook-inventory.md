@@ -1,6 +1,6 @@
 # Pathfinder 2e publication audit
 
-On December 22, 2026, the [Archives of Nethys rules index](https://2e.aonprd.com/Rules.aspx) listed **700 linked headings in 46 source sections**. This pass followed each section to its source listing and compared character options with Wayfinder’s [review queue](rules-gaps.md). See the [single-character audit](single-character-audit.md) for reproduced behavior, including errors in builds that passed the local checks.
+On December 22, 2026, the [Archives of Nethys rules index](https://2e.aonprd.com/Rules.aspx) listed **700 linked headings in 46 source sections**. This pass followed each section to its source listing and compared character options with Tallycloak’s [review queue](rules-gaps.md). See the [single-character audit](single-character-audit.md) for reproduced behavior, including errors in builds that passed the local checks.
 
 ## What the index misses
 
@@ -77,7 +77,7 @@ The other 47 category types (3,108 positions) were counted only. Examples includ
 
 ### Every section in index order
 
-The last column identifies a review topic or work that can stay outside Wayfinder. A section can raise a rules question even if none of its entries fall into the 30 categories.
+The last column identifies a review topic or work that can stay outside Tallycloak. A section can raise a rules question even if none of its entries fall into the 30 categories.
 
 | Source | Headings | All compared | Feats | Spells | Rituals | What to review |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |

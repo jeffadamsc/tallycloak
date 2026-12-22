@@ -10,7 +10,7 @@ import {
 import type { Creation } from "../packages/domain/progression.ts";
 import { Store } from "../packages/storage/store.ts";
 import { randomUUID } from "node:crypto";
-process.env.WAYFINDER_DB = ":memory:";
+process.env.TALLYCLOAK_DB = ":memory:";
 
 test("the default example has a complete, editable level 1–5 build and usable inventory", async () => {
   const { api } = await import("../apps/api/server.ts");

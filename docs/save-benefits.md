@@ -6,7 +6,7 @@ These calculations apply to Remaster sheets. Legacy and Variant sheets retain ma
 
 ## Degrees and damage
 
-The [check rules](https://2e.aonprd.com/Rules.aspx?ID=2278) apply natural faces first. Wayfinder checks the resulting roll against each applicable feature. The percentages below apply to basic saves. Other effects use their listed outcome, including custom damage scaling for supported spells.
+The [check rules](https://2e.aonprd.com/Rules.aspx?ID=2278) apply natural faces first. Tallycloak checks the resulting roll against each applicable feature. The percentages below apply to basic saves. Other effects use their listed outcome, including custom damage scaling for supported spells.
 
 | Rolled degree | Ordinary basic save | Success upgrade | Greater benefit |
 | --- | --- | --- | --- |

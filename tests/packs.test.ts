@@ -9,7 +9,7 @@ import {
 import { act } from "../packages/domain/engine.ts";
 import { spellChoices } from "../packages/domain/spells.ts";
 import { stockByName } from "../packages/content/gear.ts";
-process.env.WAYFINDER_DB = ":memory:";
+process.env.TALLYCLOAK_DB = ":memory:";
 const { api } = await import("../apps/api/server.ts");
 const data = {
   format: "wayfinder-1",

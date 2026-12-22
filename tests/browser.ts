@@ -61,12 +61,13 @@ export const test = base.extend({
       (x) => x.url.endsWith("/main.js") && x.source,
     );
     const source = scripts[0]?.source;
-    if (!source) throw Error("Chromium returned no Wayfinder script coverage.");
+    if (!source)
+      throw Error("Chromium returned no Tallycloak script coverage.");
     const bundle = createHash("sha256").update(source).digest("hex");
     const executed: number[][] = [];
     for (const script of scripts) {
       if (script.source !== source)
-        throw Error("Wayfinder bundle changed during the workflow.");
+        throw Error("Tallycloak bundle changed during the workflow.");
       // V8 ranges nest. The innermost counter determines whether code ran.
       const hits = new Uint8Array(source.length);
       const ranges = script.functions.flatMap((f) => f.ranges);

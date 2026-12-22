@@ -421,7 +421,7 @@ function App() {
         <div className="container top">
           <button className="brand" onClick={() => go("Overview")}>
             <Icon name="logo" size={34} />
-            Wayfinder
+            Tallycloak
           </button>
           <nav aria-label="Main">
             {pages.map((p) => (

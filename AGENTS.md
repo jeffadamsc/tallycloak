@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-Wayfinder is a local Pathfinder 2e player character builder and state tracker. Keep this guide current as the project changes.
+Tallycloak is a local Pathfinder 2e player character builder and state tracker. Keep this guide current as the project changes.
 
 ## Project Structure
 

@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import type { View, Preview } from "../packages/storage/store.ts";
-process.env.WAYFINDER_DB = ":memory:";
+process.env.TALLYCLOAK_DB = ":memory:";
 process.env.PORT = "4183";
 const { server, ensureStarter } = await import("../apps/api/server.ts");
 const host = "127.0.0.1:4183";
@@ -205,7 +205,7 @@ test("Static routes serve only the app assets, cache images and deny unlisted pa
     await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const dir = mkdtempSync(join(tmpdir(), "wayfinder-static-"));
+  const dir = mkdtempSync(join(tmpdir(), "tallycloak-static-"));
   const old = process.cwd();
   t.after(() => {
     process.chdir(old);
@@ -321,15 +321,15 @@ test("Startup binds only loopback and the opt-in opener receives the local URL a
   assert.deepEqual(launched, [["/usr/bin/open", "http://127.0.0.1:4183/"]]);
   assert.equal(messages.length, 2);
   assert.match(messages[1], /http:\/\/127\.0\.0\.1:4183\//);
-  const initial = process.env.WAYFINDER_OPEN;
+  const initial = process.env.TALLYCLOAK_OPEN;
   try {
-    process.env.WAYFINDER_OPEN = "1";
+    process.env.TALLYCLOAK_OPEN = "1";
     startServer(undefined, launch);
     callbacks[2]();
     assert.equal(launched.length, process.platform === "darwin" ? 2 : 1);
   } finally {
-    if (initial === undefined) delete process.env.WAYFINDER_OPEN;
-    else process.env.WAYFINDER_OPEN = initial;
+    if (initial === undefined) delete process.env.TALLYCLOAK_OPEN;
+    else process.env.TALLYCLOAK_OPEN = initial;
   }
 });
 
@@ -382,47 +382,59 @@ test("A request stream failing without an Error returns a generic message and le
   assert.deepEqual(await request("roster"), before);
 });
 
-test(
-  "Direct startup initializes a new default roster in the launch directory",
-  { timeout: 30000 },
-  async (t) => {
-    const { spawn } = await import("node:child_process");
-    const { mkdtempSync, rmSync, statSync } = await import("node:fs");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
-    const { fileURLToPath } = await import("node:url");
-    const dir = mkdtempSync(join(tmpdir(), "wayfinder-boot-"));
-    const worker = spawn(
-      process.execPath,
-      [fileURLToPath(new URL("../apps/api/server.ts", import.meta.url))],
-      {
-        cwd: dir,
-        env: {
-          ...process.env,
-          PORT: "0",
-          WAYFINDER_OPEN: "0",
-          WAYFINDER_DB: "",
-          WAYFINDER_MODEL: "",
+for (const legacy of [false, true])
+  test(
+    legacy
+      ? "Direct startup reuses the original Wayfinder roster without creating a second database"
+      : "Direct startup initializes a new default roster in the launch directory",
+    { timeout: 30000 },
+    async (t) => {
+      const { spawn } = await import("node:child_process");
+      const { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } =
+        await import("node:fs");
+      const { tmpdir } = await import("node:os");
+      const { join } = await import("node:path");
+      const { fileURLToPath } = await import("node:url");
+      const dir = mkdtempSync(join(tmpdir(), "tallycloak-boot-"));
+      const previous = join(dir, ".data", "wayfinder.sqlite");
+      const current = join(dir, ".data", "tallycloak.sqlite");
+      if (legacy) {
+        const { DatabaseSync } = await import("node:sqlite");
+        mkdirSync(join(dir, ".data"));
+        new DatabaseSync(previous).close();
+      }
+      const worker = spawn(
+        process.execPath,
+        [fileURLToPath(new URL("../apps/api/server.ts", import.meta.url))],
+        {
+          cwd: dir,
+          env: {
+            ...process.env,
+            PORT: "0",
+            TALLYCLOAK_OPEN: "0",
+            TALLYCLOAK_DB: "",
+            TALLYCLOAK_MODEL: "",
+          },
+          stdio: ["ignore", "pipe", "pipe"],
         },
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
-    const closed = once(worker, "close");
-    t.after(async () => {
-      if (worker.exitCode === null && !worker.signalCode) worker.kill();
-      await closed;
-      rmSync(dir, { force: true, recursive: true });
-    });
-    let errors = "";
-    worker.stderr.on("data", (s) => (errors += s));
-    const banner = await Promise.race([
-      once(worker.stdout, "data").then(([line]) => String(line)),
-      closed.then(() => errors),
-    ]);
-    assert.match(banner, /Wayfinder running at http:\/\/127\.0\.0\.1:/);
-    assert.ok(statSync(join(dir, ".data", "wayfinder.sqlite")).size > 0);
-  },
-);
+      );
+      const closed = once(worker, "close");
+      t.after(async () => {
+        if (worker.exitCode === null && !worker.signalCode) worker.kill();
+        await closed;
+        rmSync(dir, { force: true, recursive: true });
+      });
+      let errors = "";
+      worker.stderr.on("data", (s) => (errors += s));
+      const banner = await Promise.race([
+        once(worker.stdout, "data").then(([line]) => String(line)),
+        closed.then(() => errors),
+      ]);
+      assert.match(banner, /Tallycloak running at http:\/\/127\.0\.0\.1:/);
+      assert.ok(statSync(legacy ? previous : current).size > 0);
+      assert.equal(existsSync(legacy ? current : previous), false);
+    },
+  );
 
 test("A Disarm preview preserves the item through confirmation, backup and Undo", async () => {
   const {

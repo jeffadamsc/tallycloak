@@ -4,7 +4,8 @@ export default defineConfig({
   testMatch: "**/*.e2e.ts",
   workers: 1,
   use: {
-    channel: process.env.WAYFINDER_TEST_BROWSER,
+    channel:
+      process.env.TALLYCLOAK_TEST_BROWSER ?? process.env.WAYFINDER_TEST_BROWSER,
     baseURL: "http://127.0.0.1:4182",
     trace: "retain-on-failure",
   },
@@ -22,7 +23,7 @@ export default defineConfig({
   webServer: {
     command: `"${process.execPath}" apps/api/server.ts`,
     url: "http://127.0.0.1:4182/",
-    env: { PORT: "4182", WAYFINDER_DB: ":memory:", WAYFINDER_MODEL: "" },
+    env: { PORT: "4182", TALLYCLOAK_DB: ":memory:", TALLYCLOAK_MODEL: "" },
     reuseExistingServer: false,
   },
 });

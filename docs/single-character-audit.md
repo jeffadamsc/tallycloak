@@ -73,7 +73,7 @@ The [movement and checks review](verification-movement.md) covers split exposure
 
 ### What stays at the table
 
-A GM can supply a ruling, degree, DC, exposure, distance or target eligibility while Wayfinder applies the cost and result to the current character. Leave secret information, adjudication, enemy decisions, world and NPC state, shared initiative, map geometry, party totals and synchronization between rosters outside this work. A manual control alone is not evidence of a defect.
+A GM can supply a ruling, degree, DC, exposure, distance or target eligibility while Tallycloak applies the cost and result to the current character. Leave secret information, adjudication, enemy decisions, world and NPC state, shared initiative, map geometry, party totals and synchronization between rosters outside this work. A manual control alone is not evidence of a defect.
 
 ## Class table cross-check
 

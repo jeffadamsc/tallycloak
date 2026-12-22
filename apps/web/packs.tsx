@@ -124,7 +124,7 @@ export function Packs() {
   ) : (
     <>
       <p>
-        Add original or authorized data in Wayfinder JSON format. Store packs
+        Add original or authorized data in Tallycloak JSON format. Store packs
         locally and back them up separately from character saves.
       </p>
       {active.map((p) => (

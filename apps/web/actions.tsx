@@ -319,8 +319,8 @@ export function Assistant() {
       <>
         <b>Local assistant disabled</b>
         <p>
-          Configure WAYFINDER_MODEL with a tool-capable Ollama model and restart
-          Wayfinder. All sheet controls work offline.
+          Configure TALLYCLOAK_MODEL with a tool-capable Ollama model and
+          restart Tallycloak. All sheet controls work offline.
         </p>
         <button onClick={() => go("Reference")}>Browse references</button>
       </>

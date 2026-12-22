@@ -8,6 +8,8 @@ test("play, import, change characters, undo, reload, restore", async ({
   const hp = page.getByRole("meter");
   const name = "Test " + info.project.name;
   await page.goto("/");
+  await expect(page).toHaveTitle("Tallycloak · PF2e Companion");
+  await expect(button("Tallycloak")).toBeVisible();
   await expect(hp).toBeVisible();
   await expect(page.locator("body")).toHaveJSProperty(
     "scrollWidth",
@@ -78,6 +80,7 @@ test("play, import, change characters, undo, reload, restore", async ({
   const waiting = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download character backup" }).click();
   const backup = await waiting;
+  expect(backup.suggestedFilename()).toMatch(/^tallycloak-.*\.json$/);
   await button("Restore backup as a copy").click();
   await dialog.locator("[type=file]").setInputFiles(await backup.path());
   await button("Review backup").click();

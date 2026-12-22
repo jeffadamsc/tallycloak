@@ -11,16 +11,24 @@ test("use local Chromium unless macOS has no launchd session", () => {
     "native",
   );
   assert.equal(
-    browserRuntime("darwin", false, { WAYFINDER_E2E_RUNTIME: "native" }),
-    "native",
-  );
-  assert.equal(
     browserRuntime("linux", true, { WAYFINDER_E2E_RUNTIME: "docker" }),
     "docker",
   );
+  assert.equal(
+    browserRuntime("darwin", false, { TALLYCLOAK_TEST_BROWSER: "chrome" }),
+    "native",
+  );
+  assert.equal(
+    browserRuntime("darwin", false, { TALLYCLOAK_E2E_RUNTIME: "native" }),
+    "native",
+  );
+  assert.equal(
+    browserRuntime("linux", true, { TALLYCLOAK_E2E_RUNTIME: "docker" }),
+    "docker",
+  );
   assert.throws(
-    () => browserRuntime("darwin", true, { WAYFINDER_E2E_RUNTIME: "other" }),
-    /WAYFINDER_E2E_RUNTIME/,
+    () => browserRuntime("darwin", true, { TALLYCLOAK_E2E_RUNTIME: "other" }),
+    /TALLYCLOAK_E2E_RUNTIME/,
   );
 });
 test("the fallback never sends test inputs to a remote Docker host", () => {

@@ -4,7 +4,7 @@ import { assemble } from "../../packages/domain/planner.ts";
 import { creation, levels } from "../../packages/domain/progression.ts";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { readFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { packStore } from "../../packages/storage/packs.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -17,11 +17,19 @@ import {
 import { batch } from "../../packages/domain/model.ts";
 import { rangerSample } from "../../packages/test-fixtures/ranger.ts";
 import { PlayerCatalog } from "../../packages/storage/reference.ts";
-import { ask, ollama } from "../../packages/ai/assistant.ts";
+import { ask, assistantModel, ollama } from "../../packages/ai/assistant.ts";
 const port = Number(process.env.PORT ?? 4173);
 const host = "127.0.0.1:" + port;
 mkdirSync(".data", { recursive: true, mode: 0o700 });
-const store = new Store(process.env.WAYFINDER_DB || ".data/wayfinder.sqlite");
+// Open an existing roster in place, including SQLite's journal and sidecars.
+const database = process.env.TALLYCLOAK_DB ?? process.env.WAYFINDER_DB;
+const store = new Store(
+  database ||
+    (existsSync(".data/wayfinder.sqlite") &&
+    !existsSync(".data/tallycloak.sqlite")
+      ? ".data/wayfinder.sqlite"
+      : ".data/tallycloak.sqlite"),
+);
 const catalog = new PlayerCatalog(store.db);
 const packRequest = packStore(store, catalog);
 export function ensureStarter(store: Store) {
@@ -58,7 +66,7 @@ export async function api(
     case "roster":
       return {
         roster: store.roster(),
-        model: process.env.WAYFINDER_MODEL || null,
+        model: assistantModel(),
       };
     case "view":
       return store.view(id.parse(params.get("id")));
@@ -151,7 +159,7 @@ export async function api(
     }
     case "assistant": {
       const a = active.parse(b);
-      if (!process.env.WAYFINDER_MODEL || b.consent !== true)
+      if (!assistantModel() || b.consent !== true)
         throw new Error("Enable the local assistant first");
       return ask(
         store,
@@ -233,7 +241,7 @@ export const server = createServer(async (req, res) => {
     if (endpoint === "backup")
       res.setHeader(
         "Content-Disposition",
-        'attachment; filename="wayfinder-' +
+        'attachment; filename="tallycloak-' +
           url.searchParams.get("id") +
           '.json"',
       );
@@ -255,8 +263,8 @@ export const server = createServer(async (req, res) => {
   }
 });
 export function startServer(
-  openOnStart = process.env.WAYFINDER_OPEN === "1" &&
-    process.platform === "darwin",
+  openOnStart = (process.env.TALLYCLOAK_OPEN ?? process.env.WAYFINDER_OPEN) ===
+    "1" && process.platform === "darwin",
   launch: (
     command: string,
     args: string[],
@@ -265,7 +273,7 @@ export function startServer(
 ) {
   return server.listen(port, "127.0.0.1", () => {
     const url = "http://" + host + "/";
-    console.log("Wayfinder running at " + url + " · Press Control-C to stop");
+    console.log("Tallycloak running at " + url + " · Press Control-C to stop");
     if (openOnStart) launch("/usr/bin/open", [url], { stdio: "ignore" });
   });
 }

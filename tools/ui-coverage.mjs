@@ -56,6 +56,8 @@ for (let i = 0; i < code.length; i++, col++) {
 }
 let total = 0,
   covered = 0;
+const showMissing =
+  process.env.TALLYCLOAK_MISSING ?? process.env.WAYFINDER_MISSING;
 for (const [file, lines] of [...byFile].sort()) {
   const count = [...lines.values()].filter(Boolean).length;
   total += lines.size;
@@ -65,10 +67,7 @@ for (const [file, lines] of [...byFile].sort()) {
     count + "/" + lines.size,
     ((100 * count) / lines.size).toFixed(2) + "%",
   );
-  if (
-    process.env.WAYFINDER_MISSING === file ||
-    process.env.WAYFINDER_MISSING === "all"
-  ) {
+  if (showMissing === file || showMissing === "all") {
     const missing = [...lines]
       .filter(([, hit]) => !hit)
       .map(([line]) => line + 1)

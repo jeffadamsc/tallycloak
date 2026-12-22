@@ -1,5 +1,5 @@
 {
-  "name": "@wayfinder/storage",
+  "name": "@tallycloak/storage",
   "private": true,
   "type": "module"
 }

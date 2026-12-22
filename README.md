@@ -1,10 +1,10 @@
-# Wayfinder
+# Tallycloak
 
 A local Pathfinder 2e character builder and state tracker for one player with any number of independently saved characters. Switch characters from the portrait or **Characters** menu. Each has its own session log, game clock, conditions, resources, inventory, spells, familiar and undo history.
 
 ## Start on this Mac
 
-Double-click **Start Wayfinder.command**. Leave its Terminal window open during play. Press Control-C there to stop. The launcher selects Homebrew Node 24 when installed, builds the interface and opens [Wayfinder](http://127.0.0.1:4173/).
+Double-click **Start Tallycloak.command**. Leave its Terminal window open during play. Press Control-C there to stop. The launcher selects Homebrew Node 24 when installed, builds the interface and opens [Tallycloak](http://127.0.0.1:4173/).
 
 For a fresh checkout, use Node 24.12+ and npm. On this Mac, `export PATH="/opt/homebrew/opt/node@24/bin:$PATH"` selects the installed LTS version.
 
@@ -14,6 +14,12 @@ npm start
 ```
 
 Open http://127.0.0.1:4173/ using that exact address. Override the port with `PORT=4180 npm start`. The server accepts only loopback requests with the expected host. Anyone using that local account can access every save. Keep the service private. Do not forward the port.
+
+### Upgrading from Wayfinder
+
+Use **Start Tallycloak.command** in your existing checkout. Tallycloak opens `.data/wayfinder.sqlite` in place if there is no `.data/tallycloak.sqlite`. If you have both, set `TALLYCLOAK_DB` to choose a database. Existing character backups and content packs still work. The app remembers the active character when you use the same browser and local address.
+
+Existing `WAYFINDER_*` settings still work. A matching `TALLYCLOAK_*` setting takes precedence, including when you set it to an empty string. To update an older SSH checkout, run `git remote set-url origin git@github.com:jeffadamsc/tallycloak.git`.
 
 ## First session
 
@@ -59,7 +65,7 @@ See the [player rules audit](docs/player-rules-audit.md) for rule sources, test 
 
 In **Overview → Actions**, choose how to track combat for the active character. You can also leave both options off.
 
-- **Track rounds** starts round 1. Count your own actions and reactions. Wayfinder shows how many actions you started with and still applies condition restrictions and multiple attack penalties to recorded actions.
+- **Track rounds** starts round 1. Count your own actions and reactions. Tallycloak shows how many actions you started with and still applies condition restrictions and multiple attack penalties to recorded actions.
 - **Start encounter** also counts your remaining actions and reactions and enforces their costs.
 
 Check **Before round** for effects due soon. For example, Frightened 2 normally falls to 1, a one-round effect expires and Prone stays until removed. **Conditions & effects** shows remaining durations and lets you edit each source.
@@ -126,11 +132,11 @@ An updated export can create a separate save or update the active non-sample cha
 
 **Settings → Download character backup** includes one save’s private import and complete event stream. Export local content separately in **Content packs**. **Restore backup** validates the file and creates a new copy. Keep backups private. If your save is very large, back up the database instead. The restore request limit is 64 MiB including JSON encoding.
 
-To back up the whole roster, stop the server and copy the entire `.data/` directory, including SQLite sidecar files. To recover, stop the server, move the current directory aside and copy the saved directory back. The default database is `.data/wayfinder.sqlite`. Set `WAYFINDER_DB` to use another local database.
+To back up the whole roster, stop the server and copy the entire `.data/` directory, including SQLite sidecar files. To recover, stop the server, move the current directory aside and copy the saved directory back. The default database is `.data/tallycloak.sqlite`. Set `TALLYCLOAK_DB` to use another local database.
 
 ## Optional assistant
 
-The sheet and local reference search work offline. Source links require a connection. No account or model is required. For local natural-language proposals, run Ollama on 127.0.0.1 port 11434 with an installed tool-capable local model. Start Wayfinder with `WAYFINDER_MODEL=your-installed-model npm start`. Omit this variable to disable the adapter.
+The sheet and local reference search work offline. Source links require a connection. No account or model is required. For local natural-language proposals, run Ollama on 127.0.0.1 port 11434 with an installed tool-capable local model. Start Tallycloak with `TALLYCLOAK_MODEL=your-installed-model npm start`. Omit this variable to disable the adapter.
 
 **Send to model** sends the prompt, active character’s confirmed stats, HP, game time, mode, effects, resources and spells to that endpoint. Use a locally running model you trust. The adapter accepts a single structured routing call. It supports summaries, reference lookup and proposed HP, condition, pool, time, refocus and cast actions. Every mutation requires review. A model response never commits a change. Unsupported requests may need direct controls.
 
@@ -167,11 +173,11 @@ docker pull "mcr.microsoft.com/playwright:v$(node -p "require('playwright/packag
 npm run e2e
 ```
 
-The container has no external network or live character database access. It writes screenshots and failure traces to `test-results/docker/results/`. Set `WAYFINDER_E2E_RUNTIME=native` or `WAYFINDER_E2E_RUNTIME=docker` to select a runtime. Selecting a browser channel with `WAYFINDER_TEST_BROWSER` defaults to native execution.
+The container has no external network or live character database access. It writes screenshots and failure traces to `test-results/docker/results/`. Set `TALLYCLOAK_E2E_RUNTIME=native` or `TALLYCLOAK_E2E_RUNTIME=docker` to select a runtime. Selecting a browser channel with `TALLYCLOAK_TEST_BROWSER` defaults to native execution.
 
 The [catalog workflows](tests/catalog.e2e.ts) exercise the timing filters, condition-specific fields and incoming defenses for every local entry in those groups. They check what the interface displays for each choice. The play, spell, feat, downtime and environment workflows test outcomes, persistence and undo.
 
-Run `npm run e2e:coverage -- test-results/docker/results` to read only Docker reports. The default report folder is `test-results`. Rebuild and rerun the full browser suite if the bundle changes. Use `reload(page)` from `tests/browser.ts` in workflows that refresh a sheet. It saves Chromium’s counters before the old document is discarded and merges them with the counters for the new page. The report rejects mismatched bundle hashes and exits unsuccessfully if a declared page or panel was missed. It includes a per-file count of lines reached in the production web bundle based on Chromium execution ranges and the local source map. Each line counts once when any mapped code ran. Use `WAYFINDER_MISSING=rest.tsx npm run e2e:coverage` to list uncovered mappings for a particular component. Use `WAYFINDER_MISSING=all npm run e2e:coverage -- test-results/docker/results` for a line-by-line report across all components in the Docker run. A visited screen or executed line can still contain untested behavior.
+Run `npm run e2e:coverage -- test-results/docker/results` to read only Docker reports. The default report folder is `test-results`. Rebuild and rerun the full browser suite if the bundle changes. Use `reload(page)` from `tests/browser.ts` in workflows that refresh a sheet. It saves Chromium’s counters before the old document is discarded and merges them with the counters for the new page. The report rejects mismatched bundle hashes and exits unsuccessfully if a declared page or panel was missed. It includes a per-file count of lines reached in the production web bundle based on Chromium execution ranges and the local source map. Each line counts once when any mapped code ran. Use `TALLYCLOAK_MISSING=rest.tsx npm run e2e:coverage` to list uncovered mappings for a particular component. Use `TALLYCLOAK_MISSING=all npm run e2e:coverage -- test-results/docker/results` for a line-by-line report across all components in the Docker run. A visited screen or executed line can still contain untested behavior.
 
 ### DOM tests
 

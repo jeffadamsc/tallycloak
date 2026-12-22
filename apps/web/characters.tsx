@@ -341,7 +341,7 @@ export function Importer({ name }: { name: Panel }) {
           </>
         ) : null}
         <label>
-          {restore ? "Wayfinder backup" : "Pathbuilder JSON file"}
+          {restore ? "Tallycloak backup" : "Pathbuilder JSON file"}
           <input
             type="file"
             accept=".json,application/json"

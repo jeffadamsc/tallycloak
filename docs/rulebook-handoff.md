@@ -106,7 +106,7 @@ npm run test:coverage
 npm run coverage
 npm run test:ui
 npm run e2e
-WAYFINDER_MISSING=all npm run e2e:coverage
+TALLYCLOAK_MISSING=all npm run e2e:coverage
 ```
 
 ## When to close a gap

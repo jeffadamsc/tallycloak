@@ -7,12 +7,12 @@ export function browserRuntime(
   hasSession: boolean,
   env: NodeJS.ProcessEnv,
 ) {
-  const override = env.WAYFINDER_E2E_RUNTIME;
+  const override = env.TALLYCLOAK_E2E_RUNTIME ?? env.WAYFINDER_E2E_RUNTIME;
   if (override === "docker" || override === "native") return override;
   if (override)
-    throw new Error("Use native or docker for WAYFINDER_E2E_RUNTIME.");
-  if (platform === "darwin" && !hasSession && !env.WAYFINDER_TEST_BROWSER)
-    return "docker";
+    throw new Error("Use native or docker for TALLYCLOAK_E2E_RUNTIME.");
+  const channel = env.TALLYCLOAK_TEST_BROWSER ?? env.WAYFINDER_TEST_BROWSER;
+  if (platform === "darwin" && !hasSession && !channel) return "docker";
   return "native";
 }
 
@@ -54,7 +54,7 @@ function dockerTest(args: string[]) {
       "Start local Docker and install the matching browser image with docker pull " +
         image,
     );
-  const root = "/tmp/wayfinder";
+  const root = "/tmp/tallycloak";
   // Keep the live roster and host credentials outside the test container.
   const inputs = [
     "package.json",

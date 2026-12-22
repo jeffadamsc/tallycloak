@@ -36,8 +36,11 @@ const tool = z
   .strict();
 export type Answer = { text: string; refs: Note[]; plan?: Preview };
 export type Provider = (message: string, view: View) => Promise<unknown>;
+export function assistantModel(env = process.env) {
+  return (env.TALLYCLOAK_MODEL ?? env.WAYFINDER_MODEL) || null;
+}
 export const ollama: Provider = async (message, v) => {
-  const model = process.env.WAYFINDER_MODEL;
+  const model = assistantModel();
   if (!model)
     throw new Error("Assistant disabled. Configure a local Ollama model.");
   const { build, hp, temp, effects, pools, spells, time, mode } = v.state;

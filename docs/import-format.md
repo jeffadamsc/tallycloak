@@ -24,7 +24,7 @@ The original file is retained for a new import. Unmapped top-level fields appear
 
 Open **Import JSON → Review import → Check against**. The comparison shows differences first. Expand matching values to inspect the remaining comparable fields. It compares base defenses before temporary conditions, six available attribute modifiers with partial boosts, reported skill ranks, feat levels, coin counts, item quantities, spells, focus and combined daily slots by rank. An asterisk marks estimates. Missing data and entries present only on the local character are omitted.
 
-To check the same fields from the command line, use `npm run compare -- wayfinder-backup.json pathbuilder.json`. It validates the backup and compares its final snapshot with the export. The command prints mismatches, warnings and unknown key counts. Differences produce a nonzero exit status. A match covers only the adapter’s fields. Keep these private files outside the repository.
+To check the same fields from the command line, use `npm run compare -- tallycloak-backup.json pathbuilder.json`. It validates the backup and compares its final snapshot with the export. The command prints mismatches, warnings and unknown key counts. Differences produce a nonzero exit status. A match covers only the adapter’s fields. Keep these private files outside the repository.
 
 ## Update a baseline
 

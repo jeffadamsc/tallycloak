@@ -158,7 +158,7 @@ The tests check several interactions that can change a character’s next decisi
 
 The [incoming catalog](../tests/catalog.e2e.ts) and [action library](../tests/library.e2e.ts) workflows check discovery, controls, costs, and resource labels for shared actions, conditions, feats, carried stock and spell presets. Their fixtures deliberately grant large sets of options to inspect how the UI handles them. Individual legal builds, actual target outcomes and every combination of effects require separate evidence.
 
-The browser runs left 1,753 mapped UI lines unreached. These include the build planner (264), action resolution (337) and Strikes (170). Run `WAYFINDER_MISSING=all npm run e2e:coverage` for the per-component line list. A fully reached component can still have untested behaviors. The live local model, other browsers, physical phones and desktop launchers are outside this run. The suite uses isolated data. Local provider tests use simulated responses.
+The browser runs left 1,753 mapped UI lines unreached. These include the build planner (264), action resolution (337) and Strikes (170). Run `TALLYCLOAK_MISSING=all npm run e2e:coverage` for the per-component line list. A fully reached component can still have untested behaviors. The live local model, other browsers, physical phones and desktop launchers are outside this run. The suite uses isolated data. Local provider tests use simulated responses.
 
 ## Reproducible checks
 

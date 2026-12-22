@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ask, ollama } from "../packages/ai/assistant.ts";
+import { ask, assistantModel, ollama } from "../packages/ai/assistant.ts";
 import { Store } from "../packages/storage/store.ts";
 import { Catalog } from "../packages/content/catalog.ts";
 import { sample } from "../packages/test-fixtures/sample.ts";
@@ -71,17 +71,25 @@ test("scoped model preview, atomic validation, injection, citations and stale re
   assert.throws(() => db.execute(stale.id));
   db.close();
 });
+test("Tallycloak model configuration overrides the previous name, even when disabled", () => {
+  const legacy = { WAYFINDER_MODEL: "previous" };
+  assert.equal(assistantModel(legacy), "previous");
+  assert.equal(assistantModel({ ...legacy, TALLYCLOAK_MODEL: "" }), null);
+  assert.equal(assistantModel({ ...legacy, TALLYCLOAK_MODEL: "new" }), "new");
+});
+
 test("no model configuration disables provider calls", async () => {
   const db = new Store(":memory:");
-  const old = process.env.WAYFINDER_MODEL;
-  delete process.env.WAYFINDER_MODEL;
+  const old = process.env.TALLYCLOAK_MODEL;
+  process.env.TALLYCLOAK_MODEL = "";
   try {
     await assert.rejects(
       ollama("Read my sheet", db.create(sample, "")),
       /disabled/,
     );
   } finally {
-    if (old) process.env.WAYFINDER_MODEL = old;
+    if (old === undefined) delete process.env.TALLYCLOAK_MODEL;
+    else process.env.TALLYCLOAK_MODEL = old;
     db.close();
   }
 });
@@ -89,12 +97,12 @@ test("no model configuration disables provider calls", async () => {
 test("Local provider validates the tool response and sends only the active sheet projection", async (t) => {
   const db = new Store(":memory:");
   const v = db.create({ ...sample, notes: "PRIVATE SESSION NOTES" }, "");
-  const original = process.env.WAYFINDER_MODEL;
-  process.env.WAYFINDER_MODEL = "test-model";
+  const original = process.env.TALLYCLOAK_MODEL;
+  process.env.TALLYCLOAK_MODEL = "test-model";
   t.after(() => {
     db.close();
-    if (original === undefined) delete process.env.WAYFINDER_MODEL;
-    else process.env.WAYFINDER_MODEL = original;
+    if (original === undefined) delete process.env.TALLYCLOAK_MODEL;
+    else process.env.TALLYCLOAK_MODEL = original;
   });
   let response = new Response("", { status: 503 });
   t.mock.method(

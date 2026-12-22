@@ -5,8 +5,8 @@ const { JSDOM } = createRequire(import.meta.url)("jsdom");
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
-process.env.WAYFINDER_DB = ":memory:";
-process.env.WAYFINDER_MODEL = "";
+process.env.TALLYCLOAK_DB = ":memory:";
+process.env.TALLYCLOAK_MODEL = "";
 async function mount() {
   // Each import initializes a separate database and sample roster.
   const source = pathToFileURL(process.cwd() + "/apps/api/server.ts");
@@ -280,6 +280,8 @@ test("Build a fighter, shop, upgrade, sell and spend XP", async (t) => {
 test("Damage, import, recovery, spell activity and comparison", async (t) => {
   const { d, w, click, scope, hp, fill, select, tick } = await mount();
   t.after(() => w.close());
+  const originalId = w.localStorage.getItem("wayfinder-active");
+  assert.ok(originalId);
   await click("Damage");
   fill("[name=amount]", 5);
   await tick();
@@ -398,8 +400,12 @@ test("Damage, import, recovery, spell activity and comparison", async (t) => {
   const sample = [...d.querySelectorAll("dialog .choice")].find((el) =>
     el.textContent.includes("Mira Ashfall"),
   );
+  assert.notEqual(w.localStorage.getItem("wayfinder-active"), originalId);
   sample.click();
-  await tick();
+  // The character switch saves the active ID before React renders Overview.
+  for (let n = 0; n < 100 && !d.querySelector("[role=meter]"); n++)
+    await tick();
+  assert.equal(w.localStorage.getItem("wayfinder-active"), originalId);
   assert.equal(hp(), 66);
   await click("Switch character");
   await click("New character");

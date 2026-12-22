@@ -1,4 +1,4 @@
-name: Check Wayfinder
+name: Check Tallycloak
 on: [push, pull_request]
 permissions:
   contents: read

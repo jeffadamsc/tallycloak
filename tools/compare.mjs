@@ -5,7 +5,7 @@ import { compareBuild } from "../packages/domain/compare.ts";
 const [local, exported] = process.argv.slice(2);
 if (!local || !exported)
   throw new Error(
-    "Use npm run compare -- wayfinder-backup.json pathbuilder.json",
+    "Use npm run compare -- tallycloak-backup.json pathbuilder.json",
   );
 const data = validateBackup(JSON.parse(readFileSync(local, "utf8")));
 const report = readBuild(readFileSync(exported, "utf8"));

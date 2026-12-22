@@ -10,7 +10,12 @@ import { act } from "../packages/domain/engine.ts";
 import { spellChoices } from "../packages/domain/spells.ts";
 import { stockByName } from "../packages/content/gear.ts";
 process.env.TALLYCLOAK_DB = ":memory:";
-const { api } = await import("../apps/api/server.ts");
+const { api: dispatch } = await import("../apps/api/server.ts");
+const api = dispatch.bind(null, {
+  id: "tester",
+  name: "Tester",
+  managePacks: true,
+});
 const data = {
   format: "wayfinder-1",
   title: "Practice",

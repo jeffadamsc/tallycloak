@@ -8,6 +8,13 @@ process.env.TALLYCLOAK_DB = ":memory:";
 process.env.PORT = "4183";
 const { server, ensureStarter } = await import("../apps/api/server.ts");
 const host = "127.0.0.1:4183";
+const { client } = await import("./http-fixture.ts");
+const player = client(server, host);
+await player.send("register", {
+  username: "TestUser",
+  password: "testing a local roster",
+});
+const cookie = player.cookie;
 function request<T>(
   path: string,
   data?: object | string,
@@ -27,7 +34,7 @@ function request<T>(
       {
         url: "/v1/" + path,
         method: data ? "POST" : "GET",
-        headers: { origin, host, "content-type": "application/json" },
+        headers: { cookie, origin, host, "content-type": "application/json" },
       },
     );
     const response = {
@@ -360,6 +367,7 @@ test("A request stream failing without an Error returns a generic message and le
       url: "/v1/create",
       method: "POST",
       headers: {
+        cookie,
         host,
         origin: "http://" + host,
         "content-type": "application/json",

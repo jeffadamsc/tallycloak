@@ -18,20 +18,31 @@ import { batch } from "../../packages/domain/model.ts";
 import { rangerSample } from "../../packages/test-fixtures/ranger.ts";
 import { PlayerCatalog } from "../../packages/storage/reference.ts";
 import { ask, assistantModel, ollama } from "../../packages/ai/assistant.ts";
+import {
+  Accounts,
+  AccountError,
+  cookieValue,
+  type Player,
+  type Session,
+} from "./accounts.ts";
 const port = Number(process.env.PORT ?? 4173);
 const host = "127.0.0.1:" + port;
 mkdirSync(".data", { recursive: true, mode: 0o700 });
 // Open an existing roster in place, including SQLite's journal and sidecars.
 const database = process.env.TALLYCLOAK_DB ?? process.env.WAYFINDER_DB;
-const store = new Store(
+const root = new Store(
   database ||
     (existsSync(".data/wayfinder.sqlite") &&
     !existsSync(".data/tallycloak.sqlite")
       ? ".data/wayfinder.sqlite"
       : ".data/tallycloak.sqlite"),
 );
-const catalog = new PlayerCatalog(store.db);
-const packRequest = packStore(store, catalog);
+const accounts = new Accounts(root);
+const catalog = new PlayerCatalog(root.db);
+const packRequest = packStore(root, catalog);
+function session(user: Player | null): Session {
+  return { user, google: false, claimable: !!user && !!accounts.claimCode };
+}
 export function ensureStarter(store: Store) {
   const saves = store.roster();
   if (
@@ -43,27 +54,38 @@ export function ensureStarter(store: Store) {
     store.create(rangerSample(), "", "starter-ranger-2");
   }
 }
-ensureStarter(store);
 const id = z.string().uuid(),
   revision = z.number().int().positive();
 const active = z.object({ actor: id, revision });
 const imports = new Map<
   string,
-  { data: ReturnType<typeof validateBackup>; expires: number }
+  { owner: string; data: ReturnType<typeof validateBackup>; expires: number }
 >();
 export async function api(
+  user: Player,
   path: string,
   params: URLSearchParams,
   value: unknown,
 ) {
+  const store = root.forOwner(user.id);
   const b = z.record(z.unknown()).parse(value);
   switch (path) {
+    case "claim":
+      accounts.claim(user, b.code);
+      return session({ ...user, managePacks: true });
     case "packs":
+      return packRequest(path, b);
     case "review-pack":
     case "install-pack":
     case "toggle-pack":
+      if (!user.managePacks)
+        throw new AccountError(
+          403,
+          "Only the pack manager can change shared content.",
+        );
       return packRequest(path, b);
     case "roster":
+      ensureStarter(store);
       return {
         roster: store.roster(),
         model: assistantModel(),
@@ -123,7 +145,7 @@ export async function api(
       for (const [k, p] of imports)
         if (p.expires < Date.now()) imports.delete(k);
       if (imports.size >= 4) imports.delete(imports.keys().next().value!);
-      imports.set(key, { data, expires: Date.now() + 300000 });
+      imports.set(key, { owner: user.id, data, expires: Date.now() + 300000 });
       return {
         key,
         state: data.events.at(-1)!.state,
@@ -133,7 +155,12 @@ export async function api(
     case "restore": {
       const key = id.parse(b.key),
         p = imports.get(key);
-      if (!p || p.expires < Date.now() || b.confirm !== true)
+      if (
+        !p ||
+        p.owner !== user.id ||
+        p.expires < Date.now() ||
+        b.confirm !== true
+      )
         throw new Error("Review your backup again");
       return store.restore(p.data, key);
     }
@@ -146,7 +173,7 @@ export async function api(
       return store.execute(id.parse(b.key));
     }
     case "cancel":
-      store.plans.delete(id.parse(b.key));
+      store.cancel(id.parse(b.key));
       return {};
     case "reverse": {
       const a = active.parse(b);
@@ -210,9 +237,14 @@ export const server = createServer(async (req, res) => {
     return;
   }
   const endpoint = path.slice(4);
-  const get = ["roster", "view", "backup", "catalog", "packs"].includes(
-    endpoint,
-  );
+  const get = [
+    "session",
+    "roster",
+    "view",
+    "backup",
+    "catalog",
+    "packs",
+  ].includes(endpoint);
   if (
     get
       ? req.method !== "GET"
@@ -225,19 +257,41 @@ export const server = createServer(async (req, res) => {
   }
   res.setHeader("Content-Type", "application/json");
   try {
+    const token = cookieValue(req.headers.cookie, "tallycloak");
+    const auth = endpoint === "register" || endpoint === "login";
+    const user = accounts.current(token);
+    if (endpoint === "session") {
+      res.end(JSON.stringify(session(user)));
+      return;
+    }
+    if (
+      !auth &&
+      (!user ||
+        (req.headers["x-tallycloak-player"] &&
+          req.headers["x-tallycloak-player"] !== user.id))
+    )
+      throw new AccountError(401, "Sign in again.");
     const parts: Buffer[] = [];
     let size = 0;
     for await (const part of req) {
       size += part.length;
-      if (size > (endpoint === "validate" ? 64 : 4) * 1024 * 1024)
+      if (
+        size > (auth ? 4096 : (endpoint === "validate" ? 64 : 4) * 1024 * 1024)
+      )
         throw new Error("File too large");
       parts.push(part);
     }
-    const answer = await api(
-      endpoint,
-      url.searchParams,
-      get ? {} : JSON.parse(Buffer.concat(parts).toString()),
-    );
+    const body = get ? {} : JSON.parse(Buffer.concat(parts).toString());
+    if (auth || endpoint === "logout") {
+      const next = auth ? await accounts.password(endpoint, body) : undefined;
+      if (next && !accounts.claimCode) ensureStarter(root.forOwner(next.id));
+      res.setHeader("Set-Cookie", accounts.sessionCookie(token, next));
+      res.end(JSON.stringify(session(next ?? null)));
+      return;
+    }
+    if (!user || !accounts.current(token))
+      throw new AccountError(401, "Sign in again.");
+    const answer = await api(user, endpoint, url.searchParams, body);
     if (endpoint === "backup")
       res.setHeader(
         "Content-Disposition",
@@ -258,7 +312,12 @@ export const server = createServer(async (req, res) => {
           : e instanceof Error
             ? e.message
             : "Request failed";
-    res.statusCode = error.includes("changed") ? 409 : 400;
+    res.statusCode =
+      e instanceof AccountError
+        ? e.status
+        : error.includes("changed")
+          ? 409
+          : 400;
     res.end(JSON.stringify({ error }));
   }
 });
@@ -274,6 +333,8 @@ export function startServer(
   return server.listen(port, "127.0.0.1", () => {
     const url = "http://" + host + "/";
     console.log("Tallycloak running at " + url + " · Press Control-C to stop");
+    if (accounts.claimCode)
+      console.log("One-time roster claim code: " + accounts.claimCode);
     if (openOnStart) launch("/usr/bin/open", [url], { stdio: "ignore" });
   });
 }

@@ -1,0 +1,73 @@
+import type { Server } from "node:http";
+import { Readable } from "node:stream";
+
+export function client(server: Server, host: string) {
+  const origin = "http://" + host;
+  let cookie = "";
+  return {
+    get cookie() {
+      return cookie;
+    },
+    set cookie(value: string) {
+      cookie = value;
+    },
+    async send(
+      path: string,
+      data?: object,
+      extra: Record<string, string> = {},
+    ) {
+      const headers: Record<string, string> = {};
+      return new Promise<{
+        status: number;
+        headers: typeof headers;
+        body: any;
+      }>((resolve) => {
+        const req = Object.assign(
+          Readable.from(data ? [Buffer.from(JSON.stringify(data))] : []),
+          {
+            url: "/v1/" + path,
+            method: data ? "POST" : "GET",
+            headers: {
+              host,
+              origin,
+              cookie,
+              "content-type": "application/json",
+              ...extra,
+            },
+          },
+        );
+        server.emit("request", req, {
+          statusCode: 200,
+          setHeader(name: string, value: string | string[]) {
+            headers[name.toLowerCase()] = String(value);
+            if (name.toLowerCase() === "set-cookie") {
+              const jar = new Map(
+                cookie
+                  .split("; ")
+                  .filter(Boolean)
+                  .map((x) => x.split("=") as [string, string]),
+              );
+              for (const line of [value].flat()) {
+                const [key, v] = line.split(";")[0].split("=");
+                if (v) jar.set(key, v);
+                else jar.delete(key);
+              }
+              cookie = [...jar].map(([k, v]) => k + "=" + v).join("; ");
+            }
+          },
+          writeHead(status: number) {
+            this.statusCode = status;
+            return this;
+          },
+          end(message?: string) {
+            resolve({
+              status: this.statusCode,
+              headers,
+              body: message ? JSON.parse(message) : null,
+            });
+          },
+        });
+      });
+    },
+  };
+}

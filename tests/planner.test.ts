@@ -13,7 +13,12 @@ import { randomUUID } from "node:crypto";
 process.env.TALLYCLOAK_DB = ":memory:";
 
 test("the default example has a complete, editable level 1–5 build and usable inventory", async () => {
-  const { api } = await import("../apps/api/server.ts");
+  const { api: dispatch } = await import("../apps/api/server.ts");
+  const api = dispatch.bind(null, {
+    id: "tester",
+    name: "Tester",
+    managePacks: true,
+  });
   const params = new URLSearchParams();
   const roster = (await api("roster", params, {})) as {
     roster: { id: string }[];
@@ -166,7 +171,12 @@ test("reassigning boost sources with the same totals produces a reviewable chang
   assert.ok(result.changes.some((x) => x.field.includes("Ancestry boosts")));
 });
 test("starting funds, optional gear, and higher-level creation use the same preview and save", async () => {
-  const { api } = await import("../apps/api/server.ts");
+  const { api: dispatch } = await import("../apps/api/server.ts");
+  const api = dispatch.bind(null, {
+    id: "tester",
+    name: "Tester",
+    managePacks: true,
+  });
   const { recommend, propose, nextLevel } =
     await import("../packages/domain/planner.ts");
   const data = recommend({ name: "Lyn" });

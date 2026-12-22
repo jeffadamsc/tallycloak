@@ -84,7 +84,7 @@ function Modal({
               ? "wide threatdialog"
               : [
                     "Choose spells",
-                    "Advancement profile",
+                    "Review current level",
                     "Character sheet",
                     "Level up",
                   ].includes(title)
@@ -181,7 +181,7 @@ function Content({ panel }: { panel: DialogState }) {
       );
     case "Choose spells":
       return <ChooseSpells />;
-    case "Advancement profile":
+    case "Review current level":
     case "Level up":
     case "Experience":
       return <BuilderPanel name={panel.name} />;

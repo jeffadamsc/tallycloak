@@ -1,0 +1,55 @@
+.pickfield {
+  position: relative;
+}
+.pickfield .field-help {
+  position: absolute;
+  top: -4px;
+  right: 0;
+}
+.field-help {
+  display: inline-grid;
+  place-items: center;
+  width: 27px;
+  min-height: 27px;
+  padding: 0;
+  border: 0;
+  color: var(--gold);
+  background: none;
+  cursor: help;
+  font-size: 13px;
+}
+.field-help::before {
+  content: "";
+  position: absolute;
+  width: 17px;
+  height: 17px;
+  border: 1px solid #b39c77;
+  border-radius: 50%;
+}
+.build-tooltip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 110;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 20px));
+  max-height: 45dvh;
+  overflow: auto;
+  padding: 12px 15px;
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.55;
+  white-space: pre-line;
+  border: 1px solid #837255;
+  background: #222b35;
+  border-radius: 10px;
+  box-shadow: 0 8px 30px #0009;
+}
+.planmodal button[aria-disabled="true"],
+.fieldblock button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: help;
+}
+.pick-label {
+  padding-right: 28px;
+}

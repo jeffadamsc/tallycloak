@@ -922,7 +922,11 @@ test("Effects, search and wand spells", async (t) => {
   fill('[aria-label="Find Class"]', "Wiz");
   await tick();
   const match = pick.parentElement.querySelector("button");
-  assert.equal(match.textContent, "Wizard");
+  assert.equal(match.firstChild.textContent, "Wizard");
+  assert.match(
+    match.querySelector("small").textContent,
+    /Key attribute · Intelligence/,
+  );
   match.click();
   await tick();
   assert.equal(scope().querySelector('[aria-label="Class"]').value, "Wizard");

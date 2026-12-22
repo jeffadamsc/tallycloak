@@ -1,4 +1,15 @@
 import {
+  Help,
+  HintButton,
+  ancestryHelp,
+  attributeHelp,
+  backgroundHelp,
+  choiceHelp,
+  featHelp,
+  pathHelp,
+  skillHelp,
+} from "./build-help.tsx";
+import {
   apprentice,
   apprenticeCantrips,
   apprenticeBenefit,
@@ -241,6 +252,7 @@ function Pick({
   locked = [],
   group,
   disabled = false,
+  describe,
 }: {
   label: string;
   value: string;
@@ -250,6 +262,7 @@ function Pick({
   locked?: { name: string; reason: string }[];
   group?: (name: string) => string;
   disabled?: boolean;
+  describe?: (name: string) => string;
 }) {
   const groups = new Map<string, string[]>();
   if (group)
@@ -259,6 +272,13 @@ function Pick({
       groups.get(label)!.push(x);
     }
   const manual = other && !!value && !options.includes(value);
+  const detail = (name: string) => describe?.(name) ?? choiceHelp(label, name);
+  const selectedHelp = manual
+    ? "This is a custom choice. Verify its benefits and prerequisites with your GM."
+    : detail(value);
+  const reason = disabled
+    ? "This choice belongs to the original character. Start a new build to change it."
+    : undefined;
   const [write, setWrite] = useState(false);
   const [term, setTerm] = useState("");
   const search = useRef<HTMLDetailsElement>(null);
@@ -276,7 +296,7 @@ function Pick({
   return (
     <div className="pickfield">
       <label>
-        {label}
+        <span className="pick-label">{label}</span>
         <Select
           ref={control}
           aria-label={label}
@@ -293,14 +313,14 @@ function Pick({
             ? Array.from(groups).map(([name, list]) => (
                 <optgroup label={name} key={name}>
                   {list.map((o) => (
-                    <option key={o} value={o}>
+                    <option key={o} value={o} data-detail={detail(o)}>
                       {o}
                     </option>
                   ))}
                 </optgroup>
               ))
             : options.map((o) => (
-                <option key={o} value={o}>
+                <option key={o} value={o} data-detail={detail(o)}>
                   {o}
                 </option>
               ))}
@@ -316,6 +336,15 @@ function Pick({
           />
         )}
       </label>
+      {(selectedHelp || reason) && (
+        <Help
+          label={label}
+          hint={[value || label, reason, selectedHelp]
+            .filter(Boolean)
+            .join("\n")}
+        />
+      )}
+      {reason && <small>{reason}</small>}
       {!disabled && (options.length > 12 || locked.length > 0) && (
         <details
           className="findchoice"
@@ -340,6 +369,8 @@ function Pick({
               <button
                 type="button"
                 aria-pressed={x === value}
+                aria-label={x}
+                aria-description={detail(x)}
                 key={x}
                 onClick={() => {
                   setWrite(false);
@@ -351,6 +382,7 @@ function Pick({
               >
                 {x}
                 {group && <small>{group(x)}</small>}
+                {detail(x) && <small>{detail(x)}</small>}
               </button>
             ))}
             {unavailable.map((x) => (
@@ -518,6 +550,7 @@ function Picks({
             locked={locked}
             key={slot + role + ancestry}
             label={slot + " feat"}
+            describe={(x) => featHelp(x, role)}
             options={options}
             value={choices[slot] ?? ""}
             change={(x) => update({ ...choices, [slot]: x })}
@@ -558,17 +591,35 @@ function BoostGrid({ d, set }: { d: Creation; set: (d: Creation) => void }) {
           ? "Background"
           : "Free";
     return (
-      <button
+      <HintButton
         type="button"
         aria-label={label + " " + attrName[k]}
         aria-pressed={selected}
         disabled={disabled}
-        title={lock ? "Fixed by ancestry" : label + " · " + attrName[k]}
+        hint={
+          attributeHelp(k) +
+          " " +
+          (lock
+            ? "Fixed by your " +
+              d.ancestry +
+              " ancestry. Choose two free ancestry boosts below to replace fixed boosts."
+            : selected
+              ? "Select this +1 to free a " + label.toLowerCase() + " boost."
+              : disabled
+                ? needs
+                  ? "Reserve the last boost for " +
+                    b.options.map((x) => attrName[x]).join(" or ") +
+                    "."
+                  : "All " +
+                    label.toLowerCase() +
+                    " boosts are in use. Remove a highlighted +1 in this column first."
+                : "Add a +1 " + label.toLowerCase() + " boost.")
+        }
         onClick={() => patch({ [field]: toggle(d[field], k) })}
       >
         {selected ? "+1" : "–"}
         {field === "ancestryBoosts" && flaw === k ? " −1" : ""}
-      </button>
+      </HintButton>
     );
   };
   const head = (title: string, field: keyof typeof limits) => (
@@ -623,21 +674,38 @@ function BoostGrid({ d, set }: { d: Creation; set: (d: Creation) => void }) {
             <span>{attrName[k]}</span>
             {flags("ancestryBoosts", k)}
             {flags("backgroundBoosts", k)}
-            <button
+            <HintButton
+              hint={
+                attributeHelp(k) +
+                " " +
+                (d.levelZero
+                  ? "Level 0 characters have no class boost."
+                  : keys.length === 1
+                    ? "Your " +
+                      d.role +
+                      " class fixes the boost in " +
+                      attrName[keys[0]] +
+                      "."
+                    : !keys.includes(k)
+                      ? "Your class allows " +
+                        keys.map((x) => attrName[x]).join(" or ") +
+                        "."
+                      : "Choose this as your key attribute.")
+              }
               type="button"
               aria-label={"Class " + attrName[k]}
               aria-pressed={
                 !d.levelZero &&
                 (k === d.key || !!(d.dual?.boost && d.dual.key === k))
               }
-              disabled={!keys.includes(k) || keys.length === 1}
+              disabled={!!d.levelZero || !keys.includes(k) || keys.length === 1}
               onClick={() => patch({ key: k })}
             >
               {!d.levelZero &&
               (d.key === k || (d.dual?.boost && d.dual.key === k))
                 ? "+1"
                 : "–"}
-            </button>
+            </HintButton>
             {flags("freeBoosts", k)}
             <strong>{plus(mods[k])}</strong>
           </div>
@@ -663,7 +731,8 @@ function BoostGrid({ d, set }: { d: Creation; set: (d: Creation) => void }) {
       <details>
         <summary>Voluntary flaws {d.flaws?.join(", ")}</summary>
         <small>
-          Each lowers its modifier by one and grants no extra boost.
+          Each lowers its modifier by one and grants no extra boost.{" "}
+          {flaw && attrName[flaw] + " already has an ancestry flaw."}
         </small>
         <div className="wrap">
           {attributes.map((k) => (
@@ -803,6 +872,10 @@ function Origin({
     <>
       <div className="fieldblock" data-section="Character">
         <h3>Character</h3>
+        <small>
+          Hover, focus or tap a question mark for help. Open a list to compare
+          choices. Dimmed boosts and skills explain what is locked.
+        </small>
         <div className="pickgrid">
           <label>
             Character name
@@ -906,6 +979,7 @@ function Origin({
           )}
           <Pick
             label="Ancestry"
+            describe={(x) => ancestryHelp(x, x === d.ancestry && d.alternate)}
             disabled={locked}
             value={d.ancestry}
             options={Object.keys(ancestries).sort()}
@@ -954,6 +1028,7 @@ function Origin({
           />
           <Pick
             label="Background"
+            describe={(x) => backgroundHelp(x, d)}
             disabled={!!promoting}
             options={Object.keys(backgrounds).sort()}
             value={d.background}
@@ -965,6 +1040,7 @@ function Origin({
             <Pick
               key={d.role}
               label={c.sub}
+              describe={(x) => pathHelp(d.role, x)}
               value={d.path}
               options={paths[d.role] ?? []}
               change={(path) => reset({ path })}
@@ -1092,6 +1168,18 @@ function Origin({
             ) : null,
           )}
         </div>
+        {locked && (
+          <small>
+            Class, ancestry and campaign variants are fixed when you edit a
+            saved build. To change them, build a new character.
+          </small>
+        )}
+        {d.levelZero && (
+          <small>
+            Dual Class and level-based Mythic choices unlock when you have a
+            class.
+          </small>
+        )}
         <label className="row">
           <input
             type="checkbox"
@@ -1134,6 +1222,7 @@ function Origin({
                 <Pick
                   disabled={locked}
                   label={"Second · " + (classes[other.role].sub || "Path")}
+                  describe={(x) => pathHelp(other.role, x)}
                   options={paths[other.role]}
                   value={other.path}
                   change={(path) =>
@@ -1253,7 +1342,23 @@ function Origin({
         </small>
         <div className="skillgrid">
           {unique([...basics, ...d.trained]).map((k) => (
-            <button
+            <HintButton
+              hint={
+                skillHelp(k) +
+                " " +
+                (fixed.includes(k)
+                  ? "Required by your " +
+                    (b.trained.includes(k)
+                      ? "background."
+                      : d.classSkills.includes(k) || d.dual?.skills.includes(k)
+                        ? "class."
+                        : "heritage or earlier training.")
+                  : d.trained.includes(k)
+                    ? "Select to free this training slot."
+                    : d.trained.length >= quota
+                      ? "No slots left. Deselect an optional trained skill first."
+                      : "Select to train this skill.")
+              }
               type="button"
               key={k}
               aria-pressed={d.trained.includes(k)}
@@ -1264,7 +1369,7 @@ function Origin({
               onClick={() => patch({ trained: toggle(d.trained, k) })}
             >
               {k}
-            </button>
+            </HintButton>
           ))}
         </div>
         {d.trained.length < quota && (
@@ -1275,7 +1380,12 @@ function Origin({
               value={topic}
               onChange={(e) => write(e.target.value)}
             />
-            <button
+            <HintButton
+              hint={
+                topic.trim()
+                  ? "Train in this Lore specialty."
+                  : "Enter a Lore specialty first."
+              }
               type="button"
               disabled={!topic.trim()}
               onClick={() => {
@@ -1289,7 +1399,7 @@ function Origin({
               }}
             >
               Train Lore
-            </button>
+            </HintButton>
           </div>
         )}
         {d.heritage === "Skilled Human" && (
@@ -1326,6 +1436,12 @@ function Origin({
               />
             )}
           </>
+        )}
+        {(d.mythic || d.mythicTrials) && (
+          <small>
+            Choose one Mythic progression. Clear the current option to switch
+            between levels and trials.
+          </small>
         )}
         <label className="row">
           <input
@@ -1669,7 +1785,18 @@ function AdvanceFields({
           </h3>
           <div className="growth">
             {attributes.map((k) => (
-              <button
+              <HintButton
+                hint={
+                  attributeHelp(k) +
+                  " " +
+                  (boosted(p, level).includes(k)
+                    ? "Already boosted in this set. Choose another attribute."
+                    : !data.boosts.includes(k) &&
+                        data.boosts.length === needs.boosts &&
+                        needs.boosts > 1
+                      ? "Remove a selected boost first."
+                      : "A boost at +4 or higher counts as half an increase.")
+                }
                 type="button"
                 key={k}
                 disabled={
@@ -1706,7 +1833,7 @@ function AdvanceFields({
                         ? "Selected"
                         : ""}
                 </small>
-              </button>
+              </HintButton>
             ))}
           </div>
           <small>
@@ -2001,7 +2128,12 @@ export function Forecast({ start }: { start: number }) {
           {range(target)
             .slice(first - 1)
             .map((n) => (
-              <button
+              <HintButton
+                hint={
+                  n > last
+                    ? "Resolve level " + last + " first. " + (issue ?? "")
+                    : "Review choices for level " + n + "."
+                }
                 key={n}
                 disabled={n > last}
                 aria-current={n === level ? "step" : undefined}
@@ -2013,7 +2145,7 @@ export function Forecast({ start }: { start: number }) {
                 ) : n <= last ? (
                   <Icon name="check" size={15} />
                 ) : null}
-              </button>
+              </HintButton>
             ))}
         </div>
       </aside>
@@ -2371,7 +2503,14 @@ function Treasure({
         />
         <div className="startinglist">
           {options.map((x) => (
-            <button
+            <HintButton
+              hint={
+                extras.length >= 40
+                  ? "The 40-item limit is full. Remove an item first."
+                  : x.price > balance
+                    ? "You need " + moneyText(x.price - balance) + " more."
+                    : "Add this item to your starting equipment."
+              }
               key={x.label}
               className="choicepair"
               disabled={x.price > balance || extras.length >= 40}
@@ -2388,7 +2527,7 @@ function Treasure({
                 {x.pack > 1 ? " × " + x.pack : ""}
               </span>
               <b>{moneyText(x.price)}</b>
-            </button>
+            </HintButton>
           ))}
           {!options.length && <small>No matches for this level.</small>}
         </div>
@@ -2700,7 +2839,12 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
         </div>
         <div className="levelrail" ref={rail}>
           {(target === 0 ? [0] : range(target)).map((n) => (
-            <button
+            <HintButton
+              hint={
+                n > pending
+                  ? "Resolve level " + pending + " first. " + (issue ?? "")
+                  : "Review choices for level " + n + "."
+              }
               key={n}
               aria-label={"Level " + n}
               aria-current={n === level ? "step" : undefined}
@@ -2713,7 +2857,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
               ) : n < pending ? (
                 <Icon name="check" size={15} />
               ) : null}
-            </button>
+            </HintButton>
           ))}
         </div>
         {!edit && target < 20 && (

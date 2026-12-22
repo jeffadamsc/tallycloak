@@ -262,7 +262,157 @@ export function ChooseSpells() {
     </form>
   );
 }
-export function SpellButtons({ x, index }: { x: Spell; index: number }) {
+type RankGroup = {
+  heading: string;
+  order: number;
+  entries: { x: Spell; i: number }[];
+};
+
+function spellRanks(s: State) {
+  const groups = new Map<string, RankGroup>();
+  s.spells.forEach((x, i) => {
+    const focus = x.cost === "Focus Points";
+    const cantrip = !x.rank && !x.cost;
+    // Pathbuilder numbers each prepared copy separately. Keep the actual
+    // pool on each spell, combining copies only for the rank display.
+    const pool = x.prepared ? x.cost?.replace(/( · R\d+) #\d+$/, "$1") : x.cost;
+    const label = pool?.replace(/ · R(\d+)$/, " · Rank $1") ?? x.source;
+    const heading = cantrip
+      ? "Cantrips"
+      : focus
+        ? "Focus spells"
+        : label.endsWith(" · Rank " + x.rank)
+          ? label
+          : label + " · Rank " + x.rank;
+    const key = JSON.stringify([
+      cantrip || focus ? heading : (pool ?? x.source),
+      cantrip || focus ? null : x.rank,
+      !!x.prepared,
+      !!x.cost,
+    ]);
+    if (!groups.has(key))
+      groups.set(key, { heading, order: focus ? 11 : x.rank, entries: [] });
+    groups.get(key)!.entries.push({ x, i });
+  });
+  return [...groups.values()].sort(
+    (a, b) => a.order - b.order || a.heading.localeCompare(b.heading),
+  );
+}
+
+function rankStatus(s: State, group: RankGroup) {
+  const { x } = group.entries[0];
+  if (!x.cost)
+    return x.rank
+      ? {
+          count: "No slot cost",
+          note: "Check any other limits on this ability.",
+        }
+      : {
+          count: "At will",
+          note:
+            "Heightened to rank " +
+            Math.max(1, Math.ceil(s.build.level / 2)) +
+            ". Casting a cantrip uses no spell slot.",
+        };
+  const focus = x.cost === "Focus Points";
+  const pool = s.pools.find((p) => p.label === x.cost)!;
+  let left = pool.current,
+    total = pool.max;
+  if (x.prepared) {
+    const ready = new Map<string, number>();
+    for (const { x: copy } of group.entries)
+      if (!copy.spent && copy.cost)
+        ready.set(copy.cost, (ready.get(copy.cost) ?? 0) + 1);
+    left = s.pools.reduce(
+      (n, p) => n + Math.min(p.current, ready.get(p.label) ?? 0),
+      0,
+    );
+    total = group.entries.length;
+  }
+  return {
+    empty: left === 0,
+    count:
+      left +
+      " / " +
+      total +
+      (focus
+        ? " Focus Points left"
+        : total === 1
+          ? " cast left"
+          : " casts left"),
+    note: x.prepared
+      ? "Prepared copies · Each cast spends only the copy you choose."
+      : focus
+        ? "Heightened to rank " +
+          Math.max(1, Math.ceil(s.build.level / 2)) +
+          ". These spells share Focus Points. Refocus to recover points."
+        : / · (?:R|Rank )\d+$/.test(x.cost)
+          ? "Shared slots · Casting any spell at this rank spends one slot from this pool."
+          : "Each cast spends one use of " + x.cost + ".",
+  };
+}
+
+export function SpellRanks({
+  s,
+  query,
+  hasBookResults,
+}: {
+  s: State;
+  query: string;
+  hasBookResults: boolean;
+}) {
+  // Search filters the rows, never the remaining casts or total capacity.
+  const groups = spellRanks(s).flatMap((group) => {
+    const rows = group.entries
+      .filter(({ x }) =>
+        (x.label + " " + x.source).toLowerCase().includes(query.toLowerCase()),
+      )
+      .sort((a, b) => a.x.label.localeCompare(b.x.label));
+    return rows.length ? [{ group, rows }] : [];
+  });
+  if (!groups.length && !hasBookResults)
+    return <p>{query ? "No matches." : "No spells added yet."}</p>;
+  return groups.map(({ group, rows }) => {
+    const status = rankStatus(s, group);
+    return (
+      <section
+        className="spell-rank"
+        aria-label={group.heading}
+        key={group.entries[0].i}
+      >
+        <h3>{group.heading}</h3>
+        <strong
+          className={status.empty ? "depleted" : undefined}
+          aria-live="polite"
+        >
+          {status.count}
+        </strong>
+        <small>{status.note}</small>
+        {rows.map(({ x, i }) => {
+          const spent =
+            x.spent ||
+            (x.prepared && !s.pools.find((p) => p.label === x.cost)?.current);
+          return (
+            <div key={i} className="row entry spellentry">
+              <div className="grow">
+                <b>{x.label}</b>
+                <small>
+                  {x.prepared
+                    ? (spent ? "Expended · " : "Prepared · ") +
+                      x.cost?.replace(/ · R(\d+)(?: #\d+)?$/, " · Rank $1")
+                    : x.source}
+                </small>
+              </div>
+              <SpellButtons key={x.label + x.rank} x={x} index={i} />
+            </div>
+          );
+        })}
+      </section>
+    );
+  });
+}
+
+function SpellButtons({ x, index }: { x: Spell; index: number }) {
   const { v, run, open } = useApp(),
     s = spellSource(v.state, x);
   const [at, change] = useState(x.rank);

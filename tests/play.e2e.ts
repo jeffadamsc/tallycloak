@@ -602,7 +602,11 @@ test("Manual sheet can adopt a leveling profile and use its Constitution for res
   await dialog.locator("[name=full]").check();
   await click("Confirm & create");
   await click("Build");
-  await click("Set up leveling");
+  await click("Review current level");
+  await expect(dialog).toContainText("before your first level-up");
+  await dialog.screenshot({ path: test.info().outputPath("level-review.png") });
+  await expect(dialog.locator('[name="Str"]')).toHaveAttribute("max", "4");
+  await expect(dialog.locator('[name="Wis"]')).toHaveAttribute("max", "3");
   for (const [attr, mod] of Object.entries({
     Str: 4,
     Dex: 1,
@@ -612,6 +616,12 @@ test("Manual sheet can adopt a leveling profile and use its Constitution for res
     Cha: 1,
   }))
     await dialog.locator('[name="' + attr + '"]').fill(String(mod));
+  await dialog.locator('[name="Wis"]').fill("3");
+  await expect(dialog.getByRole("alert")).toContainText("budget");
+  await expect(
+    dialog.getByRole("button", { name: "Review profile" }),
+  ).toBeDisabled();
+  await dialog.locator('[name="Wis"]').fill("1");
   await dialog.getByLabel("I checked").check();
   await click("Review profile");
   await confirm();

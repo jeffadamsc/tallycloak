@@ -12,7 +12,15 @@ The [comparison with Player Core, Player Core 2 and GM Core](core-index.md) find
 
 The [itemized review queue](rules-gaps.md) covers the built-in catalog, every supported class level and the shared and feature action lists. See [damage and reactions](damage-and-reactions.md), [saving throws](save-benefits.md), [spell coverage](spell-coverage.md) and [downtime](downtime.md), [feat guidance](feat-coverage.md), [weapon profiles](weapons.md) and [travel and hazards](environment.md) for the detailed rules and test paths.
 
+## Character creation and existing sheets
+
+The [creation guide](../packages/content/creation-guide.ts) summarizes [ancestries and heritages](https://2e.aonprd.com/Ancestries.aspx) in original language. The builder draws numeric values from the local rules tables. [Guide checks](../tests/creation-guide.test.ts) cover the built-in names. [Browser tests](../tests/dropdown.e2e.ts) cover comparison, keyboard and touch help, and explanations for fixed boosts. Consult the source entries for rarity, campaign access, conditional effects and exceptions.
+
+**Review current level** establishes a starting point for future advancement. For Remaster sheets the [shared validation](../packages/domain/builder.ts) checks modifier and boost limits, class and path choices, rank limits, skill increases for supported classes, and feat counts. [Regression cases](../tests/attributes.test.ts) check invalid combinations and retention of imported choices. Aggregate limits cannot establish which feat slot or prerequisite applied at each past level. Additional training and feats present in an export can raise the allowed totals. Confirm special grants, unknown classes, variants and earlier choices with the GM.
+
 ## Spell resolution and remaining exceptions
+
+The [spell rank tests](../tests/spells.e2e.ts) check shared slots, prepared copies, independent casting sources, search and Undo. Remaining casts count each shared slot once and each prepared copy only when both the copy and its resource are available. Check the casting type and unfilled slots in imported data. A signature spell can spend a slot of a different rank using its cast selector.
 
 The [spell coverage guide](spell-coverage.md#resolving-a-cast-and-later-events) separates a cast from each later event. The catalog has 705 spells. The [review program](../tools/rules-gaps.mjs) checks 7,750 combinations, including 316 later events. The [targeting tests](../tests/spell-resolutions.test.ts) cover rank and action changes. The [event tests](../tests/spell-events.test.ts) check that a recipient never gets the source spell's buff from a later hit, save or healing use.
 

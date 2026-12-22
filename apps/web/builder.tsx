@@ -1,4 +1,12 @@
-import { Select, SuggestInput } from "./dropdown.tsx";
+import { Select } from "./dropdown.tsx";
+import {
+  attributeHelp,
+  backgroundHelp,
+  featHelp,
+  heritageHelp,
+  pathHelp,
+  skillHelp,
+} from "./build-help.tsx";
 import { CharacterActions } from "./characters.tsx";
 import { CastingStats } from "./spells.tsx";
 import { variantList } from "../../packages/domain/variants.ts";
@@ -7,7 +15,6 @@ import { fields, titles, sheetProfile } from "../../packages/domain/profile.ts";
 import { useState } from "react";
 import {
   attributes,
-  paths,
   attrName,
   skillKey,
   ranks,
@@ -19,20 +26,15 @@ import {
   casting,
   maxRank,
   allowedKeys,
+  foundationOptions,
+  foundationClassSkills,
+  foundationLimits,
+  validateFoundation,
 } from "../../packages/domain/builder.ts";
 import { initial, type Foundation } from "../../packages/domain/progression.ts";
 import { plus } from "../../packages/domain/model.ts";
 import { skillCheck, defenses } from "../../packages/domain/engine.ts";
-import {
-  Button,
-  Card,
-  Field,
-  Footer,
-  Num,
-  useApp,
-  num,
-  str,
-} from "./shared.tsx";
+import { Button, Card, Footer, Num, useApp, num } from "./shared.tsx";
 import { planText } from "../../packages/domain/progression.ts";
 import {
   FirstClass,
@@ -54,182 +56,296 @@ function Source({ role }: { role: string }) {
     </a>
   );
 }
-function reviewed() {
-  return (
-    <label className="row">
-      <input name="verified" type="checkbox" required />I checked the listed
-      choices, prerequisites and any manual class or heritage effects.
-    </label>
-  );
-}
 function Setup() {
-  const { v, run } = useApp(),
-    s = v.state,
-    c = classInfo(s.build.role);
+  const { v, run } = useApp();
+  const s = v.state,
+    { level, role, ancestry, name } = s.build,
+    c = classInfo(role);
   const f = s.candidate;
-  const [path, choosePath] = useState(f?.path ?? "");
-  const allowed = c ? allowedKeys(s.build.role, path) : attributes;
-  const [skills, assign] = useState<Record<string, number>>(f?.skills ?? {});
-  const [heritage, setHeritage] = useState(f?.heritage ?? "");
-  const keys = [...new Set([...basics, ...Object.keys(skills)])];
+  const [data, set] = useState<Foundation>(() => ({
+    attributes: { ...(f?.attributes ?? initial) },
+    skills: f?.skills ?? {},
+    feats: f?.feats ?? [],
+    heritage: f?.heritage ?? "",
+    background: f?.background ?? "",
+    path: f?.path ?? "",
+    key:
+      c && (!f || !allowedKeys(role, f.path).includes(f.key))
+        ? allowedKeys(role, f?.path ?? "")[0]
+        : (f?.key ?? "Str"),
+    classSkill: f?.classSkill ?? "",
+    hpPerLevel: c?.hp ?? f?.hpPerLevel ?? 0,
+    partial: f?.partial ?? [],
+  }));
+  const [missing, setMissing] = useState<Attribute[]>(
+    f ? (s.missingAttributes ?? []) : [...attributes],
+  );
+  type Save = "Fortitude" | "Reflex" | "Will";
+  const [perfections, choose] = useState<Save[]>([]);
+  const [checked, verify] = useState(false);
+  const options = foundationOptions(s, data.heritage),
+    limits = foundationLimits(s, data);
+  const keys = c ? allowedKeys(role, data.path) : attributes;
+  const classSkills = foundationClassSkills(role, data.path);
+  const skilled = data.heritage === "Skilled Human" && level < 5;
+  const skills = [...new Set([...basics, ...Object.keys(data.skills)])];
+  function patch(change: Partial<Foundation>) {
+    set({ ...data, ...change });
+    verify(false);
+  }
+  let issue = "";
+  try {
+    validateFoundation(s, data, perfections);
+  } catch (e) {
+    issue = (e as Error).message;
+  }
+  if (missing.length)
+    issue =
+      "Enter the missing modifiers for " +
+      missing.map((k) => attrName[k]).join(", ") +
+      ".";
+  const ready = checked && !issue;
   return (
     <form
+      className="level-setup"
       onSubmit={(e) => {
         e.preventDefault();
-        const d = new FormData(e.currentTarget);
-        const data: Foundation = {
-          attributes: { ...initial },
-          key: str(d, "key") as Attribute,
-          heritage: str(d, "heritage"),
-          path: str(d, "path"),
-          background: str(d, "background"),
-          classSkill: str(d, "classSkill"),
-          partial: d.getAll("partial") as Attribute[],
-          hpPerLevel: c?.hp ?? num(d, "rate"),
-          skills,
-          feats: str(d, "feats")
-            .split("\n")
-            .map((x) => x.trim())
-            .filter(Boolean)
-            .map(
-              (label) =>
-                f?.feats.find((k) => k.label === label) ?? {
-                  kind: "Confirmed",
-                  label,
-                  level: s.build.level,
-                },
-            ),
-        };
-        for (const k of attributes) data.attributes[k] = num(d, k);
-        if (heritage === "Skilled Human" && s.build.level < 5)
-          data.heritageSkill = str(d, "heritageSkill");
-        run({
-          kind: "foundation",
-          data,
-          perfections: d.getAll("pathChoice") as (
-            | "Reflex"
-            | "Will"
-            | "Fortitude"
-          )[],
-          reviewed: true,
-        });
+        if (ready)
+          run({ kind: "foundation", data, perfections, reviewed: true });
       }}
     >
-      <p>
-        {s.build.name} · Level {s.build.level} {s.build.role}. Confirm current
-        modifiers and ranks. Existing totals and spent resources stay in place.
-      </p>
-      <div className="pair">
-        <label>
-          Heritage
-          <input
-            name="heritage"
-            value={heritage}
-            onChange={(e) => setHeritage(e.target.value)}
-          />
-        </label>
-        <Field
-          title="Background"
-          name="background"
-          required={false}
-          value={f?.background}
-        />
-        <label>
-          {c?.sub || "Class path"}
-          <SuggestInput
-            name="path"
-            choices={
-              Object.hasOwn(paths, s.build.role) ? paths[s.build.role] : []
-            }
-            required={!!c?.sub}
-            value={path}
-            onValue={choosePath}
-            maxLength={140}
-          />
-        </label>
-        <label>
-          Key attribute
-          <Select
-            name="key"
-            key={allowed.join()}
-            defaultValue={f && allowed.includes(f.key) ? f.key : allowed[0]}
-          >
-            {allowed.map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </Select>
-        </label>
-        {!c && (
-          <Num
-            name="rate"
-            title="Class HP before Con"
-            min={1}
-            max={30}
-            value={f?.hpPerLevel}
-          />
-        )}
-        {["Swashbuckler", "Investigator"].includes(s.build.role) && (
+      <div className="grant">
+        <b>
+          {name} · Level {level} {ancestry} {role}
+        </b>
+        <p>
+          Check your current sheet once before your first level-up in
+          Tallycloak. These values tell us which bonuses you already have.
+          Future levels add only the changes.
+        </p>
+        <p>
+          Confirming keeps your level, HP, defenses and spent resources. You can
+          skip this if you level up elsewhere.
+        </p>
+      </div>
+      <fieldset>
+        <legend>Current character choices</legend>
+        <div className="pair">
           <label>
-            Style or methodology skill
+            Heritage
             <Select
-              name="classSkill"
-              defaultValue={f?.classSkill || ""}
-              required
+              name="heritage"
+              value={data.heritage}
+              onChange={(e) =>
+                patch({ heritage: e.target.value, heritageSkill: undefined })
+              }
             >
-              <option value="">Choose…</option>
-              {basics.map((k) => (
-                <option key={k}>{k}</option>
+              <option value="">Unrecorded</option>
+              {options.heritages.map((x) => (
+                <option key={x} data-detail={heritageHelp(x)}>
+                  {x}
+                </option>
               ))}
             </Select>
           </label>
-        )}
-      </div>
-      <small>
-        Enter modifiers such as +3 or −1. Missing attributes are blank.
-      </small>
-      <div className="three">
-        {attributes.map((k) => (
-          <Num
-            key={k}
-            name={k}
-            title={attrName[k]}
-            min={-5}
-            max={12}
-            value={
-              s.missingAttributes?.includes(k) ? "" : (f?.attributes[k] ?? "")
-            }
-          />
-        ))}
-      </div>
-      {s.build.level >= 5 && (
-        <fieldset>
-          <legend>Partial boosts</legend>
-          <div className="wrap">
-            {attributes.map((k) => (
-              <label className="row" key={k}>
-                <input
-                  type="checkbox"
-                  name="partial"
-                  defaultChecked={f?.partial.includes(k)}
-                  value={k}
-                />
-                {k}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
-      <details open>
-        <summary>Proficiencies</summary>
+          <label>
+            Background
+            <Select
+              name="background"
+              value={data.background}
+              onChange={(e) => patch({ background: e.target.value })}
+            >
+              <option value="">Unrecorded</option>
+              {options.backgrounds.map((x) => (
+                <option key={x} data-detail={backgroundHelp(x)}>
+                  {x}
+                </option>
+              ))}
+            </Select>
+          </label>
+          {!!options.paths.length && (
+            <label>
+              {c?.sub || "Class path"}
+              <Select
+                name="path"
+                value={data.path}
+                required={!!c?.sub}
+                onChange={(e) => {
+                  const path = e.target.value;
+                  const allowed = allowedKeys(role, path);
+                  patch({
+                    path,
+                    classSkill:
+                      foundationClassSkills(role, path).length === 1
+                        ? foundationClassSkills(role, path)[0]
+                        : "",
+                    key:
+                      allowed.length && !allowed.includes(data.key)
+                        ? allowed[0]
+                        : data.key,
+                  });
+                }}
+              >
+                <option value="">Choose…</option>
+                {options.paths.map((x) => (
+                  <option key={x} data-detail={pathHelp(role, x)}>
+                    {x}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          <label>
+            Key attribute
+            <Select
+              name="key"
+              value={data.key}
+              onChange={(e) => patch({ key: e.target.value as Attribute })}
+            >
+              {keys.map((x) => (
+                <option key={x} value={x} data-detail={attributeHelp(x)}>
+                  {attrName[x]}
+                </option>
+              ))}
+            </Select>
+          </label>
+          {!c && (
+            <label>
+              Class HP before Constitution
+              <input
+                type="number"
+                required
+                min={1}
+                max={30}
+                value={data.hpPerLevel || ""}
+                onChange={(e) => patch({ hpPerLevel: +e.target.value })}
+              />
+            </label>
+          )}
+          {!!classSkills.length && (
+            <label>
+              Style or methodology skill
+              <Select
+                value={data.classSkill}
+                required
+                onChange={(e) => patch({ classSkill: e.target.value })}
+              >
+                <option value="">Choose…</option>
+                {classSkills.map((x) => (
+                  <option key={x} data-detail={skillHelp(x)}>
+                    {x}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+        </div>
+        <small>
+          {c
+            ? c.hp + " class HP per level plus your Constitution modifier."
+            : "Unlisted class. Verify HP and training with your GM."}{" "}
+          <Source role={role} />
+        </small>
+      </fieldset>
+      <fieldset>
+        <legend>Current attribute modifiers</legend>
+        <small>
+          Copy the six modifiers from your sheet. For example, enter 3 for +3.
+          At level {level}, the maximum is +{limits.maxModifier}
+          {level < 5
+            ? " for " + attrName[data.key] + " and +3 for other attributes"
+            : ""}
+          .
+        </small>
         <div className="three">
-          {keys.map((k) => (
+          {attributes.map((k) => (
+            <label key={k}>
+              {attrName[k]}
+              <input
+                type="number"
+                name={k}
+                min={-1}
+                max={level < 5 && k !== data.key ? 3 : limits.maxModifier}
+                required
+                placeholder="Missing"
+                value={missing.includes(k) ? "" : data.attributes[k]}
+                onChange={(e) => {
+                  const next = +e.target.value;
+                  setMissing(
+                    e.target.value === ""
+                      ? [...missing.filter((x) => x !== k), k]
+                      : missing.filter((x) => x !== k),
+                  );
+                  patch({
+                    attributes: { ...data.attributes, [k]: next },
+                    partial: data.partial.filter((a) => a !== k || next >= 4),
+                  });
+                }}
+              />
+            </label>
+          ))}
+        </div>
+        {level >= 5 && attributes.some((k) => data.attributes[k] >= 4) && (
+          <>
+            <small>
+              Mark a partial boost if you already spent one boost toward
+              increasing a modifier of +4 or higher.
+            </small>
+            <div className="wrap">
+              {attributes
+                .filter((k) => data.attributes[k] >= 4)
+                .map((k) => (
+                  <label className="row" key={k}>
+                    <input
+                      type="checkbox"
+                      checked={data.partial.includes(k)}
+                      onChange={(e) =>
+                        patch({
+                          partial: e.target.checked
+                            ? [...data.partial, k]
+                            : data.partial.filter((x) => x !== k),
+                        })
+                      }
+                    />
+                    {attrName[k]}
+                  </label>
+                ))}
+            </div>
+          </>
+        )}
+        {!missing.length && (
+          <small>
+            Boosts used · {limits.boosts} / {limits.boostLimit} after flaws.
+            Each increase above +4 takes two boosts.
+          </small>
+        )}
+      </fieldset>
+      <details open>
+        <summary>
+          Skill training
+          {c ? " · " + limits.ranks + " / " + limits.rankLimit + " ranks" : ""}
+        </summary>
+        <small>
+          Match the ranks already on your sheet. Trained counts as one rank,
+          Expert as two, Master as three and Legendary as four.
+          {c &&
+            " Increases above trained · " +
+              limits.increases +
+              " / " +
+              limits.increaseLimit +
+              "."}
+        </small>
+        <div className="three">
+          {skills.map((k) => (
             <label key={k}>
               {k}
               <Select
-                value={skills[k] ?? 0}
-                onChange={(e) => assign({ ...skills, [k]: +e.target.value })}
+                value={data.skills[k] ?? 0}
+                onChange={(e) =>
+                  patch({ skills: { ...data.skills, [k]: +e.target.value } })
+                }
               >
-                {ranks.slice(0, maxRank(s.build.level) + 1).map((r, i) => (
+                {ranks.slice(0, maxRank(level) + 1).map((r, i) => (
                   <option value={i} key={r}>
                     {r}
                   </option>
@@ -238,58 +354,129 @@ function Setup() {
             </label>
           ))}
         </div>
+        {skilled && (
+          <label>
+            Skilled Human training
+            <Select
+              required
+              value={data.heritageSkill ?? ""}
+              onChange={(e) => patch({ heritageSkill: e.target.value })}
+            >
+              <option value="">Choose a trained skill…</option>
+              {skills
+                .filter((k) => data.skills[k] > 0)
+                .map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+            </Select>
+          </label>
+        )}
       </details>
-      {heritage === "Skilled Human" && s.build.level < 5 && (
-        <label>
-          Skilled Human training
-          <Select name="heritageSkill" required>
-            {keys
-              .filter((k) => skills[k] > 0)
-              .map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-          </Select>
-        </label>
-      )}
-      {s.build.role === "Monk" && (
-        <div className="three">
-          {[7, 11, 15]
-            .filter((n) => s.build.level >= n)
-            .map((n) => (
-              <label key={n}>
-                Path at level {n}
-                <Select name="pathChoice" required defaultValue="">
-                  <option value="">Choose…</option>
-                  <option>Fortitude</option>
-                  <option>Reflex</option>
-                  <option>Will</option>
-                </Select>
-              </label>
-            ))}
+      {role === "Monk" &&
+        [7, 11, 15]
+          .filter((n) => level >= n)
+          .map((n, i) => (
+            <label key={n}>
+              Path at level {n}
+              <Select
+                required
+                value={perfections[i] ?? ""}
+                onChange={(e) => {
+                  const next = [...perfections];
+                  next[i] = e.target.value as Save;
+                  choose(next);
+                  verify(false);
+                }}
+              >
+                <option value="">Choose…</option>
+                <option>Fortitude</option>
+                <option>Reflex</option>
+                <option>Will</option>
+              </Select>
+            </label>
+          ))}
+      <details open>
+        <summary>
+          Existing feats · {data.feats.length} / {limits.featLimit}
+        </summary>
+        <small>
+          Record only feats you already have. Imported feats are kept even if
+          the catalog lacks them. Check prerequisites and additional grants with
+          your GM.
+        </small>
+        {data.feats.map((x, i) => (
+          <div className="row" key={i}>
+            <span className="grow">{x.label}</span>
+            <button
+              type="button"
+              className="link"
+              aria-label={"Remove " + x.label}
+              onClick={() =>
+                patch({ feats: data.feats.filter((_, j) => i !== j) })
+              }
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+        {data.feats.length < limits.featLimit && (
+          <label>
+            Add existing feat
+            <Select
+              value=""
+              onChange={(e) => {
+                const label = e.target.value;
+                if (label)
+                  patch({
+                    feats: [
+                      ...data.feats,
+                      f?.feats.find((x) => x.label === label) ?? {
+                        label,
+                        kind: "Confirmed",
+                        level,
+                      },
+                    ],
+                  });
+              }}
+            >
+              <option value="">Choose a feat…</option>
+              {[
+                ...new Set([
+                  ...options.feats,
+                  ...(f?.feats.map((x) => x.label) ?? []),
+                ]),
+              ]
+                .filter((label) => !data.feats.some((x) => x.label === label))
+                .map((x) => (
+                  <option key={x} data-detail={featHelp(x, role)}>
+                    {x}
+                  </option>
+                ))}
+            </Select>
+          </label>
+        )}
+      </details>
+      {issue && (
+        <div className="notice" role="alert">
+          {issue}
         </div>
       )}
-      <label>
-        Existing feats · one per line
-        <textarea
-          name="feats"
-          defaultValue={f?.feats.map((x) => x.label).join("\n")}
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => verify(e.target.checked)}
         />
+        I checked these values against my current sheet.
       </label>
-      <small>
-        {c
-          ? c.hp + " class HP per level plus Con."
-          : "Unlisted class · manually verify its schedule and progression."}{" "}
-        <Source role={s.build.role} />
-      </small>
-      {reviewed()}
-      <Footer title="Review profile" />
+      <Footer title="Review profile" disabled={!ready} />
     </form>
   );
 }
 export function BuilderPanel({ name }: { name: string }) {
   const { v, run } = useApp();
 
-  if (name === "Advancement profile") return <Setup />;
+  if (name === "Review current level") return <Setup />;
   if (name === "Level up")
     return v.state.build.level === 0 ? <FirstClass /> : <LevelUp />;
   return (
@@ -404,8 +591,8 @@ export function BuildPage() {
             <Button
               icon="wing"
               className="primary"
-              text="Set up leveling"
-              click={() => open("Advancement profile")}
+              text="Review current level"
+              click={() => open("Review current level")}
             />
           ) : missingPack ? null : b.level >= 20 ? (
             <b>Maximum level</b>
@@ -479,11 +666,11 @@ export function BuildPage() {
             ))}
           </div>
         )}
-        {!p && (
+        {!p && b.edition === "Remaster" && (
           <div className="grant">
-            {visible
-              ? "Imported values · review training and missing attributes before advancing."
-              : "Choose Set up leveling to record attributes, skill training and feats for this existing sheet."}
+            <b>Planning to level up here?</b> Review your current modifiers,
+            skills and feats once so Tallycloak can calculate what changes at
+            the next level. Skip this if you manage levels in Pathbuilder.
           </div>
         )}
         <div className="wrap checkinfo">

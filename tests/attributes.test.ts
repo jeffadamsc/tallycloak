@@ -218,6 +218,88 @@ test("a low legacy score does not turn the other scores into enormous modifiers"
     Cha: 0,
   });
 });
+test("A leveling baseline rejects impossible totals, extra ranks, unknown additions and mismatched choices", () => {
+  const { state } = readBuild(
+    JSON.stringify({
+      name: "Lake",
+      class: "Fighter",
+      ancestry: "Human",
+      level: 1,
+      maxHP: 20,
+      abilities: { str: 4, dex: 1, con: 2, int: 0, wis: 1, cha: 1 },
+    }),
+  );
+  const profile = state.candidate!;
+  const confirm = (patch: Partial<typeof profile>) =>
+    act(state, [
+      { kind: "foundation", data: { ...profile, ...patch }, reviewed: true },
+    ]);
+  for (const patch of [
+    { attributes: { ...profile.attributes, Con: 4 } },
+    { attributes: { ...profile.attributes, Con: 3, Int: -1 } },
+    { attributes: { ...profile.attributes, Str: 1, Cha: 4 } },
+    {
+      skills: {
+        Arcana: 1,
+        Medicine: 1,
+        Acrobatics: 1,
+        Athletics: 1,
+        Nature: 1,
+        Crafting: 1,
+        Religion: 1,
+        Society: 1,
+        Survival: 1,
+        Thievery: 1,
+      },
+    },
+    { heritage: "Cavern Elf" },
+    { background: "Made up" },
+    { feats: [{ label: "Anything I want", kind: "Confirmed", level: 1 }] },
+    {
+      feats: [
+        { label: "Fleet", kind: "Confirmed", level: 1 },
+        { label: "Fleet", kind: "Confirmed", level: 1 },
+      ],
+    },
+  ])
+    assert.throws(() => confirm(patch));
+  const next = confirm({
+    heritage: "Versatile Human",
+    background: "Warrior",
+    skills: { Athletics: 1 },
+  });
+  assert.deepEqual(next.state.build, state.build);
+  assert.equal(next.state.progress?.source, "confirmed");
+});
+test("Level review keeps imported choices outside the local catalog without duplicating them", () => {
+  const { state } = readBuild(
+    JSON.stringify({
+      name: "Lake",
+      class: "Fighter",
+      ancestry: "Human",
+      level: 1,
+      maxHP: 20,
+      abilities: { str: 4, dex: 1, con: 2, int: 0, wis: 1, cha: 1 },
+      feats: [["Uncatalogued tradition", null, "Imported", 1]],
+      heritage: "Island Human",
+      background: "Outside tradition",
+    }),
+  );
+  const data = state.candidate!;
+  assert.equal(data.feats[0].label, "Uncatalogued tradition");
+  const confirm = (feats = data.feats) =>
+    act(state, [
+      { kind: "foundation", data: { ...data, feats }, reviewed: true },
+    ]);
+  assert.throws(
+    () => confirm([...data.feats, ...data.feats]),
+    /already recorded/,
+  );
+  const profile = confirm().state.progress!;
+  assert.equal(profile.heritage, "Island Human");
+  assert.equal(profile.background, "Outside tradition");
+  assert.deepEqual(profile.feats, data.feats);
+});
 test("imported long attribute names and a unique class choice supply the correct key and path", () => {
   const raw = {
     name: "Kai",

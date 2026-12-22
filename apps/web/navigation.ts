@@ -42,7 +42,7 @@ export const panels = [
   "Build character",
   "Revise build",
   "Plan ahead",
-  "Advancement profile",
+  "Review current level",
   "Level up",
   "Experience",
   "Coins",

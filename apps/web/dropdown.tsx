@@ -141,6 +141,14 @@ function Listbox({
           )}
           <div
             role="option"
+            aria-label={
+              item.detail && field instanceof HTMLSelectElement
+                ? item.label
+                : undefined
+            }
+            aria-description={
+              field instanceof HTMLSelectElement ? item.detail : undefined
+            }
             id={id + "-" + i}
             aria-disabled={item.disabled}
             aria-selected={i === selected}
@@ -172,6 +180,7 @@ function useDropdown(
     if (field instanceof HTMLSelectElement) {
       const items = Array.from(field.options, (option) => ({
         label: option.label,
+        detail: option.dataset.detail,
         disabled: option.matches(":disabled"),
         group:
           option.parentElement instanceof HTMLOptGroupElement

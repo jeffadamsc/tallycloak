@@ -277,7 +277,7 @@ export function actionList(s: State) {
           : name === "Demoralize"
             ? "Intimidation against Will DC. Success gives frightened 1, critical success 2. Track 10-minute immunity."
             : name === "Strike"
-              ? "Roll against AC with your weapon modifier. Set up leveling in Build for calculated Strikes."
+              ? "Roll against AC with your weapon modifier. Choose Review current level on Build for calculated Strikes."
               : name === "Aid"
                 ? "Prepare to help before an ally’s check. The usual DC is 15. A success grants +1 circumstance."
                 : hint,

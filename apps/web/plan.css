@@ -648,6 +648,48 @@ dialog.planmodal {
 .spellpick .pickgrid {
   padding-top: 12px;
 }
+.spell-rank {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 18px;
+  border: 1px solid #424953;
+  border-radius: 12px;
+  background: #202833;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.spell-rank h3 {
+  flex: 1 1 auto;
+  margin: 0;
+  font: 600 19px var(--serif);
+  color: var(--gold);
+}
+.spell-rank > strong {
+  padding: 5px 10px;
+  border-radius: 7px;
+  color: #aeedd3;
+  background: #173833;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.spell-rank > strong.depleted {
+  color: #ffcbb1;
+  background: #47322d;
+}
+.spell-rank > small {
+  width: 100%;
+  line-height: 1.5;
+  margin-bottom: 5px;
+  color: #c2ccd9;
+}
+.spell-rank > .entry {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 0 4px;
+  border-top: 1px solid #414c57;
+}
 .spellentry,
 .cardhead:has(.wrap) {
   flex-wrap: wrap;
@@ -928,4 +970,18 @@ dialog.planmodal {
 }
 .retraining .pair {
   margin-top: 0.5rem;
+}
+.level-setup .grant p {
+  margin-top: 6px;
+}
+.level-setup :is(details, fieldset) > :is(div, small, label) {
+  margin-top: 10px;
+}
+.level-setup summary {
+  cursor: pointer;
+  color: var(--gold);
+  padding-block: 6px;
+}
+.level-setup input:invalid:not(:placeholder-shown) {
+  border-color: #f38b76;
 }

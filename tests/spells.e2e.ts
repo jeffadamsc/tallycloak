@@ -1,4 +1,6 @@
 import { test, expect, reload, type Page } from "./browser.ts";
+import { controls, openSampleCopy } from "./character.ts";
+import { readBuild } from "../packages/importers/pathbuilder.ts";
 import {
   assemble,
   recommend,
@@ -6,6 +8,78 @@ import {
   nextLevel,
   propose,
 } from "../packages/domain/planner.ts";
+
+test("Spell ranks show one shared count and spend only the chosen prepared copy", async ({
+  page,
+}) => {
+  const { state } = readBuild(
+    JSON.stringify({
+      name: "Delta",
+      class: "Bard",
+      ancestry: "Human",
+      level: 3,
+      maxHP: 26,
+      spellCasters: [
+        {
+          name: "Bard",
+          spellcastingType: "spontaneous",
+          perDay: [5, 3, 2],
+          spells: [
+            { spellLevel: 0, list: ["Light"] },
+            { spellLevel: 1, list: ["Soothe", "Fear"] },
+            { spellLevel: 2, list: ["Dispel Magic"] },
+          ],
+        },
+        {
+          name: "Wizard",
+          spellcastingType: "prepared",
+          perDay: [5, 2],
+          spells: [{ spellLevel: 1, list: ["Force Barrage", "Grease"] }],
+          prepared: [{ spellLevel: 1, list: ["Force Barrage", "Grease"] }],
+        },
+      ],
+    }),
+  );
+  for (const pool of state.pools) pool.current = pool.max;
+  await openSampleCopy(page, (s) => Object.assign(s, state));
+  const { click, confirm, capture } = controls(page);
+  await click("Spells");
+  const group = (heading: string) =>
+    page.getByRole("region", { name: heading, exact: true });
+  const bard = group("Bard 1 · Rank 1"),
+    wizard = group("Wizard 2 · Rank 1");
+  const cast = (label: string) =>
+    page
+      .locator(".spell-rank .spellentry")
+      .filter({ hasText: label })
+      .getByRole("button", { name: "Cast", exact: true });
+  await expect(group("Cantrips")).toContainText("At will");
+  await expect(bard).toContainText("3 / 3 casts left");
+  await expect(bard).toContainText("Shared slots");
+  await expect(wizard).toContainText("2 / 2 casts left");
+  await cast("Soothe").click();
+  await confirm();
+  await expect(bard).toContainText("2 / 3 casts left");
+  await expect(bard.getByText(/casts left/)).toHaveCount(1);
+  await expect(cast("Fear")).toBeEnabled();
+  await expect(group("Bard 1 · Rank 2")).toContainText("2 / 2 casts left");
+  await expect(wizard).toContainText("2 / 2 casts left");
+  await cast("Grease").click();
+  await confirm();
+  await expect(wizard).toContainText("1 / 2 casts left");
+  await expect(cast("Grease")).toBeDisabled();
+  await expect(cast("Force Barrage")).toBeEnabled();
+  await capture("spell-ranks");
+  const search = page.getByLabel("Search Spells");
+  await search.fill("Force Barrage");
+  await expect(wizard).toContainText("1 / 2 casts left");
+  await search.fill("");
+  await cast("Force Barrage").click();
+  await confirm();
+  await expect(wizard).toContainText("0 / 2 casts left");
+  await click("Undo");
+  await expect(wizard).toContainText("1 / 2 casts left");
+});
 
 async function openCaster(page: Page, role: "Bard" | "Psychic") {
   let character = assemble(

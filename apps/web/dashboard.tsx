@@ -20,7 +20,7 @@ import { Select } from "./dropdown.tsx";
 import { nextDeadline } from "../../packages/domain/afflictions.ts";
 import { conditionTitle, durationText } from "../../packages/content/play.ts";
 import { sheetProfile } from "../../packages/domain/profile.ts";
-import { SpellButtons, CastingStats } from "./spells.tsx";
+import { SpellRanks, CastingStats } from "./spells.tsx";
 import { suggestMagic } from "../../packages/domain/spells.ts";
 import { useEffect, useState } from "react";
 import { stats, effectInfo } from "../../packages/domain/engine.ts";
@@ -753,17 +753,6 @@ export function Collection({ page }: { page: Page }) {
       </Card>
     );
   const ref = page === "Reference";
-  const entries = s.spells
-    .map((x, i) => ({ x, i }))
-    .filter(({ x }) =>
-      (x.label + " " + x.source).toLowerCase().includes(q.toLowerCase()),
-    )
-    .sort(
-      (a, b) =>
-        a.x.source.localeCompare(b.x.source) ||
-        a.x.rank - b.x.rank ||
-        a.x.label.localeCompare(b.x.label),
-    );
   const spellbook = (s.spellbook ?? [])
     .map((x, i) => ({ x, i }))
     .filter(({ x }) =>
@@ -775,18 +764,6 @@ export function Collection({ page }: { page: Page }) {
         a.x.rank - b.x.rank ||
         a.x.label.localeCompare(b.x.label),
     );
-  const groups = new Map<string, typeof entries>();
-  for (const entry of entries) {
-    const x = entry.x;
-    const key =
-      x.source +
-      " · " +
-      (x.rank
-        ? "Rank " + x.rank
-        : "Cantrips · rank " + Math.ceil(s.build.level / 2));
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(entry);
-  }
   return (
     <Card
       title={page}
@@ -924,7 +901,7 @@ export function Collection({ page }: { page: Page }) {
                     disabled={copies >= p.max}
                     onClick={() => open("Add spell", p.label)}
                   >
-                    <b>{p.label}</b>
+                    <b>{p.label.replace(/ · R(\d+)$/, " · Rank $1")}</b>
                     <small>
                       {p.current} / {p.max} left ·{" "}
                       {copies >= p.max ? "Prepared" : "+ Add spell"}
@@ -981,35 +958,7 @@ export function Collection({ page }: { page: Page }) {
               </div>
             ))}
           </details>
-          {!entries.length && !spellbook.length && (
-            <p>{q ? "No matches." : "No spells added yet."}</p>
-          )}
-          {Array.from(groups, ([key, group]) => (
-            <section key={key}>
-              <h3>{key}</h3>
-              {group.map(({ x, i }) => (
-                <div key={i} className="row entry spellentry">
-                  <div className="grow">
-                    <b>{x.label}</b>
-                    <small>
-                      {x.prepared
-                        ? x.spent
-                          ? "Expended · "
-                          : "Prepared · "
-                        : ""}
-                      {x.cost
-                        ? x.cost +
-                          " (" +
-                          s.pools.find((p) => p.label === x.cost)?.current +
-                          " left)"
-                        : "No cost"}
-                    </small>
-                  </div>
-                  <SpellButtons key={x.label + x.rank} x={x} index={i} />
-                </div>
-              ))}
-            </section>
-          ))}
+          <SpellRanks s={s} query={q} hasBookResults={spellbook.length > 0} />
         </>
       )}
     </Card>

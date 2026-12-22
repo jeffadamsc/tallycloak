@@ -231,3 +231,49 @@ test("Menu fallback · reference choices still track resizing when observer APIs
   await expect(menu).toBeHidden();
   await expect(field).not.toHaveValue("");
 });
+
+test("Builder guidance explains ancestry, heritage, feats and fixed boosts with hover, keyboard or tap", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Build").click();
+  await button("Build character").click();
+  const dialog = page.getByRole("dialog");
+  const field = (name: string) =>
+    dialog.getByRole("combobox", { name, exact: true });
+  await field("Ancestry").selectOption("Elf");
+  const about = button("About Ancestry");
+  const tip = dialog.getByRole("tooltip");
+  if (info.project.use.hasTouch) await about.tap();
+  else await about.hover();
+  await expect(tip).toContainText("6 HP");
+  await expect(tip).toContainText("30 ft");
+  await expect(tip).toContainText("Constitution");
+  await page.screenshot({ path: info.outputPath("builder-help.png") });
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await activate(field("Heritage"));
+  const cave = dialog
+    .getByRole("listbox")
+    .getByRole("option", { name: "Cavern Elf", exact: true });
+  await expect(cave).toContainText(/darkvision/i);
+  await activate(cave);
+  await button("About Heritage").focus();
+  await expect(tip).toContainText(/darkvision/i);
+  if (!info.project.use.hasTouch) {
+    await about.hover();
+    await expect(tip).toHaveCount(1);
+    await expect(tip).toContainText("6 HP");
+  }
+  await page.keyboard.press("Escape");
+  await expect(button("About Ancestry feat")).toHaveCount(1);
+  const fixed = button("Ancestry Dexterity");
+  await expect(fixed).toBeDisabled();
+  await fixed.focus();
+  await expect(tip).toContainText(/fixed/i);
+  await expect(fixed).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+});

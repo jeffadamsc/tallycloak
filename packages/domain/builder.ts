@@ -15,7 +15,7 @@ import { currentMaxHP, staminaLimits } from "./health.ts";
 import { coreWeapons } from "../content/core-weapons.ts";
 import { roles, otherProgress, otherOrigin } from "./dual.ts";
 import { paths as classPaths } from "../content/creation.ts";
-import { mixed } from "../content/heritages.ts";
+import { mixed, versatile } from "../content/heritages.ts";
 import { learnGroup } from "./spells.ts";
 import { spellcasting } from "./spellcasting.ts";
 import { applyPotency, automatic, boosted } from "./variants.ts";
@@ -1044,6 +1044,227 @@ export function createHero(input: Creation): State {
   start.hp = currentMaxHP(start);
   return frame.parse(start);
 }
+// Existing sheets have no level-by-level journal. Check the overall budgets
+// and retain any additional training or feats already recorded in the export.
+export function foundationOptions(s: State, heritage: string) {
+  const { role, ancestry, level } = s.build;
+  const a = Object.hasOwn(ancestries, ancestry)
+    ? ancestries[ancestry]
+    : undefined;
+  const withImported = (choices: string[], original?: string) => [
+    ...new Set(original ? [...choices, original] : choices),
+  ];
+  return {
+    heritages: withImported(
+      [
+        ...(a?.heritages ?? []),
+        ...[...versatile.keys()].filter((x) => mixed.get(x) !== ancestry),
+      ],
+      s.candidate?.heritage,
+    ),
+    backgrounds: withImported(
+      Object.keys(backgrounds),
+      s.candidate?.background,
+    ),
+    paths: withImported(
+      Object.hasOwn(classPaths, role) ? classPaths[role] : [],
+      s.candidate?.path,
+    ),
+    feats: [
+      ...new Set(
+        (["Ancestry", "Class", "General"] as const).flatMap((slot) =>
+          suggestedFeats(slot, role, ancestry, level, heritage),
+        ),
+      ),
+    ].sort(),
+  };
+}
+export function foundationClassSkills(role: string, path: string) {
+  if (!["Swashbuckler", "Investigator"].includes(role)) return [];
+  const choice = skillChoices(role, path).at(-1);
+  return !choice || choice === "*" ? Object.keys(skillKey) : choice.split("/");
+}
+export function foundationLimits(s: State, p: Foundation) {
+  const { level, role } = s.build;
+  const cls = classInfo(role);
+  const rounds = Math.floor(level / 5);
+  const background = Object.hasOwn(backgrounds, p.background)
+    ? backgroundInfo({ background: p.background })
+    : undefined;
+  // Only a printed ancestry flaw can account for an extra ancestry boost.
+  const flaw = Object.hasOwn(ancestries, s.build.ancestry)
+    ? ancestries[s.build.ancestry].flaw
+    : undefined;
+  const boosted =
+    Object.values(p.attributes).reduce(
+      (n, v) => n + Math.max(0, v) + Math.max(0, v - 4),
+      0,
+    ) +
+    p.partial.length -
+    Number(!!flaw && p.attributes[flaw] < 0);
+  const skilled = p.heritage === "Skilled Human";
+  const hasFeat = (name: string) => p.feats.some((x) => x.label === name);
+  const base =
+    skillChoices(role, p.path).length +
+    Math.max(0, (cls?.extra ?? 0) + p.attributes.Int) +
+    (background?.trained.length ?? 1) +
+    (background ? Number(!!background.lore) : 1) +
+    Number(skilled || p.heritage === "Ant Kholo") +
+    (hasFeat("Natural Skill") ? 2 : 0);
+  const needs = Array.from({ length: level }, (_, i) =>
+    advanceNeeds(role, i + 1),
+  );
+  const increases =
+    needs.reduce((sum, n) => sum + n.increases, 0) +
+    Number(skilled && level >= 5);
+  const ranks = (skills: Foundation["skills"]) =>
+    Object.values(skills).reduce((sum, n) => sum + n, 0);
+  const extra = (skills: Foundation["skills"]) =>
+    Object.values(skills).reduce((sum, n) => sum + Math.max(0, n - 1), 0);
+  const existing = s.candidate?.skills ?? {};
+  const feats =
+    needs.reduce((sum, n) => sum + n.slots.length, 0) +
+    Number(!!background?.feat) +
+    Number(p.heritage === "Versatile Human") +
+    Number(hasFeat("Natural Ambition")) +
+    Number(hasFeat("General Training")) +
+    Number(p.path === "School of Unified Magical Theory");
+  return {
+    maxModifier: 4 + Math.floor(rounds / 2) + Number(level >= 17),
+    boosts: boosted,
+    boostLimit:
+      7 + (background?.boosts ?? 2) + 4 * rounds + (level >= 17 ? 2 : 0),
+    ranks: ranks(p.skills),
+    rankLimit: Math.max(base + increases, ranks(existing)),
+    increases: extra(p.skills),
+    increaseLimit: Math.max(increases, extra(existing)),
+    featLimit: Math.max(feats, s.candidate?.feats.length ?? 0),
+  };
+}
+export function validateFoundation(s: State, p: Foundation, paths: string[]) {
+  const { role, level } = s.build;
+  const cls = classInfo(role);
+  const limits = foundationLimits(s, p);
+  if (s.build.edition === "Remaster") {
+    const boostRounds = Math.floor(s.build.level / 5);
+    requireThat(
+      !cls || allowedKeys(role, p.path).includes(p.key),
+      "Choose a key attribute for this class and path.",
+    );
+    requireThat(
+      Object.values(p.attributes).every(
+        (v) => Number.isInteger(v) && v >= -1 && v <= limits.maxModifier,
+      ),
+      "Check modifiers against this level. Use modifiers, not ability scores.",
+    );
+    requireThat(
+      !p.partial.length || boostRounds > 0,
+      "Partial boosts begin at level 5.",
+    );
+  }
+  requireThat(
+    cls
+      ? cls.hp === p.hpPerLevel
+      : Number.isInteger(p.hpPerLevel) &&
+          p.hpPerLevel >= 1 &&
+          p.hpPerLevel <= 30,
+    "Check class HP.",
+  );
+  requireThat(
+    p.partial.every((k) => p.attributes[k] >= 4),
+    "Partial boosts require +4 or higher.",
+  );
+  requireThat(
+    Object.values(p.skills).every((r) => r <= maxRank(s.build.level)),
+    "Skill proficiency is too high for this level.",
+  );
+  requireThat(
+    p.feats.every((f) => f.level <= s.build.level),
+    "A feat exceeds the current level.",
+  );
+
+  const pathCount =
+    role === "Monk" ? [7, 11, 15].filter((n) => n <= s.build.level).length : 0;
+  requireThat(
+    paths.length === pathCount &&
+      new Set(paths).size === Math.min(pathCount, 2) &&
+      (!paths[1] || paths[0] !== paths[1]),
+    "Choose distinct first and second paths and repeat one for the third.",
+  );
+  if (p.heritage === "Skilled Human" && s.build.level < 5)
+    requireThat(
+      p.heritageSkill && p.skills[p.heritageSkill] > 0,
+      "Select a trained skill for Skilled Human.",
+    );
+
+  if (s.build.edition !== "Remaster") return;
+  const options = foundationOptions(s, p.heritage);
+  requireThat(
+    !p.heritage || options.heritages.includes(p.heritage),
+    "Choose a heritage for this ancestry.",
+  );
+  requireThat(
+    !p.background || options.backgrounds.includes(p.background),
+    "Choose an existing background.",
+  );
+  requireThat(
+    (!p.path && !cls?.sub) || options.paths.includes(p.path),
+    "Choose a class path for this character.",
+  );
+  const classSkills = foundationClassSkills(role, p.path);
+  requireThat(
+    classSkills.length
+      ? classSkills.includes(p.classSkill)
+      : !p.classSkill || Object.hasOwn(skillKey, p.classSkill),
+    "Choose a skill for this style or methodology.",
+  );
+  requireThat(
+    level >= 5 ||
+      Object.entries(p.attributes).every(([k, v]) => k === p.key || v <= 3),
+    "Only the key attribute can start at +4.",
+  );
+  requireThat(
+    limits.boosts <= limits.boostLimit,
+    "These modifiers exceed the attribute boost budget. Check your current sheet.",
+  );
+  if (cls) {
+    requireThat(
+      limits.ranks <= limits.rankLimit,
+      "Too many skill ranks. Lower a proficiency before raising another.",
+    );
+    requireThat(
+      limits.increases <= limits.increaseLimit,
+      "Too many skill increases for this class and level.",
+    );
+  }
+  const imported = [...(s.candidate?.feats ?? [])];
+  const seen = new Set<string>();
+  for (const feat of p.feats) {
+    const i = imported.findIndex(
+      (x) =>
+        x.label === feat.label &&
+        x.level === feat.level &&
+        x.kind === feat.kind,
+    );
+    if (i >= 0) imported.splice(i, 1);
+    else {
+      requireThat(
+        !seen.has(feat.label) &&
+          !s.candidate?.feats.some((x) => x.label === feat.label),
+        "This feat is already recorded.",
+      );
+      requireThat(
+        options.feats.includes(feat.label),
+        "Choose a feat available to this character at this level.",
+      );
+    }
+    seen.add(feat.label);
+  }
+  requireThat(
+    p.feats.length <= limits.featLimit,
+    "Too many feats for this level.",
+  );
+}
 export function advance(
   s: State,
   o: Extract<Op, { kind: "levelUp" | "foundation" | "xp" }>,
@@ -1064,55 +1285,8 @@ export function advance(
       !s.progress,
       "This character already has an advancement profile.",
     );
-    if (s.build.edition === "Remaster") {
-      const boostRounds = Math.floor(s.build.level / 5);
-      requireThat(
-        !cls || allowedKeys(role, o.data.path).includes(o.data.key),
-        "Choose a key attribute for this class and path.",
-      );
-      requireThat(
-        Object.values(o.data.attributes).every(
-          (v) =>
-            v >= -1 &&
-            v <=
-              4 + Math.floor(boostRounds / 2) + (s.build.level >= 17 ? 1 : 0),
-        ),
-        "Check modifiers against this level. Use modifiers, not ability scores.",
-      );
-      requireThat(
-        !o.data.partial.length || boostRounds > 0,
-        "Partial boosts begin at level 5.",
-      );
-    }
-    requireThat(!cls || cls.hp === o.data.hpPerLevel, "Check class HP.");
-    requireThat(
-      o.data.partial.every((k) => o.data.attributes[k] >= 4),
-      "Partial boosts require +4 or higher.",
-    );
-    requireThat(
-      Object.values(o.data.skills).every((r) => r <= maxRank(s.build.level)),
-      "Skill proficiency is too high for this level.",
-    );
-    requireThat(
-      o.data.feats.every((f) => f.level <= s.build.level),
-      "A feat exceeds the current level.",
-    );
     const paths = o.perfections ?? [];
-    const pathCount =
-      role === "Monk"
-        ? [7, 11, 15].filter((n) => n <= s.build.level).length
-        : 0;
-    requireThat(
-      paths.length === pathCount &&
-        new Set(paths).size === Math.min(pathCount, 2) &&
-        (!paths[1] || paths[0] !== paths[1]),
-      "Choose distinct first and second paths and repeat one for the third.",
-    );
-    if (o.data.heritage === "Skilled Human" && s.build.level < 5)
-      requireThat(
-        o.data.heritageSkill && o.data.skills[o.data.heritageSkill] > 0,
-        "Select a trained skill for Skilled Human.",
-      );
+    validateFoundation(s, o.data, paths);
     s.progress = {
       ...o.data,
       source: "confirmed",

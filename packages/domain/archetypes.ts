@@ -444,6 +444,46 @@ export function dedicationOptions(
     )
     .map((e) => e.label);
 }
+// Use the same eligibility check as the picker. Feats suggested in another
+// slot at this level are not part of the character's earlier training.
+const dedications = entries.filter((e) => !e.requires);
+export function unavailableDedications(
+  role: string,
+  p: Progress,
+  level: number,
+) {
+  const taken = p.feats.map((f) => f.label);
+  return dedications.flatMap((entry) => {
+    if (taken.includes(entry.label)) return [];
+    const message = reason(entry, role, p, level, taken);
+    if (!message) return [];
+    let detail = message;
+    if (entry.path.role === "Medic") {
+      const skills = prerequisiteSkills(
+        p.skills,
+        taken,
+        p.origin ?? { role, path: p.path },
+        false,
+      );
+      const medicine = skills.Medicine
+        ? "Trained in Medicine"
+        : "Need training in Medicine";
+      const battle = taken.includes("Battle Medicine")
+        ? "Battle Medicine learned"
+        : "Need Battle Medicine before level " + level;
+      detail = medicine + " · " + battle + ".";
+      if (skills.Medicine && taken.includes("Battle Medicine"))
+        detail += " " + message;
+    }
+    return [
+      {
+        name: entry.label,
+        reason: detail,
+        revisit: entry.level <= level && entry.path.role !== role,
+      },
+    ];
+  });
+}
 export function validateArchetype(
   label: string,
   role: string,

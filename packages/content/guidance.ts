@@ -129,13 +129,10 @@ add(
   "Athletics",
 );
 add("Swim", "Move through water. Check current and conditions.", "Athletics");
+export const jumpDistance =
+  "On a DC 15 success round the check result down to 5 feet, capped at Speed.";
 add("High Jump", "Stride and attempt a vertical Leap.", "Athletics", 2);
-add(
-  "Long Jump",
-  "Stride at least 10 feet. On a DC 15 success round the check result down to 5 feet, capped at Speed.",
-  "Athletics",
-  2,
-);
+add("Long Jump", "Stride at least 10 feet. " + jumpDistance, "Athletics", 2);
 add(
   "Administer First Aid",
   "Stabilize at the recovery DC + 5 or stop bleeding at the source DC. Choose before rolling.",

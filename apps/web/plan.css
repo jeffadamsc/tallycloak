@@ -902,20 +902,26 @@ dialog.planmodal {
 }
 .sectionjump {
   display: flex;
-  overflow: auto;
+  flex-wrap: wrap;
+  height: auto;
+  overflow: visible;
   gap: 5px;
   margin-top: 9px;
   padding-bottom: 2px;
 }
 .sectionjump button {
   font-size: 12px;
+  height: auto;
   min-height: 31px;
   padding: 5px 9px;
   white-space: nowrap;
 }
 @media (max-width: 530px) {
   .sectionjump button {
-    min-height: 38px;
+    flex: 1 0 30%;
+    min-width: max-content;
+    min-height: 40px;
+    background: #ffffff08;
   }
 }
 

@@ -5,6 +5,7 @@ import {
   archetypes,
   archetypeEntry,
   dedicationOptions,
+  unavailableDedications,
 } from "../packages/domain/archetypes.ts";
 import {
   assemble,
@@ -40,6 +41,25 @@ test("every guided role has a dedication and avoids self-dedication", () => {
     ),
   );
   assert.throws(() => take(s, "Necromancer Dedication"), /Int/);
+});
+test("Medic guidance distinguishes prior training, missing feats and an existing dedication", () => {
+  const p = hero().progress!;
+  const why = () =>
+    unavailableDedications("Fighter", p, 2).find(
+      (x) => x.name === "Medic Dedication",
+    )?.reason;
+  p.skills.Medicine = 0;
+  assert.match(
+    why()!,
+    /Need training in Medicine.*Need Battle Medicine before level 2/,
+  );
+  p.skills.Medicine = 1;
+  assert.match(why()!, /Trained in Medicine.*Need Battle Medicine/);
+  p.feats.push({ level: 1, kind: "Skill", label: "Battle Medicine" });
+  assert.equal(why(), undefined);
+  assert.ok(dedicationOptions("Fighter", p, 2).includes("Medic Dedication"));
+  p.feats.push({ level: 2, kind: "Archetype", label: "Acrobat Dedication" });
+  assert.match(why()!, /Take two more feats from Acrobat/);
 });
 test("medic requires Battle Medicine and promotes Medicine, then allows Doctor’s Visitation", () => {
   let s = hero();

@@ -51,6 +51,8 @@ import {
 } from "../../packages/content/creation.ts";
 import {
   applyArchetypeRanks,
+  unavailableDedications,
+  dedicationPrereqs,
   dedicationOptions,
   grantOptions,
   archetypeEntry,
@@ -117,13 +119,13 @@ import {
   type Starting,
 } from "../../packages/domain/starting.ts";
 import { moneyText } from "../../packages/domain/economy.ts";
-import { SpellPicks, selectedMagic } from "./spells.tsx";
+import { SpellPicks, selectedMagic, revisedMagic } from "./spells.tsx";
 import {
   spontaneous,
   suggestMagic,
   type MagicRank,
 } from "../../packages/domain/spells.ts";
-import { groups } from "../../packages/domain/strikes.ts";
+import { groups, strikes, ammoOptions } from "../../packages/domain/strikes.ts";
 const basics = Object.keys(skillKey);
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 const toggle = <T,>(xs: T[], x: T) =>
@@ -250,6 +252,7 @@ function Pick({
   change,
   other = false,
   locked = [],
+  revisit,
   group,
   disabled = false,
   describe,
@@ -259,7 +262,8 @@ function Pick({
   options: readonly string[];
   change: (s: string) => void;
   other?: boolean;
-  locked?: { name: string; reason: string }[];
+  locked?: { name: string; reason: string; revisit?: boolean }[];
+  revisit?: () => void;
   group?: (name: string) => string;
   disabled?: boolean;
   describe?: (name: string) => string;
@@ -283,14 +287,17 @@ function Pick({
   const [term, setTerm] = useState("");
   const search = useRef<HTMLDetailsElement>(null);
   const control = useRef<HTMLSelectElement>(null);
-  const matches = (o: string) =>
-    term
-      .toLowerCase()
-      .trim()
-      .split(/\s+/)
-      .every((word) =>
-        (o + " " + (group?.(o) ?? "")).toLowerCase().includes(word),
-      );
+  const byDescription = ["Class", "Second class", "Apprentice class"].includes(
+    label,
+  );
+  const words = term.toLowerCase().trim().split(/\s+/);
+  const matches = (o: string) => {
+    if (!words[0]) return true;
+    const searchable = [o, group?.(o), byDescription ? detail(o) : ""]
+      .join(" ")
+      .toLowerCase();
+    return words.every((word) => searchable.includes(word));
+  };
   const filtered = options.filter(matches),
     unavailable = locked.filter((x) => matches(x.name));
   return (
@@ -362,7 +369,13 @@ function Pick({
             aria-label={"Find " + label}
             value={term}
             onChange={(e) => setTerm(e.target.value)}
-            placeholder={group ? "Find by name or group" : "Find by name"}
+            placeholder={
+              byDescription
+                ? "Find by name or description"
+                : group
+                  ? "Find by name or group"
+                  : "Find by name"
+            }
           />
           <div>
             {filtered.map((x) => (
@@ -389,10 +402,19 @@ function Pick({
               <p key={x.name}>
                 {x.name}
                 <small>{x.reason}</small>
+                {revisit && x.revisit && (
+                  <button type="button" className="link" onClick={revisit}>
+                    Review level 1
+                  </button>
+                )}
               </p>
             ))}
             {!filtered.length && !unavailable.length && (
-              <small>No matches for this level.</small>
+              <small>
+                {byDescription
+                  ? "No matching classes. Try a different name or description."
+                  : "No matches for this level."}
+              </small>
             )}
           </div>
         </details>
@@ -416,6 +438,8 @@ function Picks({
   update,
   style,
   multiclass = [],
+  unavailable = [],
+  revisit,
   path: primaryPath,
 }: {
   origin?: Creation;
@@ -433,6 +457,8 @@ function Picks({
   update: (selection: Advancement["choices"]) => void;
   style?: string;
   multiclass?: string[];
+  unavailable?: ReturnType<typeof unavailableDedications>;
+  revisit?: () => void;
   path: string;
 }) {
   return (
@@ -523,6 +549,13 @@ function Picks({
                       : "Unavailable in this slot";
             return { name, reason };
           });
+        if (
+          slot === "Archetype" ||
+          slot === "Class" ||
+          slot === "Second class"
+        ) {
+          locked.push(...unavailable);
+        }
         const earlier = new Set(
           level > 1
             ? suggestedFeats(slot, role, ancestry, level - 1, heritage)
@@ -548,9 +581,15 @@ function Picks({
           <Pick
             group={group}
             locked={locked}
+            revisit={revisit}
             key={slot + role + ancestry}
             label={slot + " feat"}
-            describe={(x) => featHelp(x, role)}
+            describe={(x) => {
+              const entry = archetypeEntry(x);
+              return entry && !entry.requires
+                ? dedicationPrereqs(entry.path)
+                : featHelp(x, role);
+            }}
             options={options}
             value={choices[slot] ?? ""}
             change={(x) => update({ ...choices, [slot]: x })}
@@ -768,16 +807,9 @@ function Origin({
   const fixed = [...skillPool(d), ...(promoting?.trained ?? [])],
     quota = trainingCount(d);
   const [topic, write] = useState("");
-  const patch = (fields: Partial<Creation>) => {
-    const next = { ...d, ...fields };
-    if (
-      fields.trained &&
-      next.heritage === "Skilled Human" &&
-      !next.trained.includes(next.heritageSkill ?? "")
-    )
-      next.heritageSkill = next.trained.find((k) => !fixed.includes(k));
-    set(next);
-  };
+  const patch = (fields: Partial<Creation>) => set({ ...d, ...fields });
+  const missingUpgrade =
+    d.heritageSkill && !d.trained.includes(d.heritageSkill);
   const revise = (fields: Partial<Creation>) =>
     set(firstChoices({ ...d, ...fields }));
   function setDual(dual: Creation["dual"]) {
@@ -855,7 +887,9 @@ function Origin({
       path: r.path,
       features: r.features,
       choices,
-      trained: fields.role ? r.trained : d.trained,
+      trained: fields.role
+        ? d.trained.filter((k) => !fixed.includes(k))
+        : d.trained,
       classSkills: changedRole ? r.classSkills : d.classSkills,
       ancestryBoosts:
         changeAncestry || resetBoosts ? r.ancestryBoosts : d.ancestryBoosts,
@@ -1403,12 +1437,20 @@ function Origin({
           </div>
         )}
         {d.heritage === "Skilled Human" && (
-          <Pick
-            label="Skilled Human · expert at level 5"
-            options={d.trained}
-            value={d.heritageSkill ?? ""}
-            change={(heritageSkill) => patch({ heritageSkill })}
-          />
+          <>
+            {missingUpgrade && (
+              <small role="status">
+                {d.heritageSkill} is no longer trained. Restore that skill or
+                choose another for the level 5 upgrade.
+              </small>
+            )}
+            <Pick
+              label="Skilled Human · expert at level 5"
+              options={d.trained}
+              value={missingUpgrade ? "" : (d.heritageSkill ?? "")}
+              change={(heritageSkill) => patch({ heritageSkill })}
+            />
+          </>
         )}
       </div>
       <div className="fieldblock" data-section="Feats">
@@ -1595,11 +1637,13 @@ function AdvanceFields({
   data,
   set,
   play = false,
+  revisit,
 }: {
   s: State;
   data: Advancement;
   set: (d: Advancement) => void;
   play?: boolean;
+  revisit?: () => void;
 }) {
   const level = s.build.level + 1,
     role = s.build.role,
@@ -1629,14 +1673,9 @@ function AdvanceFields({
     p.hpPerLevel +
     growth.attributes.Con +
     (growth.attributes.Con - p.attributes.Con) * s.build.level;
+  const progress = { ...p, attributes: growth.attributes, skills: upgraded };
   const multiclass =
-    level % 2 === 0
-      ? dedicationOptions(
-          role,
-          { ...p, attributes: growth.attributes, skills: upgraded },
-          level,
-        )
-      : [];
+    level % 2 === 0 ? dedicationOptions(role, progress, level) : [];
   const dedication = Object.values(data.choices)
     .map((x) => x && archetypeEntry(x))
     .find((x) => x && !x.requires);
@@ -1954,6 +1993,12 @@ function AdvanceFields({
             update={update}
             style={p.classSkill}
             multiclass={multiclass}
+            unavailable={
+              level % 2 === 0
+                ? unavailableDedications(role, progress, level)
+                : []
+            }
+            revisit={level === 2 ? revisit : undefined}
           />
           {multiclass.length > 0 && (
             <details>
@@ -2535,6 +2580,24 @@ function Treasure({
     </>
   );
 }
+function equipmentAdvice(s: State) {
+  if (!s.progress?.feats.some((f) => f.label === "Hunted Shot")) return;
+  const bows = strikes(s).filter((x) => x.ranged && x.reload === 0);
+  if (!bows.length)
+    return "Hunted Shot needs an equipped ranged weapon with reload 0. Choose a bow or add one later.";
+  if (
+    !bows.some(
+      (x) =>
+        !x.ammo ||
+        ammoOptions(s, x.ammo).reduce(
+          (total, source) => total + source.item.quantity,
+          0,
+        ) >= 2,
+    )
+  )
+    return "Hunted Shot needs enough ammunition for two shots. Add ammunition now or before play.";
+}
+
 export function Planner({ edit, start }: { edit: boolean; start: number }) {
   const { v, task, save, close, busy, run } = useRoster(),
     existing = edit ? v?.state : undefined,
@@ -2553,7 +2616,16 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
     funds: "standard",
     purchases: [],
   });
-  const gear = suggestions(origin);
+  const gear = suggestions(origin, starting.purchases);
+  const suggested = suggestions(origin).map((x) => x.label);
+  const [changes, setChanges] = useState<string[]>([]);
+  const hasGear =
+    starting.purchases.length ||
+    starting.extras?.length ||
+    starting.permanent?.some(Boolean);
+  const caster = [origin, origin.dual].some(
+    (x) => x && optionsFor(x.role, x.path).tradition,
+  );
   const price = gear
     .filter((x) => starting.purchases.includes(x.label))
     .reduce((sum, x) => sum + x.price, 0);
@@ -2619,6 +2691,8 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
     ),
   );
   const [magic, setMagic] = useState<MagicRank[]>([]);
+  const [removedSpells, setRemovedSpells] = useState<string[]>([]);
+  const [editing, setEditing] = useState(true);
   const [key] = useState(() => crypto.randomUUID()),
     [review, preview] = useState<State>();
   const rail = useRef<HTMLDivElement>(null);
@@ -2660,10 +2734,14 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
     last = states.at(-1);
   const displayed =
     current && !edit && starting.purchases.length && balance >= 0
-      ? outfit(current, {
-          funds: starting.funds,
-          purchases: starting.purchases,
-        })
+      ? outfit(
+          current,
+          {
+            funds: starting.funds,
+            purchases: starting.purchases,
+          },
+          target,
+        )
       : current;
   const update = (o: Creation) => {
     if (
@@ -2685,14 +2763,54 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
     if (
       o.role !== origin.role ||
       o.key !== origin.key ||
-      o.path !== origin.path
-    )
-      equip({
-        ...starting,
-        purchases: starting.purchases.filter((id) =>
-          suggestions(o).some((x) => x.label === id),
-        ),
-      });
+      o.path !== origin.path ||
+      o.heritage !== origin.heritage ||
+      o.ancestry !== origin.ancestry ||
+      o.levelZero !== origin.levelZero
+    ) {
+      const available = suggestions(o, starting.purchases);
+      const purchases = starting.purchases.filter((id) =>
+        available.some((x) => x.label === id),
+      );
+      const dropped = gear.filter(
+        (x) =>
+          starting.purchases.includes(x.label) && !purchases.includes(x.label),
+      );
+      const lost = origin.trained.filter(
+        (k) =>
+          !o.trained.includes(k) && (review || !skillPool(origin).includes(k)),
+      );
+      const notes: string[] = [];
+      if (lost.length) notes.push("Training removed · " + lost.join(", "));
+      if (
+        origin.heritageSkill &&
+        o.heritageSkill &&
+        origin.heritageSkill !== o.heritageSkill
+      )
+        notes.push(
+          "Skilled Human upgrade changed from " +
+            origin.heritageSkill +
+            " to " +
+            o.heritageSkill +
+            ".",
+        );
+      if (dropped.length) {
+        notes.push(
+          "Gear removed · " +
+            dropped.map((x) => x.label).join(", ") +
+            " · Refunded " +
+            moneyText(dropped.reduce((sum, x) => sum + x.price, 0)),
+        );
+        equip({ ...starting, purchases });
+      }
+      if (o.role !== origin.role && Object.keys(steps).length)
+        notes.push(
+          "Later levels were suggested again for " +
+            o.role +
+            ". Review their choices.",
+        );
+      if (notes.length) setChanges((previous) => [...previous, ...notes]);
+    }
     change(o);
   };
   function submit() {
@@ -2714,12 +2832,24 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
           levels,
           starting,
         });
-        setMagic(suggestMagic(proposed));
+        const { rows, removed } = revisedMagic(proposed, review, magic);
+        setMagic(rows);
+        setRemovedSpells(removed);
         preview(proposed);
+        setEditing(false);
         jump(1);
       });
   }
-  if (review)
+  const notices = changes.length > 0 && (
+    <div className="notice" role="status">
+      <b>Changes during this build</b>
+      {changes.map((note, i) => (
+        <small key={i}>{note}</small>
+      ))}
+    </div>
+  );
+  if (review && !editing) {
+    const advice = equipmentAdvice(review);
     return (
       <div className="summaryplan">
         <h2>{review.build.name}</h2>
@@ -2728,6 +2858,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
           {origin.role} {origin.path}{" "}
           {origin.dual && " / " + origin.dual.role + " " + origin.dual.path}
         </p>
+        {notices}
         <Modifiers data={review.progress} />
         <p>
           <b>
@@ -2747,7 +2878,10 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
         </p>
         {review.items.length > 0 && (
           <div className="grant">
-            <b>Gear · {moneyText(price)}</b>
+            <b>
+              Gear ·{" "}
+              {moneyText(allowance(target, starting.funds) * 100 - balance)}
+            </b>
             <small>
               {review.items
                 .map(
@@ -2777,6 +2911,19 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
             </small>
           </div>
         )}
+        {advice && <p className="notice">{advice}</p>}
+        {removedSpells.length > 0 && (
+          <div className="notice" role="status">
+            <b>Review changed spell choices</b>
+            <small>
+              These selections no longer fit the build. Check open slots before
+              saving.
+            </small>
+            {removedSpells.map((name, i) => (
+              <small key={i}>{name}</small>
+            ))}
+          </div>
+        )}
         <SpellPicks s={review} picks={magic} set={setMagic} />
         <LevelList state={review} />
         <small>
@@ -2784,7 +2931,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
           Inventory and manage additional spells in Spells.
         </small>
         <footer className="planfoot">
-          <button onClick={() => preview(undefined)}>Edit</button>
+          <button onClick={() => setEditing(true)}>Edit</button>
           <button
             className="primary"
             disabled={busy}
@@ -2810,6 +2957,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
         </footer>
       </div>
     );
+  }
   return (
     <div className="workshop">
       <aside>
@@ -2945,6 +3093,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
         <div className="stepfields" key={level}>
           {level <= 1 ? (
             <>
+              {notices}
               <Origin d={origin} set={update} locked={edit} />
               {!edit && (
                 <div className="fieldblock" data-section="Equipment">
@@ -2958,7 +3107,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                       onClick={() =>
                         equip({
                           ...starting,
-                          purchases: price ? [] : gear.map((x) => x.label),
+                          purchases: price ? [] : suggested,
                         })
                       }
                     >
@@ -3017,6 +3166,10 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                   <small>
                     Suggested purchases · Weapons, armor and shields are
                     equipped on creation. Shop for other gear in Inventory.
+                    {gear.filter((x) => x.category === "Armor").length > 1 &&
+                      " Selecting another armor replaces your current armor and refunds its price."}
+                    {starting.purchases.length >= 8 &&
+                      " Uncheck a purchase to change your eight selections."}
                   </small>
                   <div className="pickgrid">
                     {gear.map((x) => (
@@ -3024,17 +3177,33 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                         <input
                           type="checkbox"
                           checked={starting.purchases.includes(x.label)}
+                          disabled={
+                            starting.purchases.length >= 8 &&
+                            !starting.purchases.includes(x.label)
+                          }
                           onChange={() =>
                             equip({
                               ...starting,
-                              purchases: toggle(starting.purchases, x.label),
+                              purchases: toggle(
+                                starting.purchases,
+                                x.label,
+                              ).filter(
+                                (id) =>
+                                  x.category !== "Armor" ||
+                                  id === x.label ||
+                                  stockByName.get(id)?.category !== "Armor",
+                              ),
                             })
                           }
                         />
                         <span>
                           {x.label}
                           {x.pack > 1 ? " × " + x.pack : ""}
-                          <small>{moneyText(x.price)}</small>
+                          <small>
+                            {moneyText(x.price)}
+                            {!suggested.includes(x.label) &&
+                              " · Kept from earlier kit"}
+                          </small>
                         </span>
                       </label>
                     ))}
@@ -3046,6 +3215,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
             <AdvanceFields
               data={d}
               s={states[level - 2]}
+              revisit={() => jump(1)}
               set={(data) => apply({ ...steps, [level]: data })}
             />
           )}
@@ -3121,6 +3291,8 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                       ? "Over budget by " + moneyText(-balance)
                       : moneyText(balance)) +
                     " · Remaster"}
+              {!edit && !hasGear && " · No gear selected"}
+              {!edit && caster && " · Choose spells in review"}
             </small>
           )}
         </div>
@@ -3280,7 +3452,13 @@ export function LevelList({
                 <b>{boosts.join(" · ")}</b>
               </div>
             )}
-            {selection?.dedicationSkills && (
+            {n === 1 && p?.heritageSkill && (
+              <div className="choicepair">
+                <span>Skilled Human</span>
+                <b>{p.heritageSkill} becomes expert at level 5</b>
+              </div>
+            )}
+            {!!selection?.dedicationSkills?.length && (
               <div className="choicepair">
                 <span>Dedication</span>
                 <b>{selection.dedicationSkills.join(", ")}</b>

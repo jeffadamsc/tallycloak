@@ -179,7 +179,7 @@ test("Ancestry boost alternatives and voluntary flaws reset when suggestions are
   await expect(alternate).not.toBeChecked();
   await dialog.locator('summary[aria-label="Browse Class"]').click();
   await dialog.getByLabel("Find Class", { exact: true }).fill("no such class");
-  await expect(dialog).toContainText("No matches for this level.");
+  await expect(dialog).toContainText("No matching classes.");
 });
 
 test("A monk chooses a qi tradition once and learns a different spell at level two", async ({
@@ -271,4 +271,294 @@ test("Stamina starts at creation and Mythic Trials wait for the first completed 
   await click("Record mythic trial");
   await click("Confirm");
   await expect(page.locator("main")).toContainText("Tier 0 · Hunter’s Calling");
+});
+
+test("Creation UX keeps equipment visible and finds classes by description", async ({
+  page,
+}, info) => {
+  const { dialog, click } = await build(page, "Pip " + info.project.name);
+  const section = dialog.getByRole("navigation", { name: "Creation sections" });
+  expect(
+    await section.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await expect(dialog).toContainText("No gear selected");
+  await expect(
+    section.getByRole("button", { name: "Equipment" }),
+  ).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("creation-sections.png") });
+  await dialog.locator('summary[aria-label="Browse Class"]').click();
+  await dialog.getByLabel("Find Class", { exact: true }).fill("sneak");
+  await click("Rogue");
+  await expect(dialog.getByLabel("Class", { exact: true })).toHaveValue(
+    "Rogue",
+  );
+  await dialog
+    .getByLabel("Skill feat", { exact: true })
+    .selectOption("Quick Jump");
+  await click("Review build");
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await page.getByRole("searchbox", { name: "Search actions" }).fill("jump");
+  for (const name of ["High Jump", "Long Jump"]) {
+    const action = page.getByRole("button", {
+      name: "Use " + name,
+      exact: true,
+    });
+    await expect(action).toContainText("Quick Jump");
+    await expect(action).toContainText("1 action");
+    await expect(action).not.toContainText(/Stride (and|at least)/i);
+  }
+});
+
+test("Creation UX changing class keeps optional skills and paid equipment through reload", async ({
+  page,
+}, info) => {
+  const { dialog, click } = await build(page, "Willow " + info.project.name);
+  const pick = (label: string) => dialog.getByLabel(label, { exact: true });
+  await pick("Ancestry").selectOption("Elf");
+  await click("Skills");
+  await click("Society");
+  await click("Diplomacy");
+  await click("Equipment");
+  await dialog.getByRole("checkbox", { name: /Longsword/ }).check();
+  await dialog.getByRole("checkbox", { name: /Breastplate/ }).check();
+  await click("Review build");
+  await expect(dialog).toContainText("6 gp");
+  await click("Edit");
+  await pick("Class").selectOption("Ranger");
+  await click("Review build");
+  await expect(dialog).toContainText("Diplomacy");
+  await expect(dialog).toContainText("Breastplate (equipped)");
+  await expect(dialog).toContainText("6 gp");
+  await expect(dialog).toContainText("Hunted Shot needs");
+  await dialog.screenshot({ path: info.outputPath("class-change.png") });
+  await click("Edit");
+  await pick("Key attribute").selectOption("Dex");
+  await click("Equipment");
+  await dialog.getByRole("checkbox", { name: /Shortbow/ }).check();
+  await click("Review build");
+  await expect(dialog).toContainText("Hunted Shot needs enough ammunition");
+  await click("Edit");
+  await dialog.getByRole("checkbox", { name: /Arrows/ }).check();
+  await click("Review build");
+  await expect(dialog).not.toContainText("Hunted Shot needs");
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await click("Build");
+  await expect(
+    page.getByRole("button", { name: /^Diplomacy.*Trained / }),
+  ).toBeVisible();
+  await click("Inventory");
+  await expect(
+    page.getByRole("button", { name: /^Breastplate ×/ }),
+  ).toContainText("Equipped");
+  await expect(
+    page.getByRole("button", { name: /^Longsword ×/ }),
+  ).toContainText("Equipped");
+});
+
+test("Creation UX incompatible armor is explained and refunded when a heritage gives natural armor", async ({
+  page,
+}) => {
+  const { dialog, click } = await build(page, "Brook");
+  await dialog.getByRole("checkbox", { name: /Breastplate/ }).check();
+  await click("Review build");
+  await expect(dialog).toContainText("7 gp");
+  await click("Edit");
+  await dialog.getByLabel("Ancestry", { exact: true }).selectOption("Surki");
+  await dialog
+    .getByLabel("Heritage", { exact: true })
+    .selectOption("Hardshell Surki");
+  await expect(dialog).toContainText(
+    "Gear removed · Breastplate · Refunded 8 gp",
+  );
+  await click("Review build");
+  await expect(dialog).toContainText("15 gp");
+  await expect(dialog).not.toContainText("Breastplate (equipped)");
+});
+
+test("Creation UX arrows identify their equipped weapon and stop doing so in storage", async ({
+  page,
+}, info) => {
+  const { dialog, click } = await build(page, "Ash " + info.project.name);
+  await dialog.getByLabel("Class", { exact: true }).selectOption("Ranger");
+  await dialog.getByLabel("Key attribute", { exact: true }).selectOption("Dex");
+  await click("Select suggested gear");
+  await click("Review build");
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await click("Inventory");
+  const arrows = page.getByRole("button", { name: /^Arrows × 10/ });
+  await expect(arrows).toContainText("Carried");
+  await expect(arrows).toContainText("Available for Shortbow");
+  await arrows.click();
+  await dialog.getByLabel("Container or location").fill("Storage");
+  await click("Review item");
+  await click("Confirm");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await click("Inventory");
+  await expect(arrows).toContainText("Storage");
+  await expect(arrows).not.toContainText("Available for");
+});
+
+test("Creation UX keeps the Skilled Human upgrade deliberate when swapping training", async ({
+  page,
+}, info) => {
+  const { dialog, click } = await build(page, "Tamsin " + info.project.name);
+  await click("Skills");
+  const skill = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const upgrade = dialog.getByLabel("Skilled Human · expert at level 5", {
+    exact: true,
+  });
+  await expect(upgrade).toHaveValue("Medicine");
+  await skill("Medicine").press("Space");
+  await skill("Nature").press("Space");
+  await expect(dialog).toContainText("Medicine is no longer trained");
+  await skill("Nature").press("Space");
+  await skill("Medicine").press("Space");
+  await expect(upgrade).toHaveValue("Medicine");
+  await click("Review build");
+  await expect(dialog).toContainText("Medicine becomes expert at level 5");
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await click("Build");
+  await expect(page.locator("main")).toContainText(
+    "Medicine becomes expert at level 5",
+  );
+});
+
+test("Creation UX explains missing Medic prerequisites and omits empty Dedication rows", async ({
+  page,
+}, info) => {
+  const { dialog, click } = await build(page, "Fern " + info.project.name);
+  const field = (label: string) => dialog.getByLabel(label, { exact: true });
+  await field("Starting level").selectOption("4");
+  await field("Free Archetype variant").check();
+  await click("Level 2");
+  await dialog.locator('summary[aria-label="Browse Archetype feat"]').click();
+  await field("Find Archetype feat").fill("Medic");
+  const result = dialog
+    .locator(".findchoice[open] p")
+    .filter({ hasText: "Medic Dedication" });
+  await expect(result).toContainText("Battle Medicine");
+  await expect(result).toContainText("Trained in Medicine");
+  await result.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("medic-prerequisites.png") });
+  await result.getByRole("button", { name: "Review level 1" }).click();
+  await field("Background").selectOption("Field Medic");
+  await click("Level 2");
+  await field("Archetype feat").selectOption("Medic Dedication");
+  await click("Review build");
+  await expect(dialog).toContainText("Medic Dedication");
+  await expect(dialog).toContainText("Doctor’s Visitation");
+  await expect(dialog.getByText("Dedication", { exact: true })).toHaveCount(0);
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await click("Build");
+  await expect(page.locator("main")).toContainText("Medic Dedication");
+  await expect(page.getByText("Dedication", { exact: true })).toHaveCount(0);
+});
+
+test("Creation UX a name edit preserves wizard preparations, curriculum, spellbook and open choices", async ({
+  page,
+}, info) => {
+  const { dialog, click } = await build(page, "Quill");
+  const field = (name: string) =>
+    dialog.getByRole("combobox", { name, exact: true });
+  await field("Class").selectOption("Wizard");
+  await click("Review build");
+  const row = (name: RegExp) =>
+    dialog.locator(".spellpick summary").filter({ hasText: name });
+  await row(/^Rank 1/).click();
+  await field("Rank 1 · 1").selectOption("Fear");
+  await field("Rank 1 · 2").selectOption("Grease");
+  await row(/^Curriculum · Rank 1/).click();
+  await field("Curriculum · Rank 1 · 1").selectOption("Force Barrage");
+  await row(/^Spellbook · Rank 1/).click();
+  await field("Spellbook · Rank 1 · 1").selectOption("Breathe Fire");
+  await field("Spellbook · Rank 1 · 2").selectOption("");
+  await click("Edit");
+  await dialog
+    .getByLabel("Character name")
+    .fill("Quill Ash " + info.project.name);
+  await click("Review build");
+  await expect(row(/^Rank 1/)).toContainText("Fear · Grease");
+  await expect(row(/^Curriculum · Rank 1/)).toContainText("Force Barrage");
+  await expect(row(/^Spellbook · Rank 1/)).toContainText("3/4");
+  await expect(row(/^Spellbook · Rank 1/)).toContainText("Breathe Fire");
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await click("Spells");
+  for (const name of ["Fear", "Grease", "Force Barrage"])
+    await expect(
+      page.getByRole("button", { name: "Remove " + name, exact: true }),
+    ).toHaveCount(1);
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Spellbook ·/ })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Prepare Breathe Fire" }),
+  ).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Prepare Alarm" })).toHaveCount(
+    0,
+  );
+});
+
+test("Creation UX changing schools identifies lost curriculum choices and keeps regular slots", async ({
+  page,
+}) => {
+  const { dialog, click } = await build(page, "Quill");
+  const field = (name: string) =>
+    dialog.getByRole("combobox", { name, exact: true });
+  await field("Class").selectOption("Wizard");
+  await click("Review build");
+  const row = (name: RegExp) =>
+    dialog.locator(".spellpick summary").filter({ hasText: name });
+  await row(/^Rank 1/).click();
+  await field("Rank 1 · 1").selectOption("Grease");
+  await row(/^Curriculum · Rank 1/).click();
+  await field("Curriculum · Rank 1 · 1").selectOption("Breathe Fire");
+  await click("Edit");
+  await field("Arcane school").selectOption("School of Mentalism");
+  await click("Review build");
+  await expect(
+    dialog
+      .getByRole("status")
+      .filter({ hasText: "Review changed spell choices" }),
+  ).toContainText("Breathe Fire");
+  await expect(row(/^Rank 1/)).toContainText("Grease · Fear");
+  await expect(row(/^Curriculum · Rank 1/)).toContainText("0/1");
+});
+
+test("Creation UX labels individual copies of prepared spells on Overview", async ({
+  page,
+}, info) => {
+  const { dialog, click } = await build(page, "Echo " + info.project.name);
+  await dialog.getByLabel("Class", { exact: true }).selectOption("Wizard");
+  await expect(dialog).toContainText("Choose spells");
+  await click("Review build");
+  await dialog
+    .locator(".spellpick summary")
+    .filter({ hasText: /^Rank 1/ })
+    .click();
+  await dialog
+    .getByRole("combobox", { name: "Rank 1 · 1", exact: true })
+    .selectOption("Fear");
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await page.getByRole("searchbox", { name: "Search actions" }).fill("Fear");
+  const copies = page.getByRole("button", { name: "Cast Fear", exact: true });
+  await expect(copies).toHaveCount(2);
+  await expect(copies.first()).toContainText("Copy 1 of 2");
+  await expect(copies.last()).toContainText("Copy 2 of 2");
 });

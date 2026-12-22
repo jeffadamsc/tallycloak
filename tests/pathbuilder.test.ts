@@ -148,3 +148,14 @@ test("Incomplete exports and reserved object fields are rejected before creating
     /Invalid field name/,
   );
 });
+
+test("Current HP from an export is distinct from an omitted value, including zero", () => {
+  for (const hp of [undefined, 0, 19]) {
+    const result = readBuild(
+      JSON.stringify({ name: "Mira", level: 3, maxHP: 29, currentHP: hp }),
+    );
+    assert.equal(result.evidence.currentHP, hp !== undefined);
+    assert.equal(result.state.hp, hp ?? 0);
+    assert.ok(!result.unknown.includes("currentHP"));
+  }
+});

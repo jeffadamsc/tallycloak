@@ -141,6 +141,8 @@ export function readBuild(raw: string) {
   const state = blank(),
     warnings: string[] = [];
   const ac = object(b.acTotal);
+  const currentHP = integer(b.currentHP) ?? integer(b.currentHp);
+  state.hp = currentHP ?? 0;
   state.build = {
     name: label.parse(b.name),
     level: z.number().int().min(1).max(30).parse(b.level),
@@ -429,6 +431,8 @@ export function readBuild(raw: string) {
     "ancestry",
     "maxHP",
     "maxHp",
+    "currentHP",
+    "currentHp",
     "acTotal",
     "ac",
     "fortitudeTotal",
@@ -703,6 +707,7 @@ export function readBuild(raw: string) {
     warnings: [...new Set(warnings)],
     adapter: "pathbuilder-2",
     evidence: {
+      currentHP: currentHP !== null,
       estimates: [
         ...derived,
         ...(integer(b.maxHP) === null &&

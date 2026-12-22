@@ -412,6 +412,8 @@ export function Importer({ name }: { name: Panel }) {
     [key] = useState(() => crypto.randomUUID());
   const restore = name === "Restore backup";
   const [full, setFull] = useState(false),
+    [maximumHP, setMaximumHP] = useState(false),
+    [enteredHP, setEnteredHP] = useState<string>(),
     [update, setUpdate] = useState(false);
   function load(input: string) {
     task(async () => {
@@ -503,6 +505,8 @@ export function Importer({ name }: { name: Panel }) {
       </>
     );
   const s = report.state;
+  const quantity = s.items.reduce((sum, item) => sum + item.quantity, 0);
+  const missingHP = report.evidence?.currentHP === false;
   if (update && v) {
     const current = v.state.build;
     const next = {
@@ -580,7 +584,7 @@ export function Importer({ name }: { name: Panel }) {
         const state = {
           ...s,
           build,
-          hp: full ? build.maxHP : num(f, "hp"),
+          hp: full || maximumHP ? build.maxHP : num(f, "hp"),
           temp: num(f, "temp"),
           pools,
           time: (num(f, "day") - 1) * 86400 + t[0] * 3600 + t[1] * 60,
@@ -620,7 +624,13 @@ export function Importer({ name }: { name: Panel }) {
             </button>
           )}
           <p>
-            {s.items.length} items · {s.spells.length} spells ·{" "}
+            {quantity} {quantity === 1 ? "item" : "items"}
+            {quantity !== s.items.length &&
+              " in " +
+                s.items.length +
+                (s.items.length === 1 ? " stack" : " stacks")}
+            {" · "}
+            {s.spells.length} {s.spells.length === 1 ? "spell" : "spells"} ·{" "}
             {s.spellbook?.length
               ? s.spellbook.length + " spellbook entries · "
               : ""}{" "}
@@ -655,13 +665,40 @@ export function Importer({ name }: { name: Panel }) {
       )}
       <BuildFields b={s.build} />
       <b>Starting state</b>
+      {missingHP && !full && (
+        <>
+          <small>
+            The export has no current HP. Enter a value, including 0, or use
+            maximum HP without refilling resources.
+          </small>
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={maximumHP}
+              onChange={(e) => setMaximumHP(e.target.checked)}
+            />
+            Use maximum HP
+          </label>
+        </>
+      )}
       <div className="pair">
         <Num name="day" title="Day" min={1} value={1} />
         <Field title="Game time" type="time" name="time" value="08:00" />
-        {full ? (
+        {full || maximumHP ? (
           <small>Full HP</small>
         ) : (
-          <Num name="hp" title="Current HP" value={s.hp} />
+          <label>
+            Current HP
+            <input
+              type="number"
+              name="hp"
+              min={0}
+              max={99999}
+              required
+              defaultValue={enteredHP ?? (missingHP ? "" : s.hp)}
+              onChange={(e) => setEnteredHP(e.target.value)}
+            />
+          </label>
         )}
         <Num name="temp" title="Temporary HP" value={0} />
         {!full &&

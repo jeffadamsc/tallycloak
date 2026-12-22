@@ -142,7 +142,9 @@ Hover over a **?**, focus it with the keyboard or tap it to see what a choice do
 
 Choose a class, ancestry and background from 29 classes, 22 ancestries and 64 backgrounds. Start at [level 0](docs/campaign.md#level-0-commoners-and-apprentices) to play a commoner or apprentice. On the Overview tab, use **Resources** for the active character’s [class actions](docs/single-character-audit.md#class-actions-and-equipment). Review the suggested boosts, skills and feats. Select a highlighted boost to move it within its column. Use **Starting level** to generate a plan, then open each level to override its suggestions. Select suggested gear or buy individual lots. At higher starting levels choose a budget and select permanent items by level. Wands and scrolls prompt for spells.
 
-Review the sheet and confirm creation. **Build → Edit build** revisits guided choices while keeping your current class, ancestry and level. Selecting **Edit** on a level opens it directly. Review any later levels flagged by the change. Build shows the six modifiers, pending boosts and baseline checks. Selecting a check opens a roll with current effects included.
+Choose daily spells and spellbook entries in **Review build**. You can return to **Edit** without losing compatible spell choices. When you change classes during creation, check retained gear, remaining funds, skills and any warnings before confirming.
+
+**Build → Edit build** revisits guided choices while keeping your current class, ancestry and level. Selecting **Edit** on a level opens it directly. Review any later levels flagged by the change. Build shows the six modifiers, pending boosts and baseline checks. Selecting a check opens a roll with current effects included.
 
 **Build → Edit details** records languages, senses, personal details, formulas and special abilities. Clear an override to restore its suggestion. **Overview → Roll initiative** starts with Perception and can use a different skill. Select **Show all** at the top of a long resource list for the full set.
 

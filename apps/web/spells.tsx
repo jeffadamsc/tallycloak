@@ -73,6 +73,61 @@ export function CastingStats({
     </>
   );
 }
+// Keep choices by caster, rank and purpose. A name or gear edit must never
+// substitute suggestions for the player's choices, including empty slots.
+export function revisedMagic(
+  next: State,
+  prior: State | undefined,
+  picks: MagicRank[],
+) {
+  const rows = suggestMagic(next);
+  const removed: string[] = [];
+  if (!prior) return { rows, removed };
+  const owner = (s: State, row: MagicRank) =>
+    row.second ? s.progress?.origin?.dual?.role : s.build.role;
+  for (const old of picks) {
+    const caster = owner(prior, old);
+    const row = rows.find(
+      (g) =>
+        owner(next, g) === caster && g.mode === old.mode && g.rank === old.rank,
+    );
+    const choices = row
+      ? magicChoices(row.second ? otherState(next) : next, row).options
+      : [];
+    old.labels.forEach((label, i) => {
+      const fits = row && i < row.labels.length;
+      const valid = fits && (!label || choices.some((x) => x.label === label));
+      if (fits) row.labels[i] = valid ? label : "";
+      if (!valid && label)
+        removed.push(
+          caster +
+            " · " +
+            (old.rank ? "Rank " + old.rank : "Cantrip") +
+            " · " +
+            label,
+        );
+    });
+  }
+  // A new preparation can already teach a spell in a retained study slot.
+  for (const row of rows.filter((g) => g.mode === "study")) {
+    row.labels.forEach((label, i) => {
+      if (
+        label &&
+        rows.some(
+          (other) =>
+            other !== row &&
+            other.second === row.second &&
+            other.labels.includes(label),
+        )
+      ) {
+        row.labels[i] = "";
+        removed.push(owner(next, row) + " · Already learned · " + label);
+      }
+    });
+  }
+  return { rows, removed };
+}
+
 export function selectedMagic(rows: MagicRank[]) {
   return rows
     .map((g) => ({ ...g, labels: g.labels.filter(Boolean) }))

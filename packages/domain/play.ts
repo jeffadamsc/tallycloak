@@ -22,6 +22,7 @@ import { classFeature } from "../content/features.ts";
 import {
   effect,
   extraActions,
+  jumpDistance,
   featureActions,
   saves,
   spellSelfEffect,
@@ -334,7 +335,9 @@ export function actionList(s: State) {
       const jump = list.get(label);
       if (jump) {
         jump.cost = 1;
-        jump.hint = "Quick Jump · Skip the initial Stride. " + jump.hint;
+        jump.hint =
+          "Quick Jump · No run-up required. " +
+          (label === "High Jump" ? "Attempt a vertical Leap." : jumpDistance);
       }
     }
   for (const name of ["Final Surge", "Energy Breath", "Retaliation"]) {

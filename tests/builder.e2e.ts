@@ -1,22 +1,26 @@
-import { test, expect, reload } from "./browser.ts";
+import { test, expect, reload, type Page } from "./browser.ts";
 import { controls } from "./character.ts";
 import { pages } from "../apps/web/navigation.ts";
+
+async function startEmptyRoster(page: Page, origin: string, username: string) {
+  await page.context().clearCookies();
+  const registration = await page.request.post("/v1/register", {
+    headers: { Origin: origin },
+    data: {
+      username,
+      password: "isolated builder test",
+    },
+  });
+  expect(registration.ok()).toBe(true);
+  await page.goto("/");
+}
 
 test("Build manages the active character, JSON imports and independent backup copies", async ({
   page,
   baseURL,
 }, info) => {
-  await page.context().clearCookies();
-  const registration = await page.request.post("/v1/register", {
-    headers: { Origin: baseURL! },
-    data: {
-      username: "Build-" + info.project.name,
-      password: "isolated builder test",
-    },
-  });
-  expect(registration.ok()).toBe(true);
+  await startEmptyRoster(page, baseURL!, "Build-" + info.project.name);
   const { button, click, dialog } = controls(page);
-  await page.goto("/");
   const original = "Moonrise";
   await click("Create character");
   await dialog.getByLabel("Character name").fill(original);
@@ -55,8 +59,10 @@ test("Build manages the active character, JSON imports and independent backup co
     ),
   });
   await click("Review import");
+  await dialog.getByLabel("Use maximum HP").check();
   await click("Confirm & create");
   await expect(button(name)).toBeVisible();
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "30");
   await click("Build");
   await expect(page.locator("body")).toHaveJSProperty(
     "scrollWidth",
@@ -131,7 +137,9 @@ test("build, shop, make change, sell and advance with XP", async ({
   await click("Free Wisdom");
   await click("Free Charisma");
   await capture("boosts");
-  await click("Review build");
+  await modal
+    .getByRole("button", { name: "Review build", exact: true })
+    .click();
   await expect(modal).toContainText("20 HP");
   await expect(modal).toContainText("Charisma");
   await click("Confirm & create");
@@ -317,4 +325,44 @@ test("Reference finds player choices, vehicle checks, hazard saves and GM effect
     if (name === "Fireball")
       await page.screenshot({ path: info.outputPath("rules-reference.png") });
   }
+});
+
+test("Creation UX imports distinguish missing HP, full health, and an intentional zero", async ({
+  page,
+  baseURL,
+}, info) => {
+  await startEmptyRoster(page, baseURL!, "Import-" + info.project.name);
+  const { click, dialog } = controls(page);
+  await click("Import Pathbuilder 2e JSON");
+  await dialog.getByLabel("Or paste JSON").fill(
+    JSON.stringify({
+      build: {
+        name: "Mira " + info.project.name,
+        level: 3,
+        class: "Bard",
+        ancestry: "Human",
+        maxHP: 29,
+        focusPoints: 1,
+        money: { gp: 3 },
+        equipment: [["Torch", 2]],
+      },
+    }),
+  );
+  await click("Review import");
+  const hp = dialog.getByLabel("Current HP", { exact: true });
+  await expect(hp).toHaveValue("");
+  await expect(dialog).toContainText("1 stack");
+  await expect(dialog).toContainText("2 items");
+  await click("Confirm & create");
+  await expect(hp).toBeFocused();
+  await dialog.screenshot({ path: info.outputPath("missing-hp.png") });
+  await hp.fill("0");
+  await dialog.getByLabel("Use maximum HP").check();
+  await expect(dialog.getByLabel("Focus Points / 1")).toHaveValue("0");
+  await dialog.getByLabel("Use maximum HP").uncheck();
+  await expect(hp).toHaveValue("0");
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await expect(page.getByRole("meter")).toHaveAttribute("aria-valuenow", "0");
 });

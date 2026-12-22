@@ -1,6 +1,7 @@
 import { naturalArmor, wildSize } from "./wild.ts";
 import { z } from "zod";
 import { stockByName, type Stock } from "../content/gear.ts";
+import { classes, paths } from "../content/creation.ts";
 import { act } from "./engine.ts";
 import { change } from "./economy.ts";
 import type { State, Op } from "./model.ts";
@@ -75,12 +76,7 @@ export function itemGrants(level: number) {
     )
     .join(", ");
 }
-export function suggestions(d: Creation) {
-  const { role, key, path, levelZero } = d;
-  if (levelZero)
-    return ["Adventurer’s pack", levelZero].flatMap(
-      (x) => stockByName.get(x) ?? [],
-    );
+function classKit(role: string, key: string, path: string) {
   const blade = key === "Dex" ? "Rapier" : "Longsword";
   const armor = key === "Dex" ? "Leather armor" : "Breastplate";
   const kits: Record<string, string[]> = {
@@ -132,7 +128,29 @@ export function suggestions(d: Creation) {
     Sorcerer: ["Dagger", "Explorer’s clothing"],
     Witch: ["Staff", "Explorer’s clothing"],
   };
-  return ["Adventurer’s pack", ...(kits[role] ?? ["Dagger"])]
+  return ["Adventurer’s pack", ...(kits[role] ?? ["Dagger"])];
+}
+
+// A player may keep gear from a previous kit after changing classes.
+// Limit auto-equipped purchases to items offered by an actual starter kit.
+const kitItems = new Set(
+  Object.entries(classes).flatMap(([role, c]) =>
+    c.keys.flatMap((key) =>
+      (paths[role] ?? [""]).flatMap((path) => classKit(role, key, path)),
+    ),
+  ),
+);
+export function suggestions(d: Creation, retained: string[] = []) {
+  const { role, key, path, levelZero } = d;
+  if (levelZero)
+    return ["Adventurer’s pack", levelZero].flatMap(
+      (x) => stockByName.get(x) ?? [],
+    );
+  const names = new Set([
+    ...classKit(role, key, path),
+    ...retained.filter((id) => kitItems.has(id)),
+  ]);
+  return [...names]
     .map((id) => stockByName.get(id)!)
     .filter((x) => x.category !== "Armor" || !naturalArmor(d.heritage))
     .map((x) => {
@@ -143,9 +161,13 @@ export function suggestions(d: Creation) {
           ? stockByName.get("Hide armor")!
           : x;
       return { ...fitted, price: fitted.price * 2 };
-    });
+    })
+    .filter(
+      (item, i, all) => all.findIndex((x) => x.label === item.label) === i,
+    );
 }
-export function outfit(s: State, raw: unknown) {
+// The builder can preview an earlier level using the final starting budget.
+export function outfit(s: State, raw: unknown, budgetLevel = s.build.level) {
   const {
     funds,
     purchases,
@@ -178,8 +200,8 @@ export function outfit(s: State, raw: unknown) {
     )
       throw new Error("Check the starting item level for " + id);
   }
-  const gold = allowance(s.build.level, funds);
-  const gear = suggestions(s.progress!.origin!);
+  const gold = allowance(budgetLevel, funds);
+  const gear = suggestions(s.progress!.origin!, purchases);
   const base = { ...s, copper: gold * 100, wallet: change(gold * 100) };
   if (!purchases.length && !extras.length && !permanent.some(Boolean))
     return base;

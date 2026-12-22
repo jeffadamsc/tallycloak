@@ -1,4 +1,5 @@
 import { TransferRune } from "./rune-transfer.tsx";
+import { ammoOptions, strikes } from "../../packages/domain/strikes.ts";
 import { activeRunes } from "../../packages/domain/market.ts";
 import { GripAction } from "./grip.tsx";
 import {
@@ -158,6 +159,17 @@ export function Inventory() {
     [filter, setFilter] = useState(""),
     [view, setView] = useState("");
   const { light, unknown, storage, issue } = heldBulk(s);
+  const ammoFor = new Map<number, Set<string>>();
+  if (s.items.some((item) => item.category === "Ammunition")) {
+    for (const attack of strikes(s)) {
+      if (!attack.ammo) continue;
+      for (const { index } of ammoOptions(s, attack.ammo)) {
+        const names = ammoFor.get(index) ?? new Set<string>();
+        names.add(attack.name);
+        ammoFor.set(index, names);
+      }
+    }
+  }
   const entries = s.items
     .map((x, i) => ({ x, i }))
     .filter(
@@ -297,7 +309,10 @@ export function Inventory() {
                       ? "Equipped · Weakened grip"
                       : x.equipped
                         ? "Equipped"
-                        : x.location || "Stowed",
+                        : x.location || "Carried",
+                  ammoFor.has(i)
+                    ? "Available for " + [...ammoFor.get(i)!].join(", ")
+                    : "",
                   x.invested
                     ? "Invested"
                     : x.equipped &&

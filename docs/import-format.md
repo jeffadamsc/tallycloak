@@ -10,6 +10,8 @@ A minimal synthetic example follows.
 
 The adapter reads explicit HP and defense totals, speed, focus capacity, coins, simple gear, spell lists, prepared copies, per-day counts, the first reported familiar, named familiar abilities, and recognized companions or eidolons. Confirm template and HP suggestions on the Companions page. Check the preview before saving. A missing maximum, class or ancestry must be filled in. Missing saves and Perception can stay blank. Explicit totals take priority. When components are available the adapter can calculate missing HP and Speed and estimate saves and Perception from the exported proficiency ranks, attributes and level. Check these estimates for gear and other bonuses.
 
+The import form uses `currentHP` or `currentHp` when supplied, including zero. If both are missing, enter **Current HP** or select **Use maximum HP**. For Mira in the example above, enter 19 to start at 19/29 HP. **Use maximum HP** fills only the character’s HP. The separate full recovery option also refills resource pools.
+
 The wallet preserves pp, gp, sp and cp. Known gear names match without case or apostrophe differences. Recognized fundamental runes contribute to list value. Unknown materials and runes need a price check. The importer looks up packed items in `equipmentContainers` to display container names. Review equipment and investment flags, especially if the export marks ordinary gear as invested.
 
 For sorcerers, a special such as `Bloodline: Imperial` supplies the suggested bloodline. The importer also keeps the selected skill for Assurance. Check these choices in **Build → Review current level**.

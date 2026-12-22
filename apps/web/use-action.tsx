@@ -160,13 +160,23 @@ export function spellStatus(s: State, sp: Spell, rank = sp.rank, amp = false) {
       : label && !pool?.current
         ? "No uses left"
         : "";
+  const copies = sp.prepared
+    ? s.spells.filter(
+        (x) =>
+          x.prepared &&
+          x.cost === sp.cost &&
+          x.label === sp.label &&
+          x.rank === sp.rank &&
+          x.source === sp.source,
+      )
+    : [];
   const cost = pool
     ? pool.label +
       " · " +
-      pool.current +
-      "/" +
-      pool.max +
-      " left · " +
+      (copies.length > 1 && copies.includes(sp)
+        ? "Copy " + (copies.indexOf(sp) + 1) + " of " + copies.length
+        : pool.current + "/" + pool.max + " left") +
+      " · " +
       pool.recovery
     : "No tracked cost";
   return {

@@ -332,13 +332,23 @@ import {
 } from "../packages/domain/feat-rules.ts";
 import { outcomeEffect, selfEffect } from "../packages/domain/play.ts";
 import { degrees } from "../packages/domain/dice.ts";
-test("Diplomacy, intimidation, acrobatics and sabotage give degree-specific resolution, including self penalties", () => {
-  const s = withFeats("Bon Mot", "Quick Jump");
-  const jump = actionList(s).filter((a) =>
+test("Quick Jump removes the run-up from both jump actions and preserves distance guidance", () => {
+  const jump = actionList(withFeats("Quick Jump")).filter((a) =>
     ["High Jump", "Long Jump"].includes(a.name),
   );
   assert.equal(jump.length, 2);
   assert.ok(jump.every((x) => x.cost === 1));
+  for (const action of jump) {
+    assert.match(action.hint, /Quick Jump/);
+    assert.doesNotMatch(action.hint, /Stride (and|at least)/i);
+  }
+  assert.match(jump.find((x) => x.name === "Long Jump")!.hint, /DC 15/);
+  const ordinary = actionList(withFeats()).find((x) => x.name === "Long Jump")!;
+  assert.equal(ordinary.cost, 2);
+  assert.match(ordinary.hint, /Stride at least 10 feet/);
+});
+test("Diplomacy, intimidation, acrobatics and sabotage give degree-specific resolution, including self penalties", () => {
+  const s = withFeats("Bon Mot", "Quick Jump");
   for (const name of [
     "Bon Mot",
     "No Cause for Alarm",

@@ -152,11 +152,11 @@ export function AccountGate({ children }: { children: ReactNode }) {
         </h1>
         <p>
           {user
-            ? "To add this computer’s earlier saves to " +
+            ? "To add the existing roster to " +
               user.name +
               ", enter the one-time code from the Tallycloak terminal. You can also claim them later in Settings."
             : register
-              ? "Create a private character roster on this computer."
+              ? "Create a private roster for your Pathfinder 2e characters."
               : "Open your Pathfinder 2e characters."}
         </p>
         <form

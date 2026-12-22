@@ -69,7 +69,11 @@ export class Accounts {
   private hashing = 0;
   claimCode?: string;
 
-  constructor(store: Store) {
+  private readonly hosted: boolean;
+  readonly cookieName: string;
+  constructor(store: Store, hosted = false) {
+    this.hosted = hosted;
+    this.cookieName = hosted ? "__Host-tallycloak" : "tallycloak";
     this.store = store;
     store.db.exec(`
       CREATE TABLE IF NOT EXISTS players(
@@ -91,7 +95,7 @@ export class Accounts {
     const id = randomUUID();
     db.prepare(
       `INSERT INTO players(id,name,username,salt,hash,google,manager)
-      VALUES(?,?,?,?,?,?,NOT EXISTS(SELECT 1 FROM players) AND NOT EXISTS(SELECT 1 FROM actors WHERE owner=''))`,
+      VALUES(?,?,?,?,?,?,? AND NOT EXISTS(SELECT 1 FROM players) AND NOT EXISTS(SELECT 1 FROM actors WHERE owner=''))`,
     ).run(
       id,
       name,
@@ -99,6 +103,7 @@ export class Accounts {
       local?.salt ?? null,
       local?.hash ?? null,
       google ?? null,
+      this.hosted ? 0 : 1,
     );
     return player(db.prepare("SELECT * FROM players WHERE id=?").get(id)!);
   }
@@ -189,9 +194,11 @@ export class Accounts {
     return {
       expires,
       cookie:
-        "tallycloak=" +
+        this.cookieName +
+        "=" +
         token +
-        "; Path=/v1/; HttpOnly; SameSite=Strict; Max-Age=" +
+        (this.hosted ? "; Secure; Path=/" : "; Path=/v1/") +
+        "; HttpOnly; SameSite=Strict; Max-Age=" +
         (user ? lifetime : 0),
     };
   }

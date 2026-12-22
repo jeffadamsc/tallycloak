@@ -26,6 +26,7 @@ export default defineConfig({
     env: {
       PORT: "4182",
       TALLYCLOAK_DB: ":memory:",
+      TALLYCLOAK_PUBLIC_ORIGIN: "",
       TALLYCLOAK_MODEL: "",
       GOOGLE_CLIENT_ID: "",
       GOOGLE_CLIENT_SECRET: "",

@@ -1,0 +1,19 @@
+[Unit]
+Description=Cloudflare Tunnel for Tallycloak
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+DynamicUser=yes
+LoadCredential=tunnel.json:/home/jadams/.cloudflared/03ae1fea-4055-4dab-87fd-0198858e7909.json
+ExecStart=/usr/bin/cloudflared tunnel --config /etc/tallycloak/tunnel.yml --credentials-file %d/tunnel.json run
+Restart=always
+RestartSec=5s
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+tunnel: 03ae1fea-4055-4dab-87fd-0198858e7909
+no-autoupdate: true
+ingress:
+  - hostname: tallycloak.jeffadamsc.com
+    service: http://127.0.0.1:4173
+  - service: http_status:404

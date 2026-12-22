@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!LICENSE.md
+!THIRD_PARTY_NOTICES.txt
+!apps/
+!apps/**
+!packages/
+!packages/**
+!assets/
+!assets/**
+!tools/build.mjs
+**/node_modules
+**/.data
+**/.env*
+**/*.sqlite*

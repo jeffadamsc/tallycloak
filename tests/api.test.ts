@@ -226,7 +226,7 @@ test("Static routes serve only the app assets, cache images and deny unlisted pa
   });
   process.chdir(dir);
   mkdirSync("dist");
-  async function get(url: string) {
+  async function get(url: string, method = "GET") {
     return new Promise<{
       status: number;
       headers: Record<string, string>;
@@ -234,7 +234,7 @@ test("Static routes serve only the app assets, cache images and deny unlisted pa
     }>((resolve) => {
       const req = Object.assign(Readable.from([]), {
         url,
-        method: "GET",
+        method,
         headers: { host },
       });
       const headers: Record<string, string> = {};
@@ -271,6 +271,9 @@ test("Static routes serve only the app assets, cache images and deny unlisted pa
     );
     assert.equal(response.status, 200);
     assert.equal(response.body, file);
+    const head = await get(file === "index.html" ? "/" : "/" + file, "HEAD");
+    assert.equal(head.status, 200);
+    assert.equal(head.body, "");
     if (file === "index.html") assert.equal((await get("")).body, file);
     assert.equal(response.headers["Content-Type"], mime + "; charset=utf-8");
     assert.equal(

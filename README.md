@@ -1,6 +1,6 @@
 # Tallycloak
 
-A local Pathfinder 2e character builder and state tracker. Each player has a private roster with any number of independently saved characters. Switch characters from the portrait or **Characters** menu. Each has its own session log, game clock, conditions, resources, inventory, spells, familiar and undo history.
+A Pathfinder 2e character builder and state tracker you can run locally or host for a group. Each player has a private roster with any number of independently saved characters. Switch characters from the portrait or **Characters** menu. Each has its own session log, game clock, conditions, resources, inventory, spells, familiar and undo history.
 
 ## License
 
@@ -23,13 +23,17 @@ npm start
 
 Open http://127.0.0.1:4173/ using that exact address. Override the port with `PORT=4180 npm start`. The server accepts only loopback requests with the expected host. Keep the service private. Do not forward the port. Anyone who can read the SQLite database can still read every save.
 
+## Hosted access
+
+Open [Tallycloak](https://tallycloak.jeffadamsc.com/) to play from another device. The hosted service on `lurch` has its own accounts and database. It requires an internet connection. Use character backups to move saves between installations. See [deployment and maintenance](deploy/README.md) for Cloudflare Tunnel, HTTPS, backups and Google sign-in.
+
 ## Player accounts
 
-Select **Create account**. Choose a username of 3–40 letters (A–Z), digits, dots, underscores or hyphens and a password of 12–256 characters. Usernames are case-insensitive. Store the password somewhere safe. There is no password recovery service. Password sign-in works offline. Each new player starts with a separate copy of Mira Ashfall.
+Select **Create account**. Choose a username of 3–40 letters (A–Z), digits, dots, underscores or hyphens and a password of 12–256 characters. Usernames are case-insensitive. Store the password somewhere safe. There is no password recovery service. Password sign-in works offline on local installations. Each new player starts with a separate copy of Mira Ashfall.
 
 Use **Settings → Sign out** before another player uses this browser. Signing out ends this browser session across tabs. Sessions expire after seven days. The app remembers the active character separately for each player. Sign in with the same method each time. Password and Google accounts have separate rosters.
 
-**Content packs** are shared across the installation. All players can use and export them. Only the player who claims the existing roster can install or toggle packs. On a fresh installation this role goes to the first account.
+**Content packs** are shared across the installation. All players can use and export them. The player who claims an existing roster can install or toggle packs. On a fresh local installation this role goes to the first account. On a fresh hosted installation the server operator grants this role explicitly.
 
 ### Upgrading an existing Tallycloak or Wayfinder roster
 
@@ -51,7 +55,7 @@ export GOOGLE_CLIENT_SECRET='your-web-client-secret'
 npm start
 ```
 
-The **Continue with Google** link appears only when both values are present. Keep the secret out of source control. Google sign-in needs internet access and requests identity and email only. Tallycloak uses the [Google account identifier](https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo) to find the same roster if the email changes. Characters remain on this machine. Keep Google sign-in configured to retain access to Google accounts.
+The **Continue with Google** link appears only when both values are present. Keep the secret out of source control. Google sign-in needs internet access and requests identity and email only. Tallycloak uses the [Google account identifier](https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo) to find the same roster if the email changes. Characters stay on the Tallycloak server. Keep Google sign-in configured to retain access to Google accounts.
 
 ## First session
 

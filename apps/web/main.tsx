@@ -265,7 +265,7 @@ function App() {
     wait(true);
     fail("");
     fn()
-      .catch((e) => fail(e.message || "Could not reach the local service."))
+      .catch((e) => fail(e.message || "Could not reach Tallycloak."))
       .finally(() => {
         wait(false);
         locked.current = false;
@@ -550,7 +550,7 @@ function App() {
         <div className="end">
           <span>
             <Icon name="check" size={15} />
-            {busy ? "Working…" : "Saved locally"} · {b.edition}
+            {busy ? "Working…" : "Saved to your account"} · {b.edition}
           </span>
           <button className="link" onClick={() => open("Import JSON")}>
             <Icon name="upload" size={16} />

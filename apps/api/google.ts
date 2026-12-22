@@ -18,12 +18,17 @@ export function googleSignIn(origin: string, accounts: Accounts) {
   const auth = oauth.ClientSecretPost(secret);
   const redirect_uri = origin + "/v1/google/callback";
   const pending = new Map<string, Flow>();
+  const secure = origin.startsWith("https://");
+  const cookieName = secure ? "__Host-tallycloak_google" : "tallycloak_google";
   const flowCookie = (id: string) =>
-    "tallycloak_google=" +
+    cookieName +
+    "=" +
     id +
-    "; Path=/v1/google; HttpOnly; SameSite=Lax; Max-Age=" +
+    (secure ? "; Secure; Path=/" : "; Path=/v1/google") +
+    "; HttpOnly; SameSite=Lax; Max-Age=" +
     (id ? 600 : 0);
   return {
+    cookieName,
     clear: flowCookie(""),
     async start() {
       const id = oauth.generateRandomState(),

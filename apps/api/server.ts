@@ -31,7 +31,17 @@ import {
 } from "./accounts.ts";
 import { googleSignIn } from "./google.ts";
 const port = Number(process.env.PORT ?? 4173);
-const host = "127.0.0.1:" + port;
+const publicOrigin = process.env.TALLYCLOAK_PUBLIC_ORIGIN?.trim();
+const origin = publicOrigin || "http://127.0.0.1:" + port;
+const address = new URL(origin);
+if (
+  publicOrigin &&
+  (address.protocol !== "https:" || address.origin !== publicOrigin)
+)
+  throw new Error(
+    "TALLYCLOAK_PUBLIC_ORIGIN must be an HTTPS origin without a path or trailing slash.",
+  );
+const host = address.host;
 mkdirSync(".data", { recursive: true, mode: 0o700 });
 // Open an existing roster in place, including SQLite's journal and sidecars.
 const database = process.env.TALLYCLOAK_DB ?? process.env.WAYFINDER_DB;
@@ -42,8 +52,8 @@ const root = new Store(
       ? ".data/wayfinder.sqlite"
       : ".data/tallycloak.sqlite"),
 );
-const accounts = new Accounts(root);
-const google = googleSignIn("http://" + host, accounts);
+const accounts = new Accounts(root, !!publicOrigin);
+const google = googleSignIn(origin, accounts);
 const catalog = new PlayerCatalog(root.db);
 const packRequest = packStore(root, catalog);
 function session(user: Player | null, expires: number | null): Session {
@@ -215,27 +225,46 @@ const files = new Map([
   ["/valley.png", "image/png"],
 ]);
 export const server = createServer(async (req, res) => {
-  const origin = "http://" + host;
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader(
     "Content-Security-Policy",
     "default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
   );
   res.setHeader("Cache-Control", "no-store");
-  if (
-    req.headers.host !== host ||
-    (req.headers.origin && req.headers.origin !== origin)
-  ) {
+  const target = req.url || "/";
+  if (req.headers.host !== host || !target.startsWith("/")) {
     res.writeHead(403).end();
     return;
   }
-  const url = new URL(req.url || "/", origin),
+  if (publicOrigin) {
+    // Only the loopback tunnel reaches this listener. Never derive the destination from forwarding headers.
+    const protocol = req.headers["x-forwarded-proto"];
+    if (protocol === "http") {
+      res.setHeader("Location", origin + target);
+      res.writeHead(308).end();
+      return;
+    }
+    if (protocol !== "https") {
+      res.writeHead(403).end();
+      return;
+    }
+    res.setHeader("Strict-Transport-Security", "max-age=31536000");
+  }
+  if (req.headers.origin && req.headers.origin !== origin) {
+    res.writeHead(403).end();
+    return;
+  }
+  const url = new URL(origin + target),
     path = url.pathname;
-  if (files.has(path) && req.method === "GET") {
+  if (files.has(path) && (req.method === "GET" || req.method === "HEAD")) {
     res.setHeader("Content-Type", files.get(path)! + "; charset=utf-8");
     if (path.endsWith(".png"))
       res.setHeader("Cache-Control", "private,max-age=86400");
-    res.end(readFileSync("dist" + (path === "/" ? "/index.html" : path)));
+    res.end(
+      req.method === "HEAD"
+        ? undefined
+        : readFileSync("dist" + (path === "/" ? "/index.html" : path)),
+    );
     return;
   }
   if (!path.startsWith("/v1/")) {
@@ -256,14 +285,14 @@ export const server = createServer(async (req, res) => {
         res.setHeader("Location", start.location);
       } else {
         const next = await google.finish(
-          cookieValue(req.headers.cookie, "tallycloak_google"),
+          cookieValue(req.headers.cookie, google.cookieName),
           url.searchParams,
         );
         if (!accounts.claimCode) ensureStarter(root.forOwner(next.id));
         res.setHeader("Set-Cookie", [
           google.clear,
           accounts.sessionCookie(
-            cookieValue(req.headers.cookie, "tallycloak"),
+            cookieValue(req.headers.cookie, accounts.cookieName),
             next,
           ).cookie,
         ]);
@@ -296,7 +325,7 @@ export const server = createServer(async (req, res) => {
   }
   res.setHeader("Content-Type", "application/json");
   try {
-    const token = cookieValue(req.headers.cookie, "tallycloak");
+    const token = cookieValue(req.headers.cookie, accounts.cookieName);
     const auth = endpoint === "register" || endpoint === "login";
     const current = accounts.current(token);
     const user = current?.user;
@@ -381,7 +410,7 @@ export function startServer(
   ) => void = spawn,
 ) {
   return server.listen(port, "127.0.0.1", () => {
-    const url = "http://" + host + "/";
+    const url = origin + "/";
     console.log("Tallycloak running at " + url + " · Press Control-C to stop");
     if (accounts.claimCode)
       console.log("One-time roster claim code: " + accounts.claimCode);

@@ -144,8 +144,8 @@ export function Settings() {
         outside text fields.
       </small>
       <small>
-        Assistant · {dir.model || "Disabled"} · Your saves stay on this
-        computer.
+        Assistant · {dir.model || "Disabled"} · Your characters are saved to
+        this account.
       </small>
     </>
   );

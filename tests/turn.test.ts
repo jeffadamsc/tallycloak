@@ -9,12 +9,133 @@ const start: Op = { kind: "mode", mode: "Encounter" };
 const action: Op = { kind: "activity", label: "Strike", cost: 1, attacks: 1 };
 const reaction: Op = { kind: "activity", label: "Aid", cost: -1 };
 const next: Op = { kind: "nextTurn" };
+const rounds: Op = { kind: "mode", mode: "Encounter", manualActions: true };
 const condition = (label: string, value = 1, seconds = 0): Op => ({
   kind: "condition",
   label,
   value,
   seconds,
 });
+test("Tracking rounds leaves the action budget to the player and retains condition restrictions", () => {
+  const initial = rangerSample();
+  const { state: first, changes } = act(initial, [rounds]);
+  assert.equal(first.turn?.number, 1);
+  assert.equal(first.time, initial.time);
+  assert.ok(changes.some((x) => x.field === "Round" && x.after === "1"));
+  const { state: spent, changes: costs } = act(first, [
+    action,
+    action,
+    action,
+    action,
+    reaction,
+    reaction,
+  ]);
+  assert.equal(spent.turn?.attacks, 4);
+  assert.ok(!costs.some((x) => ["Actions", "Reaction"].includes(x.field)));
+  assert.throws(
+    () => act(spent, [condition("Paralyzed"), action]),
+    /Paralyzed/,
+  );
+  assert.throws(
+    () => act(spent, [condition("Confused"), reaction]),
+    /reactions/,
+  );
+  const later = act(spent, [next, reaction, reaction]).state;
+  assert.equal(later.turn?.attacks, 0);
+  assert.equal(later.turn?.manualActions, true);
+  const end = act(later, [{ kind: "mode", mode: "Exploration" }]).state;
+  assert.equal(end.turn, undefined);
+  assert.equal(end.time, initial.time + 6);
+  assert.throws(() => act(end, [start, reaction, reaction]), /Reaction spent/);
+  assert.throws(() => act(first, [rounds]), /encounter/i);
+  assert.throws(
+    () => act(initial, [{ ...rounds, mode: "Downtime" }]),
+    /encounter/i,
+  );
+});
+
+test("A reviewed round ticks separate effects once and undo restores the clock and conditions", () => {
+  const store = new Store(":memory:");
+  try {
+    const initial = rangerSample();
+    initial.effects = [
+      { label: "Clumsy", origin: "A", value: 2, until: initial.time + 6 },
+      { label: "Clumsy", origin: "B", value: 1, until: initial.time + 12 },
+      { label: "Frightened", value: 2, until: null },
+      { label: "Prone", value: 1, until: null },
+    ];
+    const { id, state } = store.create(act(initial, [rounds]).state, "");
+    const preview = store.preview(id, 1, [next], "ui");
+    assert.ok(
+      preview.changes.some(
+        (c) => c.field === "Clumsy · A" && c.after.startsWith("Expired"),
+      ),
+    );
+    assert.deepEqual(store.view(id).state, state);
+    const saved = store.execute(preview.id).state;
+    assert.equal(saved.turn?.number, 2);
+    assert.equal(saved.time, initial.time + 6);
+    assert.deepEqual(
+      saved.effects.map((e) => [e.label, e.origin, e.value]),
+      [
+        ["Clumsy", "B", 1],
+        ["Frightened", undefined, 1],
+        ["Prone", undefined, 1],
+      ],
+    );
+    assert.equal(
+      validateBackup(store.backup(id)).events.at(-1)?.state.turn?.manualActions,
+      true,
+    );
+    assert.deepEqual(store.reverse(id, 2, "undo", "undo").state, state);
+    assert.deepEqual(store.reverse(id, 3, "redo", "redo").state, saved);
+  } finally {
+    store.close();
+  }
+});
+
+test("Manual actions defer Stunned to the next refresh and show the allowance after Slowed", () => {
+  const hit = act(rangerSample(), [
+    rounds,
+    action,
+    condition("Stunned", 4),
+    condition("Slowed", 2, 12),
+  ]).state;
+  assert.equal(hit.effects.find((e) => e.label === "Stunned")?.value, 4);
+  const lost = act(hit, [next]);
+  assert.equal(lost.state.turn?.actions, 0);
+  assert.equal(lost.state.effects.find((e) => e.label === "Stunned")?.value, 1);
+  const slowed = act(lost.state, [next]);
+  assert.equal(slowed.state.turn?.actions, 1);
+  assert.equal(slowed.state.effects.length, 0);
+  assert.equal(act(slowed.state, [next]).state.turn?.actions, 3);
+});
+
+test("Time Shield advances combat rounds separately from the character's turns", () => {
+  const initial = act(rangerSample(), [
+    rounds,
+    condition("Frightened", 2),
+    condition("Time Shield Potion", 1, 12),
+  ]).state;
+  const paused = act(initial, [next]);
+  assert.equal(paused.state.turn?.number, 1);
+  assert.ok(paused.changes.some((x) => x.field === "Round" && x.after === "2"));
+  const thawed = act(paused.state, [next]);
+  assert.equal(thawed.state.turn?.number, 2);
+  assert.equal(
+    thawed.state.effects.find((e) => e.label === "Frightened")?.value,
+    2,
+  );
+  assert.ok(thawed.changes.some((x) => x.field === "Round" && x.after === "3"));
+  const normal = act(thawed.state, [next]);
+  assert.match(normal.summary, /Round 4/);
+  assert.equal(normal.state.time, initial.time + 18);
+  assert.equal(
+    normal.state.effects.find((e) => e.label === "Frightened")?.value,
+    1,
+  );
+});
+
 test("Turn budgets reject overspending, persist with the whole event and undo together", () => {
   const store = new Store(":memory:");
   const { id, state: initial } = store.create(

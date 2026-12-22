@@ -1,5 +1,6 @@
 import { ClassResources } from "./class-resources.tsx";
-import { pendingSave } from "../../packages/domain/repeat-saves.ts";
+import { useAdvanceTurn } from "./rounds.tsx";
+import { active } from "../../packages/domain/turn.ts";
 import {
   persistentText,
   persistentRecoveryDC,
@@ -49,6 +50,13 @@ export function Dashboard() {
   const { v, open, run, go } = useApp(),
     s = v.state;
   const profile = sheetProfile(s);
+  const advance = useAdvanceTurn();
+  function timeLeft(until: number) {
+    const seconds = until - s.time;
+    if (s.turn && seconds >= 60 && seconds % 6 === 0)
+      return seconds / 6 + " rounds";
+    return durationText(seconds);
+  }
   const { dying, dc, points, threshold } = recoveryInfo(s);
   return (
     <div className="dashboard">
@@ -350,8 +358,7 @@ export function Dashboard() {
                     )}
                     {e.until && (
                       <small>
-                        {durationText(e.until - s.time)} left · Until{" "}
-                        {timeText(e.until)}
+                        {timeLeft(e.until)} left · Until {timeText(e.until)}
                       </small>
                     )}
                     <small>
@@ -413,7 +420,7 @@ export function Dashboard() {
                 </b>
                 <small>
                   {group.effects.map((e) => e.label).join(", ")} · resumes in{" "}
-                  {durationText(group.until - s.time)}. Duration paused.
+                  {timeLeft(group.until)}. Duration paused.
                 </small>
               </div>
             </div>
@@ -443,15 +450,13 @@ export function Dashboard() {
               />
             </div>
           ))}
-          {s.persistent?.length && (
-            <button
-              onClick={() =>
-                pendingSave(s) ? open("Repeat save") : open("Persistent damage")
-              }
-            >
-              {s.turn
-                ? "Resolve damage & end turn"
-                : "Resolve persistent damage"}
+          {!!s.persistent?.length && !active(s, "Time Shield Potion") && (
+            <button onClick={advance}>
+              {s.turn?.manualActions
+                ? "Resolve damage & end round"
+                : s.turn
+                  ? "Resolve damage & end turn"
+                  : "Resolve persistent damage"}
             </button>
           )}
           {s.afflictions?.map((a) => (
@@ -483,7 +488,7 @@ export function Dashboard() {
                               ? "Ends"
                               : "Save") +
                           " in " +
-                          durationText(nextDeadline(a) - s.time)
+                          timeLeft(nextDeadline(a))
                       : ""}
               </small>
             </button>

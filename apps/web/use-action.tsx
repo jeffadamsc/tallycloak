@@ -1726,7 +1726,11 @@ function ResolveForm({
         {!custom && (
           <b>
             {rollTiming}
-            {s.turn && !timed && cost > 0 && !restriction
+            {s.turn &&
+            !s.turn.manualActions &&
+            !timed &&
+            cost > 0 &&
+            !restriction
               ? " · " + (s.turn.actions - cost) + " left after use"
               : ""}
             {mythicCost.has(name) && " · Spend 1 Mythic Point"}

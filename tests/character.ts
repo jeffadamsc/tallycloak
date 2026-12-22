@@ -29,7 +29,12 @@ export function controls(page: Page) {
   const dialog = page.getByRole("dialog");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  const click = async (name: string) => button(name).click();
+  const click = async (name: string) => {
+    await button(name).click();
+    // The sheet ignores clicks while a history change is being saved.
+    if (name === "Undo" || name === "Redo")
+      await expect(button(name === "Undo" ? "Redo" : "Undo")).toBeEnabled();
+  };
   const review = async () => {
     await click("Review");
     await expect(dialog).toContainText("Confirm changes");

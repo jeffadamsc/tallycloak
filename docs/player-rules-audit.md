@@ -27,6 +27,12 @@ The [spell coverage guide](spell-coverage.md#resolving-a-cast-and-later-events) 
 
 There are 339 spells with supplemental manual controls in at least one use. For 270 of these spells, the same use can also record a recipient effect or a timer. Medusa’s Wrath records the effect in a separate use. A full rules comparison still needs independent checks of the individual spells, exceptions, errata and interactions. See [desktop and phone regressions](../tests/spell-resolutions.e2e.ts).
 
+## Combat rounds
+
+Both [round tracking options](../README.md#optional-combat-rounds) use the character's own turn boundary. The [turn tests](../tests/turn.test.ts) cover separate timers, Frightened, action limits, Stunned, Time Shield and undo. The [browser workflows](../tests/rounds.e2e.ts) cover reload, expiry, repeat saves, suffocation and persistent damage. A round under Time Shield can pass without a new character turn.
+
+In **Track rounds**, count actions and reactions at the table. If you gain numbered Stunned during your turn, apply any loss from remaining actions yourself and record only the balance for the next refresh. The sheet can apply attack penalties and exertion only for recorded activities. Track initiative, other creatures' turns and effects tied to someone else's turn at the table. Advancing the clock directly handles elapsed time separately from turn effects.
+
 ## Maneuvers and held items
 
 [Telekinetic Maneuver](https://2e.aonprd.com/Spells.aspx?ID=1717) uses a spell attack within 60 feet. [Paizo’s errata](https://paizo.com/pathfinder/faq) include Reposition. The ordinary actions use Athletics. Both count toward the multiple attack penalty. In **Incoming effect**, enter the maneuver directly or select the spell use. Enter the attacker’s total or select the GM’s result. The defender spends no actions for the attack.
@@ -97,6 +103,10 @@ The core chapters do not enumerate every player option. Additional rules identif
 3. Extend the audit through the remaining books, organized play, setting and adventure options, including special PC sizes and movement, grafts, additional companions, warfare, contracts, psychic duels and campaign-specific progress.
 
 ## Verification snapshot
+
+### Optional combat rounds
+
+All 810 Node tests and 30 DOM tests passed. The final Chromium run passed 665 cases on the first attempt and one on retry. The desktop round preview expired while another test changed the content packs. All eight [round cases](../tests/rounds.e2e.ts) passed separately with one worker and retries disabled. Both viewports reached all 7 tabs and 50 dialogs. Together they reached 22,353 of 24,591 mapped UI lines (90.90%).
 
 ### Single-character review
 

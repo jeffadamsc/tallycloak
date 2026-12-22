@@ -97,7 +97,8 @@ export function RepeatSave({ origin }: { origin?: string }) {
       )}
       {atEnd && !advance && (
         <small>
-          Choose Next turn again after this save to finish resolving the turn.
+          Choose {s.turn?.manualActions ? "Next round" : "Next turn"} again
+          after this save to finish resolving the turn.
         </small>
       )}
       <Footer title="Review" disabled={!outcome} />

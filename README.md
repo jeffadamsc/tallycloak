@@ -43,7 +43,7 @@ Use the buttons in **Overview → Session tools** or **Time & recovery**. Both a
 ## Incoming effects and recovery rolls
 
 - Under **Time & recovery**, select **Start session** for the initial Hero Point or **End session** to clear unspent points. These controls work independently of rests.
-- Choose **Add condition → Persistent Damage**. Enter a type and dice such as `1d6` or a fixed amount. **Next turn** resolves the damage and a separate flat check for each type. Outside combat, use **Resolve persistent damage**. The [damage guide](docs/damage-and-reactions.md) explains assisted recovery, mixed damage, regeneration, reactions and shield repairs.
+- Choose **Add condition → Persistent Damage**. Enter a type and dice such as `1d6` or a fixed amount. **Next round** or **Next turn** resolves the damage and a separate flat check for each type. Outside combat, use **Resolve persistent damage**. The [damage guide](docs/damage-and-reactions.md) explains assisted recovery, mixed damage, regeneration, reactions and shield repairs.
 - In **Incoming effect**, each [local spell](docs/spell-coverage.md) has a named guide. The [save guide](docs/save-benefits.md) explains degree changes, armor choices and conditional bonuses. Use **Add damage type or dice total** to split a hit before applying defenses.
 - For [Disarm, Trip, Shove or Reposition](docs/player-rules-audit.md#maneuvers-and-held-items), use the action name or choose a **Telekinetic Maneuver** spell use. For an incoming Disarm, select the held item. Use **Regrip** or **Pick up** in Overview to spend an action and restore its use. To drop an item voluntarily, select **Release → Item to drop**.
 - At 0 HP, review the knockout type. For Remaster characters the sheet tracks Unconscious, Prone, Dying and Wounded. Use the recovery check at turn start or **Heroic Recovery** when eligible. Confirm death, exceptions and initiative with the GM. When stable, choose **Wake at 1 HP** at the GM’s direction. Enter elapsed minutes only if the clock still needs to advance. For [sleep at positive HP](docs/player-rules-audit.md#unconsciousness-and-sleep), use **Wake to noise** when eligible at turn start.
@@ -55,10 +55,20 @@ Use the buttons in **Overview → Session tools** or **Time & recovery**. Both a
 
 See the [player rules audit](docs/player-rules-audit.md) for rule sources, test evidence and the remaining manual decisions.
 
+## Optional combat rounds
+
+In **Overview → Actions**, choose how to track combat for the active character. You can also leave both options off.
+
+- **Track rounds** starts round 1. Count your own actions and reactions. Wayfinder shows how many actions you started with and still applies condition restrictions and multiple attack penalties to recorded actions.
+- **Start encounter** also counts your remaining actions and reactions and enforces their costs.
+
+Check **Before round** for effects due soon. For example, Frightened 2 normally falls to 1, a one-round effect expires and Prone stays until removed. **Conditions & effects** shows remaining durations and lets you edit each source.
+
+Choose **Next round** (or **Next turn** with action tracking) once per turn of your character. Resolve any prompted saves and persistent damage. If another roll is due, choose the same button again. The review showing the clock change advances time by six seconds when confirmed. **Undo** reverses the last confirmation, including its effect changes. **End encounter** returns to exploration without advancing time.
+
 ## Playing from Overview
 
 - Search **Actions** by name or choose a filter. Select **Checks → Arcana** or click **Perception** to see the current modifier and its sources. Enter the d20 face or roll it in the app. Add a DC to see the degree of success. For **Roll dice**, damage and healing, enter a formula such as `2d6 + 1d4 + 3` or a physical total, then select **Roll** to include it in the record.
-- Use **Start encounter** to track actions, reactions and successive attacks. **Next turn** advances six game seconds, refreshes the turn and updates timed effects. **End encounter** returns to exploration. You can use the same tools without turn tracking.
 - In **Conditions & effects**, choose **Add condition**. Blinded and Prone only need a duration. Select **Until removed** if there is no fixed end time. For a numbered condition like Frightened 2, enter 2. Stunned can cost a total number of actions or prevent acting for a duration. Each round on the game clock lasts six seconds.
 - Select a weapon. During an encounter the attack bonus already includes the current multiple attack penalty. Enter target AC if known, then roll or type the d20 face. If AC is private, tell the GM your total and select the result. A hit reveals the damage roll. Check **Roll details & adjustments** for the calculation and **Change ammunition** to change the source.
 - Use **Actions → Action type → Benefits** to find passive [feat guidance](docs/feat-coverage.md). Search for an ability by name to use it. Review the cost, modifiers, remaining uses and any target instructions before confirming.
@@ -67,7 +77,7 @@ See the [player rules audit](docs/player-rules-audit.md) for rule sources, test 
 - Single-shot weapons start loaded. If yours starts empty, choose **Load before firing**. After firing, select **Reload** where the attack buttons were. The [weapon guide](docs/weapons.md) covers action costs, interruptions, barrel counts and magazines.
 - **Spells** shows prepared copies and remaining uses. For a spell such as **Fear**, ask the target for the displayed save against your spell DC and record the result. **Equipment** shows carried items, quantities, charges and refill rules. For a healing potion, roll the healing or enter a total and choose **Apply to me** to update HP with the inventory change.
 - Under **Equipment**, [choose a consumable](docs/consumables.md) to apply a dose, make a Strike, set a snare or affix a talisman. Look under **Actions** for a later trigger. For antidotes, antiplague and elixirs of life, **Apply to me** starts the [timed save bonus](docs/damage-and-reactions.md#elixirs-and-holy-water). Leave it unchecked when administering a dose to someone else.
-- Choose **Incoming effect** and type the name the GM announced. **Next turn** prompts for [recurring saves](docs/spell-coverage.md#follow-up-saves) when a supported effect requires one. The 32 GM Core hazard records include the printed save DC where applicable. Check the trigger and resolve secondary effects separately. **Campaign → Vehicle** also has 23 stat blocks.
+- Choose **Incoming effect** and type the name the GM announced. Advancing a round prompts for [recurring saves](docs/spell-coverage.md#follow-up-saves) when a supported effect requires one. The 32 GM Core hazard records include the printed save DC where applicable. Check the trigger and resolve secondary effects separately. **Campaign → Vehicle** also has 23 stat blocks.
 - Listed incoming spells start at their base rank, or rank 1 for a cantrip. Change the rank if heightened. **Fireball** selects your Reflex modifier. Enter the caster’s DC if known, roll and follow the damage prompt. If the GM keeps the DC private, report your total and select the result. **Fear** suggests conditions based on your Will save. For **Weapon attack**, enter the attacker’s total against your AC or select the GM’s result.
 - When **Spell use** appears, choose what happened. For example, change **Heal** to **Undead target** to see the Fortitude save and vitality damage. Use **Custom effect** for an unlisted hazard or spell, **Damage** for an already resolved amount and **Custom action** for a custom cost, resource, check, dice or notes.
 - **Review** shows rolls, costs and changes together. **Edit** returns to the inputs. **Confirm** saves the event, and **Undo** reverses it as a unit. Outgoing target effects are recorded in the log. Keep other creatures’ HP and conditions at the table.

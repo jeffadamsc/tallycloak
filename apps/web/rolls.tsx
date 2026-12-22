@@ -756,15 +756,17 @@ export function Cost({
                 ? "Keeps your reaction."
                 : timing
                   ? "Use game time."
-                  : s.turn
-                    ? cost === -1
-                      ? extraReactions(s).some((x) => x === label)
-                        ? "Uses the extra reaction for " + label + "."
-                        : "Uses your reaction this turn."
-                      : label === "Ready"
-                        ? "Ends this turn."
-                        : s.turn.actions - cost + " left after use."
-                    : "Turn tracking is off.")}
+                  : s.turn?.manualActions
+                    ? "Count actions and reactions manually."
+                    : s.turn
+                      ? cost === -1
+                        ? extraReactions(s).some((x) => x === label)
+                          ? "Uses the extra reaction for " + label + "."
+                          : "Uses your reaction this turn."
+                        : label === "Ready"
+                          ? "Ends this turn."
+                          : s.turn.actions - cost + " left after use."
+                      : "Turn tracking is off.")}
       </small>
     </label>
   );

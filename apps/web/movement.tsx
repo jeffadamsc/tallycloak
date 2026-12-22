@@ -639,7 +639,8 @@ export function Breathing() {
         ) : (
           <small>
             {s.turn
-              ? "Next turn spends 1 round, or 2 after recorded attacks or casts."
+              ? (s.turn.manualActions ? "Next round" : "Next turn") +
+                " spends 1 round, or 2 after recorded attacks or casts."
               : "Spend 1 round per turn, or 2 if you attacked or cast."}{" "}
             Critical damage marked in the sheet spends another round. Record
             other critical hits or critical failures against damaging effects

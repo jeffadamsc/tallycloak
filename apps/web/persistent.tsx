@@ -318,9 +318,11 @@ export function Persistent({ label }: { label?: string }) {
         title={
           assist
             ? "Review assisted recovery"
-            : s.turn
-              ? "Review next turn"
-              : "Review damage"
+            : s.turn?.manualActions
+              ? "Review next round"
+              : s.turn
+                ? "Review next turn"
+                : "Review damage"
         }
         disabled={assist ? !!blocked || !assist.face : !preview}
       />

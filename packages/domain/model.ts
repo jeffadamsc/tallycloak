@@ -323,6 +323,8 @@ export const frame = z
     turn: z
       .object({
         number: positive,
+        manualActions: z.literal(true).optional(),
+        skippedRounds: positive.optional(),
         actions: count.max(4),
         reaction: z.boolean(),
         spentExtras: z
@@ -871,7 +873,10 @@ export const operation = z.discriminatedUnion("kind", [
       .max(99999)
       .refine((n) => n !== 0),
   }),
-  command("mode", { mode: z.enum(modes) }),
+  command("mode", {
+    mode: z.enum(modes),
+    manualActions: z.literal(true).optional(),
+  }),
   command("refocus", { label }),
   command("shortRest", {
     advance: z.boolean(),

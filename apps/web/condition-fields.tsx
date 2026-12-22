@@ -48,6 +48,13 @@ export function StunTiming({ incoming = false }: { incoming?: boolean }) {
   } = useApp();
   if (s.build.edition !== "Remaster" || !s.turn?.actions || s.turn.delayed)
     return null;
+  if (s.turn.manualActions)
+    return (
+      <small>
+        Enter the actions still owed. Stunned decreases when the next round
+        starts.
+      </small>
+    );
   return (
     <>
       <label className="row">

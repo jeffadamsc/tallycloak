@@ -93,7 +93,15 @@ import {
   finishRage,
   luckApplies,
 } from "./feat-rules.ts";
-import { active, startTurn, spend, absorbStun } from "./turn.ts";
+import {
+  active,
+  startTurn,
+  spend,
+  absorbStun,
+  roundNumber,
+  effectName,
+  fearDecreases,
+} from "./turn.ts";
 import { retraining } from "./retrain.ts";
 import { strikes, ammoOptions } from "./strikes.ts";
 import { prepareStaff, staffCast } from "./staves.ts";
@@ -718,7 +726,7 @@ export function act(previous: State, input: Op[]): Result {
           continue;
         }
         diff(
-          e.label,
+          s.turn ? effectName(e) : e.label,
           conditionValue(e.label, e.value, true),
           "Expired at " + timeText(e.until),
         );
@@ -1458,6 +1466,10 @@ export function act(previous: State, input: Op[]): Result {
           if (!active(s, "Time Shield Potion")) {
             startTurn(s, diff, warnings);
             turnHealing(s, diff);
+          } else if (s.turn) {
+            const round = roundNumber(s.turn);
+            s.turn.skippedRounds = (s.turn.skippedRounds ?? 0) + 1;
+            diff("Round", round, round + 1);
           }
           titles.push("Time Shield · round passed");
           break;
@@ -1497,14 +1509,8 @@ export function act(previous: State, input: Op[]): Result {
         if (o.rolls)
           damage({ kind: "damage", amount: takePersistent(s, o.rolls, diff) });
         if (s.turn) {
-          for (const fear of s.effects.filter(
-            (e) =>
-              e.label.toLowerCase() === "frightened" &&
-              s.build.edition === "Remaster",
-          )) {
-            if (fear.origin === "Terrifying Ammunition" && fear.value === 1)
-              continue;
-            diff(fear.label, fear.value, fear.value - 1 || "Removed");
+          for (const fear of s.effects.filter((e) => fearDecreases(s, e))) {
+            diff(effectName(fear), fear.value, fear.value - 1 || "Removed");
             if (--fear.value === 0)
               s.effects.splice(s.effects.indexOf(fear), 1);
           }
@@ -1525,7 +1531,11 @@ export function act(previous: State, input: Op[]): Result {
         if (elapsed) advance(6);
         wakeFromResolve(s, diff);
         turnHealing(s, diff);
-        titles.push("Turn " + s.turn!.number);
+        titles.push(
+          s.turn!.manualActions
+            ? "Round " + roundNumber(s.turn!)
+            : "Turn " + s.turn!.number,
+        );
         break;
       }
       case "panache":
@@ -1533,6 +1543,8 @@ export function act(previous: State, input: Op[]): Result {
         titles.push("Bravado · " + o.grade);
         break;
       case "mode":
+        if (o.manualActions && (o.mode !== "Encounter" || s.turn))
+          throw Error("Choose manual actions when starting an encounter.");
         diff("Mode", s.mode, o.mode);
         s.mode = o.mode;
         if (o.mode === "Encounter") {
@@ -1546,7 +1558,7 @@ export function act(previous: State, input: Op[]): Result {
                 s.effects.splice(s.effects.indexOf(shield), 1);
               }
             }
-            startTurn(s, diff, warnings);
+            startTurn(s, diff, warnings, o.manualActions);
             turnHealing(s, diff);
           }
         } else {
@@ -1560,7 +1572,11 @@ export function act(previous: State, input: Op[]): Result {
           delete s.panache;
           delete s.turn;
         }
-        titles.push(o.mode + " mode");
+        titles.push(
+          o.manualActions
+            ? "Round 1 · Count actions and reactions manually"
+            : o.mode + " mode",
+        );
         break;
       case "advance":
         advance(o.seconds, !o.downtime);
@@ -2527,7 +2543,7 @@ export function act(previous: State, input: Op[]): Result {
   }
   if (
     s.build.edition === "Remaster" &&
-    changes.some((c) => ["dying", "doomed"].includes(c.field.toLowerCase()))
+    changes.some((c) => /^(dying|doomed)( · |$)/i.test(c.field))
   ) {
     const { dying, threshold, dc } = recoveryInfo(s);
     if (dying >= threshold)

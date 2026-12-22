@@ -17,6 +17,7 @@ import { Companions, CompanionForm } from "./companions.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { timeText, type Op } from "../../packages/domain/model.ts";
+import { roundNumber } from "../../packages/domain/turn.ts";
 import type { View, Preview } from "../../packages/storage/store.ts";
 import {
   Action,
@@ -516,7 +517,10 @@ function App() {
             />
             <div>
               <strong>{timeText(s.time)}</strong>
-              <small>{s.mode}</small>
+              <small>
+                {s.mode}
+                {s.turn && " · Round " + roundNumber(s.turn)}
+              </small>
             </div>
             <Icon name="down" size={16} />
           </button>

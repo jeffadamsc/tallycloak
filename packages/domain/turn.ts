@@ -11,6 +11,23 @@ import type { Diff } from "./market.ts";
 import { active, sickenedBlocker } from "./health.ts";
 export { active };
 
+// Time Shield can let a round pass without starting a new character turn.
+export function roundNumber(turn: NonNullable<State["turn"]>) {
+  return turn.number + (turn.skippedRounds ?? 0);
+}
+
+export function effectName({ label, origin }: State["effects"][number]) {
+  return origin && origin !== label ? label + " · " + origin : label;
+}
+
+export function fearDecreases(s: State, effect: State["effects"][number]) {
+  return (
+    s.build.edition === "Remaster" &&
+    effect.label.toLowerCase() === "frightened" &&
+    !(effect.origin === "Terrifying Ammunition" && effect.value === 1)
+  );
+}
+
 export function costText(cost: number) {
   return cost === -1
     ? "Reaction"
@@ -48,7 +65,7 @@ function flourish(label: string) {
 type Extra = "Shield Block" | "Reactive Strike";
 export function extraReactions(s: State): Extra[] {
   const t = s.turn;
-  if (!t || s.build.edition !== "Remaster") return [];
+  if (!t || t.manualActions || s.build.edition !== "Remaster") return [];
   const feats = s.progress?.feats.map((f) => f.label) ?? [];
   const choices: Extra[] = [];
   if (
@@ -140,6 +157,7 @@ export function unavailable(
   if (label === "Return from Delay" && !t.delayed) return "No delayed turn";
   if (label === "Escape" && t.escapeFailed) return "Escape again next turn";
   if (flourish(label) && t.flourish) return "Flourish already used";
+  if (t.manualActions) return "";
   if (cost === -1 && !t.reaction && !extraReactions(s).some((x) => x === label))
     return "Reaction spent";
   if (cost > t.actions) return "Not enough actions";
@@ -165,6 +183,7 @@ export function absorbStun(s: State, diff: Diff) {
     stunned = active(s, "Stunned");
   if (
     !t?.actions ||
+    t.manualActions ||
     t.delayed ||
     t.ended ||
     !stunned ||
@@ -202,7 +221,12 @@ function nextActions(s: State) {
 export function turnCapacity(s: State) {
   return nextActions(s).full;
 }
-export function startTurn(s: State, diff: Diff, warnings: string[]) {
+export function startTurn(
+  s: State,
+  diff: Diff,
+  warnings: string[],
+  manualActions = s.turn?.manualActions,
+) {
   for (const effect of s.effects) delete effect.repeatDone;
   const before = s.turn;
   if (before && typeof s.panache === "number" && before.number >= s.panache) {
@@ -230,6 +254,8 @@ export function startTurn(s: State, diff: Diff, warnings: string[]) {
   }
   s.turn = {
     number: (before?.number ?? 0) + 1,
+    ...(manualActions ? { manualActions } : {}),
+    ...(before?.skippedRounds ? { skippedRounds: before.skippedRounds } : {}),
     actions: Math.max(0, full - Math.max(lost, slowed)),
     reaction: true,
     attacks: 0,
@@ -249,9 +275,15 @@ export function startTurn(s: State, diff: Diff, warnings: string[]) {
     s.turn.finalGate = true;
     diff("Final Gate", "Inactive", "Channel Elements · free");
   }
-  diff("Turn", before?.number, s.turn.number);
-  diff("Actions", before?.actions, s.turn.actions);
-  diff("Reaction", before && (before.reaction ? "Ready" : "Spent"), "Ready");
+  if (manualActions || before?.skippedRounds)
+    diff("Round", before && roundNumber(before), roundNumber(s.turn));
+  if (!manualActions) {
+    diff("Turn", before?.number, s.turn.number);
+    diff("Actions", before?.actions, s.turn.actions);
+    diff("Reaction", before && (before.reaction ? "Ready" : "Spent"), "Ready");
+  } else {
+    diff("Actions granted", before?.actions, s.turn.actions);
+  }
   diff("Attacks", before?.attacks, 0);
 }
 export function spend(
@@ -295,8 +327,10 @@ export function spend(
         attacks: t.attacks,
       };
       diff("Readied action", "—", op.readyAction + " · " + op.trigger);
-      diff("Actions", t.actions, 0);
-      t.actions = 0;
+      if (!t.manualActions) {
+        diff("Actions", t.actions, 0);
+        t.actions = 0;
+      }
       delete t.haste;
       delete t.pinnacle;
     } else if (cost === -1) {
@@ -305,8 +339,10 @@ export function spend(
         (t.spentExtras ??= []).push(bonus);
         diff("Extra reaction · " + bonus, "Ready", "Spent");
       } else {
-        diff("Reaction", "Ready", "Spent");
-        t.reaction = false;
+        if (!t.manualActions) {
+          diff("Reaction", "Ready", "Spent");
+          t.reaction = false;
+        }
         if (t.ready) {
           diff("Readied action", t.ready.action, "Ended");
           delete t.ready;
@@ -314,8 +350,10 @@ export function spend(
       }
     } else if (timing !== "Triggered free") {
       t.begun = true;
-      diff("Actions", t.actions, t.actions - cost);
-      t.actions -= cost;
+      if (!t.manualActions) {
+        diff("Actions", t.actions, t.actions - cost);
+        t.actions -= cost;
+      }
       if (
         (cost === 1 && t.haste && canUseHaste(label, t.allegro)) ||
         (t.pinnacle && pinnacleAction(label, cost))

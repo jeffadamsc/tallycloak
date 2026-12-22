@@ -563,9 +563,11 @@ function Play({ track, action }: { track: Track; action: Action }) {
       {costLabel > 0 && (
         <b>
           {costLabel} action{costLabel === 1 ? "" : "s"}
-          {s.turn
-            ? " · " + s.turn.actions + " available"
-            : " · Turn tracking off"}
+          {s.turn?.manualActions
+            ? " · Count actions manually"
+            : s.turn
+              ? " · " + s.turn.actions + " available"
+              : " · Turn tracking off"}
         </b>
       )}
       {action === "Next obstacle" && (

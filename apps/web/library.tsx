@@ -1,6 +1,6 @@
 import { GripAction } from "./grip.tsx";
 import { carried } from "../../packages/domain/economy.ts";
-import { pendingSave } from "../../packages/domain/repeat-saves.ts";
+import { RoundTracker } from "./rounds.tsx";
 import { stockByName } from "../../packages/content/gear.ts";
 import { effectiveRank } from "../../packages/domain/spells.ts";
 import { limitText, featCosts } from "../../packages/domain/feat-rules.ts";
@@ -18,7 +18,6 @@ import {
 } from "../../packages/domain/play.ts";
 import {
   costText,
-  extraReactions,
   actionCost,
   unavailable,
 } from "../../packages/domain/turn.ts";
@@ -79,7 +78,6 @@ const groups = [
 export function ActionLibrary() {
   const {
     v: { state: s },
-    run,
     open,
     go,
   } = useApp();
@@ -144,7 +142,6 @@ export function ActionLibrary() {
     include("Actions") &&
     typeMatches("Single actions") &&
     weapons.some(matchWeapon);
-  const turn = s.turn;
   const special = actions.filter(
     (a) => !a.benefit && (featureActions.has(a.name) || !!a.source),
   );
@@ -212,81 +209,7 @@ export function ActionLibrary() {
         </div>
       }
     >
-      <div className="turnbar wrap">
-        {turn ? (
-          <>
-            <b>Turn {turn.number}</b>
-            <span
-              className="turnpips"
-              aria-label={
-                turn.actions +
-                (turn.actions === 1 ? " action left" : " actions left")
-              }
-            >
-              {Array.from({ length: Math.max(turn.actions, 3) }, (_, i) => (
-                <i key={i} className={i < turn.actions ? "ready" : ""} />
-              ))}
-            </span>
-            <span>{turn.actions} left</span>
-            <span className={turn.reaction ? "ready" : ""}>
-              {unavailable(s, -1) || "Reaction ready"}
-            </span>
-            {extraReactions(s).map((name) => (
-              <small key={name}>Extra · {name}</small>
-            ))}
-            {turn.haste && <small>1 for Strike or Stride</small>}
-            {turn.delayed && (
-              <button onClick={() => open("Use action", "Return from Delay")}>
-                Return from Delay
-              </button>
-            )}
-            {turn.ready && (
-              <button
-                disabled={!!unavailable(s, -1)}
-                onClick={() => open("Use action", "Readied action")}
-              >
-                Readied · {turn.ready.action}
-              </button>
-            )}
-            <button
-              title="Advance six seconds and refresh actions and reaction"
-              onClick={() =>
-                !s.effects.some((e) => e.label === "Time Shield Potion") &&
-                pendingSave(s)
-                  ? open("Repeat save")
-                  : s.persistent?.length &&
-                      !s.effects.some((e) => e.label === "Time Shield Potion")
-                    ? open("Persistent damage")
-                    : run({ kind: "nextTurn" })
-              }
-            >
-              Next turn
-            </button>
-            <button
-              className="link"
-              onClick={() => run({ kind: "mode", mode: "Exploration" })}
-            >
-              End encounter
-            </button>
-          </>
-        ) : (
-          <>
-            <small className="grow">Track actions and reactions by turn</small>
-            <button
-              className="link"
-              onClick={() =>
-                run(
-                  s.mode === "Encounter"
-                    ? { kind: "nextTurn" }
-                    : { kind: "mode", mode: "Encounter" },
-                )
-              }
-            >
-              Start encounter <Icon name="right" size={14} />
-            </button>
-          </>
-        )}
-      </div>
+      <RoundTracker />
       {s.items.map(
         (item, index) =>
           item.grip && (

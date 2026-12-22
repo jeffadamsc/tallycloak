@@ -93,6 +93,7 @@ async function mount() {
         d.getElementById("dialogtitle")?.textContent === "Confirm changes",
       "Review level up": () =>
         d.getElementById("dialogtitle")?.textContent === "Confirm changes",
+      "Review import": () => scope().querySelector(".sheetdiff"),
       "Review pack": () => scope().querySelector('input[type="checkbox"]'),
       "Confirm enable": () => scope().textContent.includes("Enabled"),
     }[name];

@@ -532,6 +532,10 @@ main .dashboard {
 .turnbar button:first-of-type {
   margin-left: auto;
 }
+.turnbar button.advance {
+  color: var(--white);
+  border-color: #526679;
+}
 .turnbar button.link {
   padding: 0;
 }
@@ -552,6 +556,20 @@ main .dashboard {
 }
 .turnbar .ready {
   color: #9edbb7;
+}
+.roundreminders {
+  flex-basis: 100%;
+  border-top: 1px solid var(--stroke);
+  padding: 9px 0 5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.roundreminders b {
+  color: var(--gold);
+}
+.roundreminders ul {
+  margin: 3px 0 0;
+  padding-left: 17px;
 }
 .actionsearch {
   position: relative;

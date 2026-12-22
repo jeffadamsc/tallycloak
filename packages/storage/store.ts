@@ -91,8 +91,16 @@ export function validateBackup(input: unknown) {
 }
 export class Store {
   db: DatabaseSync;
-  plans = new Map<string, Plan>();
-  constructor(path: string) {
+  readonly owner: string;
+  plans: Map<string, Plan & { owner: string }>;
+  constructor(path: string | Store, owner = "") {
+    this.owner = owner;
+    if (path instanceof Store) {
+      this.db = path.db;
+      this.plans = path.plans;
+      return;
+    }
+    this.plans = new Map();
     this.db = new DatabaseSync(path);
     this.db.exec(
       `PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL;`,
@@ -104,7 +112,37 @@ export class Store {
  CREATE TABLE events(actor TEXT REFERENCES actors(id), seq INTEGER, meta TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(actor,seq));
  CREATE TABLE receipts(id TEXT PRIMARY KEY, actor TEXT REFERENCES actors(id), seq INTEGER);
  PRAGMA user_version=1; COMMIT;`);
-    else if (v !== 1) throw new Error("Unsupported database version");
+    if (v === 0 || v === 1) {
+      // The empty owner reserves pre-account saves until the local operator claims them.
+      this.write(() =>
+        this.db.exec(`
+        ALTER TABLE actors ADD COLUMN owner TEXT NOT NULL DEFAULT '';
+        CREATE INDEX actors_by_owner ON actors(owner);
+        ALTER TABLE receipts RENAME TO old_receipts;
+        CREATE TABLE receipts(owner TEXT NOT NULL, id TEXT NOT NULL, actor TEXT REFERENCES actors(id), seq INTEGER, PRIMARY KEY(owner,id));
+        INSERT INTO receipts SELECT '',id,actor,seq FROM old_receipts;
+        DROP TABLE old_receipts;
+        PRAGMA user_version=2;
+      `),
+      );
+    } else if (v !== 2) throw new Error("Unsupported database version");
+  }
+  forOwner(id: string) {
+    return new Store(this, id);
+  }
+  claimLegacy() {
+    if (!this.owner) throw new Error("Sign in first");
+    // Keep both characters if a starter or another receipt already exists.
+    this.db
+      .prepare(
+        `UPDATE receipts SET owner=?, id=CASE WHEN id IN
+        (SELECT id FROM receipts WHERE owner=?) THEN 'legacy-' || id ELSE id END
+        WHERE owner=''`,
+      )
+      .run(this.owner, this.owner);
+    return this.db
+      .prepare("UPDATE actors SET owner=? WHERE owner=''")
+      .run(this.owner).changes;
   }
   close() {
     this.db.close();
@@ -123,9 +161,9 @@ export class Store {
   roster() {
     return this.db
       .prepare(
-        "SELECT id, json_extract(snapshot,'$.build.name') as name, json_extract(snapshot,'$.build.level') as level, json_extract(snapshot,'$.build.role') as role, json_extract(snapshot,'$.progress.origin.dual.role') as secondClass, json_extract(snapshot,'$.sample') as sample, json_type(snapshot,'$.progress.origin') IS NOT NULL as editable FROM actors ORDER BY rowid DESC",
+        "SELECT id, json_extract(snapshot,'$.build.name') as name, json_extract(snapshot,'$.build.level') as level, json_extract(snapshot,'$.build.role') as role, json_extract(snapshot,'$.progress.origin.dual.role') as secondClass, json_extract(snapshot,'$.sample') as sample, json_type(snapshot,'$.progress.origin') IS NOT NULL as editable FROM actors WHERE owner=? ORDER BY rowid DESC",
       )
-      .all() as {
+      .all(this.owner) as {
       id: string;
       name: string;
       level: number;
@@ -137,14 +175,16 @@ export class Store {
   }
   history(id: string) {
     return this.db
-      .prepare("SELECT meta FROM events WHERE actor=? ORDER BY seq")
-      .all(id)
+      .prepare(
+        "SELECT meta FROM events JOIN actors ON actors.id=events.actor WHERE actor=? AND owner=? ORDER BY seq",
+      )
+      .all(id, this.owner)
       .map((r) => JSON.parse(String(r.meta)) as EntryInfo);
   }
   view(id: string) {
     const row = this.db
-      .prepare("SELECT snapshot,revision FROM actors WHERE id=?")
-      .get(id);
+      .prepare("SELECT snapshot,revision FROM actors WHERE id=? AND owner=?")
+      .get(id, this.owner);
     if (!row) throw new Error("Unknown character");
     const events = this.history(id),
       { done, undone } = timeline(events);
@@ -161,22 +201,26 @@ export class Store {
     // Each event carries its complete resolved post-state, including undo and redo.
     const row = this.db
       .prepare(
-        "SELECT state FROM events WHERE actor=? AND seq<=? ORDER BY seq DESC LIMIT 1",
+        "SELECT state FROM events JOIN actors ON actors.id=events.actor WHERE actor=? AND owner=? AND seq<=? ORDER BY seq DESC LIMIT 1",
       )
-      .get(id, seq ?? Number.MAX_SAFE_INTEGER);
+      .get(id, this.owner, seq ?? Number.MAX_SAFE_INTEGER);
     if (!row) throw new Error("Missing event");
     return frame.parse(JSON.parse(String(row.state)));
   }
-  append(id: string, seq: number, entry: Entry, key: string) {
+  private append(id: string, seq: number, entry: Entry, key: string) {
     const { state, ...info } = entry;
     const snapshot = JSON.stringify(frame.parse(state));
     this.db
       .prepare("INSERT INTO events VALUES(?,?,?,?)")
       .run(id, seq, JSON.stringify(metadata.parse(info)), snapshot);
     this.db
-      .prepare("UPDATE actors SET revision=?, snapshot=? WHERE id=?")
-      .run(seq, snapshot, id);
-    this.db.prepare("INSERT INTO receipts VALUES(?,?,?)").run(key, id, seq);
+      .prepare(
+        "UPDATE actors SET revision=?, snapshot=? WHERE id=? AND owner=?",
+      )
+      .run(seq, snapshot, id, this.owner);
+    this.db
+      .prepare("INSERT INTO receipts VALUES(?,?,?,?)")
+      .run(this.owner, key, id, seq);
   }
   create(state: State, raw: string, receipt: string = randomUUID()) {
     const first = event("create", raw ? "import" : "system", {
@@ -192,7 +236,9 @@ export class Store {
       const found = this.receipt(receipt);
       if (found) return found;
       const id = randomUUID();
-      this.db.prepare("INSERT INTO actors VALUES(?,0,'{}',?)").run(id, raw);
+      this.db
+        .prepare("INSERT INTO actors VALUES(?,0,'{}',?,?)")
+        .run(id, raw, this.owner);
       entries.forEach((e, i) =>
         this.append(id, i + 1, e, i === 0 ? receipt : randomUUID()),
       );
@@ -200,7 +246,9 @@ export class Store {
     });
   }
   backup(id: string) {
-    const row = this.db.prepare("SELECT raw FROM actors WHERE id=?").get(id);
+    const row = this.db
+      .prepare("SELECT raw FROM actors WHERE id=? AND owner=?")
+      .get(id, this.owner);
     if (!row) throw new Error("Unknown character");
     const events = this.db
       .prepare("SELECT meta,state FROM events WHERE actor=? ORDER BY seq")
@@ -220,8 +268,8 @@ export class Store {
   }
   receipt(key: string) {
     const row = this.db
-      .prepare("SELECT actor FROM receipts WHERE id=?")
-      .get(key);
+      .prepare("SELECT actor FROM receipts WHERE owner=? AND id=?")
+      .get(this.owner, key);
     return row ? this.view(String(row.actor)) : null;
   }
   current(id: string, revision: number) {
@@ -239,7 +287,15 @@ export class Store {
       if (p.expires < Date.now()) this.plans.delete(k);
     if (this.plans.size >= 100)
       this.plans.delete(this.plans.keys().next().value!);
-    this.plans.set(id, { id, actor, revision, expires, origin, ...result });
+    this.plans.set(id, {
+      owner: this.owner,
+      id,
+      actor,
+      revision,
+      expires,
+      origin,
+      ...result,
+    });
     return {
       id,
       actor,
@@ -251,12 +307,15 @@ export class Store {
       warnings: result.warnings,
     };
   }
+  cancel(key: string) {
+    if (this.plans.get(key)?.owner === this.owner) this.plans.delete(key);
+  }
   execute(key: string) {
     return this.write(() => {
       const existing = this.receipt(key);
       if (existing) return existing;
       const p = this.plans.get(key);
-      if (!p || p.expires < Date.now())
+      if (!p || p.owner !== this.owner || p.expires < Date.now())
         throw new Error("Preview expired. Review the action again.");
       this.current(p.actor, p.revision);
       this.append(p.actor, p.revision + 1, event("edit", p.origin, p), key);

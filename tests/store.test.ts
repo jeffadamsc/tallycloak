@@ -156,3 +156,40 @@ test("Campaign, ritual, Stamina, formulas and interrupted work survive a JSON ba
     db.close();
   }
 });
+
+test("Owners cannot read, cancel, confirm or undo each other's saves even with matching retry keys", (t) => {
+  const db = new Store(":memory:");
+  t.after(() => db.close());
+  assert.equal(typeof db.forOwner, "function");
+  const one = db.forOwner("one"),
+    two = db.forOwner("two");
+  const first = one.create(sample, "private import", "starter");
+  const second = two.create(sample, "", "starter");
+  assert.notEqual(first.id, second.id);
+  assert.deepEqual(
+    two.roster().map((row) => row.id),
+    [second.id],
+  );
+  assert.deepEqual(db.roster(), []);
+  assert.throws(() => two.view(first.id), /Unknown character/);
+  assert.throws(() => two.backup(first.id), /Unknown character/);
+  assert.deepEqual(two.history(first.id), []);
+  assert.throws(() => two.replay(first.id), /Missing event/);
+  const damage = [{ kind: "damage" as const, amount: 3 }];
+  assert.throws(
+    () => two.preview(first.id, 1, damage, "ui"),
+    /Unknown character/,
+  );
+  const review = one.preview(first.id, 1, damage, "ui");
+  two.cancel(review.id);
+  assert.throws(() => two.execute(review.id), /expired/);
+  const changed = db.forOwner("one").execute(review.id);
+  assert.equal(changed.state.hp, sample.hp - 3);
+  assert.throws(() => two.execute(review.id), /expired/);
+  assert.throws(
+    () => two.reverse(first.id, 2, "undo", "try"),
+    /Unknown character/,
+  );
+  assert.equal(one.view(first.id).revision, 2);
+  assert.equal(two.view(second.id).revision, 1);
+});

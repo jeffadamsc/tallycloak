@@ -44,3 +44,45 @@ test("restart, exact state, conflicts, receipts and rollback", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("Version 1 saves, history and receipts survive migration, restart and an explicit claim", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "legacy-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "old.sqlite");
+  const fixture = new Store(path);
+  const a = fixture.create(sample, "", "starter-ranger-2");
+  const b = fixture.execute(
+    fixture.preview(a.id, 1, [{ kind: "damage", amount: 3 }], "ui").id,
+  );
+  const backup = fixture.backup(a.id);
+  fixture.db.exec(`DROP INDEX actors_by_owner;
+    ALTER TABLE actors DROP COLUMN owner;
+    ALTER TABLE receipts RENAME TO current_receipts;
+    CREATE TABLE receipts(id TEXT PRIMARY KEY, actor TEXT REFERENCES actors(id), seq INTEGER);
+    INSERT INTO receipts SELECT id,actor,seq FROM current_receipts;
+    DROP TABLE current_receipts;
+    PRAGMA user_version=1;`);
+  fixture.close();
+  const migrated = new Store(path);
+  assert.deepEqual(migrated.forOwner("player").roster(), []);
+  migrated.close();
+  const reopened = new Store(path);
+  const player = reopened.forOwner("player");
+  player.create(sample, "", "starter-ranger-2");
+  assert.equal(
+    player.write(() => player.claimLegacy()),
+    1,
+  );
+  assert.equal(player.roster().length, 2);
+  assert.deepEqual(player.backup(a.id), backup);
+  assert.equal(reopened.roster().length, 0);
+  reopened.close();
+  const final = new Store(path);
+  t.after(() => final.close());
+  assert.deepEqual(final.forOwner("player").view(a.id), b);
+  assert.deepEqual(
+    final.forOwner("player").receipt("legacy-starter-ranger-2"),
+    b,
+  );
+  assert.deepEqual(final.forOwner("another").roster(), []);
+});

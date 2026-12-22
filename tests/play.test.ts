@@ -267,3 +267,39 @@ test("Checks include imported Lore exactly once and a second class contributes i
   assert.equal(durationText(86400), "1 day");
   assert.equal(durationText(3 * 86400), "3 days");
 });
+
+import { lockProgress, diverseLore } from "../packages/domain/play.ts";
+test("Pick a Lock counts two successes on a critical success without losing prior progress on failure", () => {
+  const s = assemble(recommend({ role: "Rogue", name: "Pip" }), []);
+  const first = lockProgress(s, "Vault", 4, "Success");
+  const after = act(s, first.ops).state;
+  assert.equal(lockProgress(after, "vault ", 1).current, 1);
+  assert.equal(lockProgress(after, "Gate", 1).current, 0);
+  assert.deepEqual(lockProgress(after, "Vault", 1, "Critical failure").ops, []);
+  const again = lockProgress(after, "Vault", 1, "Critical success");
+  assert.equal(again.next, 3);
+  const third = act(after, again.ops).state;
+  assert.equal(lockProgress(third, "Vault", 1, "Critical success").next, 4);
+  assert.deepEqual(lockProgress(s, " ", 2, "Success").ops, []);
+  s.pools.push({
+    label: "Lock · Vault",
+    recovery: "Daily",
+    current: 1,
+    max: 2,
+  });
+  assert.deepEqual(lockProgress(s, "Vault", 2, "Success").ops, []);
+  assert.equal(lockProgress(s, "Vault", 2).conflict, true);
+});
+
+test("Diverse Lore applies only to a trained character's opted-in Esoteric Lore recall", () => {
+  const s = assemble(recommend({ role: "Thaumaturge", name: "Root" }), []);
+  const label = "Esoteric Lore";
+  const mods = diverseLore(s, "Recall Knowledge", label);
+  assert.ok(mods);
+  assert.equal(checkInfo(s, label, [mods]).total, 5);
+  assert.equal(checkInfo(s, label).total, 7);
+  assert.equal(diverseLore(s, "Recall Knowledge", "Arcana"), undefined);
+  assert.equal(diverseLore(s, "Aid", label), undefined);
+  s.progress!.feats = [];
+  assert.equal(diverseLore(s, "Recall Knowledge", label), undefined);
+});

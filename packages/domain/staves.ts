@@ -1,5 +1,5 @@
 import { carried } from "./economy.ts";
-import { stockByName } from "../content/gear.ts";
+import { staffEntry } from "../content/gear.ts";
 import { bySpellName } from "../content/spells.ts";
 import { optionsFor } from "../content/options.ts";
 import type { State, Op } from "./model.ts";
@@ -25,14 +25,8 @@ export function staffSlots(s: State) {
 }
 export function staffOptions(s: State, index: number) {
   const item = s.items[index];
-  if (
-    !item ||
-    item.category !== "Staves" ||
-    item.quantity !== 1 ||
-    !carried(item)
-  )
-    return [];
-  const list = stockByName.get(item.stockId ?? item.label)?.staff ?? [];
+  if (!item || item.charges || item.quantity !== 1 || !carried(item)) return [];
+  const list = staffEntry(item)?.staff ?? [];
   const slots = staffSlots(s);
   return list.filter(({ label, rank }) => {
     const spell = bySpellName.get(label.toLowerCase());
@@ -79,6 +73,11 @@ export function prepareStaff(s: State, o: Omit<Charge, "kind">, diff: Diff) {
   } else if (o.copy !== undefined)
     throw Error("Choose a slot for the prepared spell.");
   s.staffUntil = s.time + 86400;
+  if (item.category !== "Staves") {
+    diff(item.label + " category", item.category ?? "Other", "Staves");
+    item.stockId = staffEntry(item)!.label;
+    item.category = "Staves";
+  }
   item.staff = { charges, until: s.staffUntil };
   diff(item.label + " charges", 0, charges);
   return "Prepared " + item.label;

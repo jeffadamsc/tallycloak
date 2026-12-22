@@ -611,6 +611,13 @@ export function Importer({ name }: { name: Panel }) {
       {raw && (
         <div className="notice">
           <b>Import review · {report.adapter}</b>
+          {s.build.edition === "Remaster" && (
+            <small>
+              After importing, use Build → Review current level to enable skill
+              modifiers, spell attacks and spell DCs. You can still manage
+              levels in Pathbuilder.
+            </small>
+          )}
           <Modifiers data={s.candidate} missing={s.missingAttributes} />
           <AttributeSources s={s} />
           {v && <Comparison report={report} active={v.state} />}

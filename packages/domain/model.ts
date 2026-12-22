@@ -210,6 +210,7 @@ const afflictionSource = z
     save: z.enum(["Fortitude", "Reflex", "Will"]),
     dc: count.nullable(),
     maxStage: positive.max(100),
+    interval: positive.min(6).max(86400).multipleOf(6).optional(),
     profile: positive.optional(),
     virulent: z.boolean(),
   })
@@ -357,6 +358,7 @@ export const frame = z
       .strict()
       .optional(),
     time: clock,
+    outOfWaterSince: clock.optional(),
     air: z
       .object({
         rounds: count,
@@ -408,6 +410,7 @@ export const frame = z
       .optional(),
     afflictions: z.array(affliction).max(80).optional(),
     spells: z.array(spell).max(500),
+    importedRepertoires: z.array(label).max(500).optional(),
     spellbook: z.array(bookEntry).max(1000).optional(),
     items: z.array(inventoryItem).max(500),
     xp: z.number().int().min(0).max(99999).optional(),
@@ -514,6 +517,8 @@ export const frame = z
     }
     for (const a of s.afflictions ?? []) {
       const guide = afflictionGuides.get(a.profile ?? 0);
+      if (a.interval && (a.profile || a.due === undefined))
+        c.addIssue({ code: "custom", message: "Invalid custom save interval" });
       if (
         a.triggers &&
         (a.onset ||
@@ -710,6 +715,7 @@ export const operation = z.discriminatedUnion("kind", [
     hustleLimit: positive.optional(),
     detail: z.string().trim().max(600).optional(),
   }),
+  command("hydration", { away: z.boolean() }),
   command("breath", {
     event: z.enum([
       "Hold",
@@ -949,7 +955,7 @@ export const operation = z.discriminatedUnion("kind", [
   command("coins", { delta: signed }),
   command("inscribe", { entry: bookEntry }),
   command("eraseSpell", { index: count }),
-  command("spell", { spell }),
+  command("spell", { spell, atWill: z.literal(true).optional() }),
   command("cast", {
     disrupted: z.literal(true).optional(),
     performance: z.enum(degrees).optional(),

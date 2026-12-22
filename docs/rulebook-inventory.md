@@ -31,7 +31,7 @@ The seven sections kept separate are Core Rulebook, Bestiary, Gamemastery Guide,
 
 ### Match method
 
-1. Run `npm run rules:gaps`. Use the local names, kinds and source links in `test-results/rules-review.json` from the same working tree. The refreshed snapshot has 7,656 rows.
+1. Run `npm run rules:gaps`. Use the local names, kinds and source links in `test-results/rules-review.json` from the same working tree. The refreshed snapshot has 7,659 rows.
 2. For each index section, count the linked headings in the section. Use the linked book's own source page for the entry counts. The **Rules** heading on that page usually lists fewer chapter links than the main index. Use declared category counts for the position total, including spoiler-hidden creature entries.
 3. Compare the 30 categories below, checking that each listing has the declared number of entries. A match needs a corresponding local kind with the same entry link or normalized label. Normalize case, apostrophes, HTML entities and whitespace. Account for parenthetical categories on traits and familiar abilities and strip a terminal parenthetical qualifier from equipment family names on either side.
 4. Include versatile heritages when looking up ancestries, dedications for archetypes, all feat families and archetype rows for feats, both shop and special items for equipment, and afflictions for diseases and curses. Spell and ritual comparisons use their own catalog entries. A grant recorded only on a sheet is outside those lists.

@@ -60,6 +60,7 @@ test("Independent action and command buttons follow the owner's turn", async ({
   await capture("companion-actions");
   await click("Support");
   await confirm();
+  await expect(pets).toContainText("Wolf · 1 action left");
   await expect(
     pets.getByRole("button", { name: "Wolf Jaws attack 1" }),
   ).toBeDisabled();

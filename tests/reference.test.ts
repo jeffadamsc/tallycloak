@@ -174,7 +174,12 @@ test("Every built-in player reference is reachable through the kind filter and p
       byKind.set(row.kind, group);
     }
     assert.equal(c.browse("").total, c.allRecords.length);
-    assert.equal(c.allRecords.length, 6939);
+    assert.equal(c.allRecords.length, 6942);
+    for (const name of ["Staff of Air", "Blood Magic", "Sorcerous Potency"])
+      assert.ok(
+        c.search(name).some((entry) => entry.name === name),
+        name,
+      );
     for (const [kind, rows] of byKind) {
       const listed = [];
       for (let page = 0; listed.length < rows.length; page++) {

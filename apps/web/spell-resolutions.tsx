@@ -46,7 +46,8 @@ export function useSpellResolution(
   const measured = !!(limits.feet || limits.miles);
   const counted = !!(
     limits.additional ||
-    (limits.targets && limits.targets > 1)
+    (limits.targets && limits.targets > 1) ||
+    (key === "force barrage" && count)
   );
   const errors = checkLimits(
     limits,
@@ -490,7 +491,10 @@ export function useSpellResolution(
       (song.refund ? " · keep the Focus Point" : "");
   }
   const duration =
-    !incoming && !sustained.has(key)
+    !incoming &&
+    !sustained.has(key) &&
+    key !== "laughing fit" &&
+    key !== "telekinetic hand"
       ? casterDuration(key, rank, variant)
       : undefined;
   const name = bySpellName.get(key)?.label;
@@ -549,12 +553,24 @@ export function useSpellResolution(
     measured && distance && distance + (limits.miles ? " mi" : " ft"),
     counted &&
       count &&
-      count + (limits.additional ? " additional targets" : " targets"),
+      count +
+        (limits.additional
+          ? " additional targets"
+          : +count === 1
+            ? " target"
+            : " targets"),
     errors.length > 0 && override && "GM adjusted limits",
   ]
     .filter(Boolean)
     .join(" · ");
   return {
+    count:
+      counted &&
+      Number.isInteger(+count) &&
+      +count > 1 &&
+      +count <= (limits.targets ?? 1)
+        ? +count
+        : 1,
     detail: log,
     pending: pending || (errors.length > 0 && !override),
     ops,

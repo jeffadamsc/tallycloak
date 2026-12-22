@@ -15,6 +15,7 @@ import {
   stageOf,
   stageDamage,
   nextDeadline,
+  dueAtTurnEnd,
   profileOf,
 } from "../../packages/domain/afflictions.ts";
 import {
@@ -113,6 +114,7 @@ function AfflictionSave({
     fields?.save ?? "Fortitude",
   );
   const [virulent, virulence] = useState(fields?.virulent ?? false);
+  const [interval, setIntervalSeconds] = useState(old?.interval ?? 0);
   const [repeat, expose] = useState(false);
   const [broken, promise] = useState(false);
   const [wardType, chooseType] = useState("");
@@ -127,10 +129,12 @@ function AfflictionSave({
     (guide?.id === 123 && s.build.level > 11);
   const { outcome } = resolveSave(save, false, roll.grade, benefit, incap);
   const wait = old ? nextDeadline(old) - s.time : 0;
+  const due = old && dueAtTurnEnd(s, old);
   const immune = !old && guide && mitigation(s, type, guide.traits).immune;
   const ready =
     !old ||
-    !guide ||
+    (!guide && !old.interval) ||
+    due ||
     (!old.pending &&
       (repeat ||
         (!old.onset && old.due !== undefined && (wait <= 0 || early))));
@@ -147,6 +151,7 @@ function AfflictionSave({
                 save,
                 virulent,
                 maxStage: +max,
+                ...(interval ? { interval } : {}),
                 dc: old ? old.dc : roll.dc === "" ? null : +roll.dc,
               },
           grade: outcome,
@@ -284,12 +289,17 @@ function AfflictionSave({
               New exposure to this poison
             </label>
           )}
-          {guide && (
+          {due && (
+            <small>
+              Save due at turn end. Resolve this stage, then advance the turn.
+            </small>
+          )}
+          {(guide || old.interval) && (
             <>
               {stageOf(old)?.note && <small>{stageOf(old)?.note}</small>}
               {old.pending ? (
                 <b>Roll stage effects now</b>
-              ) : !repeat && wait > 0 && Number.isFinite(wait) ? (
+              ) : !repeat && !due && wait > 0 && Number.isFinite(wait) ? (
                 <>
                   <small>
                     {old.onset
@@ -331,6 +341,25 @@ function AfflictionSave({
               Use the affliction’s entry or ask the GM for its stages. You can
               leave a private save DC blank.
             </p>
+            <label>
+              Save interval
+              <Select
+                value={interval}
+                onChange={(e) => setIntervalSeconds(+e.target.value)}
+              >
+                <option value="0">Manual · call for saves yourself</option>
+                {[6, 60, 600, 3600, 86400].map((seconds) => (
+                  <option key={seconds} value={seconds}>
+                    {durationText(seconds)}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <small>
+              {interval
+                ? "The clock prompts each save from now on. Record stage damage and conditions separately."
+                : "For varying stages or delayed onset, open the affliction under Conditions & effects when each save is due."}
+            </small>
             <div className="pair">
               <label>
                 Type
@@ -431,7 +460,7 @@ function AfflictionSave({
               <small>Fast Recovery applies to successful saves.</small>
             )
           )}
-          {!!next.stage && !guide && (
+          {!!next.stage && !guide && !interval && (
             <small>
               Check onset and the next save interval. Record damage and
               conditions from the source separately.

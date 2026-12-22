@@ -36,6 +36,13 @@ export const enhanceSight = new Set([
 ]);
 export const localHeritages = new Map<string, { id: number; note: string }>([
   [
+    "Chameleon Gnome",
+    {
+      id: 245,
+      note: "If your colors already roughly match the area, spend one action to blend in. Gain a +2 circumstance bonus to Stealth checks, including Hide, until the surroundings change color or pattern. You still need cover or concealment to Hide. A dramatic color change can take an hour.",
+    },
+  ],
+  [
     "Coral Athamaru",
     {
       id: 284,

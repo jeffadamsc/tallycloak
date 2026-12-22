@@ -9,7 +9,12 @@ import {
 export { carryLimits } from "./bulk.ts";
 import { unusable } from "./durability.ts";
 import { bySpellName } from "../content/spells.ts";
-import { stockByName, materials, isProperty } from "../content/gear.ts";
+import {
+  stockByName,
+  materials,
+  isProperty,
+  staffEntry,
+} from "../content/gear.ts";
 import {
   amount,
   carried,
@@ -34,13 +39,14 @@ const supplies = new Set([
   "Torch",
 ]);
 export function expendable(item: Item) {
+  const id = item.stockId ?? item.label;
+  // Pre-category saves may contain the original ungraded healing potion.
+  const category = item.category ?? stockByName.get(id)?.category;
   return (
     carried(item) &&
-    (["Ammunition", "Consumables", "Scrolls", "Other"].includes(
-      item.category ?? "Other",
-    ) ||
-      (item.category === "Adventuring gear" &&
-        supplies.has(item.stockId ?? item.label)))
+    (["Ammunition", "Consumables", "Scrolls"].includes(category ?? "") ||
+      (!category && id === "Healing potion") ||
+      (category === "Adventuring gear" && supplies.has(id)))
   );
 }
 export function propertySlots(id: string, runes: string[], material?: string) {
@@ -521,9 +527,16 @@ export function trade(
       edits.category !== item.category
     )
       throw new Error("Keep the original category for etched gear.");
+    const repairStaff =
+      edits.category === "Staves" &&
+      item.category !== "Staves" &&
+      !item.charges &&
+      item.quantity === 1 &&
+      staffEntry(item);
     if (
       (item.category === "Staves" || edits.category === "Staves") &&
-      edits.category !== item.category
+      edits.category !== item.category &&
+      !repairStaff
     )
       throw Error("Keep the staff’s original category.");
     if (
@@ -560,6 +573,7 @@ export function trade(
       diff("Charges", summary(item), summary(updated));
     }
     if (updated.category !== item.category) delete updated.stockId;
+    if (repairStaff) updated.stockId = repairStaff.label;
     if (
       heldBulk(s).storage.some((b) => b.name === item.label && b.entries > 0) &&
       (updated.label !== item.label ||
@@ -718,7 +732,7 @@ export function trade(
     throw new Error("Empty this container before removing it.");
   if (o.kind === "use" && (!expendable(item) || item.charges || !carried(item)))
     throw new Error(
-      "Only consume carried ammunition, supplies, consumables, scrolls or custom items.",
+      "Only consume carried ammunition, supplies, consumables or scrolls. Mark custom single-use items as Consumables.",
     );
   if (item.talismans) throw Error("Remove the talisman first.");
   const q = o.kind === "use" ? 1 : o.quantity;

@@ -5,6 +5,7 @@ import { useState } from "react";
 import {
   companions,
   eidolonChoices,
+  eidolonStrike,
   meleeTraits,
   energyTypes,
   rangedTypes,
@@ -22,7 +23,10 @@ import {
   type Pet,
 } from "../../packages/domain/companions.ts";
 import { plus, type State } from "../../packages/domain/model.ts";
-import { useApp, Card, Button } from "./shared.tsx";
+import { active, unavailable } from "../../packages/domain/turn.ts";
+import { damageFactor } from "../../packages/domain/play.ts";
+import { useApp, Card, Button, Footer } from "./shared.tsx";
+import { D20, Dice, useD20, useDice } from "./rolls.tsx";
 
 export function FamiliarPicks({ s }: { s: State }) {
   const [text, setText] = useState(s.familiar?.abilities ?? "");
@@ -244,7 +248,8 @@ function MinionActions({ actor }: { actor: "companion" | "familiar" }) {
         <small>
           {name} ·{" "}
           {actions
-            ? actions.left + " actions left"
+            ? actions.left +
+              (actions.left === 1 ? " action left" : " actions left")
             : independent
               ? "Command or take one independent action"
               : "Command for 2 actions"}
@@ -300,6 +305,153 @@ function MinionActions({ actor }: { actor: "companion" | "familiar" }) {
         </small>
       )}
     </div>
+  );
+}
+
+export function EidolonStrike() {
+  const {
+    v: { state: s },
+    run,
+  } = useApp();
+  const [attack, choose] = useState("Primary");
+  const [modifier, setModifier] = useState("");
+  const [agile, setAgile] = useState(false);
+  const [dice, setDice] = useState(1);
+  const [damage, setDamage] = useState("");
+  const { penalty, boost } = eidolonStrike(s, agile, dice);
+  const roll = useD20(+modifier - penalty, "", "Eidolon Strike");
+  const factor = damageFactor("AC", false, roll.grade);
+  const formula = damage.trim() && damage.trim() + (boost ? " + " + boost : "");
+  const result = useDice(formula);
+  const blocked = unavailable(s, 1, "Eidolon Strike");
+  const ready =
+    !blocked &&
+    !!modifier &&
+    roll.ready &&
+    (!factor || !formula || !!result.value);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ready) return;
+        run([
+          {
+            kind: "activity",
+            label: "Eidolon Strike",
+            cost: 1,
+            attacks: 1,
+            detail: [
+              attack,
+              agile && "Agile",
+              boost && factor && "Boost Eidolon +" + boost,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          },
+          roll.op("Eidolon Strike"),
+          ...(factor ? result.ops("Eidolon damage", factor) : []),
+        ]);
+      }}
+    >
+      <b>Eidolon Strike · 1 shared action</b>
+      <small>
+        Use your eidolon’s attack and damage modifiers. You share the multiple
+        attack penalty.
+      </small>
+      <div className="pair">
+        <label>
+          Unarmed attack
+          <Select
+            value={attack}
+            onChange={(e) => {
+              choose(e.target.value);
+              setAgile(e.target.value === "Secondary");
+              roll.changeFace("");
+            }}
+          >
+            <option>Primary</option>
+            <option>Secondary</option>
+            {eidolonChoices(s).ranged && <option>Ranged</option>}
+          </Select>
+        </label>
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={agile}
+            onChange={(e) => {
+              setAgile(e.target.checked);
+              roll.report(undefined);
+            }}
+          />
+          Agile
+        </label>
+      </div>
+      <label>
+        Attack modifier before penalties
+        <input
+          type="number"
+          required
+          min={-999}
+          max={999}
+          value={modifier}
+          onChange={(e) => {
+            setModifier(e.target.value);
+            roll.report(undefined);
+          }}
+        />
+      </label>
+      {penalty > 0 && <small>Multiple attack penalty −{penalty}</small>}
+      {modifier && (
+        <D20
+          title="Eidolon Strike"
+          modifierSource="Entered at the table"
+          roll={roll}
+          dcLabel="Target AC (optional)"
+          report="attack"
+        />
+      )}
+      {!!factor && (
+        <>
+          {boost > 0 && (
+            <>
+              <label>
+                Weapon damage dice
+                <Select value={dice} onChange={(e) => setDice(+e.target.value)}>
+                  {[1, 2, 3, 4].map((n) => (
+                    <option key={n} value={n}>
+                      {n === 4 ? "4 or more" : n}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <small>
+                Boost Eidolon · +{boost} status to damage, included below.
+              </small>
+            </>
+          )}
+          <label>
+            Base damage (optional)
+            <input
+              placeholder="1d8 + 4 or physical total"
+              maxLength={130}
+              value={damage}
+              onChange={(e) => setDamage(e.target.value)}
+            />
+          </label>
+          {formula && (
+            <Dice
+              title="Eidolon damage"
+              preset
+              editable={false}
+              dice={result}
+              factor={factor}
+            />
+          )}
+        </>
+      )}
+      {blocked && <small role="alert">{blocked}</small>}
+      <Footer title="Review" disabled={!ready} />
+    </form>
   );
 }
 
@@ -364,6 +516,18 @@ export function Companions() {
                       <button onClick={() => open("Damage")}>Damage</button>
                       <button onClick={() => open("Heal")}>Heal</button>
                     </div>
+                    <button
+                      onClick={() => open("Use action", "Eidolon Strike")}
+                    >
+                      Eidolon Strike
+                    </button>
+                    <small>
+                      1 shared action
+                      {s.turn &&
+                        !s.turn.manualActions &&
+                        " · " + s.turn.actions + " left"}
+                      {active(s, "Boost Eidolon") && " · Boost Eidolon active"}
+                    </small>
                   </>
                 ) : (
                   <button onClick={() => open("Edit companion", String(i))}>

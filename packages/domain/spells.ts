@@ -37,13 +37,44 @@ export function rememberSpell(
 }
 export const spontaneous = (role: string) =>
   ["Bard", "Oracle", "Sorcerer", "Psychic", "Summoner"].includes(role);
-export const slotName = (s: State, rank: number) =>
-  s.build.role + " · Rank " + rank;
+// Older saves only have the numbered pool names. Match the entire class
+// name and source number. New imports also identify spontaneous casters.
+export function importedRepertoire(s: State, source?: string) {
+  if (s.progress?.source === "guided" || !spontaneous(s.build.role)) return;
+  const matches = new Set<string>();
+  for (const pool of s.pools) {
+    const name = pool.label.match(/^(.+ [1-9]\d*) · R\d+$/)?.[1];
+    if (
+      !name ||
+      pool.recovery !== "Daily" ||
+      (source && name !== source) ||
+      name.replace(/ \d+$/, "") !== s.build.role ||
+      (s.importedRepertoires && !s.importedRepertoires.includes(name)) ||
+      s.spells.some((x) => x.source === name && x.prepared)
+    )
+      continue;
+    matches.add(name);
+  }
+  // Two same-class sources can each cast, but there is no safe default
+  // for new slots when we don't know which one advances.
+  if (matches.size === 1) return [...matches][0];
+}
+export function slotName(s: State, rank: number, spell?: Spell) {
+  const source = importedRepertoire(s, spell?.source);
+  return source ? source + " · R" + rank : s.build.role + " · Rank " + rank;
+}
+function canPlanMagic(s: State) {
+  return (
+    s.progress?.source === "guided" || (!!s.progress && !!importedRepertoire(s))
+  );
+}
 export function spellChoices(s: State, rank: number) {
   const { role } = s.build,
     p = s.progress;
   const tradition = optionsFor(role, p?.path ?? "").tradition;
-  const pool = s.pools.find((x) => x.label === slotName(s, rank));
+  const source = importedRepertoire(s);
+  const label = slotName(s, rank);
+  const pool = s.pools.find((x) => x.label === label && x.recovery === "Daily");
   const prepared = !spontaneous(role);
   const capacity =
     rank === 0
@@ -59,9 +90,13 @@ export function spellChoices(s: State, rank: number) {
   const assigned = s.spells.filter(
     (x) =>
       x.rank === rank &&
-      (x.source === role ||
-        (x.source === role + " · Repertoire" && role === "Sorcerer") ||
-        (rank > 0 && x.cost === pool?.label && !x.grant)),
+      (source
+        ? rank
+          ? x.cost === pool?.label
+          : x.source === source
+        : x.source === role ||
+          (x.source === role + " · Repertoire" && role === "Sorcerer") ||
+          (rank > 0 && x.cost === pool?.label && !x.grant)),
   );
   const fey =
     role === "Druid" && p?.feats.some((x) => x.label === "Fey Caller");
@@ -98,7 +133,9 @@ export function spellChoices(s: State, rank: number) {
       (rank > 0 && prepared) ||
       !s.spells.some(
         (y) =>
-          y.rank === rank && y.label === x.label && y.source.startsWith(role),
+          y.rank === rank &&
+          y.label === x.label &&
+          (source ? assigned.includes(y) : y.source.startsWith(role)),
       ),
   );
   return {
@@ -158,9 +195,9 @@ export function planSpells(s: State, rank: number) {
 }
 export function learn(s: State, rank: number, labels: string[], diff: Diff) {
   const { tradition, prepared, remaining, options } = spellChoices(s, rank);
-  if (!tradition || s.progress?.source !== "guided")
+  if (!tradition || !canPlanMagic(s))
     throw new Error(
-      "Choose a guided spellcaster or add an individual spell manually.",
+      "Choose a guided spellcaster, confirm an imported repertoire or add an individual spell manually.",
     );
   if (labels.length > remaining)
     throw new Error("Insufficient capacity at this rank.");
@@ -174,7 +211,7 @@ export function learn(s: State, rank: number, labels: string[], diff: Diff) {
       throw new Error("Choose distinct spells for this rank.");
     s.spells.push({
       label,
-      source: s.build.role,
+      source: importedRepertoire(s) ?? s.build.role,
       rank,
       cost: rank ? slotName(s, rank) : null,
       minimum: x.rank,
@@ -202,7 +239,8 @@ export function canSign(s: State, x: Spell) {
     spontaneous(s.build.role) &&
     !!x.rank &&
     !x.prepared &&
-    x.cost === slotName(s, x.rank)
+    x.cost === slotName(s, x.rank, x) &&
+    s.pools.some((p) => p.label === x.cost && p.recovery === "Daily")
   );
 }
 export function toggleSignature(s: State, x: Spell, diff: Diff) {
@@ -243,11 +281,21 @@ export function validateSpell(s: State, x: Spell) {
     return;
   }
   s = spellSource(s, x);
-  if (s.progress?.source !== "guided") return;
+  const known = bySpellName.get(
+    x.label.trim().replaceAll("’", "'").toLowerCase(),
+  );
+  if (known && !!known.rank !== !!x.rank)
+    throw new Error(
+      "Check the minimum spell rank. Use the cantrip option only for cantrips.",
+    );
+  const rank = x.cost?.match(/ · (?:Rank |R)(\d+)(?: #\d+)?$/);
+  if (rank && Number(rank[1]) !== x.rank)
+    throw new Error("Select the same rank for the spell and pool.");
+  if (!s.progress || !canPlanMagic(s)) return;
   if (!x.cost) {
     if (
       !x.rank &&
-      x.source === s.build.role &&
+      x.source === (importedRepertoire(s) ?? s.build.role) &&
       optionsFor(s.build.role, s.progress.path).tradition
     ) {
       const { remaining, assigned } = spellChoices(s, 0);
@@ -257,10 +305,7 @@ export function validateSpell(s: State, x: Spell) {
     }
     return;
   }
-  const rank = x.cost.match(/ · Rank (\d+)$/);
   if (!rank) return;
-  if (Number(rank[1]) !== x.rank)
-    throw new Error("Select the same rank for the spell and pool.");
   if (s.build.role === "Wizard" && x.cost.startsWith("Curriculum · ")) {
     if (
       !x.prepared ||
@@ -272,6 +317,8 @@ export function validateSpell(s: State, x: Spell) {
     return;
   }
   if (x.cost !== slotName(s, x.rank)) return;
+  if (known && known.rank > x.rank)
+    throw new Error("Check the minimum spell rank.");
   const { prepared, remaining, assigned } = spellChoices(s, x.rank);
   if (prepared !== !!x.prepared)
     throw new Error(
@@ -285,9 +332,6 @@ export function validateSpell(s: State, x: Spell) {
     assigned.some((y) => y.label.toLowerCase() === x.label.toLowerCase())
   )
     throw new Error("This spell is already known at this rank.");
-  const known = bySpellName.get(x.label.toLowerCase());
-  if (known && (!known.rank || known.rank > x.rank))
-    throw new Error("Check the minimum spell rank.");
 }
 export function castCost(s: State, x: Spell, rank: number) {
   s = spellSource(s, x);
@@ -296,7 +340,7 @@ export function castCost(s: State, x: Spell, rank: number) {
     throw new Error("Only a signature spell can change rank here.");
   const minimum =
     x.minimum ?? bySpellName.get(x.label.toLowerCase())?.rank ?? x.rank;
-  const cost = slotName(s, rank);
+  const cost = slotName(s, rank, x);
   if (
     rank < minimum ||
     rank > 9 ||
@@ -521,7 +565,8 @@ export function suggestMagic(s: State, previous?: State): MagicRank[] {
 }
 function ownMagic(s: State, previous?: State): MagicRank[] {
   if (
-    s.progress?.source !== "guided" ||
+    !s.progress ||
+    !canPlanMagic(s) ||
     !optionsFor(s.build.role, s.progress.path).tradition
   )
     return [];

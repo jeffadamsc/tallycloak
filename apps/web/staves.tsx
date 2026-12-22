@@ -3,6 +3,11 @@ import { useState } from "react";
 import { timeText } from "../../packages/domain/model.ts";
 import { staffOptions, staffSlots } from "../../packages/domain/staves.ts";
 import { useApp } from "./shared.tsx";
+import { staffEntry } from "../../packages/content/gear.ts";
+
+export function chargeText(amount: number) {
+  return amount === 1 ? "1 charge" : amount + " charges";
+}
 
 function Preparation({
   index,
@@ -73,7 +78,7 @@ function Preparation({
           )}
         </>
       )}
-      <small>{charges} charges · expires after 24 hours</small>
+      <small>{chargeText(charges)} · expires after 24 hours</small>
       {!daily && (
         <button
           type="button"
@@ -136,11 +141,18 @@ export function Staff({ index }: { index: number }) {
     : [];
   const slot = slots.find((x) => x.pool.label === source)?.pool.label;
   const cost = slot ? 1 : (selected?.rank ?? 0);
+  if (!staffEntry(item))
+    return (
+      <small>
+        Track spells and preparation with the GM. In Manage item, choose Track
+        item charges to spend charges without consuming the staff.
+      </small>
+    );
   return (
     <details className="staffactions">
       <summary>
         {item.staff
-          ? item.staff.charges + " charges · Cast"
+          ? chargeText(item.staff.charges) + " · Cast"
           : "Daily preparation"}
       </summary>
       <div className="pickgrid">
@@ -185,7 +197,7 @@ export function Staff({ index }: { index: number }) {
               </label>
             )}
             <small>
-              Expires {timeText(item.staff.until)} · {cost} charges
+              Expires {timeText(item.staff.until)} · {chargeText(cost)}
               {slot ? " + 1 slot" : ""}
             </small>
             <button

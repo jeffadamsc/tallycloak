@@ -1,8 +1,14 @@
 import { spellLimits } from "../../packages/content/spell-limits.ts";
 import { checkOptions } from "../../packages/domain/skill-options.ts";
+import { JourneyForm } from "./travel.tsx";
+import { MoveForm } from "./movement.tsx";
+import { specialSpeed } from "../../packages/domain/travel.ts";
+import { EidolonStrike } from "./companions.tsx";
+import { useActionResults } from "./action-results.tsx";
 import { bravado } from "../../packages/domain/panache.ts";
 import { curseValue } from "../../packages/domain/oracle.ts";
 import { useSpellResolution } from "./spell-resolutions.tsx";
+import { useCastReminders, useSpellTargets } from "./spell-targets.tsx";
 import { GrabbedGrip, heldChoices, useFirmGrip } from "./grip.tsx";
 import { maneuverNamed } from "../../packages/content/maneuvers.ts";
 import { gripPenalty } from "../../packages/domain/grip.ts";
@@ -10,7 +16,12 @@ import {
   superstition,
   canHealFromRage,
 } from "../../packages/domain/instinct.ts";
-import { stockByName, consumableGuide } from "../../packages/content/gear.ts";
+import {
+  stockByName,
+  consumableGuide,
+  isStaff,
+  staffEntry,
+} from "../../packages/content/gear.ts";
 import {
   patientTracker,
   temporaryGrant,
@@ -99,6 +110,7 @@ import {
 } from "../../packages/domain/model.ts";
 import {
   actionList,
+  diverseLore,
   maneuverWeapons,
   castingInfo,
   checkInfo,
@@ -137,7 +149,7 @@ import { mythicCost } from "../../packages/domain/feat-rules.ts";
 import { paired } from "../../packages/domain/paired.ts";
 import { PairedActivity } from "./paired.tsx";
 import { useStrike } from "./strike.tsx";
-import { Staff } from "./staves.tsx";
+import { Staff, chargeText } from "./staves.tsx";
 import {
   Craft,
   CreateForgery,
@@ -205,8 +217,9 @@ export function itemStatus(x: Item): string {
     );
   if (x.category === "Wands")
     return x.broken ? "Broken" : x.spent ? "Expended · daily" : "1 daily use";
-  if (x.category === "Staves")
-    return x.staff ? x.staff.charges + " charges" : "Prepare daily";
+  if (isStaff(x) && !staffEntry(x)) return "Reusable · Track charges manually";
+  if (isStaff(x))
+    return x.staff ? chargeText(x.staff.charges) : "Prepare daily";
   if (expendable(x)) return "Consumes 1 · " + x.quantity + " left";
   return (x.equipped ? "Equipped" : "Carried") + " · Reusable";
 }
@@ -227,6 +240,12 @@ function Cast({ selection }: { selection: string }) {
       <b>
         {sp.label} · {sp.source} · Rank {effective}
       </b>
+      {!s.progress && s.candidate && (
+        <small>
+          Spell DC and attack await confirmation. Open Build → Review current
+          level to use the imported values, or supply them at the table.
+        </small>
+      )}
       {sp.signature && (
         <label>
           Cast rank
@@ -283,7 +302,7 @@ function Gear({ index }: { index: number }) {
   const [face, setFace] = useState("");
   const profile = stockByName.get(x.stockId ?? x.label);
   const wand = x.category === "Wands",
-    staff = x.category === "Staves",
+    staff = !x.charges && isStaff(x),
     scroll = x.category === "Scrolls";
   const options = staff ? staffOptions(s, index) : [],
     selected = options[choice];
@@ -376,6 +395,14 @@ function Gear({ index }: { index: number }) {
         </div>
       )}
       {x.notes && <p>{x.notes}</p>}
+      {staff && profile?.detail && !profile.source && (
+        <small>{profile.detail}</small>
+      )}
+      {x.category === "Other" && !staff && !x.charges && (
+        <small>
+          Reusable item. For one-use gear, choose Consumables in Manage item.
+        </small>
+      )}
       {weapon >= 0 && (
         <button
           onClick={() =>
@@ -439,7 +466,8 @@ function Gear({ index }: { index: number }) {
             </label>
           )}
           <small>
-            Spend {cost} charges{slot && " and 1 slot"}
+            Spend {chargeText(cost)}
+            {slot && " and 1 slot"}
           </small>
         </>
       )}
@@ -543,6 +571,14 @@ export function UseAction({ panel }: { panel: DialogState }) {
   if (panel.name === "Cast spell") return <Cast selection={panel.label!} />;
   if (panel.name === "Use equipment")
     return <Gear index={Number(panel.label)} />;
+  if (panel.label === "Defend")
+    return (
+      <>
+        <b>Defend · Half travel speed</b>
+        <JourneyForm activity="Defend" />
+      </>
+    );
+  if (panel.label === "Eidolon Strike") return <EidolonStrike />;
   if (panel.label === "Recover from persistent damage" && s.persistent?.length)
     return (
       <button type="button" onClick={() => open("Persistent damage")}>
@@ -558,6 +594,8 @@ export function UseAction({ panel }: { panel: DialogState }) {
     if (panel.label === "Repair" || panel.label === "Quick Repair")
       return <Repair />;
   }
+  if (panel.label === "Swim" && specialSpeed(s, "Swim"))
+    return <MoveForm action="Swim" />;
   if (panel.label === "Wake to noise") return <NoiseCheck />;
   if (panel.label?.startsWith("Grip/"))
     return <GrabbedGrip index={Number(panel.label.slice(5))} />;
@@ -607,6 +645,11 @@ export function UseAction({ panel }: { panel: DialogState }) {
         <b>{action.name}</b>
         <p>{action.hint}</p>
         <small>Benefit · No separate action cost</small>
+        {action.name === "Snaptongue Tripkee" && (
+          <button type="button" onClick={() => open("Use action", "Interact")}>
+            Use Interact
+          </button>
+        )}
         {skill && (
           <button type="button" onClick={() => open("Roll check", skill)}>
             Check {skill}
@@ -680,7 +723,9 @@ export function UseAction({ panel }: { panel: DialogState }) {
     : [];
   return (
     <>
-      {action && <b>{action.name}</b>}
+      {action && (
+        <b>{action.name.replace(/^Sustain · Sustaining /, "Sustain · ")}</b>
+      )}
       {name === "Retraining" && (
         <button onClick={() => go("Build")}>Open Build to retrain</button>
       )}
@@ -945,6 +990,7 @@ function ResolveForm({
         rank,
         strike ? 1 : cost > 0 ? cost : 2,
         variant,
+        op?.kind === "cast" ? spell : undefined,
       )
     : undefined;
   const [triggerDamage, triggerDamageChange] = useState("");
@@ -1049,9 +1095,13 @@ function ResolveForm({
     !!guide &&
     sustained.has(name.toLowerCase()) &&
     /^(summon |phantasmal minion|illusory creature)/i.test(name);
+  const trackEidolon =
+    !!guide &&
+    (spellName === "boost eidolon" || spellName === "reinforce eidolon");
   const [self, apply] = useState(
     !!maneuver ||
       trackSummon ||
+      trackEidolon ||
       !!healing ||
       !!protection ||
       [
@@ -1154,6 +1204,9 @@ function ResolveForm({
     manualAttack ||
     !!guide?.strikes;
   const grip = useFirmGrip(!maneuver && validSkill(check));
+  const lore = diverseLore(s, name, check);
+  const [outsideSpecialty, setOutsideSpecialty] = useState(false);
+  const diverse = outsideSpecialty && lore;
   const info =
     counteract && !symphony
       ? {
@@ -1168,6 +1221,7 @@ function ResolveForm({
               magic?.attackText ?? "Enter your spell attack modifier.",
           }
         : checkInfo(s, check, [
+            ...(diverse ? [diverse] : []),
             ...contextualDrink(s, name, check),
             ...(bravado(s, name)
               ? [
@@ -1233,6 +1287,7 @@ function ResolveForm({
   const canDrop = !!weapon && rolledGrade === "Critical failure";
   const dropping = canDrop && drop;
   const grade = dropping ? "Failure" : rolledGrade;
+  const results = useActionResults(s, action?.name, grade);
   const resolution = useSpellResolution(
     s,
     guide && !strike ? spellName : "",
@@ -1307,19 +1362,22 @@ function ResolveForm({
     name === "Treat Wounds" &&
     +minutes >= 60 &&
     (grade === "Success" || grade === "Critical success");
-  const factor = extended
-    ? 2
-    : spellFailed
-      ? 0
-      : followUp && fortitude
-        ? spellFactor(followUp, fortitude)
-        : guide
-          ? spellFactor(guide, grade)
-          : damageFactor(
-              check === "Spell attack" ? "AC" : defense,
-              save && basic,
-              grade,
-            );
+  const factor =
+    spellName === "electric arc" && resolution.count === 2
+      ? 1
+      : extended
+        ? 2
+        : spellFailed
+          ? 0
+          : followUp && fortitude
+            ? spellFactor(followUp, fortitude)
+            : guide
+              ? spellFactor(guide, grade)
+              : damageFactor(
+                  check === "Spell attack" ? "AC" : defense,
+                  save && basic,
+                  grade,
+                );
   const medicine = name === "Battle Medicine" || name === "Treat Wounds";
   const [patient, setPatient] = useState("");
   const patientName = medicine ? (self ? "Self" : patient.trim()) : "";
@@ -1352,6 +1410,28 @@ function ResolveForm({
     spellName === "live wire" && grade === "Failure" ? undefined : split?.[1];
   const secondDice = useDice(secondPart?.formula);
   const dice = useDice(split?.[0].formula ?? preset);
+  const cast = {
+    s,
+    key: guide && !strike ? spellName : "",
+    rank: rank ?? 0,
+    spell: op?.kind === "cast" ? spell : undefined,
+    grade,
+    dc: magic?.dc,
+  };
+  const targets = useSpellTargets({
+    ...cast,
+    count: resolution.count,
+    actions: guide?.actions ?? 2,
+    total: dice.value?.total,
+  });
+  const reminders = useCastReminders({
+    ...cast,
+    variant,
+    outcome,
+    self,
+    save: !!rank && targetRoll,
+    attack: !!rank && check === "Spell attack",
+  });
   const ongoing =
     rank && grade && !spellFailed && !disrupted
       ? spellPersistent(spellName, rank, grade, variant)
@@ -1486,6 +1566,8 @@ function ResolveForm({
           Shove: "Target Fortitude DC",
           Demoralize: "Target Will DC",
           Feint: "Target Perception DC",
+          Steal: "Target Perception DC",
+          "Pick a Lock": "Lock DC",
           "Tumble Through": "Target Reflex DC",
           "Shake It Off": "Source DC",
           Retch: "Source DC",
@@ -1501,6 +1583,7 @@ function ResolveForm({
   const chooseCheck = (
     <ChooseCheck
       value={check}
+      selectedTotal={diverse ? info.total : undefined}
       change={(x) => {
         select(x);
         roll.changeFace("");
@@ -1584,16 +1667,29 @@ function ResolveForm({
                 note,
                 variant,
                 resolution.detail,
+                reminders.detail,
+                targets.detail,
                 release?.name,
                 weapon &&
                   (dropping
                     ? "Drop " + weapon.name + " to take a failure"
                     : weapon.name),
                 repeatDisarm && "Target has a weakened grip",
-                hiddenCheck ? "GM rolls " + check + " in secret" : "",
+                results.detail,
+                diverse && "Diverse Lore −2",
+                hiddenCheck
+                  ? "GM rolls " +
+                    check +
+                    (diverse && info.total !== null
+                      ? " " + plus(info.total)
+                      : "") +
+                    " in secret"
+                  : "",
                 blockTraining && exception ? "Training exception" : "",
                 outcome,
-                targetRoll && target ? defense + " · " + target : "",
+                targetRoll && target && !targets.shared
+                  ? defense + " · " + target
+                  : "",
                 followUp && fortitude && "Fortitude · " + fortitude,
                 cat &&
                   cataclysm.complete &&
@@ -1650,6 +1746,8 @@ function ResolveForm({
         if (!disrupted && visibility.check) ops.push(visibility.check);
         if (!disrupted && !visibility.failed) {
           ops.push(...resolution.ops);
+          ops.push(...reminders.ops, ...targets.ops);
+          ops.push(...results.ops);
           if (strike) ops.push(...strike.ops(0, ""));
           if (check && !hiddenCheck)
             ops.push(
@@ -1666,7 +1764,7 @@ function ResolveForm({
           else if (timed && +minutes > 0)
             ops.push({ kind: "advance", seconds: 60 * Number(minutes) });
           if (sting) ops.push(...piercing.ops("Spider Sting · piercing"));
-          if (factor && !hiddenCheck)
+          if (factor && !hiddenCheck && !targets.barrage)
             ops.push(
               ...dice.ops(
                 harm
@@ -1762,6 +1860,7 @@ function ResolveForm({
         <b>Equip a melee weapon you are trained to use.</b>
       )}
       {!disrupted && !visibility.failed && resolution.controls}
+      {!disrupted && !visibility.failed && reminders.controls}
       {!disrupted && due.length > 0 && (
         <label>
           Spell to Sustain
@@ -2178,6 +2277,7 @@ function ResolveForm({
               </label>
             </>
           )}
+          {targets.controls}
           {followUp && (
             <label>
               Target Fortitude save {magic ? " · DC " + magic.dc : ""} before
@@ -2220,6 +2320,19 @@ function ResolveForm({
             name === "Impersonate" && (
               <small>Use an acting performance to Impersonate.</small>
             )}
+          {lore && (
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={outsideSpecialty}
+                onChange={(e) => {
+                  setOutsideSpecialty(e.target.checked);
+                  roll.report(undefined);
+                }}
+              />
+              Diverse Lore · outside your specialty (−2)
+            </label>
+          )}
           {secretOmen && (
             <small>
               Ill Omen · tell the GM to roll twice and keep the lower die.
@@ -2332,7 +2445,7 @@ function ResolveForm({
               report={
                 check === "Spell attack"
                   ? "attack"
-                  : difficulty
+                  : difficulty || name === "Learn a Spell"
                     ? "check"
                     : undefined
               }
@@ -2341,7 +2454,7 @@ function ResolveForm({
                 !fixedDc &&
                 !needsDC &&
                 !isAttack &&
-                !difficulty &&
+                (!difficulty || name === "Steal" || name === "Pick a Lock") &&
                 check !== "Flat check" && <DCSuggestion apply={roll.setDC} />}
               {isAttack && (
                 <label>
@@ -2402,6 +2515,7 @@ function ResolveForm({
             </label>
           )}
           {outcome && <b className="outcome">{outcome}</b>}
+          {results.controls}
           {sting && (
             <Dice
               dice={piercing}
@@ -2410,7 +2524,7 @@ function ResolveForm({
               factor={1}
             />
           )}
-          {factor === 0 ? (
+          {targets.barrage ? null : factor === 0 ? (
             <b>{sting ? "No poison damage." : "No damage."}</b>
           ) : preset &&
             (!check || (check === "Spell attack" ? roll.grade : roll.ready)) &&
@@ -2459,6 +2573,7 @@ function ResolveForm({
             </small>
           )}
           {!medicine &&
+            !reminders.replacesSelf &&
             !conditionSpell &&
             (healFormula || canBuff || recipient.available || harm || rest) && (
               <label className="row">
@@ -2467,7 +2582,11 @@ function ResolveForm({
                   checked={self}
                   onChange={(e) => apply(e.target.checked)}
                 />
-                {trackSummon ? "Track summon" : "Apply to me"}
+                {trackSummon
+                  ? "Track summon"
+                  : trackEidolon
+                    ? "Track on eidolon"
+                    : "Apply to me"}
                 {buff?.seconds ? " · " + durationText(buff.seconds) : ""}{" "}
                 {canBuff && buff
                   ? " · " +
@@ -2562,6 +2681,8 @@ function ResolveForm({
           (!disrupted &&
             !visibility.failed &&
             (resolution.pending ||
+              reminders.pending ||
+              results.pending ||
               (cat &&
                 !cataclysm.complete &&
                 cataclysm.parts.some((x) => x.amount > 0)) ||

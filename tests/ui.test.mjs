@@ -391,6 +391,7 @@ test("Damage, import, recovery, spell activity and comparison", async (t) => {
   await click("Add item");
   fill("dialog form label input", "Candle");
   await tick();
+  await select("Item category", "Consumables");
   await click("Review item");
   await click("Confirm");
   await click("Use");
@@ -398,7 +399,7 @@ test("Damage, import, recovery, spell activity and comparison", async (t) => {
   assert.equal(scope().querySelectorAll(".gear").length, 0);
   await click("Spells");
   await click("Add spell");
-  fill("[name=label]", "Mist");
+  fill("[name=label]", "Test Mist");
   fill("[name=source]", "Test");
   await click("Review");
   await click("Confirm");
@@ -407,7 +408,7 @@ test("Damage, import, recovery, spell activity and comparison", async (t) => {
   await click("Reference");
   assert.ok(d.body.textContent.includes("Off-guard"));
   await click("History");
-  assert.ok(d.body.textContent.includes("Cast Mist"));
+  assert.ok(d.body.textContent.includes("Cast Test Mist"));
   await click("Assistant");
   assert.ok(d.body.textContent.includes("disabled"));
   await click("Close");
@@ -533,17 +534,21 @@ test("Filter catalog pages and learn an archetype spell", async (t) => {
   const { d, w, click, scope, hp, fill, select, tick } = await mount();
   t.after(() => w.close());
 
+  // A filter change and the catalog response render separately.
+  async function expectResults(text) {
+    for (let n = 0; n < 100 && !d.body.textContent.includes(text); n++)
+      await tick();
+    assert.ok(d.body.textContent.includes(text), "Missing result " + text);
+  }
   await click("Reference");
   await select("Filter by kind", "Spell");
   const { spellList } = await import("../packages/content/spells.ts");
-  assert.ok(d.body.textContent.includes("1–20 of " + spellList.length));
+  await expectResults("1–20 of " + spellList.length);
   await click("Next");
-  assert.ok(d.body.textContent.includes("21–40 of " + spellList.length));
+  await expectResults("21–40 of " + spellList.length);
   await select("Level or rank", "3");
   fill('[aria-label="Search Reference"]', "Fireball");
-  await tick();
-  await tick();
-  assert.match(d.body.textContent, /Fireball/);
+  await expectResults("Fireball");
 
   await click("Build");
   await click("Build character");

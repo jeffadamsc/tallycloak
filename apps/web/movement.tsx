@@ -46,7 +46,7 @@ export function Movement() {
   );
 }
 
-function MoveForm({ action }: { action: Move }) {
+export function MoveForm({ action }: { action: Move }) {
   const {
     v: { state: s },
     run,

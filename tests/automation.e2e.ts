@@ -85,6 +85,7 @@ test("Outgoing persistent damage and Frightened depend on the target's save", as
   await click("Add spell");
   await dialog.locator("[name=rank]").selectOption("2");
   await dialog.locator("[name=label]").fill("Blistering Invective");
+  await dialog.getByRole("checkbox", { name: /at will/i }).check();
   await review();
   await confirm();
   await click("Overview");

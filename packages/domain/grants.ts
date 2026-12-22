@@ -396,17 +396,19 @@ export function grants(
         notes: "",
       };
       diff("Familiar", null, 5 * level + " HP");
-    } else if (
-      oldLevel &&
-      s.familiar.max ===
-        (familiarLoad(s, s.familiar).names.includes("Tough") ? 7 : 5) *
-          oldLevel &&
-      oldLevel !== level
-    ) {
-      const rate = s.familiar.max / oldLevel;
-      diff("Familiar maximum HP", s.familiar.max, rate * level);
-      s.familiar.max = rate * level;
-      if (s.familiar.hp) s.familiar.hp += rate * (level - oldLevel);
-    }
+    } else advanceFamiliar(s, oldLevel, diff);
   }
+}
+
+export function advanceFamiliar(s: State, oldLevel: number, diff: Diff) {
+  const f = s.familiar;
+  if (!f || !oldLevel || oldLevel === s.build.level) return;
+  const rate = familiarLoad(s, f).names.includes("Tough") ? 7 : 5;
+  if (f.max !== rate * oldLevel) return;
+  const max = rate * s.build.level;
+  const hp = f.hp ? Math.max(0, f.hp + max - f.max) : 0;
+  diff("Familiar maximum HP", f.max, max);
+  diff("Familiar HP", f.hp, hp);
+  f.max = max;
+  f.hp = hp;
 }

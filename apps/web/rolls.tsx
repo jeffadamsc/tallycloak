@@ -112,6 +112,7 @@ export function Dice({
   title = "Dice",
   factor = 1,
   preset = false,
+  editable = true,
 }: {
   dice: ReturnType<typeof useDice>;
   deadly?: ReturnType<typeof useDice>;
@@ -119,6 +120,7 @@ export function Dice({
   title?: string;
   factor?: Factor;
   preset?: boolean;
+  editable?: boolean;
 }) {
   const { value } = dice;
   const entry = (
@@ -160,7 +162,7 @@ export function Dice({
           {value ? "Reroll" : "Roll"}
         </button>
       </div>
-      {preset && (
+      {preset && editable && (
         <details className="adjust">
           <summary>Enter a physical total or change dice</summary>
           <div>
@@ -411,6 +413,7 @@ export function D20({
   required = false,
   flat = false,
   title = "Check",
+  modifierSource = "From your sheet",
   explanation,
   fixedDC = false,
   lockedDC = false,
@@ -424,6 +427,7 @@ export function D20({
   required?: boolean;
   flat?: boolean;
   title?: string;
+  modifierSource?: string;
   explanation?: string;
   fixedDC?: boolean;
   lockedDC?: boolean;
@@ -483,7 +487,7 @@ export function D20({
         ) : roll.adjusted ? (
           <small>Adjusted</small>
         ) : (
-          !flat && !roll.missing && <small>From your sheet</small>
+          !flat && !roll.missing && <small>{modifierSource}</small>
         )}
       </div>
       {roll.fixed !== undefined && !roll.first && (
@@ -665,12 +669,14 @@ export function ResultChoice({
 }
 export function ChooseCheck({
   value,
+  selectedTotal,
   change,
   optional = false,
   magic = false,
   choices,
 }: {
   value: string;
+  selectedTotal?: number | null;
   change: (v: string) => void;
   optional?: boolean;
   magic?: boolean;
@@ -686,7 +692,10 @@ export function ChooseCheck({
         {!choices && <option>Custom</option>}
         {magic && <option>Spell attack</option>}
         {(choices ?? checks(s)).map((name) => {
-          const total = checkInfo(s, name).total;
+          const total =
+            name === value && selectedTotal !== undefined
+              ? selectedTotal
+              : checkInfo(s, name).total;
           return (
             <option key={name} value={name}>
               {name}

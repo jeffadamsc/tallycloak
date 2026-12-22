@@ -404,6 +404,14 @@ export function spellResult(
     fail = crit || grade === "Failure",
     avoid = grade === "Critical success";
   switch (name.trim().toLowerCase()) {
+    case "laughing fit":
+      return avoid
+        ? "Unaffected. No Sustain needed."
+        : crit
+          ? "No actions or reactions for 1 round. Then slowed 1 and no reactions while sustained."
+          : fail
+            ? "Slowed 1 and no reactions while sustained."
+            : "No reactions while sustained.";
     case "grease":
       if (variant !== "Enter surface") return;
       if (crit) return "Fall prone and end your turn.";

@@ -4,6 +4,8 @@
 
 Two independent agents completed **10 attempts across 8 scenarios**. All ten characters matched the requested goals after reloading. Six attempts were completed directly and four required detours. The biggest risk was saving plausible defaults in place of choices the player had already made.
 
+The [follow-up review](character-play-ux-review.md) covers first sessions for every class and the Imperial sorcerer workflows on the later build.
+
 ## Fixes and regression checks
 
 The findings below describe the original build. The following checks cover the 12 issues from that review. The browser checks use the same desktop and phone layouts as the agents.

@@ -2,7 +2,7 @@
 
 See the [player rules audit](player-rules-audit.md) for a chapter-by-chapter review of character mechanics, related GM rules and remaining gaps.
 
-The `solo-1` engine treats imported and manual sheet totals as confirmed baselines. Guided characters start from calculated values. Reference searches 6,939 local entries with category, level, rank and page controls. Legacy and manual variant profiles use explicit modifiers. Guided Remaster builds support the optional rules below.
+The `solo-1` engine treats imported and manual sheet totals as confirmed baselines. Guided characters start from calculated values. Reference searches 6,942 local entries with category, level, rank and page controls. Legacy and manual variant profiles use explicit modifiers. Guided Remaster builds support the optional rules below.
 
 | Area | Supported now | Manual or deferred |
 | --- | --- | --- |
@@ -90,7 +90,7 @@ The search index includes 144 paths, 146 heritages, 1,164 class feat entries, 54
 
 ## Equipment and money
 
-The [local shop](../packages/content/gear.ts) has 1,246 priced entries plus material and rune combinations. Purchases record the selected lot size and list value. The wallet stores [coin counts](https://2e.aonprd.com/Rules.aspx?ID=2144) and validates the total in copper. [Standard sales](https://2e.aonprd.com/Rules.aspx?ID=2146) use half price, with full value for raw materials and treasure. Fractional copper rounds down on the line total. Confirm unusual transactions and availability with the GM.
+The [local shop](../packages/content/gear.ts) has 1,247 priced entries plus material and rune combinations. Purchases record the selected lot size and list value. The wallet stores [coin counts](https://2e.aonprd.com/Rules.aspx?ID=2144) and validates the total in copper. [Standard sales](https://2e.aonprd.com/Rules.aspx?ID=2146) use half price, with full value for raw materials and treasure. Fractional copper rounds down on the line total. Confirm unusual transactions and availability with the GM.
 
 Overview uses [weapon data](../packages/domain/strikes.ts) for supported equipped weapons, including fundamental runes and the [shortbow](https://2e.aonprd.com/Weapons.aspx?ID=437). Selected adjustments include [Thief](https://2e.aonprd.com/Rackets.aspx) finesse damage, [Flurry](https://2e.aonprd.com/HuntersEdge.aspx) against hunted prey and [Gunslinger precision](https://2e.aonprd.com/Classes.aspx?ID=20). Check weapon familiarity, target immunity, hand requirements and [magical ammunition](https://2e.aonprd.com/Rules.aspx?ID=3193) manually. [Weapon profiles](weapons.md) track selected conditional damage, firearm traits, magazines, multi-barrel loads and [reload costs](action-audit.md#reload). On a Strike, bows, crossbows, slings and supported firearms offer to consume one matching carried round. Review [ordinary supplies](https://roll20.net/compendium/pf2/Adventuring%20Gear), [services](https://roll20.net/compendium/pf2/Services), [Bulk](https://2e.aonprd.com/Rules.aspx?ID=2154) and [coin Bulk](https://2e.aonprd.com/Rules.aspx?ID=2157) when accuracy is critical. Bulk is an estimate in tenths. Worn backpacks and [spacious pouches](https://2e.aonprd.com/Equipment.aspx?ID=3032) have capacity checks. Use distinct container names. A nested bag adds its own weight and any unreduced contents to the outer capacity. Keep extradimensional pouches separate. Guided characters apply encumbrance automatically. Unknown weights, size changes and partial stacks need review.
 

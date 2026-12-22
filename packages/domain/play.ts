@@ -18,7 +18,8 @@ import { strikes } from "./strikes.ts";
 import { active } from "./turn.ts";
 import { ranks, skillKey } from "../content/creation.ts";
 import { activities } from "../content/play.ts";
-import { classFeature } from "../content/features.ts";
+import { classFeature, sorcererBenefits } from "../content/features.ts";
+import { localHeritages } from "../content/heritages.ts";
 import {
   effect,
   extraActions,
@@ -305,12 +306,31 @@ export function actionList(s: State) {
   ]);
   for (const role of [s.build.role, s.progress?.origin?.dual?.role]) {
     if (!role) continue;
+    if (role === "Sorcerer" && s.build.edition === "Remaster")
+      for (const [name, hint] of sorcererBenefits)
+        list.set(name, {
+          name,
+          hint,
+          cost: 0,
+          benefit: true,
+          source: "https://2e.aonprd.com/Classes.aspx?ID=62",
+        });
     for (let n = 1; n <= s.build.level; n++) {
       const line = classFeature(role, n) ?? "";
       for (const name of featureActions.keys())
         if (line.includes(name)) grants.add(name);
     }
   }
+  const heritage = (s.progress ?? s.candidate)?.heritage;
+  const record = heritage && localHeritages.get(heritage);
+  if (heritage && record)
+    list.set(heritage, {
+      name: heritage,
+      hint: record.note,
+      cost: 0,
+      benefit: true,
+      source: "https://2e.aonprd.com/Heritages.aspx?ID=" + record.id,
+    });
   if (s.progress?.heritage === "Ancient-Blooded Dwarf")
     grants.add("Call on Ancient Blood");
   if (s.progress?.heritage === "Poisonhide Tripkee") grants.add("Toxic Skin");
@@ -363,7 +383,7 @@ export function actionList(s: State) {
         cost: 1,
         hint:
           "Continue " +
-          e.label +
+          e.label.replace(/^Sustaining /, "") +
           " through your next turn. Skipping this action ends the effect.",
         traits: ["Concentrate"],
       });
@@ -424,6 +444,47 @@ export function medicineDice(grade: Degree | undefined, dc: number) {
   if (grade === "Critical success") return "4d8" + add;
   if (grade === "Success") return "2d8" + add;
   return "";
+}
+
+export function diverseLore(s: State, name: string, check: string) {
+  if (
+    name === "Recall Knowledge" &&
+    check === "Esoteric Lore" &&
+    hasFeat(s, "Diverse Lore")
+  )
+    return { source: "Diverse Lore", type: "untyped", value: -2 };
+}
+
+export const lockPrefix = "Lock · ";
+export function lockProgress(
+  s: State,
+  name: string,
+  needed: number,
+  grade?: Degree,
+) {
+  const label = lockPrefix + name.trim();
+  const lock = s.pools.find(
+    (p) => p.label.toLowerCase() === label.toLowerCase(),
+  );
+  const conflict =
+    !!lock &&
+    (lock.recovery !== "Manual" ||
+      s.spells.some((sp) => sp.cost === lock.label));
+  const current = lock?.current ?? 0;
+  const max = lock?.max ?? needed;
+  const gain = grade === "Critical success" ? 2 : grade === "Success" ? 1 : 0;
+  const next = Math.min(current + gain, max);
+  const ops: Op[] = [];
+  if (name.trim() && grade && !conflict) {
+    if (!lock)
+      ops.push({
+        kind: "addPool",
+        pool: { label, current: next, max, recovery: "Manual" },
+      });
+    else if (next > current)
+      ops.push({ kind: "resource", label: lock.label, delta: next - current });
+  }
+  return { current, max, next, lock, conflict, ops };
 }
 
 export function escapeChecks(s: State) {

@@ -8,7 +8,7 @@ The [builder list](../packages/content/spells.ts) contains 705 spells. Each has 
 | --- | ---: |
 | Initial damage formula in the default mode | 141 |
 | Healing amount or dice in the default mode | 18 |
-| Spell use menu at one or more ranks, including incoming events | 122 |
+| Spell use menu at one or more ranks, including incoming events | 124 |
 | Damage formula selected by degree in the default mode | 5 |
 | Variable action cost at the minimum rank | 18 |
 | Multiple action costs across all ranks | 21 |
@@ -18,7 +18,7 @@ The [builder list](../packages/content/spells.ts) contains 705 spells. Each has 
 | Persistent damage in at least one use | 22 |
 | Recipient effect or timer in at least one use | 327 |
 | Caster Sustain reminder in at least one use | 106 |
-| Range, area or target limits | 560 |
+| Range, area or target limits | 561 |
 | Separate incoming events after casting | 26 |
 | Summon level check | 13 |
 | Barrier or object defenses | 6 |
@@ -29,7 +29,7 @@ These counts overlap. Of the 339 spells with manual controls, 270 can apply a re
 
 The [catalog workflows](../tests/catalog.e2e.ts) check all 705 incoming presets on desktop and phone. The [effect workflows](../tests/spell-guides.e2e.ts) exercise target selection, defense changes, Mirror Image, Sure Strike, battle form replacement, mixed damage and undo. The [action audit](action-audit.md) separately checks resource use and timing. Run `npm run rules:gaps` for the per-rank, per-mode formulas and outcomes in `test-results/spell-review.json`. A spell attack uses the attacker’s result. A save uses the recipient’s result.
 
-The [expanded catalog](../packages/content/core-spells.ts) covers the additional names and [selected outcomes](../packages/content/core-outcomes.ts) from both player books. The audit counts 367 defaults without the additional manual controls and 7,750 combinations of rank, use and action cost. These include 316 follow-up events. In the report, `event: true` with zero actions identifies a recipient resolution. The action required to trigger it, such as Interact, still applies. The [degree rules](../packages/content/degree-effects.ts) distinguish the four results after natural faces, defensive training and applicable incapacitation adjustments. The per-use report checks which conditions the app can record. A clock can still require applying a situational bonus, selecting an eligible target or moving a token at the table.
+The [expanded catalog](../packages/content/core-spells.ts) covers the additional names and [selected outcomes](../packages/content/core-outcomes.ts) from both player books. The audit counts 367 defaults without the additional manual controls and 7,789 combinations of rank, use and action cost. These include 316 follow-up events. In the report, `event: true` with zero actions identifies a recipient resolution. The action required to trigger it, such as Interact, still applies. The [degree rules](../packages/content/degree-effects.ts) distinguish the four results after natural faces, defensive training and applicable incapacitation adjustments. The per-use report checks which conditions the app can record. A clock can still require applying a situational bonus, selecting an eligible target or moving a token at the table.
 
 See [Sleep and waking](player-rules-audit.md#unconsciousness-and-sleep) for the Perception penalty, early waking, held gear and the rank 4 duration change.
 

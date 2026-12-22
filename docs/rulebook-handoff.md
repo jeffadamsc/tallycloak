@@ -43,9 +43,9 @@ node tools/audit-actions.mjs
 npm run rules:gaps
 ```
 
-Open `test-results/rules-review.md` to review entries by name. The [queue guide](rules-gaps.md) explains the 7,656 review rows in `test-results/rules-review.json`. These include 6,939 built-in entries plus checks for levels, actions, grants, feature prompts, campaign systems and Stamina. They include implemented behavior that needs independent verification. Installed packs and unlisted rules need separate review. Generated reports stay out of Git.
+Open `test-results/rules-review.md` to review entries by name. The [queue guide](rules-gaps.md) explains the 7,659 review rows in `test-results/rules-review.json`. These include 6,942 built-in entries plus checks for levels, actions, grants, feature prompts, campaign systems and Stamina. They include implemented behavior that needs independent verification. Installed packs and unlisted rules need separate review. Generated reports stay out of Git.
 
-The expanded `test-results/spell-review.json` covers 705 spells and 7,750 combinations of rank, cost and use. Manual controls remain in 2,866 combinations across 339 spells. Some already apply a timed effect or part of the result. Check which decisions the player still has to make.
+The expanded `test-results/spell-review.json` covers 705 spells and 7,789 combinations of rank, cost and use. Manual controls remain in 2,905 combinations across 339 spells. Some already apply a timed effect or part of the result. Check which decisions the player still has to make.
 
 - **338 default uses** have manual controls. Of those, 333 list no defense. Check the other five. Review Disintegrate and Hand of the Apprentice for attack resolution, Massacre and Retributive Pain for Fortitude, and Cataclysm for Reflex. Verify secondary checks and special results independently.
 - **26 spells** offer additional recipient events. Verify the trigger and use count, especially when one casting affects several sheets. Inspect rows marked `event` separately from casting costs.

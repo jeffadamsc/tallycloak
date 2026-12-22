@@ -124,6 +124,7 @@ test("Outgoing maneuvers and spells supply the skill, defense and result", async
   await click("Add spell");
   await dialog.locator("[name=rank]").selectOption("1");
   await dialog.locator("[name=label]").fill("Fear");
+  await dialog.getByRole("checkbox", { name: /at will/i }).check();
   await review();
   await confirm();
   await click("Overview");
@@ -870,6 +871,7 @@ test("Dispel Magic uses the casting modifier and counteract ranks without an att
   await click("Add spell");
   await dialog.locator("[name=rank]").selectOption("2");
   await dialog.locator("[name=label]").fill("Dispel Magic");
+  await dialog.getByRole("checkbox", { name: /at will/i }).check();
   await review();
   await confirm();
   await click("Overview");
@@ -2586,6 +2588,7 @@ test("Spider Sting keeps the piercing die on poison immunity and on a target cri
   await click("Add spell");
   await dialog.locator("[name=rank]").selectOption("1");
   await dialog.locator("[name=label]").fill("Spider Sting");
+  await dialog.getByRole("checkbox", { name: /at will/i }).check();
   await review();
   await confirm();
   await click("Overview");
@@ -2748,6 +2751,7 @@ test("Sound Body remembers the caster DC and rank, pauses the whole source and r
   await click("Add spell");
   await dialog.locator("[name=rank]").selectOption("2");
   await dialog.locator("[name=label]").fill("Sound Body");
+  await dialog.getByRole("checkbox", { name: /at will/i }).check();
   await review();
   await confirm();
   await click("Overview");

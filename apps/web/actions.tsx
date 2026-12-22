@@ -48,8 +48,12 @@ import {
   type DialogState,
 } from "./shared.tsx";
 import { References } from "./dashboard.tsx";
-import { focusSpell } from "../../packages/domain/spells.ts";
-import { spellList } from "../../packages/content/spells.ts";
+import {
+  focusSpell,
+  importedRepertoire,
+  spontaneous,
+} from "../../packages/domain/spells.ts";
+import { bySpellName, spellList } from "../../packages/content/spells.ts";
 function SpellFields({ initial = "" }: { initial?: string }) {
   const { v } = useApp(),
     s = v.state,
@@ -88,8 +92,10 @@ function SpellFields({ initial = "" }: { initial?: string }) {
   const focus = focusSpell(spellName),
     highest = Math.ceil(s.build.level / 2);
   const points = s.pools.find((x) => x.recovery === "Refocus");
+  const repertoire = importedRepertoire(s);
   const castingSource =
-    entry?.source ?? (cost.includes(" · ") ? cost.split(" · ")[0] : role);
+    entry?.source ??
+    (cost.includes(" · ") ? cost.split(" · ")[0] : (repertoire ?? role));
   if (entry)
     return (
       <>
@@ -133,11 +139,20 @@ function SpellFields({ initial = "" }: { initial?: string }) {
       </>
     );
   const pool = s.pools.find((p) => p.label === cost);
-  const standard = (r: number) =>
-    s.pools.find(
+  const daily = s.pools.filter((p) => p.recovery === "Daily");
+  function standard(r: number) {
+    const ranked = daily.find(
       (p) =>
-        p.label === role + " · Rank " + r || p.label === role + " 1 · R" + r,
+        p.label === castingSource + " · Rank " + r ||
+        p.label === castingSource + " · R" + r,
     );
+    if (ranked || castingSource !== role || spontaneous(role)) return ranked;
+    return daily.find((p) => p.label === role + " 1 · R" + r);
+  }
+  function chooseRank(r: number) {
+    setRank(r);
+    setCost(standard(r)?.label ?? "");
+  }
   return (
     <>
       <label>
@@ -153,9 +168,12 @@ function SpellFields({ initial = "" }: { initial?: string }) {
             if (selected) {
               setRank(selected.rank ? highest : 0);
               setCost(selected.rank ? (points?.label ?? "") : "");
-            } else if (focus) {
-              setRank(0);
-              setCost("");
+            } else {
+              const known = bySpellName.get(
+                name.trim().replaceAll("’", "'").toLowerCase(),
+              );
+              if (focus || (known && (known.rank > rank || !known.rank)))
+                chooseRank(known?.rank ?? 0);
             }
           }}
           choices={spellList
@@ -215,16 +233,7 @@ function SpellFields({ initial = "" }: { initial?: string }) {
           <Select
             name="rank"
             value={rank}
-            onChange={(e) => {
-              const r = Number(e.target.value);
-              setRank(r);
-              setCost(
-                s.pools.find((x) => x.label === castingSource + " · Rank " + r)
-                  ?.label ??
-                  standard(r)?.label ??
-                  "",
-              );
-            }}
+            onChange={(e) => chooseRank(Number(e.target.value))}
           >
             <option value={0}>
               Cantrip · rank {Math.ceil(s.build.level / 2)}
@@ -258,11 +267,13 @@ function SpellFields({ initial = "" }: { initial?: string }) {
                 onChange={(e) => {
                   const v = e.target.value;
                   setCost(v);
-                  const r = v.match(/ · (?:Rank |R)(\d+)$/);
-                  if (r) setRank(Number(r[1]));
+                  const r = poolRank(v);
+                  if (r) setRank(r);
                 }}
               >
-                <option value="">No tracked cost</option>
+                <option value="">
+                  {rank ? "Choose a resource or at will" : "No tracked cost"}
+                </option>
                 {s.pools.map((p) => (
                   <option key={p.label}>{p.label}</option>
                 ))}
@@ -299,11 +310,22 @@ function SpellFields({ initial = "" }: { initial?: string }) {
               </small>
             </>
           )}
-          {rank > 0 && !pool && (
-            <small>
-              No slot selected. Choose a resource above or track this cast
-              manually.
-            </small>
+          {rank > 0 && !pool && !focus && (
+            <>
+              <small>
+                No rank {rank} slot selected. Choose a resource above or add a
+                daily pool in Overview → Resources.
+              </small>
+              <label className="row">
+                <input
+                  key={rank + spellName}
+                  required
+                  type="checkbox"
+                  name="atWill"
+                />
+                This spell is at will. Casting it spends no resource.
+              </label>
+            </>
           )}
         </>
       )}
@@ -414,6 +436,7 @@ function opFrom(panel: DialogState, f: FormData): Op {
         };
       return {
         kind: "spell",
+        ...(text("atWill") ? { atWill: true } : {}),
         spell: {
           label,
           source: text("source"),

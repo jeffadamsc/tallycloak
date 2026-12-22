@@ -1,6 +1,6 @@
 import { coreEquipment } from "./core-equipment.ts";
 import { coreWeapons } from "./core-weapons.ts";
-import type { Category } from "../domain/economy.ts";
+import type { Category, Item } from "../domain/economy.ts";
 // Copper per purchase lot and tenths of Bulk per lot. See docs/rules-coverage.md.
 export type Stock = {
   label: string;
@@ -328,6 +328,21 @@ for (const [name, level, gp] of [
     [name + (name === "Duskwood" ? " lumber" : " ingot"), gp * 1000, 10, level],
   ]);
 }
+// Treasure Vault, Staff of Air (base version).
+stock.push({
+  label: "Staff of Air",
+  category: "Staves",
+  level: 3,
+  bulk: 10,
+  pack: 1,
+  price: 6000,
+  detail: "While wielding it, Step into difficult terrain once per round.",
+  staff: [
+    { rank: 0, label: "Gale Blast" },
+    { rank: 1, label: "Air Bubble" },
+    { rank: 1, label: "Gust of Wind" },
+  ],
+});
 const healing = [
   ["Stabilize"],
   ["Heal"],
@@ -373,6 +388,25 @@ stock.push({
 });
 stock.push(...coreEquipment);
 export const stockByName = new Map(stock.map((x) => [x.label, x]));
+// Older imports predate the stock entry and have no stock ID.
+export function staffEntry(item: Item) {
+  if (item.category && !["Other", "Staves"].includes(item.category)) return;
+  const entry = stockByName.get(item.stockId ?? item.label);
+  if (entry?.staff) return entry;
+  if (!item.stockId && /\bstaff\b/i.test(item.label))
+    return stock.find(
+      (x) =>
+        x.staff && x.label.toLowerCase() === item.label.trim().toLowerCase(),
+    );
+}
+export function isStaff(item: Item) {
+  return (
+    item.category === "Staves" ||
+    !!item.staff ||
+    ((!item.category || item.category === "Other") &&
+      (/\bstaff\b/i.test(item.label) || !!staffEntry(item)))
+  );
+}
 export function consumableGuide(label: string) {
   const entry = stockByName.get(label);
   if (entry?.category !== "Consumables" || !entry.source || !entry.detail)

@@ -1,6 +1,7 @@
 import { GripAction } from "./grip.tsx";
 import { carried } from "../../packages/domain/economy.ts";
 import { RoundTracker } from "./rounds.tsx";
+import { PendingProfile } from "./spells.tsx";
 import { stockByName } from "../../packages/content/gear.ts";
 import { effectiveRank } from "../../packages/domain/spells.ts";
 import { limitText, featCosts } from "../../packages/domain/feat-rules.ts";
@@ -174,7 +175,7 @@ export function ActionLibrary() {
         <Entry
           key={a.name}
           icon={a.cost === -1 ? "undo" : "bolt"}
-          title={a.name}
+          title={a.name.replace(/^Sustain · Sustaining /, "Sustain · ")}
           detail={details}
           action={a.benefit ? "View" : a.cost === -1 ? "React with" : "Use"}
           cost={status || cost}
@@ -210,6 +211,7 @@ export function ActionLibrary() {
       }
     >
       <RoundTracker />
+      <PendingProfile />
       {s.items.map(
         (item, index) =>
           item.grip && (

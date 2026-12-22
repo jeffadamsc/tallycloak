@@ -119,13 +119,14 @@ function Setup() {
           {name} · Level {level} {ancestry} {role}
         </b>
         <p>
-          Check your current sheet once before your first level-up in
-          Tallycloak. These values tell us which bonuses you already have.
-          Future levels add only the changes.
+          Confirm your current attributes, training and feats to calculate skill
+          modifiers, spell attacks and spell DCs during play. You can continue
+          leveling in Pathbuilder.
         </p>
         <p>
-          Confirming keeps your level, HP, defenses and spent resources. You can
-          skip this if you level up elsewhere.
+          Confirming keeps your level, HP, defenses and spent resources. Review
+          these values before your first level-up in Tallycloak so only new
+          bonuses are added.
         </p>
       </div>
       <fieldset>
@@ -668,9 +669,10 @@ export function BuildPage() {
         )}
         {!p && b.edition === "Remaster" && (
           <div className="grant">
-            <b>Planning to level up here?</b> Review your current modifiers,
-            skills and feats once so Tallycloak can calculate what changes at
-            the next level. Skip this if you manage levels in Pathbuilder.
+            <b>Provisional modifiers and DCs.</b> Review current level to enable
+            calculated skill checks, spell attacks and spell DCs during play.
+            You can keep leveling in Pathbuilder. Until you confirm, use your
+            own values for these rolls.
           </div>
         )}
         <div className="wrap checkinfo">

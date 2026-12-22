@@ -16,6 +16,15 @@ const durations = new Map([
   ["rounds", "Set number of rounds"],
   ["custom", "Set minutes and seconds"],
 ]);
+const suggestions = new Map([
+  ["fear", "Frightened"],
+  ["afraid", "Frightened"],
+  ["scared", "Frightened"],
+  ["blind", "Blinded"],
+  ["deaf", "Deafened"],
+  ["flat-footed", "Off-guard"],
+  ["flat footed", "Off-guard"],
+]);
 
 export function readCondition(form: FormData, field: "label" | "condition") {
   const input = str(form, field);
@@ -92,6 +101,7 @@ export function ConditionFields({
   const [minutes, setMinutes] = useState(Math.floor(seconds / 60));
   const name = conditionName(label);
   const title = valueLabel(label, duration !== "0");
+  const suggestion = suggestions.get(label.trim().toLowerCase());
   const stunned = name === "Stunned";
   return (
     <>
@@ -109,6 +119,19 @@ export function ConditionFields({
         />
       </label>
       {name && <small>{conditions.get(name)}</small>}
+      {!name && title === "Value" && value === undefined && (
+        <div role="status">
+          <small>
+            Custom effect · Manual tracking. This name does not apply condition
+            penalties or reduce its value each turn.
+          </small>
+          {suggestion && (
+            <button type="button" onClick={() => setLabel(suggestion)}>
+              Use {suggestion}
+            </button>
+          )}
+        </div>
+      )}
       {origin && (
         <>
           <small>From {origin}</small>
@@ -233,13 +256,7 @@ export function ConditionFields({
               </label>
             )}
             {title && (
-              <Num
-                key={title}
-                title={title}
-                name="value"
-                min={1}
-                value={value ?? 1}
-              />
+              <Num title={title} name="value" min={1} value={value ?? 1} />
             )}
           </>
         )

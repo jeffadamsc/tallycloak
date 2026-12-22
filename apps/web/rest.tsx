@@ -64,6 +64,12 @@ export function Rest({ night }: { night: boolean }) {
         healing: healing === natural ? undefined : healing,
       }
     : { kind: "shortRest", advance, healing, focus: focus || undefined };
+  const expiring = s.effects.filter(
+    (e) => e.until && e.until <= s.time + restSeconds(op, s),
+  );
+  const spent = s.pools.filter(
+    (p) => p.recovery === "Daily" && p.current < p.max,
+  );
   if (blocked)
     return (
       <>
@@ -91,6 +97,31 @@ export function Rest({ night }: { night: boolean }) {
           ? "Record a full night even if the clock shows less than a day since the last rest."
           : "Refocus if eligible. Include healing only if the GM approved it, such as after Treat Wounds."}
       </div>
+      {night && !prepare && !!spent.length && (
+        <p role="status">
+          Daily uses stay spent until you include daily preparations.{" "}
+          {spent
+            .map((p) => p.label + " " + p.current + "/" + p.max)
+            .join(" · ")}
+        </p>
+      )}
+      {!!expiring.length && (
+        <div role="status">
+          {expiring.map((e, i) => (
+            <div key={i}>
+              {e.label}{" "}
+              {advance
+                ? "expires during this rest."
+                : "stays active while the clock is paused."}
+            </div>
+          ))}
+          {!advance && (
+            <button type="button" onClick={() => setAdvance(true)}>
+              Advance time during this rest
+            </button>
+          )}
+        </div>
+      )}
       <div className="resolution">
         <b>
           HP {s.hp} → {Math.min(limit, s.hp + Math.max(0, healing))} / {cap}

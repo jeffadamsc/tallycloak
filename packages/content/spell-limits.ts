@@ -734,6 +734,10 @@ export function spellLimits(
     case "infuse vitality":
       value.targets = actions;
       break;
+    case "electric arc":
+      return { feet: 30, targets: 2 };
+    case "ancestral memories":
+      return mode === "Enemy save" ? { feet: 60, targets: 1 } : {};
     case "force barrage":
       value.targets = actions * Math.ceil(rank / 2);
       break;

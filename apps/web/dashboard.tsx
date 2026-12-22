@@ -7,6 +7,7 @@ import {
   lastingEffect,
 } from "../../packages/domain/persistent.ts";
 import { airCheck } from "../../packages/domain/environment.ts";
+import { specialSpeed } from "../../packages/domain/travel.ts";
 import { staminaLimits } from "../../packages/domain/stamina.ts";
 import { describe } from "../../packages/domain/campaign.ts";
 import { currentMaxHP } from "../../packages/domain/health.ts";
@@ -20,7 +21,7 @@ import { Select } from "./dropdown.tsx";
 import { nextDeadline } from "../../packages/domain/afflictions.ts";
 import { conditionTitle, durationText } from "../../packages/content/play.ts";
 import { sheetProfile } from "../../packages/domain/profile.ts";
-import { SpellRanks, CastingStats } from "./spells.tsx";
+import { SpellRanks, CastingStats, PendingProfile } from "./spells.tsx";
 import { suggestMagic } from "../../packages/domain/spells.ts";
 import { useEffect, useState } from "react";
 import { stats, effectInfo } from "../../packages/domain/engine.ts";
@@ -51,6 +52,8 @@ export function Dashboard() {
     s = v.state;
   const profile = sheetProfile(s);
   const advance = useAdvanceTurn();
+  const ashore =
+    s.outOfWaterSince === undefined ? undefined : s.time - s.outOfWaterSince;
   function timeLeft(until: number) {
     const seconds = until - s.time;
     if (s.turn && seconds >= 60 && seconds % 6 === 0)
@@ -245,6 +248,50 @@ export function Dashboard() {
           })}
         </div>
         <div className="wrap senses">
+          {(["Swim", "Climb", "Fly", "Burrow"] as const).map((mode) => {
+            const speed = specialSpeed(s, mode);
+            return (
+              speed && (
+                <span key={mode}>
+                  {mode} {speed} ft
+                </span>
+              )
+            );
+          })}
+          {s.build.ancestry === "Merfolk" && (
+            <>
+              <small>
+                Hydration ·{" "}
+                {ashore === undefined
+                  ? "Track time ashore from the moment you leave water."
+                  : ashore >= 172800
+                    ? "48 hours ashore. Resolve suffocation until you return to water."
+                    : ashore >= 86400
+                      ? "−1 status to Fortitude. Suffocation in " +
+                        durationText(172800 - ashore) +
+                        "."
+                      : "After 24 hours ashore, −1 status to Fortitude. " +
+                        durationText(86400 - ashore) +
+                        " remaining."}
+              </small>
+              <button
+                className="link"
+                onClick={() =>
+                  run({ kind: "hydration", away: ashore === undefined })
+                }
+              >
+                {ashore === undefined ? "Leave water" : "Return to water"}
+              </button>
+              {ashore !== undefined && ashore >= 172800 && (
+                <button
+                  className="link"
+                  onClick={() => open("Travel & hazards", "Breath")}
+                >
+                  Resolve suffocation
+                </button>
+              )}
+            </>
+          )}
           {s.build.edition === "Remaster" && (
             <button className="link" onClick={() => open("Travel & hazards")}>
               Travel &amp; hazards
@@ -882,6 +929,7 @@ export function Collection({ page }: { page: Page }) {
         </>
       ) : (
         <>
+          <PendingProfile />
           <CastingStats s={s} onlyMagic />
           <div className="slotgrid">
             {s.pools

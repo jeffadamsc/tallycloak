@@ -62,6 +62,7 @@ import {
 import { applyJourney, changeBreath } from "./environment.ts";
 import {
   advanceAfflictions,
+  dueAtTurnEnd,
   breakPromise,
   queueSymptoms,
   triggerSymptoms,
@@ -223,6 +224,13 @@ export function penalties(
               ? ["Saves", kind]
               : [kind];
   const mods: Mod[] = custom(s, targets);
+  if (
+    kind === "Fortitude" &&
+    s.build.ancestry === "Merfolk" &&
+    s.outOfWaterSince !== undefined &&
+    s.time - s.outOfWaterSince >= 86400
+  )
+    mods.push({ source: "Hydration", type: "status", value: -1 });
   if (kind === "check" && skill && s.kineticAura) {
     const gate = kineticGate(s);
     if (
@@ -686,6 +694,17 @@ export function act(previous: State, input: Op[]): Result {
     const wake = s.lastWake;
     const wasRested = wake !== undefined && s.time - wake <= 16 * 3600;
     s.time += seconds;
+    if (s.outOfWaterSince !== undefined) {
+      const dry = s.time - s.outOfWaterSince;
+      if (dry >= 172800 && dry - seconds < 172800)
+        warnings.push(
+          "48 hours ashore. Return to water or resolve suffocation in Travel & hazards.",
+        );
+      else if (dry >= 86400 && dry - seconds < 86400)
+        warnings.push(
+          "24 hours ashore. Hydration now applies −1 status to Fortitude saves.",
+        );
+    }
     expireAlchemy(s, diff, "time");
     expireRunes(s, diff, "time");
     for (const item of s.items)
@@ -971,6 +990,21 @@ export function act(previous: State, input: Op[]): Result {
         break;
       case "journey":
         titles.push(applyJourney(s, o, diff, advance, warnings));
+        break;
+      case "hydration":
+        if (
+          s.build.ancestry !== "Merfolk" ||
+          o.away === (s.outOfWaterSince !== undefined)
+        )
+          throw Error("Check this merfolk’s current hydration state.");
+        if (o.away) s.outOfWaterSince = s.time;
+        else delete s.outOfWaterSince;
+        diff(
+          "Hydration",
+          o.away ? "In water" : "Ashore",
+          o.away ? "Ashore" : "In water",
+        );
+        titles.push(o.away ? "Left water" : "Returned to water");
         break;
       case "breath":
         titles.push(changeBreath(s, o, diff, warnings));
@@ -1477,6 +1511,11 @@ export function act(previous: State, input: Op[]): Result {
         const save = pendingSave(s);
         if (save)
           throw Error("Resolve " + save.origin + " before advancing the turn.");
+        const poison = s.afflictions?.find((a) => dueAtTurnEnd(s, a));
+        if (poison)
+          throw Error(
+            "Resolve " + poison.label + " before advancing the turn.",
+          );
         if (s.turn && s.air?.rounds === 0 && !s.turn.breathSave)
           throw Error(
             "Resolve the end-of-turn Fortitude save in Travel & hazards or restore access to air.",
@@ -1956,7 +1995,7 @@ export function act(previous: State, input: Op[]): Result {
         );
         break;
       }
-      case "spell":
+      case "spell": {
         if (
           o.spell.grant ||
           o.spell.spent ||
@@ -1965,6 +2004,10 @@ export function act(previous: State, input: Op[]): Result {
         )
           throw new Error("Choose an available spell entry.");
         validateSpell(s, o.spell);
+        if (o.spell.rank && !o.spell.cost && !o.atWill)
+          throw Error(
+            "Choose a resource or confirm that this ranked spell is at will.",
+          );
         if (o.spell.prepared) {
           const slots = s.pools.find((p) => p.label === o.spell.cost);
           if (!slots || slots.recovery !== "Daily" || !o.spell.rank)
@@ -1996,9 +2039,22 @@ export function act(previous: State, input: Op[]): Result {
               }
             : {}),
         });
-        diff(o.spell.label, null, o.spell.source);
+        const added = s.spells.at(-1)!;
+        diff(added.label, null, added.source);
+        diff(
+          added.rank ? "Spell rank" : "Cantrip rank",
+          null,
+          effectiveRank(s, added),
+        );
+        diff(
+          "Cost per cast",
+          null,
+          added.cost ? "1 · " + added.cost : "At will · no tracked cost",
+        );
+        if (added.prepared) diff("Prepared copies", null, 1);
         titles.push("Added spell");
         break;
+      }
       case "removeSpell": {
         const sp = requireValue(s.spells[o.index], "Choose a known spell");
         diff(sp.label, sp.source, "Removed");

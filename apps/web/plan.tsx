@@ -2075,13 +2075,19 @@ function AdvanceFields({
           />
         ))}
       <label>
-        Spells, class features and other selections
+        Class features and other notes
         <textarea
           rows={2}
           maxLength={500}
           value={data.notes}
           onChange={(e) => patch({ notes: e.target.value })}
         />
+        {!!slots.length && (
+          <small>
+            These notes do not add spells. Use any available spell choices or
+            add spells on the Spells page.
+          </small>
+        )}
       </label>
       {play && (
         <label className="row">

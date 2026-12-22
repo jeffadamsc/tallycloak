@@ -537,3 +537,26 @@ test("a rank five magic wand uses the corrected GM Core price", () => {
   assert.equal(item.price, cost);
   assert.equal(returns(item, 1, "standard"), 70000);
 });
+
+test("Uncategorized durable items survive Use until the player explicitly classifies a consumable", () => {
+  const token = {
+    label: "Merchant key",
+    category: "Other" as const,
+    quantity: 1,
+    equipped: false,
+  };
+  assert.throws(
+    () => act({ ...sample, items: [token] }, [{ kind: "use", index: 0 }]),
+    /consume/,
+  );
+  const dose = {
+    ...token,
+    label: "Mystery tonic",
+    category: "Consumables" as const,
+  };
+  assert.equal(
+    act({ ...sample, items: [dose] }, [{ kind: "use", index: 0 }]).state.items
+      .length,
+    0,
+  );
+});

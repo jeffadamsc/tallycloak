@@ -114,3 +114,26 @@ test("Strong-Blooded Dwarf improves ongoing poison recovery only", () => {
     1,
   );
 });
+
+test("E07 · custom one-round saves interrupt the turn once and keep their interval across stages", () => {
+  const source = { ...poison, interval: 6 };
+  const fighting = act(rangerSample(), [
+    { kind: "mode", mode: "Encounter" },
+  ]).state;
+  const sick = save(fighting, "Failure", source);
+  assert.equal(sick.afflictions![0].due, sick.time + 6);
+  assert.throws(() => act(sick, [{ kind: "nextTurn" }]), /Test/);
+  const worse = save(sick, "Failure", source);
+  assert.equal(stage(worse), 2);
+  assert.equal(worse.afflictions![0].due, sick.time + 12);
+  assert.throws(() => save(worse, "Failure", source), /due/);
+  const later = act(worse, [{ kind: "nextTurn" }]).state;
+  assert.equal(later.time, sick.time + 6);
+  assert.equal(stage(save(later, "Critical success", source)), 0);
+  const delayed = save(sample, "Failure", { ...poison, interval: 60 });
+  assert.throws(() => act(delayed, [{ kind: "advance", seconds: 61 }]), /Test/);
+  assert.equal(
+    act(delayed, [{ kind: "advance", seconds: 60 }]).state.time,
+    delayed.time + 60,
+  );
+});

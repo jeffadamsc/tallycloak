@@ -1,4 +1,4 @@
-import { currentMaxHP } from "./health.ts";
+import { active, currentMaxHP } from "./health.ts";
 import { z } from "zod";
 import type { State } from "./model.ts";
 import type { Diff } from "./market.ts";
@@ -391,6 +391,12 @@ export function eidolonChoices(s: State) {
     weaponry: !!has(s, "Advanced Weaponry"),
     heart: !!has(s, "Energy Heart"),
     ranged: !!has(s, "Ranged Combatant"),
+  };
+}
+export function eidolonStrike(s: State, agile: boolean, dice: number) {
+  return {
+    penalty: Math.min(2, s.turn?.attacks ?? 0) * (agile ? 4 : 5),
+    boost: active(s, "Boost Eidolon") ? 2 * Math.min(4, dice) : 0,
   };
 }
 function evolutions(s: State, pet: Pet) {

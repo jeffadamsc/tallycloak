@@ -307,10 +307,6 @@ export const heritageGuide = new Map<string, string>([
     "Sensitive ears grant +2 circumstance when Seeking unseen creatures by sound.",
   ],
   [
-    "Chameleon Gnome",
-    "Shift the colors and patterns of your skin and hair to suit your surroundings.",
-  ],
-  [
     "Fey-Touched Gnome",
     "Your ties to the First World grant an innate primal cantrip.",
   ],

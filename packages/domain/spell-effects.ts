@@ -10,13 +10,15 @@ import {
   counteractConditions,
   effect,
   formStats,
+  shardDamage,
   spellGuide,
   spellVariants,
   type Effect,
   type SpellGuide,
 } from "../content/spell-guides.ts";
 import type { Degree } from "./dice.ts";
-import type { Op, State } from "./model.ts";
+import type { Op, Spell, State } from "./model.ts";
+import { optionsFor } from "../content/options.ts";
 import { currentMaxHP } from "./health.ts";
 import { active } from "./turn.ts";
 import { fullRefocus, fastRecovery, restHealing } from "./recovery.ts";
@@ -31,16 +33,41 @@ export function apprenticeWeapons(s: State) {
       : w,
   );
 }
+// A catalog lookup or a wand doesn't spend the caster's spell slot.
+export function sorcererCast(s: State, spell?: Spell) {
+  if (
+    !spell?.cost ||
+    !spell.rank ||
+    s.build.role !== "Sorcerer" ||
+    s.build.edition !== "Remaster"
+  )
+    return;
+  const pool = s.pools.find((p) => p.label === spell.cost);
+  const slot =
+    pool?.recovery === "Daily" && / · (Rank |R)\d+$/.test(pool.label);
+  const path = s.progress?.path ?? s.candidate?.path ?? "";
+  const profile = optionsFor("Sorcerer", path);
+  const focus =
+    pool?.recovery === "Refocus" &&
+    (profile.focus === spell.label ||
+      (path === "Imperial" &&
+        ["Extend Blood Magic", "Arcane Countermeasure"].includes(spell.label)));
+  const gift = slot && Object.values(profile.known ?? {}).includes(spell.label);
+  return { slot, bloodline: focus || gift ? path : undefined };
+}
 export function casterGuide(
   s: State,
   name: string,
   rank: number,
   actions = 2,
   variant?: string,
+  spell?: Spell,
+  shards?: number,
 ) {
   const guide = spellGuide(name, rank, actions, variant);
   if (!guide) return;
   const key = name.toLowerCase().trim();
+  if (key === "force barrage" && shards) guide.damage = shardDamage(shards);
   if (key === "hand of the apprentice") {
     const options = apprenticeWeapons(s);
     const w = options.find((w) => w.name === variant) ?? options[0];
@@ -101,12 +128,27 @@ export function casterGuide(
   const fusillade =
     key === "ignition" ? active(s, "Flaming Fusillade") : undefined;
   if (fusillade) guide.actions = 1;
+  const potency = sorcererCast(s, spell)?.slot ? rank : 0;
+  if (potency && (guide.damage || guide.healing)) {
+    const manual =
+      guide.type?.includes("+") || key === "hand of the apprentice";
+    guide.hint +=
+      " Sorcerous Potency grants +" +
+      potency +
+      " status to initial " +
+      (guide.healing ? "healing" : "damage") +
+      (manual
+        ? ". Apply it once at the table before scaling."
+        : " from this slot. Only the highest status bonus applies.");
+    if (guide.healing) guide.healing += "+" + potency;
+  }
   if (
     key !== "hand of the apprentice" &&
     guide.damage &&
     !guide.type?.includes("+")
   ) {
     const bonus = Math.max(
+      potency,
       fusillade && fusillade.value >= 9 ? fusillade.value : 0,
       ...s.effects
         .filter(

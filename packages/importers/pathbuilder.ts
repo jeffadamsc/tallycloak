@@ -512,6 +512,7 @@ export function readBuild(raw: string) {
     cp: money.cp ?? 0,
   });
   state.copper = amount(state.wallet);
+  if (list(b.spellCasters).length) state.importedRepertoires = [];
   for (const [idx, entry] of list(b.spellCasters).entries()) {
     const e = object(entry),
       source = text(e.name, "Caster") + " " + (idx + 1);
@@ -520,6 +521,9 @@ export function readBuild(raw: string) {
     const copies = prepared.some((g) => list(object(g).list).length > 0);
     const isPrepared =
       copies || e.spellcastingType === "prepared" || e.type === "prepared";
+    const kind = e.spellcastingType ?? e.type;
+    if (!isPrepared && (!kind || kind === "spontaneous"))
+      state.importedRepertoires!.push(source);
     const assigned = new Map<number, number>();
     if (isPrepared)
       for (const group of groups) {

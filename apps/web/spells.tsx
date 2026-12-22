@@ -12,12 +12,29 @@ import {
   canSign,
   canAmp,
   castCost,
-  slotName,
   spellSource,
   suggestMagic,
   type MagicRank,
 } from "../../packages/domain/spells.ts";
 import { useApp, Footer } from "./shared.tsx";
+
+export function PendingProfile() {
+  const {
+    v: { state: s },
+    open,
+  } = useApp();
+  if (s.progress || s.build.edition !== "Remaster") return null;
+  return (
+    <div className="grant">
+      <b>Skill modifiers, spell attacks and spell DCs need confirmation.</b> You
+      can keep tracking manually or confirm these values and still level up in
+      Pathbuilder.{" "}
+      <button className="link" onClick={() => open("Review current level")}>
+        Review current level
+      </button>
+    </div>
+  );
+}
 
 export function CastingStats({
   s,
@@ -475,13 +492,13 @@ function SpellButtons({ x, index }: { x: Spell; index: number }) {
     if (r === x.rank) return true;
     if (!x.signature) return false;
     try {
-      return castCost(s, x, r) === slotName(s, r);
+      return !!castCost(s, x, r);
     } catch {
       return false;
     }
   });
   const rank = ranks.includes(at) ? at : x.rank;
-  const cost = rank === x.rank ? x.cost : slotName(s, rank);
+  const cost = castCost(s, x, rank);
   return (
     <div className="wrap">
       {canSign(s, x) && (
@@ -502,7 +519,7 @@ function SpellButtons({ x, index }: { x: Spell; index: number }) {
           {ranks.map((n) => (
             <option key={n} value={n}>
               Rank {n} ·{" "}
-              {s.pools.find((p) => p.label === slotName(s, n))?.current} left
+              {s.pools.find((p) => p.label === castCost(s, x, n))?.current} left
             </option>
           ))}
         </Select>

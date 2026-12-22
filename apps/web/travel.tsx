@@ -75,12 +75,14 @@ export function Travel({ initial }: { initial?: string }) {
 function format(n: number) {
   return Number(n.toFixed(2)).toString();
 }
-function JourneyForm({ activity }: { activity: string }) {
+export function JourneyForm({ activity }: { activity: string }) {
   const {
     v: { state: s },
     run,
   } = useApp();
   const stationary = activity === "Stationary exposure";
+  const armor = s.items.find((x) => x.category === "Armor" && x.equipped);
+  const forge = (s.progress ?? s.candidate)?.heritage === "Forge Dwarf";
   const direction = activity === "Sense Direction";
   const moving = !stationary && !direction;
   const follow = activity === "Follow the Expert";
@@ -270,6 +272,19 @@ function JourneyForm({ activity }: { activity: string }) {
         Use the GM’s category. In high humidity, heat may start at 80°F instead
         of 95°F.
       </small>
+      {armor && (
+        <small>
+          Wearing {armor.label} · Confirm any adjustment for clothing or armor
+          with the GM before choosing the category.
+        </small>
+      )}
+      {forge && (
+        <small>
+          Forge Dwarf · Choose heat one step milder than the surroundings. Fire
+          resistance applies automatically to each hit. Enter the damage before
+          resistance.
+        </small>
+      )}
       <label className="row">
         <input
           type="checkbox"

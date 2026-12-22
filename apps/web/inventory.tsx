@@ -11,7 +11,12 @@ import { Select, SuggestInput } from "./dropdown.tsx";
 import { Staff } from "./staves.tsx";
 import { spellList } from "../../packages/content/spells.ts";
 import { useState } from "react";
-import { stock, stockByName, materials } from "../../packages/content/gear.ts";
+import {
+  stock,
+  stockByName,
+  materials,
+  isStaff,
+} from "../../packages/content/gear.ts";
 import {
   amount,
   categories,
@@ -389,7 +394,7 @@ export function Inventory() {
                   {s.turn &&
                   !x.broken &&
                   (x.category === "Wands" ||
-                    x.category === "Staves" ||
+                    isStaff(x) ||
                     x.charges ||
                     expendable(x)) ? (
                     <button onClick={() => open("Use equipment", String(i))}>
@@ -398,7 +403,7 @@ export function Inventory() {
                   ) : (
                     <>
                       {x.category === "Wands" && <Wand index={i} item={x} />}
-                      {x.category === "Staves" && <Staff index={i} />}
+                      {isStaff(x) && !x.charges && <Staff index={i} />}
                       {x.charges && <Activate item={x} index={i} />}
                       {!x.charges && expendable(x) && (
                         <button onClick={() => run({ kind: "use", index: i })}>

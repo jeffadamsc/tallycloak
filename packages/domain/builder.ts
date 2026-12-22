@@ -16,7 +16,7 @@ import { coreWeapons } from "../content/core-weapons.ts";
 import { roles, otherProgress, otherOrigin } from "./dual.ts";
 import { paths as classPaths } from "../content/creation.ts";
 import { mixed, versatile } from "../content/heritages.ts";
-import { learnGroup } from "./spells.ts";
+import { importedRepertoire, learnGroup, slotName } from "./spells.ts";
 import { spellcasting } from "./spellcasting.ts";
 import { applyPotency, automatic, boosted } from "./variants.ts";
 import {
@@ -33,7 +33,7 @@ import {
   resilience,
 } from "./archetypes.ts";
 import { optionsFor } from "../content/options.ts";
-import { grants, pathFeats } from "./grants.ts";
+import { advanceFamiliar, grants, pathFeats } from "./grants.ts";
 import { canRepeatQi, qiSpells } from "./qi.ts";
 import {
   ancestries,
@@ -1528,12 +1528,23 @@ export function advance(
     details,
     selection: dedicationSkills ? { ...d, dedicationSkills } : d,
   });
+  const repertoire = importedRepertoire(s);
   if (p.source === "guided") {
     grants(s, start, diff, warnings);
     archetypeCasting(s, diff);
+  } else {
+    advanceFamiliar(s, start.build.level, diff);
+    warnings.push(
+      "Confirmed totals use standard class deltas. Check armor caps and subclass exceptions." +
+        (cls?.slots && !repertoire ? " Reconcile spell pools manually." : ""),
+    );
+  }
+  if (p.source === "guided" || repertoire)
     for (const role of p.origin ? roles(p.origin) : [s.build.role])
       slotsAt(role, level).forEach((max, i) => {
-        const label = role + " · Rank " + (i + 1),
+        const label = repertoire
+            ? slotName(s, i + 1)
+            : role + " · Rank " + (i + 1),
           pool = s.pools.find((r) => r.label === label);
         const prev = slotsAt(role, level - 1)[i] ?? 0;
         if (prev === max) return;
@@ -1542,14 +1553,11 @@ export function advance(
           diff(label, 0, max);
         } else if (pool && pool.max === prev && pool.recovery === "Daily") {
           diff(label + " capacity", prev, max);
+          diff(label + " remaining", pool.current, pool.current + max - prev);
           pool.max = max;
           pool.current += max - prev;
         } else warnings.push("Check the custom pool for " + label + ".");
       });
-  } else
-    warnings.push(
-      "Confirmed totals use standard class deltas. Reconcile armor caps, subclass exceptions and spell pools manually.",
-    );
   if (!cls)
     warnings.push(
       "Custom class · confirm all class-specific increases separately.",

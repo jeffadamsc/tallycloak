@@ -9,7 +9,10 @@ import {
 } from "../../packages/domain/turn.ts";
 import { pendingSave } from "../../packages/domain/repeat-saves.ts";
 import { persistentText } from "../../packages/domain/persistent.ts";
-import { nextDeadline } from "../../packages/domain/afflictions.ts";
+import {
+  nextDeadline,
+  dueAtTurnEnd,
+} from "../../packages/domain/afflictions.ts";
 import { useApp } from "./shared.tsx";
 import { Icon } from "./icons.tsx";
 
@@ -22,6 +25,8 @@ export function useAdvanceTurn() {
   return () => {
     if (!active(s, "Time Shield Potion")) {
       if (pendingSave(s)) return open("Repeat save");
+      const due = s.afflictions?.find((a) => dueAtTurnEnd(s, a));
+      if (due) return open("Affliction", due.label);
       if (s.turn && s.air?.rounds === 0 && !s.turn.breathSave)
         return open("Travel & hazards", "Breath");
       if (s.persistent?.length) return open("Persistent damage");

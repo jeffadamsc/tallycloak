@@ -2,6 +2,8 @@
 
 Can a player turn a character idea into a sheet they trust enough to bring to the table? These 48 scenarios cover the decisions along that path. See the [first desktop and phone review](character-creation-ux-review.md) for the ten agent attempts, follow-up checks and findings.
 
+Continue with the [character workflow library](character-play-ux.md) for the Imperial sorcerer, first sessions for every class and ancestry, actions, conditions and overlapping effects.
+
 ## First pass with two agents
 
 Run **10 attempts across 8 scenarios**. Both agents start with the same first character and later build the same prepared caster. That gives us two points of comparison across screen sizes. The other tasks cover different ways of getting stuck.

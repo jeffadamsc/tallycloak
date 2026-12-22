@@ -1,5 +1,15 @@
 // Class-specific reminders by level. See each class's bookId in creation.ts.
 // Common feat slots, attribute boosts, skill increases and spell ranks are calculated separately.
+export const sorcererBenefits = new Map([
+  [
+    "Sorcerous Potency",
+    "When casting from a spell slot, add a status bonus equal to the spell’s rank to its initial damage or healing. Later damage or healing gets no bonus.",
+  ],
+  [
+    "Blood Magic",
+    "Casting a bloodline spell or a granted spell from your sorcerous gifts lets you choose a blood magic effect. Imperial sorcerers can take a +1 status bonus to AC or saving throws until their next turn.",
+  ],
+]);
 const features: Record<string, Record<number, string>> = {
   Animist: {
     1: "Practice, attune two apparitions, primary vessel spell",

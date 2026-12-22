@@ -304,3 +304,23 @@ test("Specific familiar costs replace innate ability counts and respect Improved
     ]),
   );
 });
+
+import { eidolonStrike } from "../packages/domain/companions.ts";
+test("Eidolon uses the shared attack count, agile penalty and timed boost", () => {
+  const s = make("Summoner", "Beast");
+  const ready = act(s, [
+    { kind: "mode", mode: "Encounter" },
+    { kind: "condition", label: "Boost Eidolon", value: 1, seconds: 6 },
+    { kind: "activity", label: "Strike", cost: 1, attacks: 1 },
+  ]).state;
+  assert.deepEqual(eidolonStrike(ready, false, 1), { penalty: 5, boost: 2 });
+  assert.deepEqual(eidolonStrike(ready, true, 3), { penalty: 4, boost: 6 });
+  const later = act(ready, [
+    { kind: "activity", label: "Eidolon Strike", cost: 1, attacks: 1 },
+  ]).state;
+  assert.deepEqual(eidolonStrike(later, false, 5), { penalty: 10, boost: 8 });
+  assert.deepEqual(
+    eidolonStrike(act(later, [{ kind: "nextTurn" }]).state, false, 1),
+    { penalty: 0, boost: 0 },
+  );
+});

@@ -17,7 +17,7 @@ import { unpricedEquipment } from "./core-equipment.ts";
 import { coreFeats } from "./core-feats.ts";
 import { stock } from "./gear.ts";
 import { spellList } from "./spells.ts";
-import { classFeature } from "./features.ts";
+import { classFeature, sorcererBenefits } from "./features.ts";
 import { entries, dedicationPrereqs } from "../domain/archetypes.ts";
 import { moneyText } from "../domain/economy.ts";
 import { optionsFor } from "./options.ts";
@@ -164,6 +164,9 @@ export function indexRecords() {
     );
   for (const [role, c] of Object.entries(classes)) {
     const link = "Classes.aspx?ID=" + c.bookId;
+    if (role === "Sorcerer")
+      for (const [name, detail] of sorcererBenefits)
+        add(name, "Class feature", detail, 1, link, "Reminder", "Sorcerer");
     add(
       role,
       "Class",

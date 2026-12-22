@@ -312,6 +312,8 @@ export const spellVariants = new Map<string, string[]>([
   ["inner upheaval", ["Force", "Spirit", "Vitality", "Void"]],
   ["primal summons", ["Air", "Earth", "Fire", "Metal", "Water", "Wood"]],
   ["ancestral memories", ["Spell attack", "Enemy save"]],
+  ["prestidigitation", ["Cook", "Lift", "Make", "Tidy"]],
+  ["dispel magic", ["Spell effect", "Unattended item"]],
   ["medusa's wrath", ["Strike", "Hit", "Critical hit", "Miss"]],
   ["one with plants", ["Merge", "Transform"]],
   ["one with stone", ["Merge", "Transform"]],
@@ -610,6 +612,9 @@ export function spellModes(key: string, rank?: number, incoming = false) {
   return options;
 }
 
+export function shardDamage(count: number) {
+  return count + "d4+" + count;
+}
 // Short Remaster prompts for one target. Ranks here are effective casting ranks, including cantrips.
 export function spellGuide(
   name: string,
@@ -687,7 +692,7 @@ export function spellGuide(
     ...(guide ??
       extra ??
       coreOutcome(key, rank, count, variant) ??
-      spellReference(key, rank) ?? {
+      spellReference(key, rank, variant) ?? {
         atTable: true,
         hint:
           rule.defense === "None"
@@ -741,7 +746,7 @@ export function counteractConditions(key: string, rank: number) {
   if (rank >= 8) list.push("stunned");
   return list;
 }
-function spellReference(key: string, rank: number) {
+function spellReference(key: string, rank: number, variant?: string) {
   const prompt = (hint: string) => ({ hint });
   const manual = (hint: string) => ({ hint, atTable: true });
   switch (key) {
@@ -763,7 +768,15 @@ function spellReference(key: string, rank: number) {
     }
     case "prestidigitation":
       return manual(
-        "Sustain within 10 feet to season or warm a pound, lift a light unattended object 1 foot, make a fragile trinket or tidy an item. Allow a minute per Bulk to tidy larger items. Harmless only.",
+        "Within 10 feet. " +
+          (variant === "Lift"
+            ? "Lift an unattended object of light Bulk or less by 1 foot."
+            : variant === "Make"
+              ? "Make a fragile trinket of negligible Bulk. It cannot serve as a tool, weapon or spell component."
+              : variant === "Tidy"
+                ? "Clean, soil or recolor an object. At 1 Bulk or more, allow a minute per Bulk."
+                : "Cool, warm or flavor 1 pound of nonliving material.") +
+          " Harmless only. You can change the effect each time you Sustain.",
       );
     case "read aura":
       return manual(
@@ -792,7 +805,11 @@ function spellReference(key: string, rank: number) {
       );
     case "figment":
       return manual(
-        "Within 30 feet, make a simple wordless sound or a visual illusion up to a 5-foot cube. On cast or Sustain, Create a Diversion with +2 circumstance. Those you fail to fool disbelieve.",
+        "Within 30 feet, " +
+          (variant === "Sound"
+            ? "make a simple wordless sound."
+            : "make a visual illusion up to a 5-foot cube. Choose Sound for a wordless sound.") +
+          " On cast or Sustain, you can Create a Diversion with +2 circumstance. Resolve Deception against each observer’s Perception DC at the table. Those you fail to fool disbelieve.",
       );
     case "telekinetic hand":
       return prompt(
@@ -915,7 +932,9 @@ function spellReference(key: string, rank: number) {
       );
     case "dispel magic":
       return manual(
-        "Within 120 feet counteract a spell effect or unattended magic item. On success suppress an item’s magic for 10 minutes. Artifacts and similarly powerful items resist automatically.",
+        variant === "Unattended item"
+          ? "Within 120 feet, counteract an unattended magic item to suppress its magic for 10 minutes. Artifacts and similarly powerful items resist automatically."
+          : "Within 120 feet, counteract a spell effect to end it. Choose Unattended item for temporary suppression.",
       );
     case "darkness":
       return manual(
@@ -1461,7 +1480,7 @@ function spellOutcome(
       };
     case "laughing fit":
       return {
-        hint: "Only critical success keeps reactions. Track slowed 1 on failure while sustained. On critical failure fall prone and lose one round of actions before applying the failure result.",
+        hint: "Ask the GM to track the target’s actions and reactions. Reactions return when the spell ends. A prone target must still get up.",
         reminder: true,
         effects: (g) => (g === "Critical failure" ? [effect("Prone")] : []),
       };
@@ -2341,7 +2360,7 @@ function spellDetails(
         "Reflex",
         "electricity",
         rank + 1 + "d4",
-        "One or two targets within 30 feet.",
+        "One or two targets within 30 feet. Expand the limits below to add a second target. Roll damage once and resolve each save separately.",
       );
     case "frostbite":
       return {
@@ -2507,13 +2526,16 @@ function spellDetails(
       return {
         defense: "None",
         actions,
-        damage: n + "d4+" + n,
+        damage: shardDamage(n),
         type: "force",
         traits: "force",
         hint:
-          "Automatically hits. This total sends all " +
+          "Automatically hits. Assign " +
           n +
-          " shards to one target.",
+          (n === 1
+            ? " shard."
+            : " shards. Expand the limits below to split them.") +
+          " Combine shards for each target before bonuses and resistances.",
       };
     }
     case "heal":

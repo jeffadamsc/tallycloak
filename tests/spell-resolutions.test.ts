@@ -487,7 +487,7 @@ test("Every legal cast has coherent targeting limits, costs, and Sustain duratio
     }
   }
   assert.equal(continued.size, 105);
-  assert.equal(targeted.size, 560);
+  assert.equal(targeted.size, 561);
 });
 test("Spell use menus omit forms unavailable at a selected rank", () => {
   assert.deepEqual(spellModes("untamed form", 1), ["Pest Form"]);

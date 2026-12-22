@@ -22,11 +22,11 @@ The [creation guide](../packages/content/creation-guide.ts) summarizes [ancestri
 
 The [spell rank tests](../tests/spells.e2e.ts) check shared slots, prepared copies, independent casting sources, search and Undo. Remaining casts count each shared slot once and each prepared copy only when both the copy and its resource are available. Check the casting type and unfilled slots in imported data. A signature spell can spend a slot of a different rank using its cast selector.
 
-The [spell coverage guide](spell-coverage.md#resolving-a-cast-and-later-events) separates a cast from each later event. The catalog has 705 spells. The [review program](../tools/rules-gaps.mjs) checks 7,750 combinations, including 316 later events. The [targeting tests](../tests/spell-resolutions.test.ts) cover rank and action changes. The [event tests](../tests/spell-events.test.ts) check that a recipient never gets the source spell's buff from a later hit, save or healing use.
+The [spell coverage guide](spell-coverage.md#resolving-a-cast-and-later-events) separates a cast from each later event. The catalog has 705 spells. The [review program](../tools/rules-gaps.mjs) checks 7,789 combinations, including 316 later events. The [targeting tests](../tests/spell-resolutions.test.ts) cover rank and action changes. The [event tests](../tests/spell-events.test.ts) check that a recipient never gets the source spell's buff from a later hit, save or healing use.
 
 | Situation | What the sheet does | What the player or GM decides |
 | --- | --- | --- |
-| Targets and movement | Displays printed limits for 560 spells, checks distances and counts entered by the player, and records overrides. | Check spaces, line of effect, target traits, consent, special reach, placement and actual movement. The app does not simulate a map. |
+| Targets and movement | Displays printed limits for 561 spells, checks distances and counts entered by the player, and records overrides. | Check spaces, line of effect, target traits, consent, special reach, placement and actual movement. The app does not simulate a map. |
 | Ongoing magic | Offers 106 caster reminders, applies selected recipient effects and resolves later events for 26 spells separately. | Track effects across different characters, stop benefits on leaving an aura, choose summoned creatures and their actions, share rolls and count uses. A reminder alone cannot enforce all restrictions or conditional bonuses. |
 | [Grease](https://2e.aonprd.com/Spells.aspx?ID=1547), [Mending](https://2e.aonprd.com/Spells.aspx?ID=1597) and [Shatter](https://2e.aonprd.com/Spells.aspx?ID=1670) | Resolves surface entry, item use and pickup, known durability and Hardness. | Confirm unknown Bulk, magic, item access and attended status. Select the adjacent square after a release. Resolve untracked objects and held items outside the modeled categories separately. |
 | Battle forms and reactions | Adjusts supported form defenses and temporary HP. Calculates damage reduction or transfer for selected triggers. | Confirm form access, attacks, reach, breath effects, separate damage types, resistance stacking and whether the trigger occurs. Keep the original attack and any redirected damage separate. |
@@ -34,6 +34,17 @@ The [spell coverage guide](spell-coverage.md#resolving-a-cast-and-later-events) 
 | Narration and secret rolls | Records prompts, decisions and selected outcomes. | The GM still resolves information, secret checks, illusions, planar destinations, duplicated spells and the separate time progression of Freeze Time. |
 
 There are 339 spells with supplemental manual controls in at least one use. For 270 of these spells, the same use can also record a recipient effect or a timer. Medusa’s Wrath records the effect in a separate use. A full rules comparison still needs independent checks of the individual spells, exceptions, errata and interactions. See [desktop and phone regressions](../tests/spell-resolutions.e2e.ts).
+
+## Table play follow-up
+
+The [table review](character-table-ux-review.md#fixes-and-regression-checks) pairs the original detours with regression checks. These are the remaining player decisions.
+
+- **Starting and advancing an import.** Check the current profile to enable calculated checks and casting DCs. A single recognized spontaneous class source can gain slots and new spell choices. Confirm custom capacities and multiple same-class sources manually. The sheet preserves previously saved at-will entries, custom familiar maxima and already spent resources.
+- **Staves.** The [base Staff of Air](https://pathdb.net/equipment/staff-of-air) uses the staff preparation and casting rules. Track the terrain exception at the table. For unlisted staves, use a manual item counter and agree on the available spells and payment with the GM. Existing manual counters take priority over automatic preparation.
+- **Sorcerer.** [Sorcerous Potency](https://2e.aonprd.com/Classes.aspx?ID=62) applies to supported initial slot damage and healing. Apply it once by hand when the dialog flags mixed damage. [Imperial Blood Magic](https://2e.aonprd.com/Bloodlines.aspx?ID=27) offers a timed choice of defenses. Apply the named [Ancestral Memories](https://2e.aonprd.com/Spells.aspx?ID=2114) save penalty to the enemy’s roll, then mark it used. The caster’s DC stays the same.
+- **Targets.** Electric Arc uses one damage roll and separate saves. Force Barrage groups shards and damage by target. The table handles resistance, weakness, target eligibility, disbelief and other creatures’ actions. End external timers on this sheet when circumstances change. They do not edit anyone else’s character.
+- **Custom conditions and afflictions.** Use the suggested named condition for its rules. A custom marker can have a timer or a separate modifier. Choose a fixed save interval only for immediate onset with a consistent interval. Record stage damage, conditions and maximum duration separately. Use manual saves for variable stages.
+- **Ancestries.** Confirm the environment with the GM. The heat selector takes the final category after [Forge Dwarf](https://roll20.net/compendium/pf2/Heritages%3AForge%20Dwarf/) and equipment decisions. Fire resistance still reduces damage. The player decides when [Chameleon Gnome](https://2e.aonprd.com/Heritages.aspx?ID=245) applies and when the surroundings change. Use **Leave water** and **Return to water** to mark [Merfolk hydration](https://pf2e.fyi/ancestryfeature/hydration-merfolk). The 48-hour warning directs the player to resolve suffocation.
 
 ## Combat rounds
 
@@ -59,6 +70,14 @@ Gaining [Unconscious](https://2e.aonprd.com/Conditions.aspx?ID=95) normally make
 [Sleep](https://2e.aonprd.com/Spells.aspx?ID=1675) on a successful save applies −1 status to Perception checks for a round. Ranks 1–3 preserve posture and grip on a failed save and allow noise checks. At rank 4 or higher a failed save makes the target fall prone and drop held gear, blocks noise checks for the magical duration and then leaves normal sleep. [Knockout tests](../tests/knockout.test.ts) cover expiry, early waking, failed checks, dying and retention. Older manual entries without a spell rank need review.
 
 ## What changes during play
+
+The [action workflow tests](../tests/use-action.e2e.ts) exercise these choices on both desktop and phone.
+
+- **Defend** opens the same travel form from Overview and Travel & hazards. An intact, equipped shield raises AC until the start of the first turn. Start the encounter when that turn begins.
+- On a successful **Steal**, enter the item to add one copy to Inventory. Set its value and Bulk there. For **Pick a Lock**, name the lock and enter the required successes. A [critical success](https://www.pf2eloot.com/content/pick-a-lock) counts twice. Review progress in Resources. A critical failure offers a broken-picks reminder or lets you spend a carried replacement. The table handles the repair and decides when the tools are usable again.
+- A successful **Learn a Spell** can record a spell in the chosen book. Prepare it separately in Spells. Check tradition, rarity, time and materials with the GM. The action leaves scrolls, materials and coins alone.
+- For **Recall Knowledge** with Esoteric Lore, choose **Diverse Lore** outside your specialty. Both the secret instruction and the public roll include the −2 penalty. The GM decides which topics qualify.
+- In **Companions**, enter the eidolon's base attack modifier and damage. **Eidolon Strike** shares the summoner's action budget and attack count. With **Boost Eidolon** active, select the number of weapon damage dice to include the bonus. Confirm attack traits, other bonuses and any exceptions to the shared budget at the table.
 
 | Player task and source | Implemented and checked | Remaining work |
 | --- | --- | --- |
@@ -170,9 +189,9 @@ The browser runs left 1,753 mapped UI lines unreached. These include the build p
 
 ## Reproducible checks
 
-- Run `npm run rules:gaps` to list 7,656 review checks, including overlapping prompts. Review status and missing publications separately from code execution.
+- Run `npm run rules:gaps` to list 7,659 review checks, including overlapping prompts. Review status and missing publications separately from code execution.
 - Run `npm run test:coverage` for Node line, branch and function coverage of loaded API and package sources, excluding test fixtures. It includes rules, persistence and HTTP integration tests. Check per-file output for unexecuted branches.
-- Run `node tools/audit-actions.mjs` for 95 shared action entries, 580 class and level pairs, 2,176 feat profiles, 42 conditions, 60 named afflictions, 705 spell presets, 32 rituals and 1,246 shop records. The [action audit](action-audit.md) distinguishes 1,376 benefits, 800 activations and 13 additional grants. Of the spell presets, 325 retain manual resolution controls.
+- Run `node tools/audit-actions.mjs` for 95 shared action entries, 580 class and level pairs, 2,176 feat profiles, 42 conditions, 60 named afflictions, 705 spell presets, 32 rituals and 1,247 shop records. The [action audit](action-audit.md) distinguishes 1,376 benefits, 800 activations and 13 additional grants. Of the spell presets, 338 retain manual resolution controls in their default use.
 - Run `node tools/audit-player-rules.mjs` to check feat suggestions, class spell grants and the [sheet examples](single-character-audit.md#reproduced-sheet-errors).
 - Run `npm run coverage` for [generated character combinations](rules-coverage.md#measured-coverage). Shared generation and validation code can share a mistake. These checks establish reachable combinations.
 - Run `npm run test:ui` with the [DOM prerequisites](../README.md#dom-tests), then `npm run e2e` followed by `npm run e2e:coverage`. Each Chromium viewport must reach every declared tab and dialog in passing tests. The additional V8 report counts lines with at least one executed source mapping under `apps/web`. It omits unmapped lines, styles, assets, the server and third-party scripts. Visiting a dialog does not verify every interaction.

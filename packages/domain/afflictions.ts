@@ -1,4 +1,4 @@
-import type { Op, State } from "./model.ts";
+import { timeText, type Op, type State } from "./model.ts";
 import type { Diff } from "./market.ts";
 import {
   afflictionGuides,
@@ -98,6 +98,10 @@ export function stageDamage(
 export function nextDeadline(a: Case) {
   if (a.onset !== undefined) return a.onset;
   return Math.min(a.due ?? Infinity, a.expires ?? Infinity);
+}
+// A custom interval can come due at the same turn boundary as persistent damage.
+export function dueAtTurnEnd(s: State, a: Case) {
+  return !!(s.turn && a.interval && a.due !== undefined && a.due <= s.time + 6);
 }
 function clearStage(s: State, a: Case, diff: Diff) {
   s.effects = s.effects.filter((e) => {
@@ -215,7 +219,7 @@ export function advanceAfflictions(
   damage: Damage,
 ) {
   for (const a of [...(s.afflictions ?? [])]) {
-    if (!a.profile) continue;
+    if (!a.profile && !a.interval) continue;
     if (a.triggers)
       throw Error(a.label + " · Resolve the triggered Will save first.");
     const deadline = nextDeadline(a);
@@ -279,6 +283,16 @@ export function resolveAffliction(
     if (old?.triggers) throw Error("Resolve the triggered Will save first.");
     if (o.source.profile !== old?.profile && old)
       throw Error("Use the existing affliction profile.");
+    if (o.source.interval && o.source.profile)
+      throw Error("Use the listed save interval.");
+    if (
+      old?.interval &&
+      !o.exposure &&
+      !o.early &&
+      nextDeadline(old) > s.time &&
+      !dueAtTurnEnd(s, old)
+    )
+      throw Error("The next save is not due yet.");
     if (o.source.profile) {
       if (
         !g ||
@@ -341,6 +355,18 @@ export function resolveAffliction(
           o.stingDamageIncluded,
         );
       else warnings.push(label + " · Stage effects start after onset.");
+    } else if (a.interval) {
+      // A save taken just before advancing belongs to the upcoming boundary.
+      const time =
+        old && !o.exposure && !o.early && dueAtTurnEnd(s, old)
+          ? Math.max(s.time, old.due!)
+          : s.time;
+      a.due = time + a.interval;
+      warnings.push(
+        "Next save at " +
+          timeText(a.due) +
+          ". Apply stage damage and conditions separately.",
+      );
     } else
       warnings.push(
         "Use the source’s onset and interval. Apply the stage’s damage and conditions separately. Check the maximum duration with the GM.",

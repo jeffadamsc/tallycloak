@@ -37,6 +37,7 @@ import {
   Importer,
   Edit,
   Roster,
+  CharacterList,
   Settings,
   FirstCharacter,
 } from "./characters.tsx";
@@ -188,6 +189,8 @@ function Content({ panel }: { panel: DialogState }) {
       return <Assistant />;
     case "Characters":
       return <Roster />;
+    case "Select character":
+      return <CharacterList />;
     case "Edit portrait":
       return <PortraitEditor />;
     case "Content packs":
@@ -307,7 +310,7 @@ function App() {
   function save(next: View) {
     const switching = next.id !== v?.id;
     const portraitChanged = !switching && next.portrait !== v.portrait;
-    if (switching) setPage("Overview");
+    if (switching && panel?.name !== "Select character") setPage("Overview");
     setView(next);
     setPanel(undefined);
     setPlan(undefined);
@@ -584,21 +587,15 @@ function App() {
         ) : page === "Inventory" ? (
           <Inventory key={v.id} />
         ) : page === "Build" ? (
-          <BuildPage />
+          <BuildPage key={v.id} />
         ) : page === "Overview" ? (
           <Dashboard key={v.id} />
         ) : (
           <Collection key={page} page={page} />
         )}
         <div className="end">
-          <span>
-            <Icon name="check" size={15} />
-            {busy ? "Working…" : "Saved to your account"} · {b.edition}
-          </span>
-          <button className="link" onClick={() => open("Import JSON")}>
-            <Icon name="upload" size={16} />
-            Import character
-          </button>
+          <Icon name="check" size={15} />
+          {busy ? "Working…" : "Saved to your account"} · {b.edition}
         </div>
       </main>
       {modal}

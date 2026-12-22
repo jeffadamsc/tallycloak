@@ -51,7 +51,6 @@ nav,
 .meta,
 .life,
 .end,
-.end span,
 footer,
 .modalhead {
   display: flex;
@@ -373,8 +372,7 @@ main.container {
   grid-area: quick;
 }
 .cardhead,
-.modalhead,
-.end {
+.modalhead {
   justify-content: space-between;
 }
 h2 {
@@ -601,11 +599,9 @@ article {
   font-size: 12px;
   color: var(--quiet);
   margin-top: 14px;
-}
-.end span {
   gap: 5px;
 }
-.end span svg {
+.end svg {
   color: #7bcca9;
 }
 .search {

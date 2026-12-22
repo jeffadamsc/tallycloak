@@ -1,4 +1,95 @@
 import { test, expect, reload } from "./browser.ts";
+import { controls } from "./character.ts";
+import { pages } from "../apps/web/navigation.ts";
+
+test("Build manages the active character, JSON imports and independent backup copies", async ({
+  page,
+  baseURL,
+}, info) => {
+  await page.context().clearCookies();
+  const registration = await page.request.post("/v1/register", {
+    headers: { Origin: baseURL! },
+    data: {
+      username: "Build-" + info.project.name,
+      password: "isolated builder test",
+    },
+  });
+  expect(registration.ok()).toBe(true);
+  const { button, click, dialog } = controls(page);
+  await page.goto("/");
+  const original = "Moonrise";
+  await click("Create character");
+  await dialog.getByLabel("Character name").fill(original);
+  await click("Review build");
+  await click("Confirm & create");
+  await expect(button(original)).toBeVisible();
+  for (const tab of pages) {
+    await click(tab);
+    await expect(button("Import character")).toHaveCount(0);
+    await expect(page.locator(".end")).toContainText("Saved to your account");
+  }
+  await click("Build");
+  const actions = page.getByRole("group", { name: "Character management" });
+  await expect(actions).toBeVisible();
+  await expect(
+    actions.getByRole("button", { name: "Select character" }),
+  ).toBeVisible();
+  await click("Build character");
+  await expect(dialog.getByLabel("Character name")).toBeVisible();
+  await click("Close");
+  await click("Import JSON");
+  const name = "Sunrise " + info.project.name;
+  await dialog.getByLabel("Pathbuilder JSON file").setInputFiles({
+    name: "pathbuilder.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        build: {
+          name,
+          level: 3,
+          class: "Wizard",
+          ancestry: "Dwarf",
+          maxHP: 30,
+        },
+      }),
+    ),
+  });
+  await click("Review import");
+  await click("Confirm & create");
+  await expect(button(name)).toBeVisible();
+  await click("Build");
+  await expect(page.locator("body")).toHaveJSProperty(
+    "scrollWidth",
+    page.viewportSize()!.width,
+  );
+  await page.screenshot({ path: info.outputPath("character-management.png") });
+  const link = actions.getByRole("link", { name: "Download backup" });
+  const imported = await link.getAttribute("href");
+  const download = page.waitForEvent("download");
+  await link.click();
+  const backup = await download;
+  expect(backup.suggestedFilename()).toMatch(/^tallycloak-.*\.json$/);
+  await click("Select character");
+  await dialog.locator(".choice").filter({ hasText: original }).click();
+  await expect(button(original)).toBeVisible();
+  await expect(button("Build")).toHaveAttribute("aria-current", "page");
+  await expect(link).not.toHaveAttribute("href", imported!);
+  await click("Restore from backup");
+  await dialog
+    .getByLabel("Tallycloak backup")
+    .setInputFiles(await backup.path());
+  await click("Review backup");
+  await expect(dialog).toContainText(name);
+  await click("Restore copy");
+  await expect(button(name)).toBeVisible();
+  await click("Build");
+  await expect(link).not.toHaveAttribute("href", imported!);
+  await click("Select character");
+  await expect(dialog.locator(".choice").filter({ hasText: name })).toHaveCount(
+    2,
+  );
+});
+
 test("build, shop, make change, sell and advance with XP", async ({
   page,
 }, info) => {

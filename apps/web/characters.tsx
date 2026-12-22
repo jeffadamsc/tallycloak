@@ -30,14 +30,7 @@ import { Modifiers, AttributeSources } from "./plan.tsx";
 import { Icon } from "./icons.tsx";
 import { stats } from "../../packages/domain/engine.ts";
 export function Roster() {
-  const { dir, open, v, select } = useApp(),
-    [q, filter] = useState("");
-  const matches = dir.roster.filter((r) =>
-    [r.name, r.role, r.secondClass]
-      .join(" ")
-      .toLowerCase()
-      .includes(q.toLowerCase()),
-  );
+  const { open } = useApp();
   return (
     <>
       <div className="wrap">
@@ -53,6 +46,27 @@ export function Roster() {
           click={() => open("Import JSON")}
         />
       </div>
+      <CharacterList />
+      <Button
+        icon="history"
+        className="link"
+        text="Restore backup"
+        click={() => open("Restore backup")}
+      />
+    </>
+  );
+}
+export function CharacterList() {
+  const { dir, v, select } = useApp(),
+    [q, filter] = useState("");
+  const matches = dir.roster.filter((r) =>
+    [r.name, r.role, r.secondClass]
+      .join(" ")
+      .toLowerCase()
+      .includes(q.toLowerCase()),
+  );
+  return (
+    <>
       {dir.roster.length > 4 && (
         <input
           aria-label="Find a character"
@@ -78,13 +92,58 @@ export function Roster() {
         </button>
       ))}
       {!matches.length && <p>No matching characters.</p>}
+    </>
+  );
+}
+function BackupActions({ compact = false }: { compact?: boolean }) {
+  const { v, open } = useApp();
+  return (
+    <>
+      <a
+        className={compact ? "button link" : "button"}
+        href={"/v1/backup?id=" + v.id}
+        download
+      >
+        <Icon name="download" />
+        {compact ? "Download backup" : "Download character backup"}
+      </a>
       <Button
         icon="history"
-        className="link"
-        text="Restore backup"
+        className={compact ? "link" : ""}
+        text={compact ? "Restore from backup" : "Restore backup as a copy"}
         click={() => open("Restore backup")}
       />
     </>
+  );
+}
+export function CharacterActions() {
+  const { open } = useApp();
+  return (
+    <div
+      className="character-actions"
+      role="group"
+      aria-label="Character management"
+    >
+      <Button
+        icon="users"
+        text="Select character"
+        click={() => open("Select character")}
+      />
+      <Button
+        icon="plus"
+        className="primary"
+        text="Build character"
+        click={() => open("Build character")}
+      />
+      <Button
+        icon="upload"
+        text="Import JSON"
+        click={() => open("Import JSON")}
+      />
+      <div className="backup-actions">
+        <BackupActions compact />
+      </div>
+    </div>
   );
 }
 function AccountControls() {
@@ -190,19 +249,11 @@ export function Settings() {
         text="Content packs"
         click={() => open("Content packs")}
       />
-      <a className="button" href={"/v1/backup?id=" + v.id} download>
-        <Icon name="download" />
-        Download character backup
-      </a>
-      <Button
-        icon="history"
-        text="Restore backup as a copy"
-        click={() => open("Restore backup")}
-      />
+      <BackupActions />
       <small>
-        Backups include this character’s full history and original import. Keep
-        the file private. Undo with ⌘/Ctrl Z and redo with ⌘/Ctrl Shift Z
-        outside text fields.
+        Backups include this character’s portrait, full history and original
+        import. Keep the file private. Undo with ⌘/Ctrl Z and redo with ⌘/Ctrl
+        Shift Z outside text fields.
       </small>
       <small>
         Assistant · {dir.model || "Disabled"} · Your characters are saved to

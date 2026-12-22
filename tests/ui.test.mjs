@@ -437,7 +437,8 @@ test("Damage, import, recovery, spell activity and comparison", async (t) => {
   await click("Confirm & create");
   assert.equal(hp(), 27);
 
-  await click("Import character");
+  await click("Build");
+  await click("Import JSON");
   fill(
     "textarea",
     JSON.stringify({
@@ -455,6 +456,7 @@ test("Damage, import, recovery, spell activity and comparison", async (t) => {
   await click("Compare with Ulna’s baseline");
   await click("Compare changes");
   await click("Confirm");
+  await click("Overview");
   assert.equal(hp(), 27);
   assert.equal(
     d.querySelector("[role=meter]").getAttribute("aria-valuemax"),

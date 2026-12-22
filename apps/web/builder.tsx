@@ -1,4 +1,5 @@
 import { Select, SuggestInput } from "./dropdown.tsx";
+import { CharacterActions } from "./characters.tsx";
 import { CastingStats } from "./spells.tsx";
 import { variantList } from "../../packages/domain/variants.ts";
 import { nextTrial } from "../../packages/domain/mythic.ts";
@@ -371,18 +372,8 @@ export function BuildPage() {
     p.journal.every((x) => x.selection);
   return (
     <div className="sheetbuild">
-      <Card
-        title="Character build"
-        icon="layers"
-        action={
-          <Button
-            icon="plus"
-            className="link"
-            text="Build character"
-            click={() => open("Build character")}
-          />
-        }
-      >
+      <CharacterActions />
+      <Card title="Character build" icon="layers">
         <div className="row progression">
           <div className="grow">
             <b>

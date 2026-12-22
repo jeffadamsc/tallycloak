@@ -50,6 +50,51 @@
 .sheetbuild {
   grid-template-columns: minmax(0, 1fr);
 }
+.character-actions,
+.backup-actions {
+  display: flex;
+  gap: 10px;
+}
+.character-actions {
+  flex-wrap: wrap;
+}
+.backup-actions {
+  margin-left: auto;
+  gap: 20px;
+}
+.backup-actions .link {
+  min-height: 42px;
+}
+@media (max-width: 920px) {
+  .character-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .character-actions > button {
+    padding: 0 6px;
+    gap: 6px;
+  }
+  .backup-actions {
+    grid-column: 1/-1;
+    margin: 0;
+    justify-content: center;
+  }
+}
+@media (max-width: 560px) {
+  .character-actions,
+  .backup-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .character-actions > button:first-child {
+    grid-column: 1/-1;
+  }
+  .character-actions > button {
+    font-size: 13px;
+  }
+}
 .buildcolumns {
   grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
   align-items: start;

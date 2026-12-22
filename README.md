@@ -60,7 +60,7 @@ The **Continue with Google** link appears only when both values are present. Kee
 ## First session
 
 1. New password and Google accounts start with an empty roster. On **Your first character**, choose **Create character** to open the builder or **Import Pathbuilder 2e JSON** to upload a file or paste an export. You can also restore a Tallycloak backup.
-2. Review your choices and select **Confirm & create** to save. For imports, check unknown fields and starting values from your sheet. Cancelling leaves your roster unchanged. To add another character, use **Characters → New character** or **Characters → Import JSON**. Earlier saves, including any sample characters, remain available.
+2. Review your choices and select **Confirm & create** to save. For imports, check unknown fields and starting values from your sheet. Cancelling leaves your roster unchanged. To add another character, use **Build → Build character** or **Build → Import JSON**. Earlier saves, including any sample characters, remain available.
 3. Use **Overview** to play with current HP, defenses, attributes, conditions and resources. Choose **Build → Edit baseline** for permanent totals. Build also holds character creation, advancement and future plans.
 4. Click a resource name to edit its capacity or recovery policy. In **Spells → Add spell**, choose a rank to select its available pool. Check **Prepare one copy** for each daily preparation. Spontaneous casters can share a rank pool. Resolve eligibility and effects at the table.
 5. Click the clock for time and recovery. The clock never advances from real time. The app tracks individual timelines. Use **Short Rest** or **Long Rest** when the GM declares a break. Daily preparations are optional.
@@ -136,6 +136,8 @@ Use **Actions → Action type** to find single actions, activities, free actions
 
 ## Building and advancing
 
+Use **Build → Select character** to switch saves and stay on Build. **Build character** opens the guided builder for a new character. **Import JSON** opens the Pathbuilder 2e file and paste options. For a blank sheet, use **Characters → New character → Blank sheet**.
+
 Choose a class, ancestry and background from 29 classes, 22 ancestries and 64 backgrounds. Start at [level 0](docs/campaign.md#level-0-commoners-and-apprentices) to play a commoner or apprentice. On the Overview tab, use **Resources** for the active character’s [class actions](docs/single-character-audit.md#class-actions-and-equipment). Review the suggested boosts, skills and feats. Select a highlighted boost to move it within its column. Use **Starting level** to generate a plan, then open each level to override its suggestions. Select suggested gear or buy individual lots. At higher starting levels choose a budget and select permanent items by level. Wands and scrolls prompt for spells.
 
 Review the sheet and confirm creation. **Build → Edit build** revisits guided choices while keeping your current class, ancestry and level. Selecting **Edit** on a level opens it directly. Review any later levels flagged by the change. Build shows the six modifiers, pending boosts and baseline checks. Selecting a check opens a roll with current effects included.
@@ -172,7 +174,9 @@ For an existing character, select **Build → Set up leveling** and verify curre
 
 An updated export can create a separate save or update the active non-sample character’s confirmed baseline. **Compare with …** retains current equipment, pools, spells, effects and the original export. Reconcile resource capacities manually. See [adapter coverage](docs/import-format.md).
 
-**Settings → Download character backup** includes one save’s portrait, private import and complete event stream. Export local content separately in **Content packs**. **Restore backup** validates the file and creates a new copy. Keep backups private. If your save is very large, back up the database instead. The restore request limit is 64 MiB including JSON encoding.
+**Build → Download backup** saves the active character’s portrait, private import and complete history. Choose **Build → Restore from backup** to review a Tallycloak backup, then **Restore copy** to add it as a separate character. The original stays intact. Both options are also available in **Settings**.
+
+Keep backups private. Export local content separately in **Content packs**. If your save is very large, back up the database instead. The restore request limit is 64 MiB including JSON encoding.
 
 To back up the whole roster, stop the server and copy the entire `.data/` directory, including SQLite sidecar files. To recover, stop the server, move the current directory aside and copy the saved directory back. The default database is `.data/tallycloak.sqlite`. Set `TALLYCLOAK_DB` to use another local database.
 

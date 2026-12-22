@@ -29,7 +29,7 @@ Open [Tallycloak](https://tallycloak.jeffadamsc.com/) to play from another devic
 
 ## Player accounts
 
-Select **Create account**. Choose a username of 3–40 letters (A–Z), digits, dots, underscores or hyphens and a password of 12–256 characters. Usernames are case-insensitive. Store the password somewhere safe. There is no password recovery service. Password sign-in works offline on local installations. Each new player starts with a separate copy of Mira Ashfall.
+Select **Create account**. Choose a username of 3–40 letters (A–Z), digits, dots, underscores or hyphens and a password of 12–256 characters. Usernames are case-insensitive. Store the password somewhere safe. There is no password recovery service. Password sign-in works offline on local installations.
 
 Use **Settings → Sign out** before another player uses this browser. Signing out ends this browser session across tabs. Sessions expire after seven days. The app remembers the active character separately for each player. Sign in with the same method each time. Password and Google accounts have separate rosters.
 
@@ -59,8 +59,8 @@ The **Continue with Google** link appears only when both values are present. Kee
 
 ## First session
 
-1. Select **Characters → New character → Build character** to start at levels 1–20. Choose **Blank sheet** to enter existing totals or **Characters → Import JSON** for a Pathbuilder file or pasted export. Mira Ashfall is a level 5 sample with an editable history. Earlier example saves remain available.
-2. Review any unknown fields and enter confirmed totals from your sheet. Choose starting values or explicitly select full HP and resources. Each new import gets a separate save.
+1. New password and Google accounts start with an empty roster. On **Your first character**, choose **Create character** to open the builder or **Import Pathbuilder 2e JSON** to upload a file or paste an export. You can also restore a Tallycloak backup.
+2. Review your choices and select **Confirm & create** to save. For imports, check unknown fields and starting values from your sheet. Cancelling leaves your roster unchanged. To add another character, use **Characters → New character** or **Characters → Import JSON**. Earlier saves, including any sample characters, remain available.
 3. Use **Overview** to play with current HP, defenses, attributes, conditions and resources. Choose **Build → Edit baseline** for permanent totals. Build also holds character creation, advancement and future plans.
 4. Click a resource name to edit its capacity or recovery policy. In **Spells → Add spell**, choose a rank to select its available pool. Check **Prepare one copy** for each daily preparation. Spontaneous casters can share a rank pool. Resolve eligibility and effects at the table.
 5. Click the clock for time and recovery. The clock never advances from real time. The app tracks individual timelines. Use **Short Rest** or **Long Rest** when the GM declares a break. Daily preparations are optional.

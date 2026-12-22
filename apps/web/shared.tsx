@@ -12,7 +12,7 @@ export type DialogState = {
 };
 export type Directory = { roster: Roster; model: string | null };
 type AppContext = {
-  v: View;
+  v: View | undefined;
   dir: Directory;
   open: (name: Panel, label?: string, stat?: Selector, origin?: string) => void;
   go: (page: Page) => void;
@@ -25,7 +25,12 @@ type AppContext = {
   busy: boolean;
 };
 export const Context = createContext<AppContext>(null!);
-export const useApp = () => useContext(Context);
+export const useRoster = () => useContext(Context);
+export function useApp() {
+  const context = useRoster();
+  if (!context.v) throw new Error("Select a character first.");
+  return { ...context, v: context.v };
+}
 let activePlayer: string | undefined;
 export function setPlayer(id: string | undefined) {
   activePlayer = id;
@@ -159,7 +164,7 @@ export function Footer({
   title: string;
   disabled?: boolean;
 }) {
-  const { busy, close } = useApp();
+  const { busy, close } = useRoster();
   return (
     <footer>
       <button type="button" onClick={close}>

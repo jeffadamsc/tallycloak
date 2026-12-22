@@ -25,6 +25,7 @@ import {
   api,
   pages,
   useApp,
+  useRoster,
   type DialogState,
   type Directory,
   type Page,
@@ -32,7 +33,13 @@ import {
 } from "./shared.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { Dashboard, Collection } from "./dashboard.tsx";
-import { Importer, Edit, Roster, Settings } from "./characters.tsx";
+import {
+  Importer,
+  Edit,
+  Roster,
+  Settings,
+  FirstCharacter,
+} from "./characters.tsx";
 import { ActionForm, Assistant } from "./actions.tsx";
 import { Inventory, TradePanel } from "./inventory.tsx";
 import { BuildPage, BuilderPanel } from "./builder.tsx";
@@ -52,7 +59,7 @@ function Modal({
   children: ReactNode;
   error: string;
 }) {
-  const { close, busy } = useApp(),
+  const { close, busy } = useRoster(),
     ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
@@ -104,9 +111,10 @@ function Modal({
   );
 }
 function Content({ panel }: { panel: DialogState }) {
-  const { v, go } = useApp();
+  const { v, go } = useRoster();
   switch (panel.name) {
     case "Statistic": {
+      if (!v) return null;
       const key = panel.stat!;
       const result = stats(v.state, key);
       return (
@@ -248,10 +256,9 @@ const navIcons: Record<Page, IconName> = {
 };
 function App() {
   const { user } = useAccount();
-  const activeKey = "wayfinder-active:" + user.id,
-    starterKey = "wayfinder-starter-v2:" + user.id;
+  const activeKey = "wayfinder-active:" + user.id;
   const [v, setView] = useState<View>(),
-    [dir, setDir] = useState<Directory>({ roster: [], model: null });
+    [dir, setDir] = useState<Directory>();
   const [page, setPage] = useState<Page>("Overview"),
     [panel, setPanel] = useState<DialogState>(),
     [plan, setPlan] = useState<Preview>();
@@ -330,15 +337,8 @@ function App() {
       const last = directory.roster.find(
         (r) => r.id === localStorage.getItem(activeKey),
       );
-      const fresh = directory.roster.find((r) => r.sample && r.editable);
-      const upgraded =
-        last?.sample &&
-        !last.editable &&
-        !localStorage.getItem(starterKey) &&
-        fresh;
-      const id = (upgraded || last || directory.roster[0]).id;
-      if (fresh) localStorage.setItem(starterKey, "1");
-      save(await api<View>("view?id=" + id));
+      const selected = last ?? directory.roster[0];
+      if (selected) save(await api<View>("view?id=" + selected.id));
     });
   }, []);
   useEffect(() => {
@@ -381,16 +381,15 @@ function App() {
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   });
-  if (!v)
+  if (!dir || (!v && dir.roster.length > 0))
     return (
       <main>
         <p>{error || "Loading your characters…"}</p>
         {error && <button onClick={() => location.reload()}>Retry</button>}
       </main>
     );
-  const s = v.state,
-    b = s.build;
-  const run = (op: Op | Op[]) =>
+  const run = (op: Op | Op[]) => {
+    if (!v) return;
     task(async () =>
       setPlan(
         await api<Preview>("preview", {
@@ -400,6 +399,7 @@ function App() {
         }),
       ),
     );
+  };
   const ctx = {
     v,
     dir,
@@ -418,6 +418,36 @@ function App() {
     setPlan(undefined);
     fail("");
   };
+  const modal = (panel || plan) && (
+    <Modal
+      title={
+        plan
+          ? "Confirm changes"
+          : panel?.name === "Roll check" && panel.label?.startsWith("strike/")
+            ? panel.label.endsWith("/reload")
+              ? "Reload weapon"
+              : "Weapon attack"
+            : panel!.name
+      }
+      error={error}
+    >
+      {panel && (
+        <div hidden={!!plan} data-panel={panel.name} key={panel.name}>
+          <Content panel={panel} />
+        </div>
+      )}
+      {plan && <Review plan={plan} back={panel ? back : undefined} />}
+    </Modal>
+  );
+  if (!v)
+    return (
+      <Context.Provider value={ctx}>
+        <FirstCharacter error={panel ? "" : error} />
+        {modal}
+      </Context.Provider>
+    );
+  const s = v.state,
+    b = s.build;
   return (
     <Context.Provider value={ctx}>
       <PrintLayer s={s} />
@@ -558,28 +588,7 @@ function App() {
           </button>
         </div>
       </main>
-      {(panel || plan) && (
-        <Modal
-          title={
-            plan
-              ? "Confirm changes"
-              : panel?.name === "Roll check" &&
-                  panel.label?.startsWith("strike/")
-                ? panel.label.endsWith("/reload")
-                  ? "Reload weapon"
-                  : "Weapon attack"
-                : panel!.name
-          }
-          error={error}
-        >
-          {panel && (
-            <div hidden={!!plan} data-panel={panel.name} key={panel.name}>
-              <Content panel={panel} />
-            </div>
-          )}
-          {plan && <Review plan={plan} back={panel ? back : undefined} />}
-        </Modal>
-      )}
+      {modal}
       <div role="status" className={toast ? "toast" : ""}>
         {toast}
       </div>

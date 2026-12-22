@@ -6,9 +6,9 @@ import { randomUUID } from "node:crypto";
 import type { View, Preview } from "../packages/storage/store.ts";
 process.env.TALLYCLOAK_DB = ":memory:";
 process.env.PORT = "4183";
-const { server, ensureStarter } = await import("../apps/api/server.ts");
+const { server } = await import("../apps/api/server.ts");
 const host = "127.0.0.1:4183";
-const { client } = await import("./http-fixture.ts");
+const { client, restoreCharacter } = await import("./http-fixture.ts");
 const player = client(server, host);
 const registered = await player.send("register", {
   username: "TestUser",
@@ -175,10 +175,8 @@ test("The server rejects unknown routes and incorrect read or write methods", as
   assert.equal((await request("unknown-route", {})).status, 400);
 });
 test("The HTTP preview, approval, history and undo keep a persistent roll and session note atomic", async () => {
-  const {
-    body: { roster },
-  } = await request<{ roster: { id: string }[] }>("roster");
-  const { body: view } = await request<View>("view?id=" + roster[0].id);
+  const id = await restoreCharacter(player);
+  const { body: view } = await request<View>("view?id=" + id);
   const state = view.state;
   const { body: plan } = await request<Preview>("preview", {
     actor: view.id,
@@ -286,20 +284,28 @@ test("Static routes serve only the app assets, cache images and deny unlisted pa
   for (const path of ["/main.js.map", "/index.html", "/other"])
     assert.equal((await get(path)).status, 404);
 });
-test("Opening an old roster backfills one editable sample without replacing earlier saves", async (t) => {
-  const { Store } = await import("../packages/storage/store.ts");
+test("Opening an old roster preserves earlier saves without adding another sample", async () => {
+  const { characterBackup } = await import("./roster-fixture.ts");
   const { sample } = await import("../packages/test-fixtures/sample.ts");
-  const store = new Store(":memory:");
-  t.after(() => store.close());
-  const old = store.create({ ...sample, sample: true }, "");
+  const old = client(server, host);
+  await old.send("register", {
+    username: "legacy",
+    password: "test legacy roster",
+  });
+  const id = await restoreCharacter(
+    old,
+    characterBackup({ ...sample, sample: true }),
+  );
   for (let i = 0; i < 2; i++) {
-    ensureStarter(store);
-    assert.equal(store.roster().length, 2);
-    assert.equal(
-      store.roster().filter((s) => s.editable && s.sample).length,
-      1,
+    const { roster } = (await old.send("roster")).body;
+    assert.deepEqual(
+      roster.map((r: { id: string }) => r.id),
+      [id],
     );
-    assert.deepEqual(store.view(old.id).state, old.state);
+    assert.equal(
+      (await old.send("view?id=" + id)).body.state.build.name,
+      sample.build.name,
+    );
   }
 });
 
@@ -455,10 +461,7 @@ for (const legacy of [false, true])
   );
 
 test("A Disarm preview preserves the item through confirmation, backup and Undo", async () => {
-  const {
-    body: { roster },
-  } = await request<{ roster: { id: string; sample: number }[] }>("roster");
-  const actor = roster.find((row) => row.sample)!.id;
+  const actor = await restoreCharacter(player);
   const { body: before } = await request<View>("view?id=" + actor);
   const preview = (action: string) =>
     request<Preview>("preview", {

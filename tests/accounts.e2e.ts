@@ -1,12 +1,13 @@
 import { test, expect, reload } from "./browser.ts";
-import { controls, openSampleCopy } from "./character.ts";
+import { controls } from "./character.ts";
+import { characterBackup } from "./roster-fixture.ts";
 
 test("Registration, returning players and sign-out keep rosters private in the same browser", async ({
   page,
 }) => {
   await page.context().clearCookies();
   await page.goto("/");
-  const { button, click, capture } = controls(page);
+  const { button, click, capture, dialog } = controls(page);
   await expect(button("Sign in")).toBeVisible();
   await expect(page.getByText("Mira Ashfall")).toHaveCount(0);
   await expect(page.getByText("Continue with Google")).toHaveCount(0);
@@ -17,24 +18,33 @@ test("Registration, returning players and sign-out keep rosters private in the s
     await page.getByLabel("Username").fill(username);
     await page.locator('input[type="password"]').fill(secret);
   };
-  const active = async () => {
-    await expect(button("Manage characters")).toBeVisible();
-    return (await (await page.request.get("/v1/roster")).json()).roster[0].id;
+  const roster = async () =>
+    (await (await page.request.get("/v1/roster")).json()).roster;
+  const empty = async () => {
+    await expect(button("Create character")).toBeVisible();
+    await expect(button("Import Pathbuilder 2e JSON")).toBeVisible();
+    await expect(page.getByRole("meter")).toHaveCount(0);
+    expect(await roster()).toEqual([]);
   };
   await click("Create account");
   await fill(name);
   await click("Create account");
-  const id = await active();
-  await openSampleCopy(page);
-  await expect(button("Play test")).toBeVisible();
-  await click("Manage characters");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /Mira Ashfall/ })
-    .click();
-  await expect(button("Mira Ashfall")).toBeVisible();
+  await empty();
+  await capture("first-character");
+  await click("Create character");
+  await dialog.getByLabel("Character name").fill("River Knight");
+  await click("Close");
   await reload(page);
-  await expect(button("Mira Ashfall")).toBeVisible();
+  await empty();
+  await click("Create character");
+  await dialog.getByLabel("Character name").fill("River Knight");
+  await click("Review build");
+  expect(await roster()).toEqual([]);
+  await click("Confirm & create");
+  await expect(button("River Knight")).toBeVisible();
+  expect(await roster()).toMatchObject([{ name: "River Knight" }]);
+  await reload(page);
+  await expect(button("River Knight")).toBeVisible();
   const secondTab = await page.context().newPage();
   await secondTab.goto("/");
   await expect(
@@ -48,11 +58,35 @@ test("Registration, returning players and sign-out keep rosters private in the s
     secondTab.getByRole("button", { name: "Sign in", exact: true }),
   ).toBeVisible();
   await secondTab.close();
-  await expect(page.getByText("Mira Ashfall")).toHaveCount(0);
+  await expect(page.getByText("River Knight")).toHaveCount(0);
   await click("Create account");
   await fill(name + "2");
   await click("Create account");
-  expect(await active()).not.toBe(id);
+  await empty();
+  await click("Sign out");
+  await fill(name + "2");
+  await click("Sign in");
+  await empty();
+  await click("Import Pathbuilder 2e JSON");
+  await dialog.getByLabel("Or paste JSON").fill(
+    JSON.stringify({
+      build: {
+        name: "Sea Mage",
+        class: "Wizard",
+        level: 3,
+        ancestry: "Dwarf",
+        maxHP: 30,
+      },
+    }),
+  );
+  await click("Review import");
+  await expect(dialog.getByLabel("Current HP")).toBeVisible();
+  await expect(dialog.locator(".sheetdiff")).toHaveCount(0);
+  expect(await roster()).toEqual([]);
+  await dialog.getByLabel("Current HP").fill("19");
+  await click("Confirm & create");
+  await expect(button("Sea Mage")).toBeVisible();
+  expect(await roster()).toMatchObject([{ name: "Sea Mage" }]);
   await click("Settings");
   await click("Sign out");
   await fill(name, "wrong password");
@@ -60,14 +94,39 @@ test("Registration, returning players and sign-out keep rosters private in the s
   await expect(page.getByRole("alert")).toContainText("Incorrect");
   await fill(name);
   await click("Sign in");
-  await expect(button("Mira Ashfall")).toBeVisible();
+  await expect(button("River Knight")).toBeVisible();
   await click("Manage characters");
-  await expect(page.getByRole("dialog")).toContainText("Play test");
+  await expect(dialog).toContainText("River Knight");
+  await expect(dialog).not.toContainText("Sea Mage");
   await click("Close");
   await click("Settings");
   await click("Content packs");
   await expect(button("Load example")).toHaveCount(0);
   await expect(page.getByRole("dialog")).toContainText("pack manager");
+});
+
+test("A player can restore a backup as their only character", async ({
+  page,
+  baseURL,
+}) => {
+  await page.context().clearCookies();
+  const response = await page.request.post("/v1/register", {
+    headers: { Origin: baseURL! },
+    data: {
+      username: "Restore-" + test.info().project.name,
+      password: "test account password",
+    },
+  });
+  expect(response.ok()).toBe(true);
+  await page.goto("/");
+  const { click, button, dialog } = controls(page);
+  await click("Restore a Tallycloak backup");
+  await dialog.getByLabel("Or paste JSON").fill(characterBackup());
+  await click("Review backup");
+  await click("Restore copy");
+  await expect(button("Mira Ashfall")).toBeVisible();
+  await click("Manage characters");
+  await expect(dialog.locator(".choice")).toHaveCount(1);
 });
 
 test("The configured Google option leads to the local OAuth endpoint and failed sign-in offers retry", async ({
@@ -136,19 +195,19 @@ test("A successful Google return updates the other tabs in this browser", async 
   await register(earlier);
   await page.goto("/");
   const { click, button } = controls(page);
-  await click("Settings");
-  await expect(page.getByRole("dialog")).toContainText(earlier);
+  await expect(page.getByText(earlier)).toBeVisible();
+  await click("Create character");
+  await expect(page.getByRole("dialog")).toBeVisible();
   const newer = "Newer-" + test.info().project.name;
   const callback = await page.context().newPage();
   // Simulate the provider's successful session cookie replacement and redirect.
   await register(newer);
   await callback.goto("/?auth=google");
   await expect(
-    callback.getByRole("button", { name: "Manage characters" }),
+    callback.getByRole("button", { name: "Create character" }),
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(button("Settings")).toBeVisible();
-  await click("Settings");
-  await expect(page.getByRole("dialog")).toContainText(newer);
+  await expect(button("Create character")).toBeVisible();
+  await expect(page.getByText(newer)).toBeVisible();
   await callback.close();
 });

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { client } from "./http-fixture.ts";
+import { client, restoreCharacter } from "./http-fixture.ts";
 import { Store } from "../packages/storage/store.ts";
 import { sample } from "../packages/test-fixtures/sample.ts";
 
@@ -83,8 +83,10 @@ test("Password sessions are private, revocable and case insensitive for username
   const other = await b.send("register", { ...credentials, username: "Ocean" });
   assert.equal(other.body.user.managePacks, false);
   assert.equal((await b.send("toggle-pack", {})).status, 403);
-  const id = (await a.send("roster")).body.roster[0].id;
-  const sibling = (await b.send("roster")).body.roster[0].id;
+  assert.deepEqual((await a.send("roster")).body.roster, []);
+  assert.deepEqual((await b.send("roster")).body.roster, []);
+  const id = await restoreCharacter(a);
+  const sibling = await restoreCharacter(b);
   assert.notEqual(id, sibling);
   assert.equal(
     (

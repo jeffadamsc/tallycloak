@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { client } from "./http-fixture.ts";
+import { client, restoreCharacter } from "./http-fixture.ts";
 
 process.env.TALLYCLOAK_DB = ":memory:";
 process.env.PORT = "4185";
@@ -121,7 +121,8 @@ test("Google sign-in verifies the callback and token and keeps the same roster a
   assert.equal((await a.send(callback)).headers.location, "/?auth=google");
   const first = await session();
   assert.equal(first.user.name, email);
-  const id = (await a.send("roster")).body.roster[0].id;
+  assert.deepEqual((await a.send("roster")).body.roster, []);
+  const id = await restoreCharacter(a);
   await a.send("logout", {});
   a.cookie = oldCookie;
   assert.equal((await a.send(callback)).headers.location, "/?auth=failed");
@@ -135,4 +136,5 @@ test("Google sign-in verifies the callback and token and keeps the same roster a
   settings = { sub: "second-subject" };
   assert.equal((await a.send(await start())).headers.location, "/?auth=google");
   assert.notEqual((await session()).user.id, first.user.id);
+  assert.deepEqual((await a.send("roster")).body.roster, []);
 });

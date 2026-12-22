@@ -4,6 +4,8 @@ Tallycloak is a local and self-hosted Pathfinder 2e player character builder and
 
 Each signed-in player owns a private roster. Derive the player from the server session and use the owner-scoped `Store` for all character operations, including previews and retries. The empty owner is reserved for unclaimed legacy saves. Content packs are shared and only the pack manager may change them.
 
+New accounts start empty. Keep sign-in and roster reads free of automatic character creation. Tests that need a populated sheet can restore a backup from `tests/roster-fixture.ts`.
+
 Use the web `api` helper for authenticated changes. It sends `X-Tallycloak-Player` so the server can reject stale tabs after an account switch. Keep test servers on temporary or in-memory databases and use simulated Google responses in tests.
 
 Keep the server bound to loopback. Hosted mode requires an explicit HTTPS `TALLYCLOAK_PUBLIC_ORIGIN` and a trusted local proxy. See `deploy/README.md` for the Cloudflare Tunnel on `lurch` and the read-only release check. Keep the hosted volume, local saves, OAuth secrets and tunnel credentials separate from release files.

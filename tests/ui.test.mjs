@@ -5,6 +5,7 @@ const { JSDOM } = createRequire(import.meta.url)("jsdom");
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
+import { characterBackup } from "./roster-fixture.ts";
 process.env.TALLYCLOAK_DB = ":memory:";
 process.env.TALLYCLOAK_MODEL = "";
 async function mount() {
@@ -13,6 +14,11 @@ async function mount() {
   source.searchParams.set("test", crypto.randomUUID());
   const { api } = await import(source.href);
   const user = { id: "tester", name: "Tester", managePacks: true };
+  const params = new URLSearchParams();
+  const { key } = await api(user, "validate", params, {
+    raw: characterBackup(),
+  });
+  await api(user, "restore", params, { key, confirm: true });
   const dom = new JSDOM(readFileSync("dist/index.html", "utf8"), {
     runScripts: "outside-only",
     url: "http://127.0.0.1:4173/",

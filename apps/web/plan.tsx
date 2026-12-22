@@ -93,7 +93,7 @@ import type {
 } from "../../packages/domain/progression.ts";
 import { plus, type State } from "../../packages/domain/model.ts";
 import type { View } from "../../packages/storage/store.ts";
-import { useApp, api } from "./shared.tsx";
+import { useApp, useRoster, api } from "./shared.tsx";
 import { Icon } from "./icons.tsx";
 
 import {
@@ -2397,15 +2397,18 @@ function Treasure({
   );
 }
 export function Planner({ edit, start }: { edit: boolean; start: number }) {
-  const { v, task, save, close, busy, run } = useApp(),
-    p = edit ? v.state.progress : undefined;
+  const { v, task, save, close, busy, run } = useRoster(),
+    existing = edit ? v?.state : undefined,
+    p = existing?.progress;
   const [origin, change] = useState<Creation>(() =>
-    p?.origin ? { ...p.origin, name: v.state.build.name } : recommend(),
+    p?.origin && existing
+      ? { ...p.origin, name: existing.build.name }
+      : recommend(),
   );
   const [retrain, train] = useState(false),
     [days, duration] = useState("7"),
     [cost, fee] = useState("0");
-  const [target, select] = useState(edit ? v.state.build.level : 1),
+  const [target, select] = useState(existing?.build.level ?? 1),
     [focus, show] = useState(start);
   const [starting, equip] = useState<Starting>({
     funds: "standard",

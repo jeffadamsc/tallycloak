@@ -56,6 +56,20 @@
   border-bottom: 1px solid var(--stroke);
   padding-bottom: 12px;
 }
+.first-actions {
+  display: grid;
+  gap: 12px;
+  margin: 26px 0 20px;
+}
+.first-actions button:not(.link) {
+  min-height: 48px;
+  font-size: 15px;
+}
+.first-character .account-row {
+  border: 0;
+  border-top: 1px solid var(--stroke);
+  padding: 18px 0 0;
+}
 @media (max-width: 600px) {
   .account-page {
     padding: 22vh 16px 32px;

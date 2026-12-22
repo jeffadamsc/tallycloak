@@ -61,11 +61,17 @@ test("Hosted registration never grants a stranger pack management and uses secur
   assert.equal(response.status, 200);
   assert.equal(response.body.user.managePacks, false);
   assert.match(response.headers["set-cookie"], /; Secure/);
-  assert.equal((await a.send("roster", undefined, tls)).body.roster.length, 1);
+  assert.deepEqual((await a.send("roster", undefined, tls)).body.roster, []);
   assert.equal((await a.send("toggle-pack", {}, tls)).status, 403);
   const logout = await a.send("logout", {}, tls);
   assert.match(logout.headers["set-cookie"], /; Secure/);
   assert.equal((await a.send("roster", undefined, tls)).status, 401);
+  await a.send(
+    "login",
+    { username: "visitor", password: "test account password" },
+    tls,
+  );
+  assert.deepEqual((await a.send("roster", undefined, tls)).body.roster, []);
 });
 test("Google's callback and temporary cookie use hosted HTTPS", async () => {
   const a = client(server, host);

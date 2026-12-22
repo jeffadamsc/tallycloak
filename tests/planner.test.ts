@@ -9,24 +9,12 @@ import {
 } from "../packages/content/creation.ts";
 import type { Creation } from "../packages/domain/progression.ts";
 import { Store } from "../packages/storage/store.ts";
+import { rangerSample } from "../packages/test-fixtures/ranger.ts";
 import { randomUUID } from "node:crypto";
 process.env.TALLYCLOAK_DB = ":memory:";
 
-test("the default example has a complete, editable level 1–5 build and usable inventory", async () => {
-  const { api: dispatch } = await import("../apps/api/server.ts");
-  const api = dispatch.bind(null, {
-    id: "tester",
-    name: "Tester",
-    managePacks: true,
-  });
-  const params = new URLSearchParams();
-  const roster = (await api("roster", params, {})) as {
-    roster: { id: string }[];
-  };
-  params.set("id", roster.roster[0].id);
-  const { state } = (await api("view", params, {})) as ReturnType<
-    Store["view"]
-  >;
+test("the ranger fixture has a complete, editable level 1–5 build and usable inventory", () => {
+  const state = rangerSample();
   assert.equal(state.progress?.journal.length, 4);
   assert.equal(state.progress?.origin?.role, "Ranger");
   assert.equal(state.progress?.attributes.Dex, 4);

@@ -1,5 +1,19 @@
 import type { Server } from "node:http";
 import { Readable } from "node:stream";
+import { characterBackup } from "./roster-fixture.ts";
+
+export async function restoreCharacter(
+  player: ReturnType<typeof client>,
+  raw = characterBackup(),
+) {
+  const { body } = await player.send("validate", { raw });
+  const restored = await player.send("restore", {
+    key: body.key,
+    confirm: true,
+  });
+  if (restored.status !== 200) throw Error(restored.body.error);
+  return restored.body.id as string;
+}
 
 export function client(server: Server, host: string) {
   const origin = "http://" + host;

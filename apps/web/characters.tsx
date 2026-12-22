@@ -20,6 +20,7 @@ import {
   Footer,
   api,
   useApp,
+  useRoster,
   num,
   str,
   type Panel,
@@ -82,8 +83,8 @@ export function Roster() {
     </>
   );
 }
-export function Settings() {
-  const { open, v, dir, task, busy } = useApp();
+function AccountControls() {
+  const { task, busy } = useRoster();
   const { user, logout, claimable, showClaim } = useAccount();
   return (
     <>
@@ -101,6 +102,57 @@ export function Settings() {
           Claim existing roster
         </button>
       )}
+    </>
+  );
+}
+export function FirstCharacter({ error }: { error: string }) {
+  const { open } = useRoster();
+  return (
+    <main className="account-page">
+      <section className="account-panel first-character">
+        <div className="account-brand">
+          <Icon name="logo" size={36} />
+          Tallycloak
+        </div>
+        <h1>Your first character</h1>
+        <p>
+          Build a character from scratch or import a JSON export from
+          Pathbuilder 2e.
+        </p>
+        <div className="first-actions">
+          <Button
+            text="Create character"
+            icon="plus"
+            className="primary"
+            click={() => open("Build character")}
+          />
+          <Button
+            text="Import Pathbuilder 2e JSON"
+            icon="upload"
+            click={() => open("Import JSON")}
+          />
+          <Button
+            text="Restore a Tallycloak backup"
+            icon="history"
+            className="link"
+            click={() => open("Restore backup")}
+          />
+        </div>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <AccountControls />
+      </section>
+    </main>
+  );
+}
+export function Settings() {
+  const { open, v, dir } = useApp();
+  return (
+    <>
+      <AccountControls />
       <p>
         {v.state.build.name} · {v.state.build.edition} · solo-1 · notes-1
       </p>
@@ -293,7 +345,7 @@ function Comparison({ report, active }: { report: Report; active: State }) {
 }
 type Backup = { key: string; state: State; count: number };
 export function Importer({ name }: { name: Panel }) {
-  const { v, run, save, task, busy, close, open } = useApp();
+  const { v, run, save, task, busy, close, open } = useRoster();
   const [raw, setRaw] = useState(""),
     [report, setReport] = useState<Report>(),
     [backup, setBackup] = useState<Backup>(),
@@ -391,7 +443,7 @@ export function Importer({ name }: { name: Panel }) {
       </>
     );
   const s = report.state;
-  if (update) {
+  if (update && v) {
     const current = v.state.build;
     const next = {
       ...s.build,
@@ -497,8 +549,8 @@ export function Importer({ name }: { name: Panel }) {
           <b>Import review · {report.adapter}</b>
           <Modifiers data={s.candidate} missing={s.missingAttributes} />
           <AttributeSources s={s} />
-          <Comparison report={report} active={v.state} />
-          {!v.state.sample && (
+          {v && <Comparison report={report} active={v.state} />}
+          {v && !v.state.sample && (
             <button
               type="button"
               className="link"

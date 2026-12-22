@@ -1,6 +1,7 @@
 import { test as base, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
+import { characterBackup } from "./roster-fixture.ts";
 export { expect, type Locator, type Page } from "@playwright/test";
 
 // V8 can discard counters for the previous document during a reload, even
@@ -26,12 +27,25 @@ export const test = base.extend({
         headers: { Origin: baseURL! },
         data: { username: "Browser", password: "isolated test account" },
       };
-      const response = await page.request.post("/v1/register", options);
-      if (
-        !response.ok() &&
-        !(await page.request.post("/v1/login", options)).ok()
-      )
-        throw Error("Could not sign in to the test server");
+      let response = await page.request.post("/v1/register", options);
+      if (!response.ok())
+        response = await page.request.post("/v1/login", options);
+      if (!response.ok()) throw Error("Could not sign in to the test server");
+      const { user } = await response.json();
+      const { roster } = await (await page.request.get("/v1/roster")).json();
+      if (!roster.length) {
+        const headers = { ...options.headers, "X-Tallycloak-Player": user.id };
+        const review = await page.request.post("/v1/validate", {
+          headers,
+          data: { raw: characterBackup() },
+        });
+        const restored = await page.request.post("/v1/restore", {
+          headers,
+          data: { key: (await review.json()).key, confirm: true },
+        });
+        if (!restored.ok())
+          throw Error("Could not restore the browser test character");
+      }
       cookies = await page.context().cookies();
     } else await page.context().addCookies(cookies);
     const pages = new Set<string>(),

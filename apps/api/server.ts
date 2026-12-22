@@ -19,7 +19,6 @@ import {
   blank,
 } from "../../packages/importers/pathbuilder.ts";
 import { batch } from "../../packages/domain/model.ts";
-import { rangerSample } from "../../packages/test-fixtures/ranger.ts";
 import { PlayerCatalog } from "../../packages/storage/reference.ts";
 import { ask, assistantModel, ollama } from "../../packages/ai/assistant.ts";
 import {
@@ -64,17 +63,6 @@ function session(user: Player | null, expires: number | null): Session {
     claimable: !!user && !!accounts.claimCode,
   };
 }
-export function ensureStarter(store: Store) {
-  const saves = store.roster();
-  if (
-    !saves.length ||
-    (!saves.some((x) => x.sample && x.editable) &&
-      saves.some((x) => x.sample && !store.view(x.id).state.progress))
-  ) {
-    // A stable receipt keeps the starter idempotent across restarts and leaves prior saves intact.
-    store.create(rangerSample(), "", "starter-ranger-2");
-  }
-}
 const id = z.string().uuid(),
   revision = z.number().int().positive();
 const active = z.object({ actor: id, revision });
@@ -103,7 +91,6 @@ export async function api(
         );
       return packRequest(path, b);
     case "roster":
-      ensureStarter(store);
       return {
         roster: store.roster(),
         model: assistantModel(),
@@ -288,7 +275,6 @@ export const server = createServer(async (req, res) => {
           cookieValue(req.headers.cookie, google.cookieName),
           url.searchParams,
         );
-        if (!accounts.claimCode) ensureStarter(root.forOwner(next.id));
         res.setHeader("Set-Cookie", [
           google.clear,
           accounts.sessionCookie(
@@ -353,7 +339,6 @@ export const server = createServer(async (req, res) => {
     const body = get ? {} : JSON.parse(Buffer.concat(parts).toString());
     if (auth || endpoint === "logout") {
       const next = auth ? await accounts.password(endpoint, body) : undefined;
-      if (next && !accounts.claimCode) ensureStarter(root.forOwner(next.id));
       const { cookie, expires } = accounts.sessionCookie(token, next);
       res.setHeader("Set-Cookie", cookie);
       res.end(JSON.stringify(session(next ?? null, expires)));

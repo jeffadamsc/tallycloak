@@ -1,6 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { PNG } from "pngjs";
+import { portraitSize } from "./portrait.ts";
 import { frame, type State, type Op, type Result } from "../domain/model.ts";
 import { act } from "../domain/engine.ts";
 import { readBuild } from "../importers/pathbuilder.ts";
@@ -27,9 +29,19 @@ type Plan = {
   expires: number;
   origin: "ui" | "ai";
 } & Result;
+// The fixed-size pixel buffer divides evenly into base64 triples (no padding).
+const portraitPixels = z
+  .string()
+  .refine(
+    (value) =>
+      value.length === ((portraitSize * portraitSize * 4) / 3) * 4 &&
+      !/[^A-Za-z0-9+/]/.test(value),
+    "Invalid portrait pixels.",
+  );
 const archive = z.object({
   format: z.literal("wayfinder-1"),
   raw: z.string(),
+  portraitRGBA: portraitPixels.optional(),
   events: z.array(record).min(1),
 });
 function timeline(events: EntryInfo[]) {
@@ -144,6 +156,11 @@ export class Store {
       `),
       );
     } else if (v !== 2) throw new Error("Unsupported database version");
+    this.db.exec(`CREATE TABLE IF NOT EXISTS portraits(
+      actor TEXT PRIMARY KEY REFERENCES actors(id) ON DELETE CASCADE,
+      version TEXT UNIQUE NOT NULL,
+      image BLOB NOT NULL
+    )`);
   }
   forOwner(id: string) {
     return new Store(this, id);
@@ -179,10 +196,11 @@ export class Store {
   roster() {
     return this.db
       .prepare(
-        "SELECT id, json_extract(snapshot,'$.build.name') as name, json_extract(snapshot,'$.build.level') as level, json_extract(snapshot,'$.build.role') as role, json_extract(snapshot,'$.progress.origin.dual.role') as secondClass, json_extract(snapshot,'$.sample') as sample, json_type(snapshot,'$.progress.origin') IS NOT NULL as editable FROM actors WHERE owner=? ORDER BY rowid DESC",
+        "SELECT id, (SELECT version FROM portraits WHERE actor=actors.id) AS portrait, json_extract(snapshot,'$.build.name') as name, json_extract(snapshot,'$.build.level') as level, json_extract(snapshot,'$.build.role') as role, json_extract(snapshot,'$.progress.origin.dual.role') as secondClass, json_extract(snapshot,'$.sample') as sample, json_type(snapshot,'$.progress.origin') IS NOT NULL as editable FROM actors WHERE owner=? ORDER BY rowid DESC",
       )
       .all(this.owner) as {
       id: string;
+      portrait: string | null;
       name: string;
       level: number;
       role: string;
@@ -201,13 +219,17 @@ export class Store {
   }
   view(id: string) {
     const row = this.db
-      .prepare("SELECT snapshot,revision FROM actors WHERE id=? AND owner=?")
+      .prepare(
+        `SELECT snapshot,revision,version AS portrait FROM actors
+        LEFT JOIN portraits ON portraits.actor=actors.id WHERE actors.id=? AND owner=?`,
+      )
       .get(id, this.owner);
     if (!row) throw new Error("Unknown character");
     const events = this.history(id),
       { done, undone } = timeline(events);
     return {
       id,
+      portrait: row.portrait as string | null,
       revision: Number(row.revision),
       state: JSON.parse(String(row.snapshot)) as State,
       events,
@@ -249,7 +271,44 @@ export class Store {
     });
     return this.insert([first], raw, receipt);
   }
-  insert(entries: Entry[], raw: string, receipt: string) {
+  private savePortrait(actor: string, pixels: string) {
+    // Encode only fixed-length pixels. Never parse an uploaded file as a server-side image.
+    const image = new PNG({ width: portraitSize, height: portraitSize });
+    image.data = Buffer.from(pixels, "base64");
+    this.db
+      .prepare(
+        `INSERT INTO portraits(actor,version,image) VALUES(?,?,?)
+      ON CONFLICT(actor) DO UPDATE SET version=excluded.version,image=excluded.image`,
+      )
+      .run(actor, randomUUID(), PNG.sync.write(image, { deflateLevel: 4 }));
+  }
+  setPortrait(actor: string, previous: string | null, pixels: unknown) {
+    return this.write(() => {
+      const current = this.view(actor);
+      if (current.portrait !== previous)
+        throw new Error("Portrait changed. Reload before editing it again.");
+      if (pixels === null)
+        this.db.prepare("DELETE FROM portraits WHERE actor=?").run(actor);
+      else this.savePortrait(actor, portraitPixels.parse(pixels));
+      return this.view(actor);
+    });
+  }
+  portrait(version: string) {
+    const row = this.db
+      .prepare(
+        `SELECT image FROM portraits JOIN actors ON actors.id=portraits.actor
+      WHERE portraits.version=? AND actors.owner=?`,
+      )
+      .get(version, this.owner);
+    if (!row) throw new Error("Unknown portrait");
+    return Buffer.from(row.image as Uint8Array);
+  }
+  insert(
+    entries: Entry[],
+    raw: string,
+    receipt: string,
+    portraitRGBA?: string,
+  ) {
     return this.write(() => {
       const found = this.receipt(receipt);
       if (found) return found;
@@ -260,12 +319,16 @@ export class Store {
       entries.forEach((e, i) =>
         this.append(id, i + 1, e, i === 0 ? receipt : randomUUID()),
       );
+      if (portraitRGBA) this.savePortrait(id, portraitRGBA);
       return this.view(id);
     });
   }
   backup(id: string) {
     const row = this.db
-      .prepare("SELECT raw FROM actors WHERE id=? AND owner=?")
+      .prepare(
+        `SELECT raw,image FROM actors LEFT JOIN portraits ON portraits.actor=actors.id
+        WHERE actors.id=? AND owner=?`,
+      )
       .get(id, this.owner);
     if (!row) throw new Error("Unknown character");
     const events = this.db
@@ -278,11 +341,22 @@ export class Store {
             state: JSON.parse(String(r.state)),
           }) as Entry,
       );
-    return { format: "wayfinder-1" as const, raw: String(row.raw), events };
+    return {
+      format: "wayfinder-1" as const,
+      raw: String(row.raw),
+      events,
+      ...(row.image
+        ? {
+            portraitRGBA: PNG.sync
+              .read(Buffer.from(row.image as Uint8Array))
+              .data.toString("base64"),
+          }
+        : {}),
+    };
   }
   restore(input: unknown, receipt: string = randomUUID()) {
     const data = validateBackup(input);
-    return this.insert(data.events, data.raw, receipt);
+    return this.insert(data.events, data.raw, receipt, data.portraitRGBA);
   }
   receipt(key: string) {
     const row = this.db

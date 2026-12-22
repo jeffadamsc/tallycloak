@@ -1,4 +1,5 @@
 import { useAccount } from "./accounts.tsx";
+import { Portrait } from "./portrait.tsx";
 import { Select } from "./dropdown.tsx";
 import { compareBuild } from "../../packages/domain/compare.ts";
 import { sheet } from "../../packages/domain/companions.ts";
@@ -62,6 +63,9 @@ export function Roster() {
       )}
       {matches.map((r) => (
         <button key={r.id} className="row choice" onClick={() => select(r.id)}>
+          <span className="portrait-thumb">
+            <Portrait version={r.portrait} sample={!!r.sample} />
+          </span>
           <div className="grow">
             <b>{r.name}</b>
             <small>
@@ -165,6 +169,11 @@ export function Settings() {
         icon="edit"
         text="Edit character"
         click={() => open("Edit character")}
+      />
+      <Button
+        icon="camera"
+        text="Edit portrait"
+        click={() => open("Edit portrait")}
       />
       <Button
         icon="upload"

@@ -6,6 +6,8 @@ Each signed-in player owns a private roster. Derive the player from the server s
 
 New accounts start empty. Keep sign-in and roster reads free of automatic character creation. Tests that need a populated sheet can restore a backup from `tests/roster-fixture.ts`.
 
+Keep portraits in owner-scoped storage outside gameplay snapshots. The browser crops the image locally. Uploads and character backups use fixed-size RGBA pixels, and the server encodes the PNG.
+
 Use the web `api` helper for authenticated changes. It sends `X-Tallycloak-Player` so the server can reject stale tabs after an account switch. Keep test servers on temporary or in-memory databases and use simulated Google responses in tests.
 
 Keep the server bound to loopback. Hosted mode requires an explicit HTTPS `TALLYCLOAK_PUBLIC_ORIGIN` and a trusted local proxy. See `deploy/README.md` for the Cloudflare Tunnel on `lurch` and the read-only release check. Keep the hosted volume, local saves, OAuth secrets and tunnel credentials separate from release files.

@@ -66,6 +66,12 @@ The **Continue with Google** link appears only when both values are present. Kee
 5. Click the clock for time and recovery. The clock never advances from real time. The app tracks individual timelines. Use **Short Rest** or **Long Rest** when the GM declares a break. Daily preparations are optional.
 6. Use **Undo** and **Redo**, or ⌘/Ctrl Z and ⌘/Ctrl Shift Z outside inputs. A new action clears the redo branch. History retains prior events. A stale preview requires refreshing and reviewing again.
 
+## Character portraits
+
+Open a character and select the camera button beside the portrait or **Settings → Edit portrait**. Choose a PNG, JPEG or WebP file up to 10 MB. Zoom and drag the image to frame it, or focus the preview and use the arrow keys. Select **Save portrait**. Open the same editor to replace or remove it. Selecting the portrait itself still switches characters.
+
+Your browser sends only the circular crop, without the original file or its metadata. Tallycloak stores a private 384 × 384 PNG for that character and shows it in the header, character list and printable sheet. Portrait changes stay separate from gameplay **Undo** and **Redo**. Each character backup includes the portrait that was current when you downloaded it.
+
 ## Rest and recovery
 
 Use the buttons in **Overview → Session tools** or **Time & recovery**. Both are GM overrides. Neither moves the clock unless you check **Advance game clock**. Review the proposed changes, confirm once and use **Undo** to reverse the complete rest.
@@ -158,7 +164,7 @@ For an existing character, select **Build → Set up leveling** and verify curre
 - **Adjust coins** tracks platinum, gold, silver and copper. Spending makes change automatically. Exchange keeps the same total value. Set balance replaces the wallet.
 - Select an item to edit value, Bulk, location or notes, split a stack, invest equipped gear, or buy a rune upgrade. Set its location to **Storage** to exclude its Bulk. **Sell** previews payment or lets you discard an item. **Use** spends one expendable unit. A recognized equipped weapon adds its attacks to Overview. Use **Overview → Equipment** for guided activations. Resolve unlisted effects at the table.
 - To pack an item, open it and choose a container under **Container or location**. Review the capacity and Bulk on Inventory. A single item can track charges and optional daily refills. Wands track their own daily use.
-- Switch from **Characters**. Wallets, gear, XP and history stay with the selected character. Accounts and shared campaign views are [deferred](docs/roadmap.md).
+- Switch from **Characters**. Portraits, wallets, gear, XP and history stay with the selected character. Shared campaign views are [deferred](docs/roadmap.md).
 
 ## Import and recovery
 
@@ -166,7 +172,7 @@ For an existing character, select **Build → Set up leveling** and verify curre
 
 An updated export can create a separate save or update the active non-sample character’s confirmed baseline. **Compare with …** retains current equipment, pools, spells, effects and the original export. Reconcile resource capacities manually. See [adapter coverage](docs/import-format.md).
 
-**Settings → Download character backup** includes one save’s private import and complete event stream. Export local content separately in **Content packs**. **Restore backup** validates the file and creates a new copy. Keep backups private. If your save is very large, back up the database instead. The restore request limit is 64 MiB including JSON encoding.
+**Settings → Download character backup** includes one save’s portrait, private import and complete event stream. Export local content separately in **Content packs**. **Restore backup** validates the file and creates a new copy. Keep backups private. If your save is very large, back up the database instead. The restore request limit is 64 MiB including JSON encoding.
 
 To back up the whole roster, stop the server and copy the entire `.data/` directory, including SQLite sidecar files. To recover, stop the server, move the current directory aside and copy the saved directory back. The default database is `.data/tallycloak.sqlite`. Set `TALLYCLOAK_DB` to use another local database.
 

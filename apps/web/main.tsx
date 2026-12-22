@@ -45,6 +45,7 @@ import { Inventory, TradePanel } from "./inventory.tsx";
 import { BuildPage, BuilderPanel } from "./builder.tsx";
 import "./style.css";
 import { AccountGate, useAccount } from "./accounts.tsx";
+import { Portrait, PortraitEditor } from "./portrait.tsx";
 import "./play.css";
 import { ChooseSpells } from "./spells.tsx";
 import { Forecast, Planner } from "./plan.tsx";
@@ -187,6 +188,8 @@ function Content({ panel }: { panel: DialogState }) {
       return <Assistant />;
     case "Characters":
       return <Roster />;
+    case "Edit portrait":
+      return <PortraitEditor />;
     case "Content packs":
       return <Packs />;
     case "Character sheet":
@@ -303,6 +306,7 @@ function App() {
   }
   function save(next: View) {
     const switching = next.id !== v?.id;
+    const portraitChanged = !switching && next.portrait !== v.portrait;
     if (switching) setPage("Overview");
     setView(next);
     setPanel(undefined);
@@ -312,10 +316,15 @@ function App() {
       tell(
         switching
           ? "Switched to " + next.state.build.name
-          : next.events.at(-1)!.summary,
+          : portraitChanged
+            ? next.portrait
+              ? "Portrait saved"
+              : "Portrait removed"
+            : next.events.at(-1)!.summary,
       );
     if (
       switching ||
+      portraitChanged ||
       next.state.build.name !== v.state.build.name ||
       next.state.build.role !== v.state.build.role ||
       next.state.build.level !== v.state.build.level
@@ -501,17 +510,21 @@ function App() {
       </header>
       <div className="hero">
         <div className="container heroBody">
-          <button
-            className="portrait"
-            onClick={() => open("Characters")}
-            aria-label="Switch character"
-          >
-            {s.sample ? (
-              <img src="/elara.png" alt="" />
-            ) : (
-              <Icon name="logo" size={54} />
-            )}
-          </button>
+          <div className="portrait-stack">
+            <button
+              className="portrait"
+              onClick={() => open("Characters")}
+              aria-label="Switch character"
+            >
+              <Portrait version={v.portrait} sample={s.sample} />
+            </button>
+            <Action
+              className="portrait-edit"
+              label="Edit portrait"
+              icon="camera"
+              click={() => open("Edit portrait")}
+            />
+          </div>
           <div className="identity">
             <button
               aria-label="Manage characters"

@@ -75,7 +75,11 @@ export function client(server: Server, host: string) {
             this.statusCode = status;
             return this;
           },
-          end(message?: string) {
+          end(message?: string | Buffer) {
+            if (Buffer.isBuffer(message)) {
+              resolve({ status: this.statusCode, headers, body: message });
+              return;
+            }
             const body = message ? JSON.parse(message) : null;
             if (body && "user" in body) player = body.user?.id;
             resolve({ status: this.statusCode, headers, body });

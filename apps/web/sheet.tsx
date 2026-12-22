@@ -26,9 +26,11 @@ import { companions, sheet } from "../../packages/domain/companions.ts";
 import { wallet, heldBulk } from "../../packages/domain/market.ts";
 import { coinsText } from "../../packages/domain/economy.ts";
 import { useApp } from "./shared.tsx";
+import { Portrait } from "./portrait.tsx";
 import "./sheet.css";
 const join = (parts: unknown[]) => parts.filter((x) => !!x).join(" · ");
 export function Sheet({ s }: { s: State }) {
+  const { v } = useApp();
   const b = s.build,
     p = s.progress ?? s.candidate,
     d = sheetProfile(s),
@@ -39,6 +41,11 @@ export function Sheet({ s }: { s: State }) {
     pets = companions(s);
   return (
     <article className="printed">
+      {v.portrait && (
+        <span className="sheet-portrait">
+          <Portrait version={v.portrait} sample={s.sample} />
+        </span>
+      )}
       <h1>{b.name}</h1>
       <p>
         {join([

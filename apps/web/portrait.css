@@ -1,0 +1,113 @@
+.portrait-stack {
+  position: relative;
+  flex: none;
+}
+.portrait-stack .portrait-edit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #171e22;
+  background: var(--gold);
+  box-shadow: 0 2px 6px #0007;
+  color: #241a0d;
+}
+.portrait-stack .portrait-edit:hover:not(:disabled) {
+  background: #ffdfac;
+  border-color: #171e22;
+}
+@media (max-width: 680px) {
+  .portrait-stack .portrait-edit {
+    right: -5px;
+    bottom: -5px;
+    width: 32px;
+    min-width: 32px;
+    min-height: 32px;
+  }
+}
+.portrait-thumb,
+.portrait-frame {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  background: #171e22;
+  color: var(--gold);
+}
+.portrait-thumb {
+  width: 40px;
+  height: 40px;
+  border: 1px solid #ad9369;
+}
+.portrait-thumb svg {
+  width: 22px;
+  height: 22px;
+}
+.portrait-editor {
+  display: grid;
+  gap: 14px;
+  text-align: center;
+}
+.portrait-editor h3 {
+  margin: 0;
+}
+.portrait-frame {
+  width: min(240px, 72vw, 34dvh);
+  aspect-ratio: 1;
+  margin: 5px auto;
+  box-shadow:
+    0 0 0 3px #171e22,
+    0 0 0 5px var(--gold);
+}
+.portrait-frame canvas,
+.portrait-frame img,
+.portrait-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.portrait-frame canvas {
+  touch-action: none;
+  cursor: grab;
+}
+.portrait-frame canvas:active {
+  cursor: grabbing;
+}
+.portrait-frame canvas:focus-visible {
+  outline: 2px solid var(--white);
+  outline-offset: 7px;
+}
+.portrait-editor p {
+  font-size: 14px;
+  color: var(--quiet);
+}
+.portrait-zoom,
+.portrait-editor footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.portrait-zoom input {
+  flex: 1;
+  accent-color: var(--gold);
+  padding: 0;
+  cursor: pointer;
+}
+.portrait-editor input[type="file"] {
+  display: none;
+}
+.portrait-editor footer {
+  border-top: 1px solid var(--stroke);
+  padding-top: 14px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.portrait-editor footer .link {
+  margin-right: auto;
+}

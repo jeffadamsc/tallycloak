@@ -6,7 +6,7 @@ if ! command -v node >/dev/null || ! node -e 'process.exit(Number(process.versio
   print 'Install Node.js 24 LTS or newer and reopen this launcher.'
   exit 1
 fi
-if [[ ! -d node_modules/oauth4webapi ]]; then
+if [[ ! -d node_modules/oauth4webapi || ! -d node_modules/pngjs ]]; then
   npm ci --no-fund --no-audit
 fi
 export TALLYCLOAK_OPEN=1

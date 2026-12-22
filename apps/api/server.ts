@@ -97,6 +97,14 @@ export async function api(
       };
     case "view":
       return store.view(id.parse(params.get("id")));
+    case "portrait":
+      return store.portrait(id.parse(params.get("id")));
+    case "set-portrait":
+      return store.setPortrait(
+        id.parse(b.actor),
+        id.nullable().parse(b.previous),
+        b.pixels,
+      );
     case "catalog":
       if (params.has("page"))
         return catalog.browse(
@@ -295,6 +303,7 @@ export const server = createServer(async (req, res) => {
     "session",
     "roster",
     "view",
+    "portrait",
     "backup",
     "catalog",
     "packs",
@@ -356,6 +365,12 @@ export const server = createServer(async (req, res) => {
       return;
     }
     const answer = await api(user, endpoint, url.searchParams, body);
+    if (Buffer.isBuffer(answer)) {
+      res.setHeader("Content-Type", "image/png");
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+      res.end(answer);
+      return;
+    }
     if (endpoint === "backup")
       res.setHeader(
         "Content-Disposition",

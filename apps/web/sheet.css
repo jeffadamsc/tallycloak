@@ -12,6 +12,15 @@
 .printed :is(p, b, small, span, h1, h2, strong) {
   color: inherit;
 }
+.sheet-portrait {
+  float: right;
+  margin-left: 12px;
+}
+.sheet-portrait img {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+}
 .printed h1 {
   font:
     700 2em Georgia,

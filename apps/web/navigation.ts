@@ -10,6 +10,7 @@ export const pages = [
 export type Page = (typeof pages)[number];
 export const panels = [
   "Characters",
+  "Edit portrait",
   "New character",
   "Import JSON",
   "Restore backup",

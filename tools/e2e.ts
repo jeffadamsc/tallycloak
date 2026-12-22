@@ -68,6 +68,7 @@ function dockerTest(args: string[]) {
     "node_modules/@playwright/test",
     "node_modules/zod",
     "node_modules/oauth4webapi",
+    "node_modules/pngjs",
   ];
   const reports = resolve("test-results/docker");
   mkdirSync(reports, { recursive: true });

@@ -1,3 +1,4 @@
+import { curseValue } from "./oracle.ts";
 import { suppressRegeneration } from "./turn-healing.ts";
 import type { State, Op } from "./model.ts";
 import type { Diff } from "./market.ts";
@@ -126,7 +127,13 @@ export function resolveTick(s: State, rolls: Tick[]) {
         "Use a result between " + min + " and " + max + " for " + x.label + ".",
       );
     const m = mitigation(s, x.label, "persistent");
-    const damage = m.immune ? 0 : Math.max(0, raw + m.weakness - m.resistance);
+    const effective =
+      x.label.toLowerCase() === "fire"
+        ? Math.max(raw, curseValue(s, "Flames"))
+        : raw;
+    const damage = m.immune
+      ? 0
+      : Math.max(0, effective + m.weakness - m.resistance);
     return {
       ...roll,
       ...m,

@@ -250,8 +250,8 @@ test("Every recipient spell and use with a timed effect survives saving. Each Su
       }
     }
   }
-  assert.equal(recipients.size, 250);
-  assert.equal(maintained.size, 39);
+  assert.equal(recipients.size, 327);
+  assert.equal(maintained.size, 61);
 });
 
 test("An older Shadow Blast defense-only choice retains Will and uses the first damage type", () => {

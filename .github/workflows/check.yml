@@ -16,6 +16,7 @@ jobs:
       - run: npm run test:coverage
       - run: node tools/audit-actions.mjs
       - run: npm run rules:gaps
+      - run: node tools/audit-player-rules.mjs
       - run: npm run coverage
       - name: Test local UI flows
         run: |

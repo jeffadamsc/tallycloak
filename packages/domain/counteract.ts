@@ -2,6 +2,10 @@ import type { Degree } from "./dice.ts";
 
 export function counteractGuide(label: string, rank: number) {
   switch (label.toLowerCase()) {
+    case "symphony of the unfettered heart":
+      return "Counteract with Performance against the source DC.";
+    case "spell riposte":
+      return "Counteract a spell that targets you to redirect it to its caster.";
     case "dispel magic":
       return "Check the target effect’s DC. Dispelling an eligible magic item suppresses its magic for 10 minutes.";
     case "cleanse affliction":
@@ -10,6 +14,7 @@ export function counteractGuide(label: string, rank: number) {
             (rank >= 4 ? " or curse" : "") +
             ". A stage reduction above stage 1 is available once per case."
         : undefined;
+    case "sure footing":
     case "sound body":
     case "clear mind":
       return "Check that this spell and rank cover the condition. Curses, diseases and the target’s natural state are excluded.";
@@ -47,6 +52,8 @@ export function counteractCondition(
   o: Extract<Op, { kind: "counteractCondition" }>,
   diff: Diff,
 ) {
+  if (o.suppress && o.spell === "symphony of the unfettered heart")
+    throw Error("Symphony cannot suppress a stronger effect.");
   const eligible = counteractConditions(o.spell, o.rank);
   const effects = s.effects.filter((e) =>
     o.origin ? e.origin === o.origin : !e.origin && e.label === o.label,
@@ -55,7 +62,7 @@ export function counteractCondition(
     !effects.some(
       (e) => e.label === o.label && eligible.includes(e.label.toLowerCase()),
     ) ||
-    effects.some((e) => e.stageBound) ||
+    effects.some((e) => e.stageBound || e.ritualLock) ||
     s.afflictions?.some((a) => a.label === o.origin)
   )
     throw Error("Choose an eligible active condition from this spell’s list.");

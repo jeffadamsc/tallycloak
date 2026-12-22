@@ -1,8 +1,19 @@
-import { coreFeat } from "../content/core-feats.ts";
+import { prerequisiteSkills } from "./skill-options.ts";
+import { wildChoices } from "./wild-choices.ts";
+import { meetsWildRequirement } from "./wild.ts";
+import { gateChoices, kineticRequirement } from "./gates.ts";
+import {
+  coreFeat,
+  hasPrerequisite,
+  unmetCoreRequirement,
+} from "../content/core-feats.ts";
+import { optionsFor } from "../content/options.ts";
 import { dualFeatures, otherProgress } from "./dual.ts";
-import { callings, destinies, mythicFeats } from "../content/mythic.ts";
-import { paths, type Attribute } from "../content/creation.ts";
+import { mythicOptions } from "./mythic.ts";
+import { callings, destinies } from "../content/mythic.ts";
+import { classes, paths, type Attribute } from "../content/creation.ts";
 import type { Creation, Progress } from "./progression.ts";
+import { qiChoices, qiField, qiSpells } from "./qi.ts";
 type Selections = Record<string, string>;
 type Field = { label: string; options: string[]; value: string };
 
@@ -21,19 +32,6 @@ export const vessels: Record<string, string> = {
   "Stalker in Darkened Boughs": "Darkened Forest Form",
   "Vanguard of Roaring Waters": "River Carving Mountains",
   "Witness to Ancient Battles": "Embodiment of Battle",
-};
-const impulses: Record<string, string[]> = {
-  Air: ["Four Winds", "Aerial Boomerang", "Air Cushion", "Whisper on the Wind"],
-  Earth: ["Flying Boulder", "Armor in Earth", "Stepping Stones"],
-  Fire: ["Flying Flame", "Burning Jet", "Eternal Torch", "Scorching Column"],
-  Metal: ["Flashforge", "Metal Carapace", "Magnetic Pinions"],
-  Water: ["Ocean’s Balm", "Deflecting Wave", "Tidal Hands", "Winter’s Clutch"],
-  Wood: [
-    "Fresh Produce",
-    "Timber Sentinel",
-    "Hardwood Armor",
-    "Hail of Splinters",
-  ],
 };
 const ikons = [
   "Gleaming Blade",
@@ -69,10 +67,12 @@ const tactics = [
   "Tactical Takedown",
 ];
 export function decisions(
-  d: Pick<Creation, "role" | "path" | "key" | "mythic" | "dual">,
+  d: Pick<Creation, "role" | "path" | "key" | "mythic" | "dual"> &
+    Partial<Pick<Creation, "choices" | "ancestry" | "heritage">>,
   level: number,
   p?: Progress,
   selected: Selections = {},
+  secondary = false,
 ) {
   const result: Field[] = [];
   const { role, path } = d;
@@ -98,23 +98,24 @@ export function decisions(
     }
     return value;
   }
+  if (!secondary) wildChoices(d, level, p, past, choice);
+  // One shared tradition, even for two level-one feats or Monk Dedication.
+  const qi = Object.entries(d.choices ?? {}).filter(([, feat]) =>
+    qiChoices(feat),
+  );
+  if (qi.length) {
+    const { tradition, labels } = qiSpells(p);
+    if (!tradition) choice("Qi tradition", ["Divine", "Occult"], true);
+    for (const label of labels) seen.add(label);
+    for (const [slot, feat] of qi) choice(qiField(slot), qiChoices(feat)!);
+  }
   if (d.mythic || p?.origin?.mythic) {
     if (level === 1) choice("Mythic Calling", callings);
     else if (level === 12) choice("Mythic destiny", destinies);
     else if (level % 2 === 0) {
       const calling = past["Mythic Calling"],
         destiny = past["Mythic destiny"];
-      const list = mythicFeats
-        .filter(
-          ([gate, , requirement]) =>
-            level >= gate &&
-            (!requirement ||
-              requirement === destiny ||
-              calling === requirement + "’s Calling"),
-        )
-        .sort((a, b) => b[0] - a[0])
-        .map((x) => x[1]);
-      choice("Mythic feat", list);
+      choice("Mythic feat", mythicOptions(level, calling, destiny));
     }
   }
   if (role === "Thaumaturge") {
@@ -199,25 +200,28 @@ export function decisions(
         Object.keys(vessels),
       );
   }
-  if (role === "Kineticist" && level === 1 && Object.hasOwn(impulses, path)) {
-    const gate = choice("Kinetic gate", ["Single gate", "Dual gate"]);
-    const second =
-      gate === "Single gate"
-        ? path
-        : choice(
-            "Second element",
-            paths.Kineticist.filter((x) => x !== path),
-          );
-    choice("First impulse", impulses[path]);
-    choice("Second impulse", impulses[second]);
-  }
+  if (role === "Kineticist")
+    gateChoices(path, level, p, Object.values(d.choices ?? {}), choice);
   const dual = d.dual ?? p?.origin?.dual;
   if (dual) {
     for (const f of decisions(
-      { role: dual.role, path: dual.path, key: dual.key },
+      {
+        role: dual.role,
+        path: dual.path,
+        key: dual.key,
+        choices:
+          dual.role === "Kineticist"
+            ? Object.fromEntries(
+                Object.entries(d.choices ?? {}).filter(
+                  ([, f]) => !qiChoices(f),
+                ),
+              )
+            : undefined,
+      },
       level,
       p?.origin?.dual ? otherProgress(p) : undefined,
       dualFeatures(selected),
+      true,
     ))
       result.push({ ...f, label: "Second · " + f.label });
   }
@@ -229,10 +233,21 @@ export function selectionOf(fields: Field[]): Selections | undefined {
 }
 export function verifySelections(fields: Field[], selected?: Selections) {
   // Older journals and manual profiles may predate guided feature choices.
+  if (!selected && fields.some((x) => x.label.startsWith("Qi ")))
+    throw new Error("Choose your qi spell and confirm your tradition.");
   if (!selected && fields.some((x) => x.label.startsWith("Second · ")))
     throw new Error("Choose the second class features.");
   if (!selected && fields.some((x) => x.label.startsWith("Mythic ")))
     throw new Error("Choose the required Mythic option for this level.");
+  if (
+    !selected &&
+    fields.some((f) =>
+      /^(Animal |Habitat|Second animal attack|Natural sense|Observed skill|Awakened cantrip|Speaker |Camouflage terrain|Pantheon cantrip|Crafting specialty|Magiphage tradition|Sequestered cantrip|Secondary adaptation|Evolution |Replace )/.test(
+        f.label,
+      ),
+    )
+  )
+    throw Error("Complete your ancestry choices.");
   if (!selected) return;
   for (const field of fields)
     if (field.value !== selected[field.label])
@@ -266,7 +281,6 @@ const requirements = new Map(
 );
 const pathRestrictions = new Map(
   Object.entries({
-    "Kineticist/All Shall End in Flames": "Fire",
     "Inventor/Collapse Armor": "Armor",
     "Inventor/Diving Armor": "Armor",
     "Inventor/Soaring Armor": "Armor",
@@ -289,7 +303,169 @@ export function missingRequirement(
   path: string,
   taken: string[],
   attrs?: Record<Attribute, number>,
+  context?: {
+    level: number;
+    skills: Record<string, number>;
+    slot?: string;
+    classSkill?: string;
+    origin?: Creation;
+    archetype?: boolean;
+  },
 ) {
+  if (role === "Kineticist") {
+    const requires = kineticRequirement(name, path, taken, context?.origin);
+    if (requires) return requires;
+  }
+  const rule = coreFeat(name);
+  const requirement = rule?.requires;
+  if (requirement && context) {
+    const { level, origin, skills, slot, classSkill } = context;
+    if (origin && !meetsWildRequirement(rule.id, origin, taken))
+      return requirement;
+    if (
+      rule.id === 5330 &&
+      origin &&
+      origin.heritage !== "Budding Speaker Centaur" &&
+      ![origin, origin.dual].some(
+        (x) =>
+          x &&
+          ([
+            "Druid",
+            "Cleric",
+            "Oracle",
+            "Champion",
+            "Ranger",
+            "Animist",
+          ].includes(x.role) ||
+            ["Divine", "Primal"].includes(
+              optionsFor(x.role, x.path).tradition ?? "",
+            )),
+      ) &&
+      !taken.some((x) =>
+        [
+          "Blessed One Dedication",
+          "Druid Dedication",
+          "Cleric Dedication",
+        ].includes(x),
+      ) &&
+      origin.background !== "Blessed"
+    )
+      return requirement;
+    const core = unmetCoreRequirement(
+      name,
+      prerequisiteSkills(
+        skills,
+        taken,
+        origin ?? { role, path },
+        rule.kind === "Skill",
+      ),
+      taken,
+      attrs,
+      slot,
+      classSkill,
+    );
+    if (core) return core;
+    if (name === "Master of Many Styles") {
+      const stance =
+        role === "Fighter" ? "Opening Stance (Fighter)" : "Reflexive Stance";
+      if (!hasPrerequisite(taken, stance)) return stance;
+    }
+    if (
+      requirement.includes("Debilitating Strike") &&
+      (role !== "Rogue" || context.archetype || level < 9)
+    )
+      return "Debilitating Strike";
+    const perception = requirement.match(
+      /(expert|master|legendary) in Perception/i,
+    );
+    if (perception) {
+      const rank = (owner: string) =>
+        1 + (classes[owner]?.training[0].filter((n) => n <= level).length ?? 0);
+      const best = Math.max(
+        rank(origin?.role ?? role),
+        origin?.dual ? rank(origin.dual.role) : 0,
+        taken.includes("Canny Acumen (Perception)") ? (level >= 17 ? 3 : 2) : 0,
+      );
+      if (
+        best <
+        ["", "", "expert", "master", "legendary"].indexOf(
+          perception[1].toLowerCase(),
+        )
+      )
+        return perception[0];
+    }
+    if (rule.kind === "Class") {
+      const clause = requirement.split(",")[0].toLowerCase();
+      const type = clause.match(
+        / (racket|muse|methodology|mystery|cause|doctrine|research field|order)$/,
+      )?.[1];
+      if (type) {
+        const hasPath = clause.split(" or ").some((option) => {
+          const required = option.replace(new RegExp(" " + type + "$"), "");
+          return (
+            required === path.toLowerCase() ||
+            (required === "flame" && path === "Flames")
+          );
+        });
+        if (!hasPath) return requirement.split(",")[0];
+      }
+      const tradition = clause.match(/^bloodline that grants (\w+) spells$/);
+      if (
+        tradition &&
+        optionsFor(role, path).tradition?.toLowerCase() !== tradition[1]
+      )
+        return requirement;
+      if (
+        name === "Plant Shape" &&
+        path !== "Leaf" &&
+        !hasPrerequisite(taken, "Untamed Form")
+      )
+        return requirement;
+      if (
+        name === "Fuse Stance" &&
+        taken.filter(
+          (x) =>
+            x.endsWith(" Stance") ||
+            ["Wild Winds Initiate", "Clinging Shadows Initiate"].includes(x),
+        ).length < 2
+      )
+        return requirement;
+      if (
+        requirement === "warden spells" &&
+        !hasPrerequisite(taken, "Initiate Warden")
+      )
+        return requirement;
+      if (
+        requirement === "an animal companion" &&
+        !hasPrerequisite(taken, "Animal Companion") &&
+        !taken.includes("Beastmaster Dedication")
+      )
+        return requirement;
+      if (origin && role === "Champion") {
+        const devotion = origin.devotion ?? "Shields of the Spirit";
+        for (const spell of [
+          "Lay on Hands",
+          "Touch of the Void",
+          "Shields of the Spirit",
+        ])
+          if (
+            requirement.includes(spell.toLowerCase()) &&
+            devotion !== spell &&
+            !(
+              spell === "Lay on Hands" &&
+              taken.includes("Blessed One Dedication")
+            )
+          )
+            return spell;
+      }
+      if (
+        requirement === "healing font" &&
+        origin?.font === "Harm" &&
+        !taken.includes("Versatile Font")
+      )
+        return requirement;
+    }
+  }
   if (name === "Fast Recovery" && attrs && attrs.Con < 2)
     return "Constitution +2";
   if (name === "Feather Step" && attrs && attrs.Dex < 2) return "Dexterity +2";

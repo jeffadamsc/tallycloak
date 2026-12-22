@@ -1,13 +1,23 @@
+import { validateApprentice, martialApprentice } from "./apprentice.ts";
+import { prerequisiteSkills } from "./skill-options.ts";
 import {
-  additions,
-  coreFeat,
-  unmetCoreRequirement,
-} from "../content/core-feats.ts";
-import { currentMaxHP } from "./health.ts";
+  naturalArmor,
+  wildHP,
+  wildLandSpeed,
+  hasWildHeritage,
+} from "./wild.ts";
+import { wildSkillPool, grantWildTraining } from "./wild-choices.ts";
+import { startingBook } from "./alchemy.ts";
+import { grantGate } from "./gates.ts";
+import { impulses } from "../content/impulses.ts";
+import { additions, coreFeat } from "../content/core-feats.ts";
+import { currentMaxHP, staminaLimits } from "./health.ts";
+import { coreWeapons } from "../content/core-weapons.ts";
 import { roles, otherProgress, otherOrigin } from "./dual.ts";
 import { paths as classPaths } from "../content/creation.ts";
 import { mixed } from "../content/heritages.ts";
 import { learnGroup } from "./spells.ts";
+import { spellcasting } from "./spellcasting.ts";
 import { applyPotency, automatic, boosted } from "./variants.ts";
 import {
   decisions,
@@ -24,6 +34,7 @@ import {
 } from "./archetypes.ts";
 import { optionsFor } from "../content/options.ts";
 import { grants, pathFeats } from "./grants.ts";
+import { canRepeatQi, qiSpells } from "./qi.ts";
 import {
   ancestries,
   backgrounds,
@@ -56,12 +67,38 @@ const has = (p: Foundation, name: string) =>
   p.feats.some((f) => f.label.toLowerCase() === name.toLowerCase());
 export const classInfo = (role: string) =>
   Object.hasOwn(classes, role) ? classes[role] : undefined;
+export const simpleWeapons = [
+  "Club",
+  "Crossbow",
+  "Dagger",
+  "Gauntlet",
+  "Hand crossbow",
+  "Heavy crossbow",
+  "Javelin",
+  "Katar",
+  "Light mace",
+  "Longspear",
+  "Mace",
+  "Morningstar",
+  "Sickle",
+  "Sling",
+  "Spear",
+  "Spiked gauntlet",
+  "Staff",
+  "Flintlock pistol",
+  "Flintlock musket",
+  "Air repeater",
+  "Hand cannon",
+  ...coreWeapons.filter((x) => x.training === "Simple").map((x) => x.label),
+]
+  .filter((x) => stockByName.has(x))
+  .sort();
 export function missingProfile(d?: Creation) {
   return (
     !!d &&
     (!Object.hasOwn(ancestries, d.ancestry) ||
       !Object.hasOwn(backgrounds, d.background) ||
-      roles(d).some((role) => !classInfo(role)))
+      (!d.levelZero && roles(d).some((role) => !classInfo(role))))
   );
 }
 export const proficiency = (level: number, rank: number, p?: Progress) =>
@@ -167,7 +204,7 @@ export function startingMods(d: Creation) {
     ...d.ancestryBoosts,
     ...d.backgroundBoosts,
     ...d.freeBoosts,
-    d.key,
+    ...(d.levelZero ? [] : [d.key]),
     ...(d.dual?.boost && d.dual.key !== d.key ? [d.dual.key] : []),
   ])
     a[k]++;
@@ -218,17 +255,21 @@ export function allowedKeys(role: string, path: string) {
   return classInfo(role)?.keys ?? [];
 }
 export function trainingCount(d: Creation) {
-  const fixed = classTraining(d.role, 1)?.auto;
+  const trainee = d.apprentice ?? d;
+  const fixed = classTraining(trainee.role, 1)?.auto;
   return (
     Number(!!fixed && fixed === backgroundInfo(d).lore + " Lore") +
     backgroundInfo(d).trained.length +
-    skillChoices(d.role, d.path).length +
+    skillChoices(trainee.role, trainee.path).length +
     (d.dual?.skills.length ?? 0) +
     Math.max(
       0,
-      Math.max(...roles(d).map((role) => classInfo(role)?.extra ?? 0)) +
+      (d.levelZero
+        ? 2
+        : Math.max(...roles(d).map((role) => classInfo(role)?.extra ?? 0))) +
         startingMods(d).Int,
     ) +
+    wildSkillPool(d).length +
     (["Skilled Human", "Ant Kholo"].includes(d.heritage) ? 1 : 0) +
     ([d.choices.Ancestry, d.choices["Bonus ancestry"]].includes("Natural Skill")
       ? 2
@@ -236,7 +277,9 @@ export function trainingCount(d: Creation) {
   );
 }
 export function creationSlots(d: Creation) {
-  const slots = advanceNeeds(d.role, 1, {}, d).slots;
+  const slots: Slot[] = d.levelZero
+    ? ["Ancestry"]
+    : advanceNeeds(d.role, 1, {}, d).slots;
   if (d.role === "Wizard" && d.path === "School of Unified Magical Theory")
     slots.push("Class");
   if (
@@ -287,6 +330,13 @@ export function suggestedFeats(
   if (slot === "Class" || slot === "Bonus class" || slot === "Second class")
     return [
       ...(classInfo(role)?.starter ?? []),
+      ...(role === "Kineticist"
+        ? [...impulses]
+            .filter(
+              ([, info]) => info.level <= (slot === "Bonus class" ? 1 : level),
+            )
+            .map(([label]) => label)
+        : []),
       ...(Object.hasOwn(extraFeats, role) ? extraFeats[role] : [])
         .filter(([, min]) => min <= (slot === "Bonus class" ? 1 : level))
         .map(([name]) => name),
@@ -363,11 +413,19 @@ function chooseFeats(
     const feat = choices[kind];
     requireThat(feat, "Choose a " + kind + " feat.");
     const canonical = feat.toLowerCase();
+    const taken = p.feats.map((f) => f.label);
+    const requiredRanks = prerequisiteSkills(
+      p.skills,
+      taken,
+      p.origin ?? { role, path: p.path },
+      true,
+    );
     requireThat(
-      !has(p, feat) &&
-        !p.feats.some(
-          (f) => archetypeEntry(f.label)?.feat?.toLowerCase() === canonical,
-        ),
+      canRepeatQi(feat, taken) ||
+        (!has(p, feat) &&
+          !p.feats.some(
+            (f) => archetypeEntry(f.label)?.feat?.toLowerCase() === canonical,
+          )),
       "Already selected " +
         feat +
         ". Specify the specialization for repeatable feats.",
@@ -391,7 +449,7 @@ function chooseFeats(
         variant,
         kind,
         level,
-        p.skills,
+        requiredRanks,
         p.classSkill,
       );
       requireThat(!reason, reason ?? "");
@@ -410,15 +468,6 @@ function chooseFeats(
         ).includes(rule.name),
         feat + " is unavailable in this slot or at this level.",
       );
-      const missing = unmetCoreRequirement(
-        feat,
-        p.skills,
-        p.feats.map((x) => x.label),
-        p.attributes,
-        kind,
-        p.classSkill,
-      );
-      requireThat(!missing, feat + " requires " + missing + ".");
     }
     const knownSkill = Object.keys(skillFeats).find(
       (k) => k.toLowerCase() === canonical,
@@ -444,12 +493,12 @@ function chooseFeats(
         p.skills.Crafting >= 1,
         "Snare Setter requires trained Crafting.",
       );
-    if (feat === "Nocturnal Tripkee")
-      requireThat(level === 1, "Choose Nocturnal Tripkee at first level.");
+    if (["Nocturnal Tripkee", "Natural Skill"].includes(feat))
+      requireThat(level === 1, "Choose " + feat + " at first level.");
     if (knownSkill) {
       const [skill, rank] = skillFeats[knownSkill];
       requireThat(
-        p.skills[skill] >= rank,
+        requiredRanks[skill] >= rank,
         "Insufficient proficiency in " + skill + " for " + feat + ".",
       );
       if (kind === "Stylish tricks")
@@ -468,11 +517,18 @@ function chooseFeats(
       (x) => x.toLowerCase() === canonical,
     );
     const need = missingRequirement(
-      known ?? feat,
+      rule?.name ?? known ?? feat,
       owner,
       second?.path ?? p.path,
-      p.feats.map((f) => f.label),
+      [...taken, ...qiSpells(p).labels],
       p.attributes,
+      {
+        level,
+        skills: p.skills,
+        slot: kind,
+        classSkill: p.classSkill,
+        origin: p.origin,
+      },
     );
     requireThat(!need, feat + " requires " + need + ".");
     p.feats.push({ label: known ?? feat, kind, level });
@@ -523,17 +579,18 @@ export function classTraining(role: string, level: number) {
   const rank = level < 3 ? 1 : role === "Commander" ? 2 : maxRank(level);
   return { auto, rank };
 }
-export function casting(role: string, p: Progress, level: number) {
-  const track =
-    role === "Cleric" && /warpriest/i.test(p.path)
-      ? [11, 19]
-      : ["Magus", "Summoner"].includes(role)
-        ? [9, 17]
-        : [7, 15, 19];
+export function casting(
+  role: string,
+  p: Progress,
+  level: number,
+  entry?: State["spells"][number],
+  known?: State["spells"],
+) {
+  const profile = spellcasting(role, p, level, entry, known);
   const spell =
-    p.attributes[role === "Magus" ? "Int" : p.key] +
-    proficiency(level, 1 + track.filter((n) => n <= level).length, p);
+    p.attributes[profile.attr] + proficiency(level, profile.rank, p);
   return {
+    ...profile,
     spell,
     dc: 10 + spell,
     classDC:
@@ -564,18 +621,23 @@ function oneClassStats(s: State, p: Progress, level: number) {
     p.source === "guided"
       ? s.items.find((x) => x.category === "Armor" && x.equipped)
       : undefined;
-  const suit = item?.stockId ? stockByName.get(item.stockId)?.armor : undefined;
+  const suit = item?.stockId
+    ? stockByName.get(item.stockId)?.armor
+    : naturalArmor(
+        hasWildHeritage(p, "Hardshell Surki") ? "Hardshell Surki" : p.heritage,
+      );
   const rune = (family: string) =>
     automatic(p, level, family) ??
     (family === "Resilient" && !item?.invested ? undefined : item?.runes)
       ?.map((n) => stockByName.get(n)?.rune)
       .find((r) => r?.family === family)?.tier ??
     0;
-  const normal =
-    (role === "Cleric" && /warpriest/i.test(p.path)) ||
-    (role === "Rogue" && p.path === "Ruffian") ||
-    (role === "Necromancer" &&
-      p.origin?.features?.["Fatal method"] === "Reaper")
+  const normal = martialApprentice(p.origin?.apprentice)
+    ? 1
+    : (role === "Cleric" && /warpriest/i.test(p.path)) ||
+        (role === "Rogue" && p.path === "Ruffian") ||
+        (role === "Necromancer" &&
+          p.origin?.features?.["Fatal method"] === "Reaper")
       ? 2
       : (cls?.armor ?? 0);
   const trained =
@@ -621,7 +683,8 @@ function oneClassStats(s: State, p: Progress, level: number) {
     ? p.heritage === "Hold-Scarred Orc"
       ? 12
       : 10
-    : (origin?.hp ?? 0);
+    : ((p.origin && wildHP(p.origin)) ?? origin?.hp ?? 0);
+  const land = wildLandSpeed(p) ?? origin?.speed ?? 0;
   const fast = 10 + 5 * Math.floor((level - 3) / 4);
   const movement =
     level < 3
@@ -645,13 +708,21 @@ function oneClassStats(s: State, p: Progress, level: number) {
     Will: a.Wis + bonus(3) + rune("Resilient"),
     Perception: a.Wis + bonus(0) + (automatic(p, level, "Perception") ?? 0),
     maxHP:
-      health + level * (p.hpPerLevel + a.Con) + tough + resilience(p, level),
+      health +
+      (level === 0 ? a.Con : level * (p.hpPerLevel + a.Con)) +
+      tough +
+      resilience(p, level),
     Speed:
-      (origin?.speed ?? 0) +
-      (has(p, "Fleet") ? 5 : 0) +
-      (has(p, "Nimble Elf") ? 5 : 0) +
-      movement -
-      (has(p, "Unburdened Iron") ? 0 : speedPenalty),
+      land === 0
+        ? 0
+        : Math.max(
+            0,
+            land +
+              (has(p, "Fleet") ? 5 : 0) +
+              (has(p, "Nimble Elf") ? 5 : 0) +
+              movement -
+              (has(p, "Unburdened Iron") ? 0 : speedPenalty),
+          ),
   };
 }
 export function adjustBuild(before: State, s: State, diff: Diff) {
@@ -681,7 +752,18 @@ export function adjustBuild(before: State, s: State, diff: Diff) {
 export function createHero(input: Creation): State {
   const d = creation.parse(input),
     a = ancestries[d.ancestry],
-    c = classInfo(d.role);
+    c = d.levelZero && d.role === "Commoner" ? { sub: "" } : classInfo(d.role);
+  validateApprentice(d);
+  if (d.levelZero)
+    requireThat(
+      d.role === "Commoner" &&
+        !d.dual &&
+        !d.stamina &&
+        !d.mythic &&
+        !d.path &&
+        simpleWeapons.includes(d.levelZero),
+      "Level 0 commoners choose one simple weapon and have no class yet.",
+    );
   requireThat(
     c &&
       Object.hasOwn(ancestries, d.ancestry) &&
@@ -731,7 +813,8 @@ export function createHero(input: Creation): State {
     "Choose both background boosts, including a listed attribute.",
   );
   requireThat(
-    allowedKeys(d.role, d.path).includes(d.key) && d.freeBoosts.length === 4,
+    (d.levelZero || allowedKeys(d.role, d.path).includes(d.key)) &&
+      d.freeBoosts.length === 4,
     "Choose an eligible key attribute and four different free boosts.",
   );
   requireThat(!c.sub || d.path, c.sub + " is required.");
@@ -745,7 +828,8 @@ export function createHero(input: Creation): State {
     Math.max(...Object.values(attributes)) <= 4,
     "No modifier above +4 at creation.",
   );
-  const required = skillChoices(d.role, d.path);
+  const trainee = d.apprentice ?? d;
+  const required = skillChoices(trainee.role, trainee.path);
   requireThat(
     required.length === d.classSkills.length &&
       required.every(
@@ -761,6 +845,7 @@ export function createHero(input: Creation): State {
         ...(d.dual?.skills ?? []),
         ...b.trained,
         ...(d.heritage === "Ant Kholo" ? ["Deception"] : []),
+        ...wildSkillPool(d),
       ].every((k) => d.trained.includes(k)),
     "Review the required skills and number of trained skills.",
   );
@@ -790,7 +875,9 @@ export function createHero(input: Creation): State {
     attributes,
     partial: [],
     key: d.key,
-    hpPerLevel: Math.max(...roles(d).map((x) => classInfo(x)!.hp)),
+    hpPerLevel: d.levelZero
+      ? 1
+      : Math.max(...roles(d).map((x) => classInfo(x)!.hp)),
     skills,
     classSkill:
       (d.dual && ["Swashbuckler", "Investigator"].includes(d.dual.role)
@@ -814,7 +901,9 @@ export function createHero(input: Creation): State {
     (d.role === "Cleric" && /warpriest/i.test(d.path))
   )
     p.feats.push({ label: "Shield Block", kind: "Class feature", level: 1 });
-  const auto = classTraining(d.role, 1);
+  const auto = classTraining(trainee.role, 1);
+  if (d.apprentice?.role === "Monk")
+    p.feats.push({ label: "Powerful Fist", kind: "Apprentice", level: 0 });
   if (auto) p.skills[auto.auto] = 1;
   const druidPath =
     d.role === "Druid" ? d.path : d.dual?.role === "Druid" ? d.dual.path : "";
@@ -845,6 +934,8 @@ export function createHero(input: Creation): State {
     p.feats.push({ label: "Fascinating Performance", kind: "Style", level: 1 });
   const bonus = new Map([
     ["Poisonhide Tripkee", "Toxic Skin"],
+    ["Stalker Minotaur", "Terrain Stalker"],
+    ["Roaming Minotaur", "Terrain Expertise"],
     ["Shortshanks Hobgoblin", "Ride"],
     ["Runtboss Hobgoblin", "Group Coercion"],
     ["Woodstalker Lizardfolk", "Terrain Stalker"],
@@ -855,12 +946,15 @@ export function createHero(input: Creation): State {
     if (!has(p, label))
       p.feats.push({ label, kind: "Class feature", level: 1 });
   chooseFeats(p, creationSlots(d), d.choices, d.role, d.ancestry, 1);
+  grantWildTraining(p, 1, d.features);
+  if (!d.levelZero) grantGate(p, 1, d.features);
+  if (d.levelZero) for (const f of p.feats) f.level = 0;
   const start: State = {
     build: {
       name: d.name,
       ancestry: d.ancestry,
       role: d.role,
-      level: 1,
+      level: d.levelZero ? 0 : 1,
       edition: "Remaster",
       AC: null,
       Speed: null,
@@ -884,8 +978,8 @@ export function createHero(input: Creation): State {
     effects: [],
     notes: "",
     familiar: null,
-    copper: 1500,
-    wallet: { pp: 0, gp: 15, sp: 0, cp: 0 },
+    copper: d.levelZero ? 500 : 1500,
+    wallet: { pp: 0, gp: d.levelZero ? 5 : 15, sp: 0, cp: 0 },
     pools: [
       {
         label: d.mythic ? "Mythic Points" : "Hero Points",
@@ -936,8 +1030,18 @@ export function createHero(input: Creation): State {
     });
   }
   grants(start);
-  Object.assign(start.build, levelStats(start, p, 1));
-  start.hp = start.build.maxHP;
+  startingBook(start);
+  Object.assign(start.build, levelStats(start, p, start.build.level));
+  if (d.stamina) {
+    const caps = staminaLimits(start);
+    start.stamina = {
+      current: caps.max,
+      resolve: d.stamina === "No limit" ? 0 : caps.resolve,
+      unlimited: d.stamina === "No limit",
+      stabilize: d.stamina === "Stabilize",
+    };
+  }
+  start.hp = currentMaxHP(start);
   return frame.parse(start);
 }
 export function advance(
@@ -1043,6 +1147,10 @@ export function advance(
     level = s.build.level + 1;
   requireThat(p, "Confirm baseline attributes and proficiencies first.");
   requireThat(
+    s.build.level > 0,
+    "Choose a class before advancing from level 0.",
+  );
+  requireThat(
     !missingProfile(p.origin),
     "Enable this character’s original content pack before advancing.",
   );
@@ -1052,14 +1160,6 @@ export function advance(
     "Use the Remaster rules profile for standard advancement.",
   );
   const start = structuredClone(s);
-  if (p.source === "guided") {
-    verifySelections(
-      decisions({ role, key: p.key, path: p.path }, level, p, d.features),
-      d.features,
-    );
-    for (const [key, value] of Object.entries(d.features ?? {}))
-      diff(key, null, value);
-  }
   const needs = advanceNeeds(role, level, d.choices, p.origin);
   if (d.method === "xp") {
     requireThat(
@@ -1168,7 +1268,27 @@ export function advance(
     );
     p.perfections.push(d.perfection);
   }
+  if (p.source === "guided") {
+    verifySelections(
+      decisions(
+        { role, key: p.key, path: p.path, choices: d.choices },
+        level,
+        p,
+        d.features,
+      ),
+      d.features,
+    );
+    for (const [key, value] of Object.entries(d.features ?? {}))
+      diff(key, null, value);
+  }
   chooseFeats(p, needs.slots, d.choices, role, s.build.ancestry, level);
+  grantWildTraining(p, level, d.features);
+  if (
+    d.features?.["Secondary adaptation"] === "Hardshell Surki" &&
+    s.items.some((x) => x.equipped && x.category === "Armor")
+  )
+    throw Error("Stow your armor before adapting a Hardshell carapace.");
+  grantGate(p, level, d.features);
   let dedicationSkills: string[] | undefined;
   for (const feat of Object.values(d.choices))
     if (feat)
@@ -1216,6 +1336,24 @@ export function advance(
     diff("Current HP", s.hp, hp);
     s.hp = hp;
   }
+  const details = [
+    ...Object.values(d.choices),
+    ...Object.values(d.features ?? {}),
+    ...d.skills,
+    ...d.boosts,
+    ...(d.potency ?? []).map((x) => x + " potency"),
+    d.apex && d.apex + " apex",
+    learn ? d.language : null,
+    d.perfection,
+    d.notes,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  p.journal.push({
+    level,
+    details,
+    selection: dedicationSkills ? { ...d, dedicationSkills } : d,
+  });
   if (p.source === "guided") {
     grants(s, start, diff, warnings);
     archetypeCasting(s, diff);
@@ -1245,24 +1383,6 @@ export function advance(
   if (d.weaponGroup) diff("Weapon group", null, d.weaponGroup);
   for (const g of d.magic ?? []) learnGroup(s, g, diff);
   if (d.notes) diff("Class choices", null, d.notes);
-  const details = [
-    ...Object.values(d.choices),
-    ...Object.values(d.features ?? {}),
-    ...d.skills,
-    ...d.boosts,
-    ...(d.potency ?? []).map((x) => x + " potency"),
-    d.apex && d.apex + " apex",
-    learn ? d.language : null,
-    d.perfection,
-    d.notes,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  p.journal.push({
-    level,
-    details,
-    selection: dedicationSkills ? { ...d, dedicationSkills } : d,
-  });
   warnings.push(
     "Review unmodeled feat prerequisites, spell selections and class features against your class entry.",
   );

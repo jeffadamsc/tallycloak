@@ -1331,8 +1331,12 @@ test("Delay, Release, Ready and a readied Strike use the right kind of action", 
   await click("Return from Delay");
   await doIt();
   await click("Use Release");
+  await select("Item to drop", "0");
   await doIt();
   assert.match(bar(), /3 left/);
+  assert.match(d.body.textContent, /Pick up Shortbow/);
+  await click("Undo");
+  assert.doesNotMatch(d.body.textContent, /Pick up Shortbow/);
   await select("Action type", "Single actions");
   await click("Use Force Open");
   await click("Roll d20");

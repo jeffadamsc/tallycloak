@@ -1,15 +1,20 @@
-import { unmetCoreRequirement } from "../content/core-feats.ts";
+import { prerequisiteSkills } from "./skill-options.ts";
+import { wildSkillPool } from "./wild-choices.ts";
 import { currentMaxHP } from "./health.ts";
+import { rememberSpell } from "./spells.ts";
+import { adjustStamina, staminaLimits } from "./stamina.ts";
 import { otherOrigin, roles, hasClass } from "./dual.ts";
 import { boosted, recommendPotency, variantKeys } from "./variants.ts";
 import { nextLanguage } from "./profile.ts";
 import { decisions, selectionOf, missingRequirement } from "./decisions.ts";
 import {
   applyArchetypeRanks,
+  archetypeCasting,
   dedicationOptions,
   archetypeEntry,
 } from "./archetypes.ts";
 import { pathFeats, grants } from "./grants.ts";
+import { canRepeatQi, qiSpells } from "./qi.ts";
 import {
   attributes,
   ancestries,
@@ -36,7 +41,7 @@ import {
   orders,
 } from "./builder.ts";
 import type { Creation, Advancement, Slot } from "./progression.ts";
-import type { State } from "./model.ts";
+import type { State, Op } from "./model.ts";
 import type { Diff } from "./market.ts";
 
 export function unique<T>(values: T[]) {
@@ -49,6 +54,7 @@ export function skillPool(d: Creation) {
   return unique([
     ...backgroundInfo(d).trained,
     ...(d.heritage === "Ant Kholo" ? ["Deception"] : []),
+    ...wildSkillPool(d),
     ...d.classSkills,
     ...(d.dual?.skills ?? []),
   ]);
@@ -90,6 +96,14 @@ export function fillSkills(d: Creation) {
       : undefined;
   return { ...d, trained, heritageSkill };
 }
+// Retain these labels for journal replay and existing sheets. Three lack a
+// verified source and Flowing Kinetics is from the Kineticist playtest.
+const legacyFeats = new Set([
+  "Eat Anything",
+  "Hurried Retreat",
+  "Tengu Mariner",
+  "Flowing Kinetics",
+]);
 export function eligible(
   slot: Slot,
   role: string,
@@ -101,10 +115,19 @@ export function eligible(
   path = "",
   attrs?: Record<Attribute, number>,
   heritage = "",
+  origin?: Creation,
 ) {
+  const requirements = prerequisiteSkills(
+    skills,
+    taken,
+    origin ?? { role, path },
+    true,
+  );
   return unique(suggestedFeats(slot, role, ancestry, level, heritage)).filter(
     (name) => {
+      if (legacyFeats.has(name)) return false;
       if (
+        !canRepeatQi(name, taken) &&
         taken.some(
           (x) =>
             x.toLowerCase() === name.toLowerCase() ||
@@ -113,8 +136,13 @@ export function eligible(
       )
         return false;
       if (
-        missingRequirement(name, role, path, taken, attrs) ||
-        unmetCoreRequirement(name, skills, taken, attrs, slot, classSkill)
+        missingRequirement(name, role, path, taken, attrs, {
+          skills,
+          slot,
+          classSkill,
+          level,
+          origin,
+        })
       )
         return false;
       if (
@@ -129,6 +157,8 @@ export function eligible(
           classSkill,
           path,
           attrs,
+          heritage,
+          origin,
         ).length
       )
         return false;
@@ -150,7 +180,7 @@ export function eligible(
         !["Int", "Wis", "Cha"].includes(skillKey[skill])
       )
         return false;
-      return (skills[skill] ?? 0) >= rank;
+      return (requirements[skill] ?? 0) >= rank;
     },
   );
 }
@@ -186,6 +216,7 @@ export function firstChoices(input: Creation) {
       source.path,
       startingMods(d),
       d.heritage,
+      d,
     );
     const choice =
       d.choices[k] ??
@@ -207,7 +238,11 @@ export function firstChoices(input: Creation) {
         if (!slots.includes(slot)) slots.push(slot);
     }
   }
-  return { ...d, choices };
+  const next = { ...d, choices };
+  return fillSkills({
+    ...next,
+    features: selectionOf(decisions(next, 1, undefined, d.features)),
+  });
 }
 export function secondClass(
   role: string,
@@ -227,12 +262,13 @@ export function secondClass(
   };
 }
 export function recommend(input: Partial<Creation> = {}): Creation {
-  const role = input.role ?? "Fighter",
+  const role = input.levelZero ? "Commoner" : (input.role ?? "Fighter"),
     ancestry = input.ancestry ?? "Human",
     a = ancestries[ancestry];
-  const path = input.path ?? paths[role]?.[0] ?? "";
+  const path = input.levelZero ? "" : (input.path ?? paths[role]?.[0] ?? "");
   const keys = allowedKeys(role, path),
-    key = input.key && keys.includes(input.key) ? input.key : keys[0];
+    key =
+      input.key && keys.includes(input.key) ? input.key : (keys[0] ?? "Str");
   const pref =
     role === "Magus"
       ? unique([key, "Int" as const, ...priority(key)])
@@ -253,7 +289,8 @@ export function recommend(input: Partial<Creation> = {}): Creation {
   const alt = input.alternate ?? a.flaw === key;
   const fixed = alt ? [] : a.boosts;
   const first = pref.find((k) => b.options.includes(k))!;
-  const classSkills = skillChoices(role, path).map((x, i) =>
+  const trainee = input.apprentice ?? { role, path };
+  const classSkills = skillChoices(trainee.role, trainee.path).map((x, i) =>
     x === "*"
       ? ["Arcana", "Diplomacy"][i]
       : x.split("/").includes("Athletics") && key === "Str"
@@ -266,6 +303,10 @@ export function recommend(input: Partial<Creation> = {}): Creation {
     gradual: input.gradual,
     paragon: input.paragon,
     mythic: input.mythic,
+    mythicTrials: input.mythicTrials,
+    stamina: input.stamina,
+    levelZero: input.levelZero,
+    apprentice: input.apprentice,
     dual: input.dual,
     automaticBonus: input.automaticBonus,
     withoutLevel: input.withoutLevel,
@@ -287,7 +328,15 @@ export function recommend(input: Partial<Creation> = {}): Creation {
     path,
     features: selectionOf(
       decisions(
-        { role, path, key, mythic: input.mythic, dual: input.dual },
+        {
+          role,
+          path,
+          key,
+          mythic: input.mythic,
+          dual: input.dual,
+          ancestry,
+          heritage: input.heritage ?? a.heritages[0],
+        },
         1,
         undefined,
         input.features,
@@ -317,7 +366,9 @@ export function recommend(input: Partial<Creation> = {}): Creation {
     },
     reviewed: true,
   };
-  return firstChoices(d);
+  // Some selection fields, such as an innate cantrip, exist only once
+  // the first ancestry feat has been selected. Filter them in firstChoices.
+  return firstChoices({ ...d, features: { ...input.features, ...d.features } });
 }
 export function propose(s: State, boosts?: Attribute[]): Advancement {
   const p = s.progress!,
@@ -380,7 +431,7 @@ export function propose(s: State, boosts?: Attribute[]): Advancement {
       ) ?? "",
     );
   const choices: Advancement["choices"] = {},
-    taken = p.feats.map((f) => f.label);
+    taken = [...p.feats.map((f) => f.label), ...qiSpells(p).labels];
   for (const k of n.slots) {
     const second = k === "Second class" ? p.origin?.dual : undefined;
     const source = second?.role ?? role;
@@ -407,6 +458,7 @@ export function propose(s: State, boosts?: Attribute[]): Advancement {
             second?.path ?? p.path,
             levelAttributes(p, boost).attributes,
             p.heritage,
+            p.origin,
           );
     const choice =
       k === "Class" || k === "Ancestry" || k === "Second class"
@@ -438,7 +490,12 @@ export function propose(s: State, boosts?: Attribute[]): Advancement {
   return {
     features:
       p.source === "guided"
-        ? selectionOf(decisions({ role, key: p.key, path: p.path }, level, p))
+        ? selectionOf(
+            decisions({ role, key: p.key, path: p.path, choices }, level, {
+              ...p,
+              skills: ranks,
+            }),
+          )
         : undefined,
     weaponGroup:
       hasClass(s, "Fighter") && [5, 13].includes(level) ? "Sword" : undefined,
@@ -466,12 +523,165 @@ export function nextLevel(s: State, selection: Advancement) {
     () => {},
     [],
   );
+  if (next.stamina) adjustStamina(next, staminaLimits(s), () => {}, true);
   return next;
+}
+export function classOrigin(
+  d: Creation,
+  role = d.apprentice?.role ?? "Fighter",
+  path = d.apprentice?.role === role ? d.apprentice.path : undefined,
+) {
+  const next = recommend({
+    ...d,
+    role,
+    path,
+    key: d.apprentice?.role === role ? d.apprentice.attribute : undefined,
+    apprentice: undefined,
+    levelZero: undefined,
+  });
+  return firstChoices({
+    ...next,
+    classSkills:
+      d.apprentice?.role === role && d.apprentice.path === next.path
+        ? d.classSkills
+        : next.classSkills,
+    trained: d.trained,
+    heritageSkill: d.heritageSkill,
+    alternate: d.alternate,
+    ancestryBoosts: d.ancestryBoosts,
+    backgroundBoosts: d.backgroundBoosts,
+    freeBoosts: d.freeBoosts,
+    flaws: d.flaws,
+    choices: { ...next.choices, ...d.choices },
+  });
+}
+export function takeClass(
+  s: State,
+  o: Extract<Op, { kind: "takeClass" }>,
+  diff: Diff,
+) {
+  const before = structuredClone(s),
+    d = s.progress?.origin,
+    next = o.origin;
+  if (s.build.level !== 0 || !d?.levelZero || next.levelZero)
+    throw Error("Choose a class for a level 0 character.");
+  for (const k of [
+    "ancestry",
+    "heritage",
+    "background",
+    "backgroundSkill",
+    "lore",
+    "alternate",
+    "heritageSkill",
+    "withoutLevel",
+    "mythicTrials",
+  ] as const)
+    if (d[k] !== next[k])
+      throw Error("Keep the original " + k + " when taking a class.");
+  for (const k of [
+    "ancestryBoosts",
+    "backgroundBoosts",
+    "freeBoosts",
+    "flaws",
+  ] as const)
+    if ([...(d[k] ?? [])].sort().join() !== [...(next[k] ?? [])].sort().join())
+      throw Error("Keep the level 0 attribute choices.");
+  if (
+    !d.trained.every((k) => next.trained.includes(k)) ||
+    Object.entries(d.choices).some(
+      ([slot, feat]) => next.choices[slot as Slot] !== feat,
+    )
+  )
+    throw Error("Keep the level 0 skills and feats when taking a class.");
+  const xp = o.method === "fast" ? 800 : o.method === "xp" ? 1000 : 0;
+  if ((s.xp ?? 0) < xp)
+    throw Error("Earn " + xp + " XP or choose a milestone.");
+  const first = createHero(next);
+  diff("Class", s.build.role, next.role);
+  diff("Level", 0, 1);
+  diff("XP", s.xp, (s.xp ?? 0) - xp);
+  s.xp = (s.xp ?? 0) - xp;
+  s.build.role = next.role;
+  s.build.level = 1;
+  s.progress = { ...first.progress!, trials: s.progress?.trials };
+  adjustBuild(before, s, diff);
+  s.stamina = first.stamina;
+  if (s.hp) s.hp = Math.max(1, s.hp + currentMaxHP(s) - currentMaxHP(before));
+  diff("HP", before.hp, s.hp);
+  s.spells = [...s.spells.filter((x) => x.grant !== "Class"), ...first.spells];
+  if (d.apprentice?.role === next.role && d.apprentice.path === next.path) {
+    for (const label of d.apprentice.cantrips ?? []) {
+      if (!first.spells.some((x) => x.label === label && !x.rank)) {
+        const spell = { label, rank: 0, source: next.role, cost: null };
+        s.spells.push(spell);
+        if (["Wizard", "Witch", "Magus"].includes(next.role))
+          rememberSpell(s, spell);
+      }
+    }
+  }
+  if (first.formulas) {
+    s.formulas = [
+      ...(s.formulas ?? []),
+      ...first.formulas.filter((x) => !s.formulas?.some((y) => y.id === x.id)),
+    ];
+    s.alchemyPrep ??= first.alchemyPrep;
+  }
+  if (first.familiar) s.familiar = first.familiar;
+  for (const pool of first.pools) {
+    if (pool.label === "Hero Points") continue;
+    if (pool.label === "Mythic Points")
+      s.pools = s.pools.filter((x) => x.label !== "Hero Points");
+    const old = s.pools.find((x) => x.label === pool.label);
+    if (old)
+      throw Error("Reconcile the existing " + pool.label + " pool first.");
+    s.pools.push(pool);
+    diff(pool.label, undefined, pool.max);
+  }
+  return "Became a level 1 " + next.role;
 }
 export function assemble(origin: Creation, levels: Advancement[]) {
   let s = createHero(origin);
   for (const d of levels) s = nextLevel(s, d);
   return s;
+}
+// Replay saved choices verbatim. A revised rule must never silently replace a
+// player's old choice with the current recommendation.
+function replay(s: State, includeFuture: boolean) {
+  const p = s.progress;
+  let level = 1;
+  try {
+    let state = s;
+    if (
+      p?.source === "guided" &&
+      p.origin &&
+      p.journal.every((j) => j.selection)
+    ) {
+      state = createHero(p.origin);
+      for (const entry of p.journal) {
+        level = entry.level;
+        state = nextLevel(state, entry.selection!);
+      }
+    }
+    if (includeFuture) {
+      state = s;
+      for (const step of s.future ?? []) {
+        level = state.build.level + 1;
+        state = nextLevel(state, step);
+      }
+    }
+    return { state };
+  } catch (error) {
+    return {
+      issue: {
+        level,
+        reason:
+          error instanceof Error ? error.message : "Check the saved choices.",
+      },
+    };
+  }
+}
+export function savedPlanIssue(s: State) {
+  return replay(s, true).issue;
 }
 export function rebuild(
   s: State,
@@ -494,6 +704,7 @@ export function rebuild(
   const prev = structuredClone(s);
   const built = assemble(origin, levels);
   const next = built.progress!;
+  if (s.progress.trials) next.trials = s.progress.trials;
   for (const k of attributes)
     diff(
       k,
@@ -506,6 +717,8 @@ export function rebuild(
   for (const k of ["font", "thesis", "hex", "deity", "devotion"] as const)
     diff(k, s.progress.origin[k], origin[k]);
   const oldOrigin = s.progress.origin;
+  if (oldOrigin.stamina !== origin.stamina)
+    throw Error("Change Stamina rules in Build.");
   if (
     variantKeys.some(
       (k) => k !== "freeArchetype" && !!oldOrigin[k] !== !!origin[k],
@@ -603,10 +816,25 @@ export function rebuild(
   diff("HP", s.hp, hp);
   s.hp = hp;
   grants(s, prev, diff, warnings);
-  const old = assemble(
-    prev.progress!.origin!,
-    prev.progress!.journal.map((x) => x.selection!),
-  );
+  const prior = replay(prev, false);
+  const old = prior.state ?? structuredClone(prev);
+  if (prior.issue) {
+    // Allow correcting a now-invalid build. Reconstruct only automatic
+    // archetype slots so custom pools can't be mistaken for granted ones.
+    warnings.push(
+      "Previous level " +
+        prior.issue.level +
+        " needs review. " +
+        prior.issue.reason,
+    );
+    old.pools = old.pools.filter(
+      (x) =>
+        !x.label.includes(" · Rank ") ||
+        (prev.progress?.origin?.dual &&
+          x.label.startsWith(prev.progress.origin.dual.role + " · ")),
+    );
+    archetypeCasting(old, () => {});
+  }
   const extraSlots = (state: State) =>
     state.pools.filter(
       (x) =>

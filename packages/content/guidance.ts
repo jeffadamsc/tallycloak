@@ -1,3 +1,4 @@
+import { maneuverNamed, maneuverResult } from "./maneuvers.ts";
 import type { Requirements } from "./action-rules.ts";
 import type { Degree } from "../domain/dice.ts";
 export * from "./spell-guides.ts";
@@ -475,6 +476,8 @@ export const featureActions = new Map<string, Omit<Activity, "name">>([
 ]);
 
 export function actionOutcome(name: string, grade: Degree, rank = 0) {
+  const maneuver = maneuverNamed(name);
+  if (maneuver) return maneuverResult(maneuver, grade);
   const success = grade === "Success" || grade === "Critical success";
   const critical = grade === "Critical success";
   switch (name) {
@@ -486,14 +489,6 @@ export function actionOutcome(name: string, grade: Degree, rank = 0) {
           : grade === "Critical failure"
             ? "Jammed · −2 circumstance on future attempts"
             : "Still closed";
-    case "Disarm":
-      return critical
-        ? "Item falls in the target’s space"
-        : success
-          ? "Grip weakened · +2 to further Disarm attempts and −2 to checks using the item until regripped"
-          : grade === "Critical failure"
-            ? "You become off-guard until your next turn"
-            : "Grip unchanged";
     case "Treat Poison":
     case "Treat Disease": {
       const bonus = critical
@@ -525,25 +520,10 @@ export function actionOutcome(name: string, grade: Degree, rank = 0) {
       return success
         ? "Target gains frightened " + (critical ? 2 : 1)
         : "No fear applied";
-    case "Trip":
-      return success
-        ? "Target falls prone" + (critical ? " and takes 1d6 bludgeoning" : "")
-        : grade === "Critical failure"
-          ? "You fall prone"
-          : "Target stays upright";
     case "Grapple":
       return success
         ? "Target is " + (critical ? "restrained" : "grabbed")
         : "Check whether an existing hold ends";
-    case "Shove":
-    case "Reposition":
-      if (success)
-        return "Move the target up to " + (critical ? 10 : 5) + " feet";
-      if (grade === "Critical failure")
-        return name === "Shove"
-          ? "You fall prone"
-          : "The target can move you up to 5 feet";
-      break;
     case "Feint":
       if (success)
         return (

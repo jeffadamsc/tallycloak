@@ -37,7 +37,15 @@ function ritualDC(s: State, skill: string) {
         optionsFor(c.build.role, c.progress!.path).tradition?.toLowerCase() ===
         (tradition?.toLowerCase() ?? ""),
     )
-    .map((c) => castingInfo(c)!.dc);
+    .map(
+      (c) =>
+        castingInfo(s, {
+          source: c.build.role,
+          cost: null,
+          label: "Ritual",
+          rank: 0,
+        })!.dc,
+    );
   return values.length
     ? Math.max(...values)
     : 12 +
@@ -156,7 +164,13 @@ function lock(
 ) {
   const prior = s.effects.find((e) => e.origin === origin && e.label === label);
   if (prior) {
-    if (prior.ritualLock) return;
+    if (prior.ritualLock) {
+      if (prior.until !== null && prior.until < s.time + week) {
+        prior.until = s.time + week;
+        diff(label, prior.value, prior.value + " · renewed for 1 week");
+      }
+      return;
+    }
     throw Error("Resolve the existing " + origin + " effect first.");
   }
   s.effects.push({
@@ -167,6 +181,65 @@ function lock(
     ritualLock: true,
   });
   diff(label, undefined, value + " · 1 week");
+}
+function deplete(s: State, diff: Diff) {
+  for (const p of s.pools) {
+    diff(p.label, p.current, 0);
+    p.current = 0;
+  }
+  for (const spell of s.spells)
+    if (spell.prepared && !spell.spent) {
+      diff(spell.label, "Prepared", "Expended");
+      spell.spent = true;
+    }
+}
+
+export function raiseDead(
+  s: State,
+  o: Extract<Op, { kind: "raiseDead" }>,
+  diff: Diff,
+) {
+  const temp = o.revival;
+  const source = temp ? "Revival" : "Raise Dead";
+  if (
+    s.hp ||
+    s.build.level > o.rank * 2 + 1 ||
+    s.air?.rounds === 0 ||
+    (temp && o.rank !== 10) ||
+    s.effects.some((e) => e.label === "Revival")
+  )
+    throw Error(
+      "Confirm a deceased creature within the spell's level limit with access to air.",
+    );
+  s.effects = s.effects.filter(
+    (e) => !["Dying", "Unconscious"].includes(e.label) || e.stageBound,
+  );
+  deplete(s, diff);
+  for (const label of ["Clumsy", "Drained", "Enfeebled"])
+    lock(s, source, label, 2, diff);
+  if (!currentMaxHP(s))
+    throw Error("Resolve the reduced maximum HP with the GM first.");
+  diff("Temporary HP", s.temp, temp ?? 0);
+  s.temp = temp ?? 0;
+  delete s.tempSource;
+  if (temp) {
+    s.tempSource = source;
+    s.effects.push({
+      label: source,
+      origin: source,
+      value: 1,
+      until: s.time + 60,
+    });
+    diff(
+      source,
+      "Dead",
+      "Returned until the caster stops Sustaining, up to 1 minute",
+    );
+  } else {
+    s.hp = 1;
+    diff("HP", 0, 1);
+  }
+  return source;
 }
 function revive(s: State, o: Extract<Op, { kind: "revive" }>, diff: Diff) {
   if (s.hp || s.build.level > o.rank * 2 || s.air?.rounds === 0)
@@ -190,15 +263,7 @@ function revive(s: State, o: Extract<Op, { kind: "revive" }>, diff: Diff) {
     });
     diff("Inspiration", undefined, "+1 status for 1 week");
   } else {
-    for (const p of s.pools) {
-      diff(p.label, p.current, 0);
-      p.current = 0;
-    }
-    for (const spell of s.spells)
-      if (spell.prepared && !spell.spent) {
-        diff(spell.label, "Prepared", "Expended");
-        spell.spent = true;
-      }
+    deplete(s, diff);
     if (o.rank < 9)
       for (const label of ["Clumsy", "Drained", "Enfeebled"])
         lock(s, "Resurrect", label, 1, diff);

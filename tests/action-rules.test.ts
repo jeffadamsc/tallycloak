@@ -1,3 +1,4 @@
+import { grantedByName } from "../packages/content/spell-grants.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -151,18 +152,23 @@ test("Guided spell costs and formulas scale across all supported ranks", () => {
     for (let n = rank || 1; n <= 10; n++) {
       const guide = spellGuide(label, n);
       assert.ok(guide, label);
-      const expanded = coreByName.get(label.toLowerCase());
-      const expected = expanded
-        ? expanded.actions
-        : label === "Breath of Life"
-          ? -1
-          : single.includes(label)
-            ? 1
-            : triple.includes(label)
-              ? 3
-              : long.includes(label)
-                ? 0
-                : 2;
+      const expanded =
+        coreByName.get(label.toLowerCase()) ??
+        grantedByName.get(label.toLowerCase());
+      const expected =
+        label === "Peaceful Rest" && n >= 5
+          ? 3
+          : expanded
+            ? expanded.actions
+            : label === "Breath of Life"
+              ? -1
+              : single.includes(label)
+                ? 1
+                : triple.includes(label)
+                  ? 3
+                  : long.includes(label)
+                    ? 0
+                    : 2;
       assert.equal(guide.actions, expected, label);
       assert.equal(
         !!guide.minutes,

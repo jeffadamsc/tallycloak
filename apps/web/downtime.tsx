@@ -29,7 +29,11 @@ import {
   type DCScale,
 } from "../../packages/domain/downtime.ts";
 import { durability } from "../../packages/domain/durability.ts";
-import { moneyText, type Category } from "../../packages/domain/economy.ts";
+import {
+  carried,
+  moneyText,
+  type Category,
+} from "../../packages/domain/economy.ts";
 import { plus, type Op, type State } from "../../packages/domain/model.ts";
 
 import { active, actionCost, unavailable } from "../../packages/domain/turn.ts";
@@ -624,6 +628,7 @@ function ContinueCraft({ index, back }: { index: number; back: () => void }) {
         resolve={(grade, rank, expenses) =>
           craft({
             ...p,
+            efficient: p.quantity > 4,
             grade,
             rank,
             expenses,
@@ -772,7 +777,12 @@ function Project({ name, item }: { name: string; item?: Stock }) {
     ? undefined
     : { price: +price, level: +customLevel, bulk: 0, pack: 1, category };
   const entry = item ?? custom!;
-  const limit = maxBatch(entry.category);
+  const efficient = !!(
+    item &&
+    craftFeat(item) === "Alchemical Crafting" &&
+    s.progress?.feats.some((f) => f.label === "Efficient Alchemy")
+  );
+  const limit = maxBatch(entry.category, efficient);
   const amount = limit === 1 ? 1 : +quantity;
   const total = entry.price * amount;
   const required = Math.ceil(total / 2);
@@ -973,6 +983,7 @@ function Project({ name, item }: { name: string; item?: Stock }) {
           resolve={(grade, rank, expenses) =>
             craft({
               id: name,
+              efficient,
               quantity: amount,
               custom,
               spell: requiresSpell ? spell.trim() : undefined,
@@ -1027,7 +1038,7 @@ export function Repair({ index }: { index?: number }) {
     .filter(
       ({ item, d }) =>
         item.quantity === 1 &&
-        item.location !== "Storage" &&
+        carried(item) &&
         (!d || d.hp < d.max || item.broken),
     );
   const [selected, choose] = useState(

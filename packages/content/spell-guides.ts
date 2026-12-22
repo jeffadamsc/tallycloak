@@ -1,4 +1,13 @@
+import {
+  maneuvers,
+  maneuverNamed,
+  maneuverGuide,
+  type Maneuver,
+} from "./maneuvers.ts";
+import { spellEvents, spellEvent } from "./spell-events.ts";
+import { summonLimit } from "./spell-resolutions.ts";
 import { spellDuration } from "./spell-durations.ts";
+import { grantOutcome, grantVariants, grantedByName } from "./spell-grants.ts";
 import { coreOutcome } from "./core-outcomes.ts";
 import { spellRules } from "./spell-rules.ts";
 import { bySpellName } from "./spells.ts";
@@ -39,6 +48,66 @@ export function spellSelfEffect(
     adjustment: { targets: [target], type: "status", amount },
   });
   switch (key) {
+    case "river carving mountains":
+      return status("Speed", 10);
+    case "lifelink surge":
+      return { ...effect("Fast Healing", 2 * rank, 24), origin: spell.label };
+    case "momentary recovery":
+      return effect("Slowed", 1, 12);
+    case "ghostly shift":
+    case "thermal stasis":
+      return effect(spell.label, rank, spellDuration(key, rank));
+    case "lock":
+      if (rank >= 2) return { ...timed(0), sourceRank: rank };
+      break;
+    case "item facade":
+      if (rank >= 3) return { ...timed(0), sourceRank: rank };
+      break;
+    case "peaceful rest":
+      if (rank >= 5) return { ...timed(0), sourceRank: rank };
+      break;
+    case "invisible item":
+      if (rank >= 7) return { ...timed(0), sourceRank: rank };
+      break;
+    case "nature's bounty":
+      return timed(60);
+    case "warp step":
+      return status("Speed", 5, 6);
+    case "life-giving form":
+      return effect(spell.label, rank, 60);
+    case "sanctuary":
+    case "life link":
+      return timed(60);
+    case "spirit link":
+      return timed(600);
+    case "disperse into air":
+    case "ancestral memories":
+      return timed(6);
+    case "interdisciplinary incantation":
+      return timed(12);
+    case "one with plants":
+    case "one with stone":
+      return timed(600);
+    case "agile feet":
+      return status("Speed", 5, 6);
+    case "lucky break":
+      return effect("Lucky Break immunity", 1, 600);
+    case "read fate":
+      return effect("Read Fate immunity", 1, 86400);
+    case "fatal aria":
+      return effect("Fatal Aria immunity", 1, 60);
+    case "shields of the spirit":
+      return status("AC", 1, 6);
+    case "illusory object":
+      return timed(rank >= 5 ? 0 : rank >= 2 ? 3600 : 600);
+    case "illusory scene":
+      return timed(rank >= 8 ? 0 : 3600);
+    case "everlight":
+    case "embed message":
+    case "seize soul":
+    case "wild winds stance":
+    case "clinging shadows stance":
+      return timed(0);
     case "tailwind":
       return status("Speed", 10, rank >= 2 ? 28800 : 3600);
     case "blur":
@@ -149,6 +218,9 @@ export function spellSelfEffect(
       return effect(spell.label, rank);
     case "fiery body":
     case "flicker":
+    case "dinosaur form":
+    case "sacred form":
+    case "dragon form":
     case "animal form":
     case "insect form":
     case "aerial form":
@@ -180,7 +252,10 @@ export function spellSelfEffect(
 export type SpellGuide = {
   defense: Defense;
   basic?: boolean;
+  maneuver?: Maneuver;
   attackDC?: "Reflex" | "Fortitude";
+  // Subordinate weapon Strikes share the caster’s attack penalty.
+  strikes?: 1 | 2;
   damageByDegree?: Partial<Record<Degree, string>>;
   variable?: number[];
   minutes?: number;
@@ -193,6 +268,8 @@ export type SpellGuide = {
     0 | 0.5 | 1 | 2,
   ];
   atTable?: boolean;
+  // A later effect on a recipient, requiring no new casting.
+  event?: boolean;
   traits: string;
   damage?: string;
   healing?: string;
@@ -206,7 +283,38 @@ export type SpellGuide = {
 };
 
 // Let the player describe the situation when it changes the roll.
+const songModes = [
+  "Standard",
+  "Fortissimo · success",
+  "Fortissimo · critical success",
+  "Lingering · success",
+  "Lingering · critical success",
+];
 export const spellVariants = new Map<string, string[]>([
+  ...grantVariants,
+  ["courageous anthem", songModes],
+  ["rallying anthem", songModes],
+  ["song of strength", songModes],
+  [
+    "untamed form",
+    [
+      "Pest Form",
+      "Animal Form",
+      "Insect Form",
+      "Dinosaur Form",
+      "Aerial Form",
+      "Elemental Form",
+      "Plant Form",
+      "Dragon Form",
+      "Monstrosity Form",
+    ],
+  ],
+  ["inner upheaval", ["Force", "Spirit", "Vitality", "Void"]],
+  ["primal summons", ["Air", "Earth", "Fire", "Metal", "Water", "Wood"]],
+  ["ancestral memories", ["Spell attack", "Enemy save"]],
+  ["medusa's wrath", ["Strike", "Hit", "Critical hit", "Miss"]],
+  ["one with plants", ["Merge", "Transform"]],
+  ["one with stone", ["Merge", "Transform"]],
   [
     "shadow blast",
     ["Reflex", "Will"].flatMap((defense) =>
@@ -314,7 +422,7 @@ export const spellVariants = new Map<string, string[]>([
   ["lay on hands", ["Living target", "Undead target"]],
   ["touch of the void", ["Undead target", "Living target"]],
   ["soothing mist", ["Living target", "Undead target"]],
-  ["telekinetic maneuver", ["Trip", "Disarm", "Shove", "Reposition"]],
+  ["telekinetic maneuver", maneuvers],
   ["cataclysm", ["Grounded or flying", "Swimming", "Other position"]],
   ["massacre", ["Initial wave", "Backlash"]],
   ["enlarge", ["Default size", "Large", "Huge"]],
@@ -332,7 +440,15 @@ export const spellVariants = new Map<string, string[]>([
   ["ignition", ["Ranged attack", "Melee attack"]],
   ["earthquake", ["Fissures", "Collapse"]],
   ["wrathful storm", ["Blizzard", "Hail", "Lightning"]],
-  ["disintegrate", ["Attack", "Save after hit", "Save after critical hit"]],
+  [
+    "disintegrate",
+    [
+      "Attack",
+      "Object or force construct",
+      "Save after hit",
+      "Save after critical hit",
+    ],
+  ],
   ["sanctuary", ["Ward", "Attacking the ward"]],
   ["illusory creature", ["Create image", "Image Strike"]],
   ["fiery body", ["Transform", "Contact"]],
@@ -340,6 +456,7 @@ export const spellVariants = new Map<string, string[]>([
   ["divine immolation", ["Fire", "Spirit"]],
   ["volcanic eruption", ["Lava", "Intense heat"]],
   ["grease", ["Surface", "Item"]],
+  ["tidal surge", ["Willing target", "Unwilling target"]],
   ["gust of wind", ["Grounded target", "Flying target"]],
   ["invoke spirits", ["Initial area", "Sustained area"]],
   [
@@ -360,11 +477,35 @@ export function spellPersistent(
   variant?: string,
 ): { label: string; formula: string; multiplier?: 2 | 0.5 } | undefined {
   const key = name.trim().replaceAll("’", "'").toLowerCase();
-  if (!outcome || !spellAtRank(key, rank)) return;
+  if (!spellAtRank(key, rank)) return;
+  if (key === "incendiary aura" && variant === "Ignite")
+    return { label: "fire", formula: 2 + Math.floor((rank - 1) / 2) + "d4" };
+  if (!outcome) return;
+  if (outcome === "Critical failure") {
+    if (key === "corrosive muck" && variant === "Pool exposure")
+      return { label: "acid", formula: "1d6" };
+    if (key === "ranger's bramble" && variant === "Start turn")
+      return { label: "bleed", formula: rank - 1 + "d4" };
+  }
   const critHit = outcome === "Critical success";
   const hit = critHit || outcome === "Success";
   const critFail = outcome === "Critical failure";
   switch (key) {
+    case "blood infusion":
+      if (!critHit)
+        return {
+          label: "bleed",
+          formula: hit ? String(rank) : rank * (critFail ? 2 : 1) + "d6",
+        };
+      break;
+    case "earth's bile":
+      if (!hit)
+        return {
+          label: "fire",
+          formula: String(Math.ceil(rank / 2)),
+          ...(critFail ? { multiplier: 2 } : {}),
+        };
+      break;
     case "blood vendetta":
     case "blistering invective":
     case "fungal infestation":
@@ -455,6 +596,20 @@ export function spellPersistent(
   }
 }
 
+export function spellModes(key: string, rank?: number, incoming = false) {
+  const options = spellVariants.get(key.replaceAll("’", "'"));
+  if (
+    (key === "devouring dark form" || key === "darkened forest form") &&
+    rank !== undefined
+  )
+    return options?.slice(0, rank >= 5 ? 3 : rank >= 2 ? 2 : 1);
+  const events = incoming && rank ? spellEvents.get(key)?.(rank) : undefined;
+  if (events) return [...(options ?? ["Initial effect"]), ...events];
+  if (key === "untamed form" && rank !== undefined)
+    return options?.filter((name) => formStats(name.toLowerCase(), rank));
+  return options;
+}
+
 // Short Remaster prompts for one target. Ranks here are effective casting ranks, including cantrips.
 export function spellGuide(
   name: string,
@@ -464,12 +619,31 @@ export function spellGuide(
 ): SpellGuide | undefined {
   const key = name.trim().replaceAll("’", "'").toLowerCase();
   const rule = spellRules.get(key);
-  const options = spellVariants.get(key);
+  const event = spellAtRank(key, rank) && spellEvent(key, rank, variant);
+  if (rule && event) {
+    return {
+      actions: 0,
+      defense: "None",
+      event: true,
+      reminder: true,
+      traits: rule.traits,
+      source: "https://2e.aonprd.com/Spells.aspx?ID=" + rule.id,
+      ...event,
+    };
+  }
+  const options = grantVariants.has(key)
+    ? spellModes(key, rank)
+    : spellVariants.get(key);
   if (key === "shadow blast" && variant === "Will") variant = "Will · Acid";
   if (options && (!variant || !options.includes(variant))) variant = options[0];
-  const count = rule?.variable?.includes(actions)
-    ? actions
-    : (rule?.actions ?? actions);
+  const variable =
+    key === "thoughtful gift" && rank >= 5 ? [1, 3] : rule?.variable;
+  const count =
+    key === "peaceful rest" && rank >= 5
+      ? 3
+      : variable?.includes(actions)
+        ? actions
+        : (rule?.actions ?? actions);
   const guide = spellDetails(key, rank, count, variant);
   if (!rule) return guide;
   let traits = rule.traits.split(", ");
@@ -491,7 +665,22 @@ export function spellGuide(
     traits.push("auditory", "olfactory");
   if (key === "falling stars" && variant)
     traits.push(variant.split(" ")[0].toLowerCase());
-  const extra = spellOutcome(key, rank, count, variant);
+  if (key === "devouring dark form" && variant !== "Tentacles")
+    traits = traits.map((t) => (t === "morph" ? "polymorph" : t));
+  if (key === "crown of prophets" && variant === "Toxic Prophecy")
+    traits.push("poison");
+  const granted = grantedByName.get(key);
+  // Some catalog views ask for rank 1 even for advanced cantrips.
+  const extra = granted
+    ? (grantOutcome(
+        key,
+        Math.max(rank, granted.minimum ?? 1),
+        count,
+        variant,
+      ) ?? battleForm(key, rank))
+    : spellOutcome(key, rank, count, variant);
+  const workshop =
+    key === "traveling workshop" && variant === "Workshop · 10 minutes";
   return {
     defense: rule.defense,
     basic: rule.basic,
@@ -505,10 +694,16 @@ export function spellGuide(
             ? "Resolve the spell’s effect at the table. No standard save is listed for this cast."
             : "Use the result with the spell text. Record any additional effects separately.",
       }),
-    actions: count,
+    actions: workshop ? 0 : count,
     traits: [...new Set(traits)].join(", "),
-    minutes: rule.minutes,
-    variable: rule.variable,
+    minutes: workshop ? 10 : rule.minutes,
+    ...(granted ? { reminder: true } : {}),
+    ...(granted?.traits.includes("magus") &&
+    key !== "force fang" &&
+    key !== "runic impression"
+      ? { strikes: key === "spinning staff" ? 2 : 1 }
+      : {}),
+    variable,
     source: rule.id
       ? "https://2e.aonprd.com/Spells.aspx?ID=" + rule.id
       : undefined,
@@ -518,6 +713,24 @@ export function spellGuide(
 // Spell reference for choices, hazards and durations outside a single
 // attack or saving throw. Keep manual rolls available for GM adjudication.
 export function counteractConditions(key: string, rank: number) {
+  if (key === "symphony of the unfettered heart")
+    return rank >= 5
+      ? [
+          "grabbed",
+          "immobilized",
+          "paralyzed",
+          "restrained",
+          "slowed",
+          "stunned",
+        ]
+      : [];
+  if (key === "sure footing") {
+    const eligible = ["clumsy", "grabbed", "paralyzed"];
+    if (rank >= 4) eligible.push("immobilized", "restrained", "slowed");
+    if (rank >= 6) eligible.push("petrified");
+    if (rank >= 8) eligible.push("stunned");
+    return eligible;
+  }
   const mental = key === "clear mind";
   const list = mental
     ? ["fleeing", "frightened", "stupefied"]
@@ -610,7 +823,7 @@ function spellReference(key: string, rank: number) {
     case "summon animal":
     case "summon construct":
     case "summon plant or fungus": {
-      const level = [-1, 1, 2, 3, 5, 7, 9, 11, 13, 15][rank - 1];
+      const level = summonLimit(key, rank);
       return manual(
         "Choose a common " +
           key.slice(7) +
@@ -983,6 +1196,26 @@ type FormStats = [
 // The first row is the base rank. Stay on the last row when heightened
 // beyond the listed improvements. Damage is applied to the chosen form.
 const forms: Record<string, FormStats[]> = {
+  "angel form": [[22, 40, 25, 25, "+12"]],
+  "daemon form": [[21, 20, 21, 23, "+12"]],
+  "demon form": [[20, 30, 22, 23, "+12"]],
+  "devil form": [[22, 5, 20, 23, "+12"]],
+  "dinosaur form": [
+    [18, 15, 16, 18, "+9"],
+    [18, 20, 18, 21, "double dice then +6"],
+    [18, 20, 18, 21, "double dice then +6"],
+    [21, 25, 25, 25, "double dice then +15"],
+  ],
+  "dragon form": [
+    [18, 10, 22, 23, "+6"],
+    [18, 10, 22, 23, "+6"],
+    [21, 15, 28, 28, "+12"],
+  ],
+  "sacred form": [
+    [20, 10, 21, 23, "+8 melee or +6 ranged"],
+    [20, 10, 21, 23, "+8 melee or +6 ranged"],
+    [21, 15, 28, 29, "+15 melee or +12 ranged"],
+  ],
   "animal form": [
     [16, 5, 9, 9, "+1"],
     [17, 10, 14, 14, "+5"],
@@ -1042,7 +1275,7 @@ function battleForm(key: string, rank: number) {
     atTable: true,
     hint:
       `For 1 minute use AC ${ac} + level, ${hp} temporary HP, attack +${attack}, damage ${damage} and ${check} at least +${skill}. Only the form’s Strikes apply.` +
-      (key === "avatar"
+      (key === "avatar" || key === "sacred form"
         ? ""
         : " Use your matching unarmed attack bonus if higher.") +
       " Check size, reach and movement for the chosen form.",
@@ -1098,7 +1331,7 @@ function spellOutcome(
     case "revival":
       return variant === "Dead target"
         ? {
-            atTable: true,
+            reminder: true,
             hint: "Check Raise Dead eligibility. Exclude death effects and Disintegrate. Grant temporary HP equal to the living targets’ 10d8+40 roll, with no other HP gains. Death resumes when Sustain ends, at most 1 minute.",
           }
         : {
@@ -1274,34 +1507,8 @@ function spellOutcome(
       return {
         hint: "A failed save makes the statement believable for a week or indefinitely on critical failure. Critical success reveals the deception.",
       };
-    case "telekinetic maneuver": {
-      const trip = variant === "Trip";
-      const dc = trip || variant === "Disarm" ? "Reflex" : "Fortitude";
-      return {
-        defense: "AC",
-        attackDC: dc,
-        atTable: true,
-        scaling: [0, 0, 1, 1],
-        ...(trip
-          ? {
-              type: "bludgeoning",
-              damageByDegree: { "Critical success": "1d6" },
-              effects: (g: Degree) => (failure(g) ? [] : [effect("Prone")]),
-            }
-          : {}),
-        hint:
-          "Within 60 feet use a spell attack against " +
-          dc +
-          " DC. " +
-          (trip
-            ? "On a hit knock the target prone. A critical hit also deals 1d6 bludgeoning. On a critical miss fall prone yourself."
-            : variant === "Disarm"
-              ? "Success gives +2 circumstance to further Disarm attempts and −2 to attacks and checks with that item until the target Interacts to regrip it. Critical success knocks it free. Critical failure leaves you off-guard until your next turn."
-              : variant === "Shove"
-                ? "Push the target 5 feet on a hit or 10 feet on a critical hit. A critical miss knocks you prone."
-                : "Move the target 5 feet or 10 feet on a critical hit, keeping it in reach. On a critical miss the target can move you 5 feet."),
-      };
-    }
+    case "telekinetic maneuver":
+      return maneuverGuide(maneuverNamed(variant ?? "") ?? "Trip", true);
     case "massacre":
       if (variant === "Backlash")
         return {
@@ -1349,23 +1556,26 @@ function spellOutcome(
             ? "On a failed save fall prone and drop held items. Normal sleep follows the magic. Success gives −1 status to Perception for one round."
             : "Keep held items and stay upright. Check for waking early. Success gives −1 status to Perception for one round.",
         reminder: true,
-        effects: (g) =>
-          failure(g)
-            ? [
-                effect(
-                  "Unconscious",
-                  1,
-                  rank >= 4
-                    ? g === "Failure"
-                      ? 6
-                      : 60
-                    : g === "Failure"
-                      ? 60
-                      : 3600,
-                ),
-                ...(rank >= 4 ? [effect("Prone")] : []),
-              ]
-            : [],
+        effects: (g) => {
+          if (g === "Critical success") return [];
+          if (g === "Success")
+            return [
+              {
+                ...effect("Drowsy", 1, 6),
+                adjustment: {
+                  type: "status",
+                  amount: -1,
+                  targets: ["Perception"],
+                },
+              },
+            ];
+          const deep = rank >= 4;
+          const seconds = g === "Failure" ? (deep ? 6 : 60) : deep ? 60 : 3600;
+          return [
+            { ...effect("Unconscious", 1, seconds), sleepRank: rank },
+            ...(deep ? [effect("Prone")] : []),
+          ];
+        },
       };
     case "gust of wind":
       return {
@@ -1839,10 +2049,172 @@ function spellOutcome(
                 ),
               ],
       };
+    case "sure footing":
+      return {
+        hint:
+          "Counteract a source of " +
+          counteractConditions(key, rank).join(", ") +
+          ". A near miss can suppress it until your next turn.",
+      };
+    case "fortissimo composition":
+      return {
+        hint: "If your next action is Courageous Anthem, Rallying Anthem or Song of Strength, check Performance against the highest target Will DC or the GM’s DC.",
+      };
+    case "lingering composition":
+      return {
+        hint: "If you follow with a one-round composition cantrip, check Performance against the standard DC of the highest target level or the GM’s DC.",
+      };
+    case "shatter":
+      return {
+        hint: "Deal sonic damage to one unattended object. Apply any remaining damage to that object.",
+      };
+    case "one with plants":
+    case "one with stone":
+      return {
+        hint:
+          variant === "Transform"
+            ? "Assume the chosen form for 8 hours. Check the form’s special defenses."
+            : "Merge for 10 minutes. Damage to the host can expel you and deal 10d6 damage.",
+      };
+    case "cackle":
+      return {
+        hint: "Sustain one spell with a free action. Apply its usual Sustain effects.",
+      };
+    case "medusa's wrath":
+      return {
+        hint: "Resolve an unarmed Strike. On a hit select Hit or Critical hit on the target sheet to track Slowed and end-of-turn Fortitude saves.",
+        atTable: variant === "Strike",
+      };
+    case "symphony of the unfettered heart":
+      return {
+        hint:
+          "Roll Performance against the source DC to counteract " +
+          counteractConditions(key, rank).join(", ") +
+          ". After failure, wait a day before trying this effect on this target again.",
+      };
+    case "lock":
+      return {
+        hint:
+          rank >= 2
+            ? "Secure the closure indefinitely. Spend 6 gp of precious metals."
+            : "Secure the closure until daily preparations.",
+      };
+    case "peaceful rest":
+      return {
+        hint:
+          "Prevent decay and pause time toward resurrection limits. " +
+          (rank >= 5
+            ? "Use embalming fluid worth 6 gp for an unlimited duration."
+            : "Lasts until daily preparations."),
+      };
+    case "untamed form": {
+      const shape = variant ?? "Pest Form";
+      const info = battleForm(shape.toLowerCase(), rank);
+      return {
+        hint:
+          (info?.hint ?? "Take Pest Form for 10 minutes.") +
+          " Confirm any required shape feat. Gain +2 status on attacks only when using your own modifier.",
+      };
+    }
+    case "inner upheaval":
+      return {
+        type: (variant ?? "Force").toLowerCase(),
+        damage: Math.ceil(rank / 4) + "d6",
+        hint: "Make an unarmed Strike or Flurry of Blows with +1 status to the attacks. Add the selected damage to each hit, choosing separately for each Strike.",
+      };
+    case "primal summons":
+      return {
+        hint:
+          "Enhance your next Summon Animal or Summon Plant or Fungus. " +
+          {
+            Air: "Fly 60 feet.",
+            Earth:
+              "Burrow 20 feet, reduce land Speed by 10 feet (minimum 5), resist physical 5.",
+            Fire: "Strikes add 1d6 fire. Resist fire 10, weakness 5 to cold and water.",
+            Metal: "Strikes add 1d6 electricity. Resist electricity 5.",
+            Water:
+              "Swim 60 feet and resist fire 5. Shove after a melee attack for one action, ignoring multiple attack penalty.",
+            Wood: "Climb 30 feet. Resist bludgeoning and piercing 2.",
+          }[variant ?? "Air"],
+      };
+    case "ancestral memories":
+      return {
+        hint:
+          (variant === "Enemy save"
+            ? "One enemy within 60 feet takes a status penalty of " +
+              (rank >= 8 ? 3 : rank >= 5 ? 2 : 1) +
+              " to its next save against your spell"
+            : "Gain +" +
+              (rank >= 8 ? 3 : rank >= 5 ? 2 : 1) +
+              " status to your next spell attack") + " before your turn ends.",
+      };
+    case "spell riposte":
+      return {
+        hint: "Counteract a spell that targets you. On success the original caster becomes the target in your place. Area effects are ineligible.",
+      };
+    case "detect poison":
+      return {
+        hint:
+          rank >= 2
+            ? "Learn the number and kinds of poisons present."
+            : "Detect the presence of poison. Other poisonous substances can mask it.",
+      };
+    case "perfected body":
+      return {
+        hint: "After an eligible save fails, turn a critical failure into a failure or a failure into a success.",
+      };
+    case "perfected mind":
+      return {
+        hint: "Retry the original Will save against one mental effect. Keep the better outcome. One retry per effect.",
+      };
+    case "battlefield persistence":
+      return {
+        hint: "Gain +2 status to this save. Treat your level as two higher when checking incapacitation.",
+      };
+    case "unimpeded stride":
+      return {
+        hint:
+          "Escape all magical sources of Grabbed and Immobilized of rank " +
+          rank +
+          " or lower. Then Stride, ignoring difficult terrain and status and circumstance penalties to Speed.",
+      };
+    case "community restoration":
+      return {
+        hint: "When a wizard slot benefits willing allies without damage, take temporary HP and divide an equal pool among affected allies.",
+      };
+    case "raise dead":
+      return {
+        hint: "For a willing soul with a relatively intact body, within 3 days of death. Confirm GM approval, any lasting changes and a week of debilitation.",
+      };
+    case "nature's bounty":
+      return {
+        hint: "Create one fruit or vegetable in a free hand. Consume with Interact within 1 minute for a meal and healing.",
+      };
+    case "mending":
+      return {
+        hint:
+          "Repair up to " +
+          5 * rank +
+          " HP of an intact object. Confirm materials, Bulk and any magic with the GM.",
+      };
+    case "restorative moment":
+      return {
+        hint: "Reduce Doomed and Drained by 1. Attempt a save for each affliction with stages of at most a day. Then gain immunity for 1 day.",
+      };
+    case "tidal surge":
+      return {
+        defense: variant === "Unwilling target" ? "Fortitude" : "None",
+        hint: "Move up to 10 feet on land or 20 feet in water. An unwilling target avoids movement on a successful Fortitude save.",
+        reminder: true,
+      };
+    case "agile feet":
+      return {
+        hint: "Gain +5 feet to Speed and ignore difficult terrain this turn. Step, Stride, Tumble Through or use another eligible Speed as part of casting.",
+      };
     case "grease":
       if (variant === "Item")
         return {
-          atTable: true,
+          reminder: true,
           hint: "Use Reflex or Acrobatics for an item of at most 1 Bulk. On failure take −2 circumstance to checks with a held item, or drop it on critical failure. Picking up an unattended item requires success.",
         };
       return {
@@ -1851,6 +2223,11 @@ function spellOutcome(
         effects: (g) => (failure(g) ? [effect("Prone")] : []),
       };
     case "disintegrate":
+      if (variant === "Object or force construct")
+        return {
+          defense: "AC",
+          hint: "On a hit destroy up to a 10-foot cube of an unattended object or a force construct. Artifacts and comparable objects are exempt. No Fortitude save.",
+        };
       if (variant === "Save after hit" || variant === "Save after critical hit")
         return {
           ...hit(

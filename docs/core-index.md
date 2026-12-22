@@ -1,5 +1,7 @@
 # Comparison with the core source indexes
 
+The [expanded publication inventory](rulebook-inventory.md) covers all 46 sections linked by the rules index. The [single-character review](single-character-audit.md) checks mechanical behavior and options granted outside the catalog.
+
 This snapshot compares the Archives of Nethys book indexes with the 7,410 rows in the [local review queue](rules-gaps.md) on December 21, 2026. The two player books have matches for all 630 spell positions, 32 rituals, 1,855 feat positions and 64 backgrounds. These are name matches. Use the [chapter audit](player-rules-audit.md) for the mechanics, remaining exceptions and test results.
 
 ## Reading the counts

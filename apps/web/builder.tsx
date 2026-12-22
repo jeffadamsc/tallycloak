@@ -1,6 +1,7 @@
 import { Select, SuggestInput } from "./dropdown.tsx";
-import { OtherClassStats } from "./spells.tsx";
+import { CastingStats } from "./spells.tsx";
 import { variantList } from "../../packages/domain/variants.ts";
+import { nextTrial } from "../../packages/domain/mythic.ts";
 import { fields, titles, sheetProfile } from "../../packages/domain/profile.ts";
 import { useState } from "react";
 import {
@@ -32,7 +33,13 @@ import {
   str,
 } from "./shared.tsx";
 import { planText } from "../../packages/domain/progression.ts";
-import { LevelUp, LevelList, Modifiers, AttributeSources } from "./plan.tsx";
+import {
+  FirstClass,
+  LevelUp,
+  LevelList,
+  Modifiers,
+  AttributeSources,
+} from "./plan.tsx";
 const basics = Object.keys(skillKey);
 function Source({ role }: { role: string }) {
   const c = classInfo(role);
@@ -282,7 +289,8 @@ export function BuilderPanel({ name }: { name: string }) {
   const { v, run } = useApp();
 
   if (name === "Advancement profile") return <Setup />;
-  if (name === "Level up") return <LevelUp />;
+  if (name === "Level up")
+    return v.state.build.level === 0 ? <FirstClass /> : <LevelUp />;
   return (
     <form
       onSubmit={(e) => {
@@ -294,6 +302,50 @@ export function BuilderPanel({ name }: { name: string }) {
       <Num title="XP gained or correction" name="xp" min={-99999} />
       <Footer title="Review XP" />
     </form>
+  );
+}
+function Trials() {
+  const { v, run, busy } = useApp();
+  const { count, choices, options, tier, goal } = nextTrial(v.state.progress!);
+  const [selected, choose] = useState("");
+  const choice = options.includes(selected) ? selected : options[0];
+  return (
+    <div className="fieldblock">
+      <h3>Mythic trials · {count} completed</h3>
+      {choices.length > 0 && (
+        <p>
+          Tier {tier - 1} · {choices.join(" · ")}
+        </p>
+      )}
+      {goal && (
+        <>
+          <small>
+            {goal - count} more {goal - count === 1 ? "trial" : "trials"} to
+            tier {tier}. Record a trial when the GM confirms it.
+          </small>
+          {!!options.length && (
+            <label>
+              {tier === 0
+                ? "Mythic Calling"
+                : tier === 6
+                  ? "Mythic destiny"
+                  : "Mythic feat"}
+              <Select value={choice} onChange={(e) => choose(e.target.value)}>
+                {options.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </Select>
+            </label>
+          )}
+          <button
+            disabled={busy}
+            onClick={() => run({ kind: "mythicTrial", choice })}
+          >
+            Record mythic trial
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 export function BuildPage() {
@@ -444,26 +496,45 @@ export function BuildPage() {
           </div>
         )}
         <div className="wrap checkinfo">
-          {values && !s.missingAttributes?.length && (
+          {values && b.level > 0 && !s.missingAttributes?.length && (
             <>
               <span>
                 Class DC <b>{values.classDC}</b>
               </span>
-              {!!classInfo(b.role)?.slots && (
-                <span>
-                  Spell attack <b>{plus(values.spell)}</b> · DC{" "}
-                  <b>{values.dc}</b>
-                </span>
-              )}
             </>
           )}
-          <button className="link" onClick={() => open("Stamina", "rules")}>
-            Stamina rules
-          </button>
-          <Source role={b.role} />
+          {visible && !s.missingAttributes?.length && (
+            <CastingStats
+              s={{
+                ...s,
+                effects: [],
+                progress: p ?? {
+                  ...visible,
+                  source: "confirmed",
+                  journal: [],
+                  perfections: [],
+                },
+              }}
+            />
+          )}
+          {b.level > 0 && (
+            <button className="link" onClick={() => open("Stamina", "rules")}>
+              Stamina rules
+            </button>
+          )}
+          {b.level === 0 ? (
+            <a
+              href="https://2e.aonprd.com/Rules.aspx?ID=2739"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Level 0 rules ↗
+            </a>
+          ) : (
+            <Source role={b.role} />
+          )}
           {p?.origin?.dual && (
             <>
-              <OtherClassStats s={{ ...s, effects: [] }} />
               <Source role={p.origin.dual.role} />
             </>
           )}
@@ -514,15 +585,20 @@ export function BuildPage() {
             ) : null
           }
         >
-          {p && !missingPack && b.level < 20 && b.edition === "Remaster" && (
-            <div className="levelcards">
-              <Button
-                text="Plan ahead"
-                icon="plus"
-                click={() => open("Plan ahead")}
-              />
-            </div>
-          )}
+          {p?.origin?.mythicTrials && <Trials />}
+          {p &&
+            !missingPack &&
+            b.level > 0 &&
+            b.level < 20 &&
+            b.edition === "Remaster" && (
+              <div className="levelcards">
+                <Button
+                  text="Plan ahead"
+                  icon="plus"
+                  click={() => open("Plan ahead")}
+                />
+              </div>
+            )}
           <LevelList
             state={s}
             edit={canEdit ? (n) => open("Revise build", String(n)) : undefined}

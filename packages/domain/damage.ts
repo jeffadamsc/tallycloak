@@ -69,7 +69,11 @@ export function mitigation(s: State, type: string, traits: string) {
       (sum, [w, n]) => sum + (match(w) ? n : 0),
       0,
     ),
-    immune: immunities(s).find(match),
+    immune: immunities(s).find((word) =>
+      word.endsWith(" effects")
+        ? tags.includes(word.slice(0, -8))
+        : match(word),
+    ),
   };
 }
 export function criticalHitImmune(s: State) {
@@ -125,7 +129,11 @@ export function damageParts(
   const lines = [...groups].map(([type, group], i) => {
     const immune =
       (i === 0 ? override.immune : undefined) ??
-      immunity.some((w) => applies(w, type, tags));
+      immunity.some((w) =>
+        w.endsWith(" effects")
+          ? entries(traits).includes(w.slice(0, -8))
+          : applies(w, type, tags),
+      );
     const penalty =
       i === 0 &&
       critical &&

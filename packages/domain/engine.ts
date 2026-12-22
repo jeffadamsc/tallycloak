@@ -1,3 +1,27 @@
+import { activeRunes } from "./market.ts";
+import { transferRune } from "./rune-transfer.ts";
+import { naturalArmor, hasWildHeritage } from "./wild.ts";
+import {
+  kineticAction,
+  kineticLabel,
+  endAura,
+  reflow,
+  effortlessChoices,
+} from "./kineticist.ts";
+import { kineticGate } from "./gates.ts";
+import { junctionSkills } from "../content/impulses.ts";
+import { resolveRunes, expireRunes } from "./runic.ts";
+import { brew, expireAlchemy, alchemist } from "./alchemy.ts";
+import { shoddyPenalty, sizeFactor, carrier } from "./bulk.ts";
+import { grantedByName } from "../content/spell-grants.ts";
+import { panacheSpeed, changePanache } from "./panache.ts";
+import {
+  curseValue,
+  oracleDebuff,
+  reduceCurse,
+  receivedHealing,
+} from "./oracle.ts";
+import { mitigation } from "./damage.ts";
 import { pendingSave, resolveRepeat } from "./repeat-saves.ts";
 import { affix, discharge } from "./talismans.ts";
 import { resolveRemedy } from "./remedies.ts";
@@ -15,7 +39,8 @@ import {
   adjustStamina,
   wakeFromResolve,
 } from "./stamina.ts";
-import { ritualAction } from "./rituals.ts";
+import { composition } from "../content/spell-resolutions.ts";
+import { raiseDead, ritualAction } from "./rituals.ts";
 import { counteractCondition, resumeEffects } from "./counteract.ts";
 import { reliesOnVision } from "./senses.ts";
 import { currentForm, mysticArmor } from "./spell-defense.ts";
@@ -29,6 +54,7 @@ import { changeItemHP, heldShield, unusable } from "./durability.ts";
 import {
   currentMaxHP,
   healingLimit,
+  underRevival,
   sickenedBlocker,
   activeStage,
   currentSkillRank,
@@ -45,6 +71,7 @@ import {
 import {
   knockout,
   canRecover,
+  noiseCheck,
   heroicRecovery,
   recoveryInfo,
   wake,
@@ -66,12 +93,14 @@ import {
   finishRage,
   luckApplies,
 } from "./feat-rules.ts";
-import { active, startTurn, spend } from "./turn.ts";
+import { active, startTurn, spend, absorbStun } from "./turn.ts";
 import { retraining } from "./retrain.ts";
 import { strikes, ammoOptions } from "./strikes.ts";
 import { prepareStaff, staffCast } from "./staves.ts";
 import { hasClass } from "./dual.ts";
 import { conditions, conditionTitle, conditionValue } from "../content/play.ts";
+import { minionAction, focusedRejuvenation } from "./minions.ts";
+import { reconcileFamiliar } from "./familiar-magic.ts";
 import { updatePet, familiarLoad, familiarStats } from "./companions.ts";
 import { fields, titles as fieldNames } from "./profile.ts";
 import { stockByName } from "../content/gear.ts";
@@ -86,7 +115,8 @@ import {
   focusSpell,
   effectiveRank,
 } from "./spells.ts";
-import { nextLevel, rebuild } from "./planner.ts";
+import { nextLevel, rebuild, takeClass } from "./planner.ts";
+import { completeTrial, isMythic } from "./mythic.ts";
 import { skillKey, type Attribute } from "../content/creation.ts";
 import { validSkill, planText } from "./progression.ts";
 import {
@@ -96,6 +126,8 @@ import {
   proficiency,
 } from "./builder.ts";
 import { elixirProtection } from "./elixirs.ts";
+import { carried } from "./economy.ts";
+import { changeGrip, heldItem, greaseItem } from "./grip.ts";
 import { trade, encumbered } from "./market.ts";
 import {
   batch,
@@ -161,6 +193,7 @@ export function penalties(
     | "attack"
     | "damage"
     | "Spell attacks"
+    | "Impulse attacks"
     | "Class DC"
     | "Spell DC" = "check",
   skill?: string,
@@ -176,12 +209,34 @@ export function penalties(
         ? ["Attacks", "Strikes"]
         : kind === "damage"
           ? ["Strike damage", "damage"]
-          : kind === "Spell attacks"
+          : kind === "Spell attacks" || kind === "Impulse attacks"
             ? ["Attacks", kind]
             : ["Reflex", "Fortitude", "Will"].includes(kind)
               ? ["Saves", kind]
               : [kind];
   const mods: Mod[] = custom(s, targets);
+  if (kind === "check" && skill && s.kineticAura) {
+    const gate = kineticGate(s);
+    if (
+      gate?.elements.some(
+        (e) => gate.has(e, "Skill") && junctionSkills[e][0] === skill,
+      )
+    )
+      mods.push({
+        source: "Skill junction",
+        type: "status",
+        value: s.build.level >= 17 ? 3 : s.build.level >= 10 ? 2 : 1,
+      });
+  }
+  if (kind === "Speed" && panacheSpeed(s))
+    mods.push({
+      source: "Stylish combatant",
+      type: "status",
+      value: panacheSpeed(s),
+    });
+  const penalty = oracleDebuff(s, attr, kind);
+  if (penalty)
+    mods.push({ source: "Cursebound", type: "status", value: -penalty });
   if (s.build.edition === "Remaster")
     mods.push(
       ...drinkModifiers(
@@ -205,6 +260,32 @@ export function penalties(
             : 0),
       });
   }
+  if (
+    kind === "AC" &&
+    s.items.some(
+      (x) => x.equipped && x.category === "Armor" && shoddyPenalty(s, x),
+    )
+  )
+    mods.push({ source: "Shoddy armor", type: "item", value: -2 });
+  if (
+    attr === "Dex" &&
+    kind !== "damage" &&
+    kind !== "Speed" &&
+    s.items.some(
+      (x) =>
+        x.equipped &&
+        x.category === "Weapons" &&
+        sizeFactor(x.size) > carrier(s),
+    ) &&
+    !s.progress?.feats.some(
+      (f) => f.label === "Giant's Stature" && active(s, "Giant's Stature"),
+    )
+  )
+    mods.push({
+      source: "Oversized weapon · Clumsy",
+      type: "status",
+      value: -1,
+    });
   const spellArmor = mysticArmor(s);
   const item =
     kind === "AC"
@@ -265,7 +346,12 @@ export function penalties(
         ].includes(name)
       )
         apply(-2, "circumstance");
-      if (name === "prone" && (kind === "attack" || kind === "Spell attacks"))
+      if (
+        name === "prone" &&
+        (kind === "attack" ||
+          kind === "Spell attacks" ||
+          kind === "Impulse attacks")
+      )
         apply(-2, "circumstance");
       if (
         name === "unconscious" &&
@@ -346,7 +432,13 @@ export function stats(s: State, key: Selector) {
                   s.progress?.source === "guided" &&
                   mysticArmor(s)
                 ? s.build.AC - Math.max(0, s.progress.attributes.Dex - 5)
-                : s.build[key];
+                : key === "Speed" &&
+                    s.build.Speed !== null &&
+                    s.progress?.source === "guided" &&
+                    s.build.role === "Swashbuckler" &&
+                    !s.progress.origin?.dual
+                  ? s.build.Speed - panacheSpeed({ ...s, panache: undefined })
+                  : s.build[key];
   return {
     ...calculation,
     base,
@@ -443,9 +535,13 @@ export function skillCheck(s: State, key: string) {
     const armor = s.items.find((x) => x.category === "Armor" && x.equipped);
     const suit = armor?.stockId
       ? stockByName.get(armor.stockId)?.armor
-      : undefined;
+      : naturalArmor(
+          hasWildHeritage(p, "Hardshell Surki")
+            ? "Hardshell Surki"
+            : p.heritage,
+        );
     if (key === "Stealth" && armor?.invested && !p.origin?.automaticBonus) {
-      const shadow = armor?.runes
+      const shadow = activeRunes(armor)
         ?.map((x) => stockByName.get(x)?.rune)
         .find((x) => x?.family === "Shadow");
       if (shadow)
@@ -454,14 +550,14 @@ export function skillCheck(s: State, key: string) {
     const lighter = armor?.material?.startsWith("Dawnsilver") ? 1 : 0;
     if (suit && suit.str - lighter > p.attributes.Str) {
       const flexible =
-        ["Chain shirt", "Chain mail"].includes(armor!.stockId!) &&
+        ["Chain shirt", "Chain mail"].includes(armor?.stockId ?? "") &&
         ["Acrobatics", "Athletics"].includes(key);
       const check = suit.weight === 3 ? 3 : suit.weight === 2 ? 2 : 1;
       if (!flexible && check > lighter)
         applied.push({
-          source: armor!.label,
+          source: armor?.label ?? "Natural armor",
           type: "armor",
-          value: lighter - check,
+          value: lighter - check - (armor && shoddyPenalty(s, armor) ? 2 : 0),
         });
     }
   }
@@ -478,7 +574,7 @@ export function skillCheck(s: State, key: string) {
 }
 export function rewriteModifier(s: State, label: string) {
   const p = s.progress;
-  if (!p?.origin?.mythic || p.source !== "guided") return null;
+  if (!p?.origin || !isMythic(p) || p.source !== "guided") return null;
   const check = skillCheck(s, label);
   const mythic = 10 + (p.origin.withoutLevel ? 0 : s.build.level);
   if (check) return check.total - check.trained + mythic;
@@ -582,6 +678,13 @@ export function act(previous: State, input: Op[]): Result {
     const wake = s.lastWake;
     const wasRested = wake !== undefined && s.time - wake <= 16 * 3600;
     s.time += seconds;
+    expireAlchemy(s, diff, "time");
+    expireRunes(s, diff, "time");
+    for (const item of s.items)
+      if (item.grease && item.grease.until <= s.time) {
+        diff(item.label + " · Grease", "Active", "Expired");
+        delete item.grease;
+      }
     if (
       explore &&
       wasRested &&
@@ -608,6 +711,12 @@ export function act(previous: State, input: Op[]): Result {
       (a, b) => (a.until ?? Infinity) - (b.until ?? Infinity),
     ))
       if (e.until !== null && e.until <= s.time) {
+        if (e.label === "Unconscious" && (e.sleepRank ?? 0) >= 4) {
+          diff("Unconscious", "Magical sleep", "Normal sleep");
+          delete e.sleepRank;
+          e.until = null;
+          continue;
+        }
         diff(
           e.label,
           conditionValue(e.label, e.value, true),
@@ -644,6 +753,27 @@ export function act(previous: State, input: Op[]): Result {
     const next = Math.max(0, Math.min(value, currentMaxHP(s)));
     diff("HP", s.hp, next);
     s.hp = next;
+  }
+  function sustain(name: string) {
+    const spell = active(s, name);
+    if (
+      !spell?.sustainLimit ||
+      !spell.until ||
+      spell.until >= spell.sustainLimit ||
+      spell.until > s.time + 6
+    )
+      throw Error("Sustain a spell once per turn while it is due.");
+    const next = Math.min(spell.sustainLimit, s.time + 12);
+    diff(spell.label, timeText(spell.until), timeText(next));
+    spell.until = next;
+    if (
+      spell.label === "Hymn of Healing" &&
+      (!s.temp || s.tempSource === spell.label)
+    ) {
+      diff("Temporary HP", s.temp, 2 * spell.value);
+      s.temp = 2 * spell.value;
+      s.tempSource = spell.label;
+    }
   }
   function damage(o: Extract<Op, { kind: "damage" }>) {
     if (o.impact === "critical" && s.air?.rounds)
@@ -740,12 +870,25 @@ export function act(previous: State, input: Op[]): Result {
     );
     const limitsBefore = s.stamina ? staminaLimits(s) : undefined;
     const hpBefore = s.hp;
+    const revived = underRevival(s);
+    const tempBefore = s.temp;
+    const unconsciousBefore = active(s, "Unconscious");
     const shieldBefore = heldShield(s);
     const investedBefore = s.items.filter((x) => x.invested).length;
     const before = changes.length;
     const capBefore = currentMaxHP(s),
       drainedBefore = active(s, "Drained");
     switch (o.kind) {
+      case "alchemy":
+        titles.push(brew(s, o, diff));
+        break;
+      case "runicBook":
+      case "traceRune":
+      case "invokeRunes":
+      case "removeRune":
+      case "etchRunes":
+        titles.push(resolveRunes(s, o, diff, advance));
+        break;
       case "formula": {
         const formulas = (s.formulas ??= []);
         const i = formulas.findIndex(
@@ -855,6 +998,9 @@ export function act(previous: State, input: Op[]): Result {
       case "endAffliction":
         titles.push(resolveAffliction(s, o, diff, warnings, damage));
         break;
+      case "minion":
+        titles.push(minionAction(s, o, diff, warnings));
+        break;
       case "companion":
         titles.push(updatePet(s, o.index, o.data, diff, warnings));
         break;
@@ -877,7 +1023,7 @@ export function act(previous: State, input: Op[]): Result {
       case "session": {
         if (
           s.pools.some((x) => x.label === "Mythic Points") ||
-          s.progress?.origin?.mythic
+          isMythic(s.progress)
         )
           throw Error("Use Mythic Points for this character.");
         const hero = s.pools.find((x) => x.label === "Hero Points");
@@ -897,6 +1043,10 @@ export function act(previous: State, input: Op[]): Result {
         titles.push(title);
         break;
       }
+      case "noise":
+        noiseCheck(s, o.grade, diff);
+        titles.push("Wake to noise · " + o.grade);
+        break;
       case "wake": {
         if (!canRecover(s))
           throw Error(
@@ -917,11 +1067,14 @@ export function act(previous: State, input: Op[]): Result {
       case "heal": {
         if (!currentMaxHP(s))
           throw Error("Resolve Drained before healing with a maximum of 0 HP.");
+        const amount = receivedHealing(s, o.amount, o.magical);
+        if (amount < o.amount) diff("Cursebound healing", o.amount, amount);
         const gained = Math.min(
-          active(s, "Halved healing") ? scaleRoll(o.amount, 0.5) : o.amount,
+          active(s, "Halved healing") ? scaleRoll(amount, 0.5) : amount,
           healingLimit(s) - s.hp,
         );
-        if (!gained && s.hp < currentMaxHP(s))
+        if (revived) throw Error("Revival prevents healing.");
+        if (amount && !gained && s.hp < currentMaxHP(s))
           throw Error(
             activeDrink(s, "Quicksilver Mutagen")
               ? "Quicksilver Mutagen prevents healing this damage."
@@ -1004,6 +1157,18 @@ export function act(previous: State, input: Op[]): Result {
             x.origin?.toLowerCase() === o.origin?.toLowerCase(),
         );
         const old = s.effects[index];
+        // Damage in this same batch can already have knocked the target
+        // prone before the attack's own result (e.g. a critical Trip).
+        if (
+          o.label === "Prone" &&
+          !o.origin &&
+          o.value === 1 &&
+          !o.seconds &&
+          old?.until === null &&
+          !active(previous, "Prone") &&
+          active(s, "Unconscious")
+        )
+          continue;
         if (
           o.origin &&
           !old &&
@@ -1057,6 +1222,7 @@ export function act(previous: State, input: Op[]): Result {
             label: o.label,
             value: o.value,
             ...(o.origin ? { origin: o.origin } : {}),
+            ...(o.sleepRank ? { sleepRank: o.sleepRank } : {}),
             ...(o.label === "Delayed confusion"
               ? { fullUntil: s.time + 60 }
               : {}),
@@ -1092,6 +1258,8 @@ export function act(previous: State, input: Op[]): Result {
           old && conditionValue(old.label, old.value, !!old.until),
           o.value ? conditionValue(o.label, o.value, !!until) : "Removed",
         );
+        if (o.value && !o.offTurn && o.label.toLowerCase() === "stunned")
+          absorbStun(s, diff);
         if (o.value && o.sourceDC !== undefined)
           diff((o.origin ?? o.label) + " DC", old?.sourceDC, o.sourceDC);
         if (o.value && o.sourceRank !== undefined)
@@ -1107,6 +1275,24 @@ export function act(previous: State, input: Op[]): Result {
             ? conditionTitle(o.label, o.value, !!until)
             : "Removed " + o.label,
         );
+        break;
+      }
+      case "raiseDead":
+        titles.push(raiseDead(s, o, diff));
+        warnings.push(
+          "Confirm the soul is willing and free to return, the body is intact and death was within three days. Agree on a permanent change with the GM.",
+        );
+        break;
+      case "grease": {
+        const prior = structuredClone(s);
+        titles.push(greaseItem(s, o, diff));
+        adjustBuild(prior, s, diff);
+        break;
+      }
+      case "grip": {
+        const prior = structuredClone(s);
+        titles.push(changeGrip(s, o, diff));
+        adjustBuild(prior, s, diff);
         break;
       }
       case "reload": {
@@ -1184,8 +1370,50 @@ export function act(previous: State, input: Op[]): Result {
         );
         break;
       }
+      case "reflow":
+        reflow(s, o, diff);
+        if (o.method === "Rapid Reattunement") advance(600, false);
+        if (o.method === "Daily preparations")
+          warnings.push(
+            "Confirm this replacement is part of daily preparations.",
+          );
+        titles.push("Reflow Elements");
+        break;
+      case "kinetic":
+        titles.push(kineticAction(s, o, diff));
+        break;
       case "activity":
+        if (o.label === "Effortless Impulse" && kineticGate(s)) {
+          if (
+            !o.detail ||
+            !effortlessChoices(s).includes(o.detail) ||
+            o.cost !== 0
+          )
+            throw Error(
+              "Select a sustained impulse at the start of your turn.",
+            );
+          spend(s, { ...o, timing: "Triggered free" }, diff);
+          sustain(o.detail);
+          s.effects.push({
+            label: "Used · Effortless Impulse",
+            value: 1,
+            until: s.time + 6,
+          });
+          titles.push("Effortless Impulse · " + o.detail);
+          break;
+        }
+        if (kineticLabel(o.label) && kineticGate(s)) {
+          titles.push(
+            kineticAction(
+              s,
+              { kind: "kinetic", label: o.label, cost: o.cost },
+              diff,
+            ),
+          );
+          break;
+        }
         spend(s, o, diff);
+        if (s.turn?.ended) expireAlchemy(s, diff, "end");
         if (o.label === "Calm down") {
           const fear = s.effects.find(
             (e) =>
@@ -1199,26 +1427,8 @@ export function act(previous: State, input: Op[]): Result {
           diff("Frightened minimum", 1, 0);
         }
         if (o.label.startsWith("Sustain · ")) {
-          const spell = active(s, o.label.slice("Sustain · ".length));
-          if (
-            !spell?.sustainLimit ||
-            !spell.until ||
-            spell.until >= spell.sustainLimit ||
-            spell.until > s.time + 6 ||
-            o.cost !== 1
-          )
-            throw Error("Sustain a spell once per turn while it is due.");
-          const next = Math.min(spell.sustainLimit, s.time + 12);
-          diff(spell.label, timeText(spell.until), timeText(next));
-          spell.until = next;
-          if (
-            spell.label === "Hymn of Healing" &&
-            (!s.temp || s.tempSource === spell.label)
-          ) {
-            diff("Temporary HP", s.temp, 2 * spell.value);
-            s.temp = 2 * spell.value;
-            s.tempSource = spell.label;
-          }
+          if (o.cost !== 1) throw Error("Sustain costs one action.");
+          sustain(o.label.slice("Sustain · ".length));
         }
         if (s.turn && o.diagonals) {
           const previous = s.turn.diagonals ?? 0;
@@ -1272,6 +1482,18 @@ export function act(previous: State, input: Op[]): Result {
           );
         if (s.turn && s.persistent && !o.rolls)
           throw Error("Resolve persistent damage before the next turn.");
+        if (
+          s.turn &&
+          curseValue(s, "Flames") &&
+          !s.persistent?.some((x) => x.label.toLowerCase() === "fire")
+        ) {
+          const m = mitigation(s, "fire", "persistent");
+          const amount = m.immune
+            ? 0
+            : Math.max(0, curseValue(s, "Flames") + m.weakness - m.resistance);
+          diff("Persistent fire · Cursebound", undefined, amount);
+          if (amount) damage({ kind: "damage", amount });
+        }
         if (o.rolls)
           damage({ kind: "damage", amount: takePersistent(s, o.rolls, diff) });
         if (s.turn) {
@@ -1294,7 +1516,11 @@ export function act(previous: State, input: Op[]): Result {
           s.temp = 0;
           delete s.tempSource;
         }
-        if (elapsed) endProjectTurn(s, diff);
+        if (elapsed) {
+          expireRunes(s, diff, "turn");
+          endProjectTurn(s, diff);
+          expireAlchemy(s, diff, "turn");
+        }
         startTurn(s, diff, warnings);
         if (elapsed) advance(6);
         wakeFromResolve(s, diff);
@@ -1302,10 +1528,16 @@ export function act(previous: State, input: Op[]): Result {
         titles.push("Turn " + s.turn!.number);
         break;
       }
+      case "panache":
+        changePanache(s, o.grade, diff);
+        titles.push("Bravado · " + o.grade);
+        break;
       case "mode":
         diff("Mode", s.mode, o.mode);
         s.mode = o.mode;
         if (o.mode === "Encounter") {
+          if (alchemist(s)) s.alchemyPrep = null;
+          if (s.runic) s.runic.prep = null;
           if (!s.turn) {
             if (s.journey?.activity === "Defend" && s.journey.end === s.time) {
               const shield = active(s, "Raised shield");
@@ -1320,9 +1552,12 @@ export function act(previous: State, input: Op[]): Result {
         } else {
           if (s.turn) {
             endStances(s, diff);
+            expireAlchemy(s, diff, "turn");
+            expireRunes(s, diff, "end");
             finishRage(s, diff);
           }
           endProjectTurn(s, diff, true);
+          delete s.panache;
           delete s.turn;
         }
         titles.push(o.mode + " mode");
@@ -1339,9 +1574,13 @@ export function act(previous: State, input: Op[]): Result {
         )
           throw new Error("Select an eligible Remaster focus pool");
         const pool = s.pools.find((p) => p.label === o.label)!;
-        if (pool.current >= pool.max) throw Error("Focus pool is full.");
-        resource(o.label, fullRefocus(s) ? pool.max - pool.current : 1);
+        if (pool.current >= pool.max && !s.cursebound)
+          throw Error("Focus pool is full.");
+        if (pool.current < pool.max)
+          resource(o.label, fullRefocus(s) ? pool.max - pool.current : 1);
+        reduceCurse(s, diff);
         advance(600);
+        focusedRejuvenation(s, diff);
         titles.push("Refocused");
         warnings.push(
           "Confirm you can perform your refocus activity for 10 minutes.",
@@ -1409,6 +1648,12 @@ export function act(previous: State, input: Op[]): Result {
         warnings.push(
           "Confirm eligibility. Daily resources and Remaster focus pools refresh.",
         );
+        break;
+      case "takeClass":
+        titles.push(takeClass(s, o, diff));
+        break;
+      case "mythicTrial":
+        titles.push(completeTrial(s, o.choice, diff));
         break;
       case "forecast": {
         if (!s.progress || s.build.level + o.levels.length > 20)
@@ -1483,11 +1728,7 @@ export function act(previous: State, input: Op[]): Result {
         break;
       case "activate": {
         const item = s.items[o.index];
-        if (
-          !item?.charges ||
-          item.quantity !== 1 ||
-          item.location === "Storage"
-        )
+        if (!item?.charges || item.quantity !== 1 || !carried(item))
           throw new Error("Select a single carried item with charges.");
         if (o.amount > item.charges.current)
           throw new Error("Not enough charges.");
@@ -1520,7 +1761,7 @@ export function act(previous: State, input: Op[]): Result {
           !item ||
           item.category !== "Wands" ||
           item.quantity !== 1 ||
-          item.location === "Storage"
+          !carried(item)
         )
           throw new Error("Select a single carried wand.");
         if (o.kind === "repairWand") {
@@ -1552,6 +1793,7 @@ export function act(previous: State, input: Op[]): Result {
             const prior = structuredClone(s);
             item.quantity = 0;
             item.equipped = false;
+            delete item.grip;
             adjustBuild(prior, s, diff);
           } else {
             item.broken = true;
@@ -1589,6 +1831,15 @@ export function act(previous: State, input: Op[]): Result {
         );
         break;
       }
+      case "transferRune": {
+        const before = structuredClone(s);
+        const { cost, days, success } = transferRune(s, o, diff);
+        if (cost) trade(s, { kind: "coins", delta: -cost }, diff, warnings);
+        if (success) adjustBuild(before, s, diff);
+        advance(days * 86400, false);
+        titles.push("Rune transfer · " + o.rune);
+        break;
+      }
       case "affix": {
         const result = affix(s, o, diff);
         if (result.seconds) advance(result.seconds);
@@ -1613,7 +1864,14 @@ export function act(previous: State, input: Op[]): Result {
           adjustBuild(prior, s, diff);
           if (o.kind === "use" && o.drink) {
             const item = prior.items[o.index];
-            takeDrink(s, item.stockId ?? item.label, o.drink, diff, damage);
+            takeDrink(
+              s,
+              item.stockId ?? item.label,
+              o.drink,
+              diff,
+              damage,
+              item.infused?.method === "Quick",
+            );
             const d = drinkProfile(item.stockId ?? item.label)!;
             if (d.counter)
               resolveRemedy(s, d, o.drink.results ?? [], diff, (label) =>
@@ -1765,6 +2023,34 @@ export function act(previous: State, input: Op[]): Result {
           throw new Error("Select a psi cantrip to amp.");
         const cost = o.amp ? "Focus Points" : castCost(s, sp, rank);
         if (cost) resource(cost, -1);
+        const expended = active(s, "Spellstrike expended");
+        if (expended && !o.disrupted && hasClass(s, "Magus")) {
+          const rule = grantedByName.get(sp.label.trim().toLowerCase());
+          if (
+            rule?.focus &&
+            rule.actions >= 1 &&
+            rule.traits.split(", ").includes("magus") &&
+            s.pools.some((p) => p.label === cost && p.recovery === "Refocus")
+          ) {
+            s.effects.splice(s.effects.indexOf(expended), 1);
+            diff("Spellstrike", "Expended", "Ready");
+          }
+        }
+        if (o.sustain) {
+          if (sp.label.toLowerCase() !== "cackle")
+            throw Error("Only Cackle can Sustain as part of this cast.");
+          sustain(o.sustain);
+        }
+        if (o.performance) {
+          const song = composition(sp.label.toLowerCase(), o.performance);
+          if (
+            !song ||
+            !cost ||
+            s.pools.find((p) => p.label === cost)?.recovery !== "Refocus"
+          )
+            throw Error("Choose an eligible composition focus spell.");
+          if (song.refund) resource(cost, 1);
+        }
         if (sp.prepared) sp.spent = true;
         diff(sp.label, sp.source, "Cast · rank " + effectiveRank(s, sp, rank));
         titles.push((o.amp ? "Amped " : "Cast ") + sp.label);
@@ -1774,7 +2060,8 @@ export function act(previous: State, input: Op[]): Result {
         break;
       }
       case "familiar": {
-        const f = o.familiar;
+        const f = { ...o.familiar };
+        reconcileFamiliar(s, f, diff);
         const { names, used } = familiarLoad(s, f);
         const limit = familiarStats(s).limit;
         if (used > limit)
@@ -1929,6 +2216,8 @@ export function act(previous: State, input: Op[]): Result {
           const spell = active(s, "Sure Strike");
           if (
             !spell ||
+            o.rollType === "skill" ||
+            o.flat ||
             active(s, "Sure Strike immunity") ||
             o.assurance ||
             o.mythic ||
@@ -1963,7 +2252,7 @@ export function act(previous: State, input: Op[]): Result {
             "Assurance requires the selected skill and its unmodified proficiency bonus.",
           );
         if (o.heroReroll !== undefined) {
-          if (o.mythic || s.progress?.origin?.mythic)
+          if (o.mythic || isMythic(s.progress))
             throw Error("Hero Points cannot be combined with Mythic rerolls.");
           resource("Hero Points", -1);
           diff(
@@ -1982,6 +2271,7 @@ export function act(previous: State, input: Op[]): Result {
             throw Error("Select an equipped thrown weapon without ammunition.");
           const item = s.items[weapon.itemIndex];
           item.equipped = false;
+          delete item.grip;
           diff(item.label, "Equipped", "Thrown · retrieve to equip again");
         }
         if (o.ammo) {
@@ -2086,7 +2376,55 @@ export function act(previous: State, input: Op[]): Result {
       if (s.hp || active(s, "Dying")) delete s.stamina.wake;
     }
     refreshJuggernaut(s, diff);
-    if (active(s, "Unconscious")) finishRage(s, diff);
+    if (revived) {
+      if (
+        s.hp ||
+        (o.kind === "temp" && o.amount > 0) ||
+        s.temp > tempBefore ||
+        (s.temp && s.tempSource !== "Revival")
+      )
+        throw Error("Revival prevents other HP gains.");
+      if (!underRevival(s)) {
+        s.effects = s.effects.filter(
+          (e) => e.label !== "Revival" && e.label !== "Dying",
+        );
+        const unconscious = active(s, "Unconscious");
+        if (unconscious) {
+          unconscious.massive = true;
+          unconscious.until = null;
+        } else
+          s.effects.push({
+            label: "Unconscious",
+            value: 1,
+            until: null,
+            massive: true,
+          });
+        diff("Revival", "Returned", "Dead");
+        warnings.push("Revival ended. The target dies again.");
+      }
+    }
+    const unconscious = active(s, "Unconscious");
+    if (unconscious) finishRage(s, diff);
+    if (s.kineticAura && (unconscious || !s.hp)) endAura(s, diff);
+    if (
+      s.build.edition === "Remaster" &&
+      unconscious &&
+      (!unconsciousBefore || (hpBefore && !s.hp)) &&
+      (!unconscious.sleepRank || unconscious.sleepRank >= 4)
+    ) {
+      // Heightened Sleep includes Prone as a separate operation, so its
+      // preview can show condition immunity before confirmation.
+      if (!unconscious.sleepRank && !active(s, "Prone")) {
+        s.effects.push({ label: "Prone", value: 1, until: null });
+        diff("Prone", "—", "Active");
+      }
+      const keep = o.kind === "damage" ? o.keepHeld : undefined;
+      const prior = structuredClone(s);
+      for (const [index, item] of s.items.entries())
+        if (heldItem(item) && !keep?.includes(index))
+          changeGrip(s, { kind: "grip", action: "Drop", index }, diff);
+      adjustBuild(prior, s, diff);
+    }
     if (s.tempSource && (!s.temp || !active(s, s.tempSource))) {
       diff("Temporary HP", s.temp, 0);
       s.temp = 0;
@@ -2178,7 +2516,9 @@ export function act(previous: State, input: Op[]): Result {
             x.label === e.label &&
             x.origin === e.origin &&
             x.value === e.value &&
-            x.until === e.until,
+            (x.until === e.until ||
+              ((o.kind === "raiseDead" || o.kind === "revive") &&
+                x.until === s.time + 604800)),
         )
       )
         throw Error(e.origin + " lasts one week and cannot be removed early.");

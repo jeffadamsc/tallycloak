@@ -173,7 +173,8 @@ test("Every built-in player reference is reachable through the kind filter and p
       group.push(row);
       byKind.set(row.kind, group);
     }
-    assert.equal(c.browse("").total, 6693);
+    assert.equal(c.browse("").total, c.allRecords.length);
+    assert.equal(c.allRecords.length, 6939);
     for (const [kind, rows] of byKind) {
       const listed = [];
       for (let page = 0; listed.length < rows.length; page++) {

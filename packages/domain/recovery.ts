@@ -1,3 +1,6 @@
+import { expireAlchemy } from "./alchemy.ts";
+import { focusedRejuvenation } from "./minions.ts";
+import { reduceCurse } from "./oracle.ts";
 import { spellDuration } from "../content/spell-durations.ts";
 import { refreshStamina } from "./stamina.ts";
 import { currentMaxHP, healingLimit, activeStage } from "./health.ts";
@@ -10,7 +13,12 @@ type Advance = (seconds: number, explore?: boolean) => void;
 
 export function fullRefocus(s: State) {
   return !!s.progress?.feats.some((x) =>
-    ["Hex Focus", "Revelation’s Focus", "Amp Focus"].includes(x.label),
+    [
+      "Hex Focus",
+      "Revelation’s Focus",
+      "Amp Focus",
+      "Meditative Focus",
+    ].includes(x.label),
   );
 }
 export function fastRecovery(s: State) {
@@ -23,6 +31,7 @@ export function restHealing(s: State) {
 }
 
 export function restBlocker(s: State) {
+  if (s.air) return "Resolve breath before resting.";
   if (s.turn || s.mode === "Encounter")
     return "End the encounter before resting.";
   if (s.persistent?.length) return "Resolve persistent damage before resting.";
@@ -89,11 +98,21 @@ export function recoverConditions(
 
 // Ordinary and GM-approved preparations share exactly the same resource reset.
 export function dailyRecovery(s: State, diff: Diff) {
+  expireAlchemy(s, diff, "prepare");
+  if (s.runic) s.runic.prep = s.time;
   s.effects = s.effects.filter((e) => {
     if (
       e.until === null &&
       (e.label === "Pending suggestion" ||
-        spellDuration(e.label.toLowerCase(), 10) === 0 ||
+        spellDuration(
+          e.label.toLowerCase(),
+          e.sourceRank ??
+            (["Lock", "Peaceful Rest", "Invisible Item"].includes(e.label)
+              ? e.label === "Invisible Item"
+                ? 3
+                : 1
+              : 10),
+        ) === 0 ||
         (e.label === "Controlled" &&
           e.origin?.toLowerCase() === "dominate" &&
           (e.sourceRank ?? 0) < 10))
@@ -184,8 +203,10 @@ export function declaredRest(
     );
     if (!p || s.build.edition !== "Remaster")
       throw Error("Choose an eligible Remaster focus pool.");
-    if (p.current >= p.max) throw Error("Focus pool is full.");
-    const next = fullRefocus(s) ? p.max : p.current + 1;
+    if (p.current >= p.max && !s.cursebound) throw Error("Focus pool is full.");
+    reduceCurse(s, diff);
+    focusedRejuvenation(s, diff);
+    const next = fullRefocus(s) ? p.max : Math.min(p.max, p.current + 1);
     diff(p.label, p.current, next);
     p.current = next;
   }

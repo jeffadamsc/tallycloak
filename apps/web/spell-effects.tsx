@@ -33,7 +33,9 @@ export function useRecipient(
     : pause;
   const selected = options.some((x) => x.value === choice) ? choice : "";
   const buff = spellBuff(s, name, rank, variant);
-  const hp = buff ? spellTemp(key, rank) : 0;
+  const hp = buff
+    ? spellTemp(key === "untamed form" ? buff.label : key, rank, variant)
+    : 0;
   const target = options.find((x) => x.value === selected);
   const condition = target?.op.kind === "counteractCondition";
   const ops = applySpell(s, name, rank, variant, selected, replace, caster)
@@ -84,7 +86,7 @@ export function useRecipient(
           </Select>
         </label>
       )}
-      {condition && !counter && (
+      {condition && !counter && key !== "symphony of the unfettered heart" && (
         <label className="row">
           <input
             type="checkbox"

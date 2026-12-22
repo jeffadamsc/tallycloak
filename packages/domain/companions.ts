@@ -34,6 +34,26 @@ export const specializations = [
   "Tracker",
   "Wrecker",
 ] as const;
+export const meleeTraits = [
+  "disarm",
+  "grapple",
+  "nonlethal",
+  "shove",
+  "trip",
+  "versatile B",
+  "versatile P",
+  "versatile S",
+] as const;
+export const energyTypes = ["acid", "cold", "electricity", "fire"] as const;
+export const rangedTypes = [
+  ...energyTypes,
+  "bludgeoning",
+  "piercing",
+  "slashing",
+  "spirit",
+  "vitality",
+  "void",
+] as const;
 export const companion = z
   .object({
     name: z
@@ -46,6 +66,21 @@ export const companion = z
     wounds: z.number().int().min(0).max(99999),
     maximum: z.number().int().positive().max(99999),
     growth: z.enum(["Nimble", "Savage"]),
+    weaponry: z
+      .object({
+        attack: z.enum(["Primary", "Secondary"]),
+        trait: z.enum(meleeTraits),
+      })
+      .strict()
+      .optional(),
+    heart: z
+      .object({
+        attack: z.enum(["Primary", "Secondary", "Ranged"]),
+        type: z.enum(energyTypes),
+      })
+      .strict()
+      .optional(),
+    ranged: z.enum(rangedTypes).optional(),
     specialty: z.enum(specializations),
     notes: z.string().max(1200),
   })
@@ -340,6 +375,9 @@ type Sheet = {
   hp: number;
   max: number;
   ac?: number;
+  gear?: string[];
+  barding?: string;
+  evolutions?: string[];
   speed?: string;
   attributes?: Record<string, number>;
   maneuver?: string;
@@ -348,12 +386,51 @@ type Sheet = {
   checks: Record<string, number>;
   attacks: { label: string; damage: string; bonus: number; step: number }[];
 };
+export function eidolonChoices(s: State) {
+  return {
+    weaponry: !!has(s, "Advanced Weaponry"),
+    heart: !!has(s, "Energy Heart"),
+    ranged: !!has(s, "Ranged Combatant"),
+  };
+}
+function evolutions(s: State, pet: Pet) {
+  const choices = eidolonChoices(s);
+  const list: string[] = [];
+  if (choices.weaponry)
+    list.push(
+      "Advanced Weaponry · " +
+        (pet.weaponry
+          ? pet.weaponry.attack + " gains " + pet.weaponry.trait
+          : "Choose attack and trait"),
+    );
+  if (choices.heart)
+    list.push(
+      "Energy Heart · " +
+        (pet.heart
+          ? pet.heart.attack +
+            " deals " +
+            pet.heart.type +
+            " · resistance " +
+            Math.max(1, Math.floor(s.build.level / 2))
+          : "Choose attack and energy type"),
+    );
+  if (choices.ranged)
+    list.push(
+      "Ranged Combatant · 1d4 " +
+        (pet.heart?.attack === "Ranged" && choices.heart
+          ? pet.heart.type
+          : (pet.ranged ?? "(choose damage type)")) +
+        " · 30 ft · magical, propulsive",
+    );
+  return list;
+}
 export function sheet(s: State, pet: Pet): Sheet {
   const t = pet.template,
     level = s.build.level;
   if (t === "Eidolon")
     return {
       stage: "Eidolon · shared HP",
+      evolutions: evolutions(s, pet),
       max: currentMaxHP(s),
       hp: s.hp,
       attacks: [],
@@ -471,11 +548,35 @@ export function sheet(s: State, pet: Pet): Sheet {
     const n = Number(key === skill) + Number(mature) + Number(spec === pick);
     if (n) checks[key] = ability + rank(n);
   }
+  const gear = s.items.filter(
+    (item) => item.location === "Companion" && item.quantity,
+  );
+  const armor = gear.filter(
+    (item) =>
+      !item.broken &&
+      /^Barding \((Light|Heavy);/.test(item.stockId ?? item.label),
+  );
+  const barding =
+    !construct && armor.length === 1
+      ? (armor[0].stockId ?? armor[0].label)
+      : undefined;
+  const heavy = barding?.startsWith("Barding (Heavy");
+  const sufficient = Str >= (heavy ? 5 : 3);
+  const penalty = barding && !sufficient ? (heavy ? 3 : 1) : 0;
+  const reduction = barding ? (heavy ? 10 : 5) - (sufficient ? 5 : 0) : 0;
+  for (const key of ["Acrobatics", "Athletics", "Stealth"])
+    if (checks[key] !== undefined) checks[key] -= penalty;
   return {
+    gear: gear.map((item) => item.quantity + " × " + item.label),
+    barding,
     stage: [stage, t, spec].filter(Boolean).join(" · "),
     hp: Math.max(0, max - pet.wounds),
     max,
-    speed: speed + (spec === "Racer" ? " · +10 ft to one Speed" : ""),
+    speed:
+      speed.replace(
+        /(\d+) ft/g,
+        (_, n) => Math.max(5, Number(n) - reduction) + " ft",
+      ) + (spec === "Racer" ? " · +10 ft to one Speed" : ""),
     maneuver: advanced ? maneuver : undefined,
     ...(!construct
       ? {
@@ -483,14 +584,15 @@ export function sheet(s: State, pet: Pet): Sheet {
           source: "https://2e.aonprd.com/Companions.aspx?ID=" + benefits[t][0],
         }
       : {}),
-    ac:
-      10 +
-      Dex +
-      rank(
-        spec === "Ambusher" || spec === "Daredevil" || (final && construct)
-          ? 2
-          : 1,
-      ),
+    ac: barding
+      ? 10 + rank(1) + Math.min(Dex, heavy ? 3 : 5) + (heavy ? 3 : 1)
+      : 10 +
+        Dex +
+        rank(
+          spec === "Ambusher" || spec === "Daredevil" || (final && construct)
+            ? 2
+            : 1,
+        ),
     attributes: { Str, Dex, Con, Int: spec ? -2 : -4, Wis, Cha },
     checks,
     attacks: attacks.map(([label, die, finesse, agile]) => ({
@@ -532,6 +634,17 @@ export function updatePet(
   )
     throw new Error("Change the source of this companion in the build.");
   if (data) {
+    const choices = eidolonChoices(s);
+    if (
+      (data.weaponry && !choices.weaponry) ||
+      (data.ranged && !choices.ranged) ||
+      (data.heart &&
+        (!choices.heart ||
+          (data.heart.attack === "Ranged" && !choices.ranged))) ||
+      (data.template !== "Eidolon" &&
+        (data.weaponry || data.ranged || data.heart))
+    )
+      throw Error("Choose an evolution granted to your eidolon.");
     if (
       data.template === "Eidolon" &&
       (old?.template !== "Eidolon" || data.wounds)
@@ -554,6 +667,7 @@ export function updatePet(
   const a = old && sheet(s, old),
     b = data && sheet(s, data);
   diff("Form", a?.stage, b?.stage);
+  diff("Evolutions", a?.evolutions?.join(", "), b?.evolutions?.join(", "));
   diff("HP", a && a.hp + " / " + a.max, b && b.hp + " / " + b.max);
   diff(
     "Training",

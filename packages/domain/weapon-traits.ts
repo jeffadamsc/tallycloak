@@ -26,6 +26,7 @@ const pistol = { concussive: true, fatal: 8 };
 export const traits: Record<string, WeaponTraits> = {
   ...Object.fromEntries(coreWeapons.map((x) => [x.label, x])),
   Talons: { versatile: P },
+  "Surki claw": { versatile: ["bludgeoning"] },
   Seedpod: { range: 30 },
   Fist: { nonlethal: true },
   "Crane wing": { nonlethal: true },
@@ -126,6 +127,7 @@ export const animalAttacks = new Map<string, { type: string; agile?: boolean }>(
   ],
 );
 export type StrikeOptions = {
+  finisher?: string;
   animal?: string;
   breath?: string;
   stratagem?: boolean;

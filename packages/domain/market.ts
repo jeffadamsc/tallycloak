@@ -1,8 +1,18 @@
+import { hasWildHeritage } from "./wild.ts";
+import {
+  carrier,
+  carriedBulk,
+  sizedBulk,
+  sizeFactor,
+  carryLimits,
+} from "./bulk.ts";
+export { carryLimits } from "./bulk.ts";
 import { unusable } from "./durability.ts";
 import { bySpellName } from "../content/spells.ts";
 import { stockByName, materials, isProperty } from "../content/gear.ts";
 import {
   amount,
+  carried,
   spend,
   change,
   coinsText,
@@ -25,7 +35,7 @@ const supplies = new Set([
 ]);
 export function expendable(item: Item) {
   return (
-    item.location !== "Storage" &&
+    carried(item) &&
     (["Ammunition", "Consumables", "Scrolls", "Other"].includes(
       item.category ?? "Other",
     ) ||
@@ -33,7 +43,7 @@ export function expendable(item: Item) {
         supplies.has(item.stockId ?? item.label)))
   );
 }
-function validateRunes(id: string, runes: string[], material?: string) {
+export function propertySlots(id: string, runes: string[], material?: string) {
   const data = runes.map((k) => stockByName.get(k)?.rune);
   const potency = data.find((r) => r?.family.endsWith("potency"))?.tier ?? 0;
   const slots =
@@ -42,7 +52,35 @@ function validateRunes(id: string, runes: string[], material?: string) {
       !!material?.startsWith("Orichalcum") &&
         stockByName.get(id)?.category === "Weapons",
     );
-  if (data.filter((r) => r && isProperty(r.family)).length > slots)
+  return slots;
+}
+export function activeRunes(item: {
+  stockId?: string;
+  label: string;
+  runes?: string[];
+  material?: string;
+}) {
+  let slots = propertySlots(
+    item.stockId ?? item.label,
+    item.runes ?? [],
+    item.material,
+  );
+  return item.runes?.filter(
+    (x) => !isProperty(stockByName.get(x)?.rune?.family ?? "") || slots-- > 0,
+  );
+}
+export function validateRunes(
+  id: string,
+  runes: string[],
+  material?: string,
+  allowDormant = false,
+) {
+  const data = runes.map((k) => stockByName.get(k)?.rune);
+  const slots = propertySlots(id, runes, material);
+  if (
+    !allowDormant &&
+    data.filter((r) => r && isProperty(r.family)).length > slots
+  )
     throw new Error("Increase potency for more property rune slots.");
   if (
     data.some((r) => r?.family === "Shadow") &&
@@ -101,6 +139,15 @@ export function quote(line: Line) {
   }
   let price = variant?.price ?? p.price,
     level = variant?.level ?? stockEntry?.level ?? 0;
+  if (line.quality === "junk" && level)
+    throw Error("Junk Tinker requires level 0 gear.");
+  if (
+    !["Magic", "Runes", "Scrolls", "Staves", "Wands"].includes(p.category) &&
+    !/(Magical|Arcane|Divine|Occult|Primal)/.test(stockEntry?.detail ?? "")
+  )
+    price *= Math.max(1, sizeFactor(line.size));
+  if (line.quality)
+    price = Math.floor(price / (line.quality === "junk" ? 4 : 2));
   const families = new Set<string>();
   for (const rune of line.runes ?? []) {
     const r = stockByName.get(rune);
@@ -136,7 +183,9 @@ export function quote(line: Line) {
   const item: Item = {
     label,
     category: p.category,
-    bulk: variant?.bulk ?? p.bulk,
+    bulk: sizedBulk(variant?.bulk ?? p.bulk, line.size),
+    ...(line.size ? { size: line.size } : {}),
+    ...(line.quality ? { quality: line.quality } : {}),
     pack: p.pack,
     price,
     ...(line.material ? { material: line.material } : {}),
@@ -174,6 +223,8 @@ export function returns(
   custom?: number,
 ) {
   if (mode === "drop") return 0;
+  if (item.infused) throw Error("Infused items cannot be sold.");
+  if (item.quality) throw Error("Shoddy items cannot be sold.");
   if (unusable(item) && mode !== "custom")
     throw Error("Confirm a custom sale value for damaged gear.");
   if (item.broken && mode !== "custom")
@@ -203,6 +254,7 @@ const containers = new Map([
   ["Spacious pouch (type IV)", 1500],
 ]);
 export function heldBulk(s: State) {
+  const scale = carrier(s);
   let light =
       Math.floor(
         Object.values(wallet(s)).reduce((sum, n) => sum + n, 0) / 1000,
@@ -223,7 +275,7 @@ export function heldBulk(s: State) {
   for (const x of s.items) {
     const id = x.stockId ?? x.label,
       capacity = containers.get(id);
-    if (capacity && x.quantity === 1 && x.location !== "Storage") {
+    if (capacity && x.quantity === 1 && carried(x)) {
       const pouch = id.startsWith("Spacious");
       if (bags.has(x.label))
         issue =
@@ -239,7 +291,7 @@ export function heldBulk(s: State) {
     }
   }
   for (const x of s.items) {
-    if (!x.quantity || x.location === "Storage") continue;
+    if (!x.quantity || !carried(x)) continue;
     const bag = !x.equipped && x.location ? bags.get(x.location) : undefined;
     if (bag) bag.entries++;
     if (s.effects.some((e) => e.label === "Oil of Weightlessness · " + x.label))
@@ -249,8 +301,11 @@ export function heldBulk(s: State) {
       continue;
     }
     const amount =
-      x.bulk * Math.ceil(x.quantity / (x.pack || 1)) +
-      (x.category === "Armor" && !x.equipped ? x.quantity * 10 : 0);
+      carriedBulk(
+        x.bulk +
+          (x.category === "Armor" && !x.equipped ? sizedBulk(10, x.size) : 0),
+        scale,
+      ) * Math.ceil(x.quantity / (x.pack || 1));
     light += amount;
     if (bag) bag.used += amount;
   }
@@ -289,12 +344,7 @@ export function heldBulk(s: State) {
 export function encumbered(s: State) {
   const p = s.progress;
   if (!p || p.source !== "guided") return false;
-  const threshold =
-    5 +
-    (s.effects.some((e) => e.label === "Ant Haul") ? 3 : 0) -
-    (s.effects.some((e) => e.label.startsWith("Cognitive Mutagen (")) ? 2 : 0) +
-    p.attributes.Str +
-    Number(p.feats.some((f) => f.label === "Hefty Hauler")) * 2;
+  const { threshold } = carryLimits(s);
   return Math.floor(heldBulk(s).light / 10) > threshold;
 }
 function setCoins(s: State, next: Wallet, diff: Diff) {
@@ -326,6 +376,7 @@ export function runeCost(item: Item, name: string) {
     item.stockId ?? item.label,
     [...(item.runes ?? []).filter((k) => k !== old?.label), name],
     item.material,
+    next.rune.family.endsWith("potency"),
   );
   return { old, cost: next.price - (old?.price || 0) };
 }
@@ -389,6 +440,11 @@ export function trade(
     let total = 0;
     for (const line of lines) {
       const { item, cost, level } = quote(line);
+      if (
+        item.quality === "junk" &&
+        !s.progress?.feats.some((f) => f.label === "Junk Tinker")
+      )
+        throw Error("Requires Junk Tinker.");
       total += cost;
       if (item.material)
         warnings.push(
@@ -405,6 +461,9 @@ export function trade(
       const same = s.items.find(
         (x) =>
           !x.equipped &&
+          !x.infused &&
+          !x.grip &&
+          !x.grease &&
           !x.invested &&
           !x.durability &&
           !x.hpLost &&
@@ -414,6 +473,8 @@ export function trade(
           !x.runes?.length &&
           !x.notes &&
           !x.location &&
+          x.quality === item.quality &&
+          x.size === item.size &&
           x.label === item.label &&
           x.category === item.category &&
           x.price === item.price &&
@@ -441,6 +502,8 @@ export function trade(
   }
   const item = s.items[o.index];
   if (!item || !item.quantity) throw new Error("Item no longer available");
+  if (item.grip === "dropped" && !(o.kind === "dispose" && o.mode === "drop"))
+    throw Error("Pick up this item first.");
   const label = item.label;
   if (
     unusable(item) &&
@@ -501,16 +564,20 @@ export function trade(
       heldBulk(s).storage.some((b) => b.name === item.label && b.entries > 0) &&
       (updated.label !== item.label ||
         updated.location === "Storage" ||
+        updated.location === "Companion" ||
         updated.category !== item.category)
     )
       throw new Error("Empty this container before renaming or storing it.");
     if (
       edits.location === "Storage" ||
+      edits.location === "Companion" ||
       heldBulk(s).storage.some((b) => b.name === edits.location)
     ) {
       updated.equipped = false;
       updated.invested = false;
     }
+    if (!updated.equipped || updated.category !== item.category)
+      delete updated.grip;
     if (updated.invested && !updated.equipped)
       throw new Error("Equip the item before investing it.");
     if (updated.invested && (split || item.quantity) !== 1)
@@ -593,9 +660,27 @@ export function trade(
   if (o.kind === "equip") {
     if (
       !item.equipped &&
+      item.category === "Armor" &&
+      s.progress &&
+      (hasWildHeritage(s.progress, "Hardshell Surki") ||
+        s.progress.heritage === "Coral Athamaru")
+    )
+      throw Error(
+        "Your natural armor cannot be removed or combined with other armor.",
+      );
+    if (
+      !item.equipped &&
+      item.category === "Armor" &&
+      sizeFactor(item.size) !== carrier(s)
+    )
+      throw Error("Choose armor fitted to your size.");
+    if (
+      !item.equipped &&
       heldBulk(s).storage.some((b) => b.name === item.location)
     )
       throw new Error("Move this item out of its container first.");
+    if (!item.equipped && item.location === "Companion")
+      throw Error("Retrieve this item from your companion first.");
     if (!item.equipped && item.location === "Storage")
       throw new Error("Move this item out of storage first.");
     if (
@@ -611,6 +696,7 @@ export function trade(
     )
       throw new Error("Split one item from this stack to equip it.");
     item.equipped = !item.equipped;
+    if (!item.equipped) delete item.grip;
     if (!item.equipped && item.invested) {
       diff("Invested", true, false);
       item.invested = false;
@@ -630,10 +716,7 @@ export function trade(
     heldBulk(s).storage.some((b) => b.name === item.label && b.entries > 0)
   )
     throw new Error("Empty this container before removing it.");
-  if (
-    o.kind === "use" &&
-    (!expendable(item) || item.charges || item.location === "Storage")
-  )
+  if (o.kind === "use" && (!expendable(item) || item.charges || !carried(item)))
     throw new Error(
       "Only consume carried ammunition, supplies, consumables, scrolls or custom items.",
     );
@@ -649,6 +732,8 @@ export function trade(
   item.quantity -= q;
   if (!item.quantity) {
     item.equipped = false;
+    delete item.grip;
+    delete item.grease;
     item.invested = false;
   }
   if (o.kind === "use" && !o.drink)

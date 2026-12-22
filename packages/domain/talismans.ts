@@ -7,7 +7,7 @@ import { skillCheck } from "./engine.ts";
 import { strikes, weapons } from "./strikes.ts";
 import { hasFeat } from "./feat-rules.ts";
 import { trade, type Diff } from "./market.ts";
-import type { Item } from "./economy.ts";
+import { carried, type Item } from "./economy.ts";
 import type { Op, State } from "./model.ts";
 import { unusable, durability } from "./durability.ts";
 import type { Degree } from "./dice.ts";
@@ -37,7 +37,7 @@ export function accepts(s: State, item: Item, name: string) {
       (k) =>
         item.category === k || (k === "Weapons" && item.category === "Staves"),
     ) ||
-    item.location === "Storage" ||
+    !carried(item) ||
     item.quantity !== 1 ||
     item.talismans?.includes(name)
   )
@@ -65,8 +65,7 @@ function detach(item: Item, name: string) {
 export function affix(s: State, o: Extract<Op, { kind: "affix" }>, diff: Diff) {
   const item = s.items[o.index];
   const { cost, timing, seconds } = affixCost(s);
-  if (!item || item.location === "Storage")
-    throw Error("Choose carried equipment.");
+  if (!item || !carried(item)) throw Error("Choose carried equipment.");
   const title = o.remove ? "Remove a Talisman" : "Affix a Talisman";
   spend(s, { kind: "activity", label: title, cost, timing }, diff);
   if (o.remove && o.from === undefined) {
@@ -74,7 +73,7 @@ export function affix(s: State, o: Extract<Op, { kind: "affix" }>, diff: Diff) {
     const data = stockByName.get(o.remove);
     if (!data || !talismans.has(o.remove)) throw Error("Unknown talisman.");
     const held = s.items.find(
-      (x) => (x.stockId ?? x.label) === o.remove && x.location !== "Storage",
+      (x) => (x.stockId ?? x.label) === o.remove && carried(x),
     );
     if (held) held.quantity++;
     else
@@ -101,7 +100,7 @@ export function affix(s: State, o: Extract<Op, { kind: "affix" }>, diff: Diff) {
 }
 export function attached(s: State) {
   return s.items.flatMap((item, index) =>
-    item.location === "Storage"
+    !carried(item)
       ? []
       : (item.talismans ?? []).flatMap((label) => {
           const rule = talismans.get(label);

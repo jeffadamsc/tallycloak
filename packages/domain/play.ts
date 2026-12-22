@@ -1,3 +1,6 @@
+import { gripPenalty, heldItem } from "./grip.ts";
+import { weaponProfile } from "../content/core-weapons.ts";
+import { maneuverGuide, type Maneuver } from "../content/maneuvers.ts";
 import { attached } from "./talismans.ts";
 import { setSnares } from "./snares.ts";
 import { doseAction } from "./drinks.ts";
@@ -37,7 +40,6 @@ import {
   stack,
 } from "./engine.ts";
 import { plus, type Op, type State, type Spell } from "./model.ts";
-import { spellSource } from "./spells.ts";
 
 export {
   greaterSaveBenefit,
@@ -155,22 +157,71 @@ export function checkInfo(
     ),
   };
 }
-export function castingInfo(s: State, spell?: Spell) {
-  const caster = spell ? spellSource(s, spell) : s;
-  const p = caster.progress;
+export function maneuverDefense(s: State, name: Maneuver) {
+  const key = maneuverGuide(name).attackDC!;
+  const extra =
+    name === "Disarm" && active(s, "Gecko Potion")
+      ? [{ source: "Gecko Potion", value: 1, type: "item" }]
+      : [];
+  const info = checkInfo(s, key, extra);
+  return {
+    dc: info.total === null ? null : 10 + info.total,
+    explanation: info.explanation,
+  };
+}
+
+// Traits for the original weapons predate the expanded catalog profiles.
+const maneuverTraits: Record<string, string> = {
+  "Light mace": "Shove",
+  Mace: "Shove",
+  Greatclub: "Shove",
+  Maul: "Shove",
+  Warhammer: "Shove",
+  Sickle: "Trip",
+  "Bo staff": "Trip",
+  Guisarme: "Trip",
+  Scythe: "Trip",
+  Kukri: "Trip",
+  Rapier: "Disarm",
+  Ranseur: "Disarm",
+  "Main-gauche": "Disarm",
+  Flail: "Disarm Trip",
+  "War flail": "Disarm Trip",
+  Whip: "Disarm Trip",
+};
+export function maneuverWeapons(s: State, name: Maneuver) {
+  return strikes(s).flatMap((w) => {
+    const index = w.itemIndex;
+    if (index === undefined || w.ranged || !heldItem(s.items[index])) return [];
+    const traits =
+      weaponProfile.get(w.key)?.traits ?? maneuverTraits[w.key] ?? "";
+    if (!traits.replace("Ranged Trip", "").split(" ").includes(name)) return [];
+    const modifiers = gripPenalty(s.items[index]);
+    if (w.potency && !s.progress?.origin?.automaticBonus)
+      modifiers.push({ source: w.name, type: "item", value: w.potency });
+    return [
+      { index, name: w.name, modifiers, agile: w.agile, reach: w.traits.reach },
+    ];
+  });
+}
+
+export function castingInfo(s: State, spell?: Spell, contextual: Mod[] = []) {
+  const p = s.progress;
   if (!p) return;
-  const { role, level } = caster.build;
-  const attr = role === "Magus" ? "Int" : p.key;
-  const value = casting(role, p, level);
-  const atk = penalties(s, attr, "Spell attacks"),
+  const value = casting(s.build.role, p, s.build.level, spell, s.spells);
+  const { attr, source } = value;
+  const base = penalties(s, attr, "Spell attacks");
+  const atk = stack([...base.applied, ...base.suppressed, ...contextual]),
     dc = penalties(s, attr, "Spell DC");
   return {
+    source,
+    attr,
     attribute: p.attributes[attr],
     attack: value.spell + atk.total,
     counteract: value.spell + penalties(s, attr, "check").total,
     dc: value.dc + dc.total,
     attackText: explain(
-      role +
+      source +
         " · " +
         attr +
         " " +
@@ -180,7 +231,11 @@ export function castingInfo(s: State, spell?: Spell) {
       atk.applied,
       atk.suppressed,
     ),
-    dcText: explain(role + " · Base DC " + value.dc, dc.applied, dc.suppressed),
+    dcText: explain(
+      source + " · Base DC " + value.dc,
+      dc.applied,
+      dc.suppressed,
+    ),
   };
 }
 const related = new Map([
@@ -390,6 +445,7 @@ export function escapeTargets(s: State) {
         "Grabbed",
         "Restrained",
         "Immobilized",
+        "Entangled",
         "Tangle Vine",
         "Snared",
         "Deadweight",
@@ -425,8 +481,8 @@ export function outcomeEffect(
   const success = grade === "Success" || grade === "Critical success";
   if (grade === "Critical failure") {
     if (name === "Shove" || name === "Trip") return effect("Prone");
-    if (name === "Disarm" && !active(s, "Off-guard"))
-      return effect("Off-guard", 1, 6);
+    if (name === "Disarm")
+      return { ...effect("Off-guard", 1, 6), origin: "Disarm" };
   }
   if (name === "Bon Mot") {
     if (grade === "Critical failure")

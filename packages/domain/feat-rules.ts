@@ -18,6 +18,8 @@ import { stockByName } from "../content/gear.ts";
 import { currentMaxHP, currentSkillRank } from "./health.ts";
 
 export function mythicSelections(s: State) {
+  if (s.progress?.trials)
+    return s.progress.trials.choices.filter((_, i) => i !== 0 && i !== 6);
   return (
     s.progress?.journal.flatMap(
       (j) => j.selection?.features?.["Mythic feat"] ?? [],
@@ -68,6 +70,7 @@ export function assurance(s: State, skill: string) {
 }
 
 export const featCosts = new Map<string, number[]>([
+  ["Body of Air", [-1, 2]],
   ["One-Inch Punch", [2, 3]],
   ["Furious Sprint", [2, 3]],
   ["Doctor’s Visitation", [1, 2]],

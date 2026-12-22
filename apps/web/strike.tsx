@@ -1,3 +1,4 @@
+import { isFinisher } from "../../packages/domain/panache.ts";
 import {
   animalAttacks,
   rangerPrecision,
@@ -105,6 +106,15 @@ export function useStrike(
     pressFailure ||
     roll.grade === "Failure" ||
     roll.grade === "Critical failure";
+  const glancing =
+    !noPrecision &&
+    !visibility.failed &&
+    grade === "Failure" &&
+    attack.finisher === "Confident Finisher";
+  const failure = useDice(2 + Math.floor((s.build.level - 1) / 4) + "d6");
+  const fraction = s.progress?.feats.some((x) => x.label === "Precise Finisher")
+    ? 1
+    : 0.5;
   const factor = grade === "Critical success" ? 2 : 1;
   const critical = factor === 2 && !!attack.fatal;
   const components = [
@@ -137,6 +147,9 @@ export function useStrike(
       ...(!visibility.failed && visibility.check ? [visibility.check] : []),
       check,
       ...poisonSpent(s, attack.name, visibility.failed ? undefined : grade),
+      ...(glancing
+        ? failure.ops("Confident Finisher · precision", fraction)
+        : []),
       ...(!success || missed || harmless
         ? []
         : dice.ops(attack.name + " damage", factor)),
@@ -218,6 +231,13 @@ export function useStrike(
           )}
           {pressFailure ? (
             <b>Exacting Strike · no damage or increase to the attack penalty</b>
+          ) : glancing ? (
+            <Dice
+              dice={failure}
+              title={"Precise Strike · " + attack.damageType}
+              factor={fraction}
+              preset
+            />
           ) : (
             missed && <b>Miss · no damage</b>
           )}
@@ -480,6 +500,7 @@ export function StrikeRoll({ label }: { label: string }) {
     twice = huntedShot || mode === "flurry";
   const [options, setOptions] = useState<StrikeOptions>({
     thrown: aim,
+    finisher: feat && isFinisher(feat) ? feat : undefined,
     offGuard: feat === "Parting Shot",
     distance: mode === "reaction" ? 5 : undefined,
     vicious,
@@ -536,27 +557,29 @@ export function StrikeRoll({ label }: { label: string }) {
   );
   if (attack.reloadLeft || loadFirst || mode === "reload")
     return <Reload attack={attack} index={index} />;
-  const name = feat
-    ? feat
-    : vicious
-      ? mode === "mauler"
-        ? "Vicious Swing (Mauler)"
-        : "Vicious Swing"
-      : exacting
-        ? "Exacting Strike"
-        : charge
-          ? "Sudden Charge"
-          : readied
-            ? "Readied Strike"
-            : reaction
-              ? "Reactive Strike"
-              : aim
-                ? "Hunter’s Aim"
-                : twice
-                  ? huntedShot
-                    ? "Hunted Shot"
-                    : "Flurry of Blows"
-                  : "Strike";
+  const name =
+    attack.finisher ??
+    (feat
+      ? feat
+      : vicious
+        ? mode === "mauler"
+          ? "Vicious Swing (Mauler)"
+          : "Vicious Swing"
+        : exacting
+          ? "Exacting Strike"
+          : charge
+            ? "Sudden Charge"
+            : readied
+              ? "Readied Strike"
+              : reaction
+                ? "Reactive Strike"
+                : aim
+                  ? "Hunter’s Aim"
+                  : twice
+                    ? huntedShot
+                      ? "Hunted Shot"
+                      : "Flurry of Blows"
+                    : "Strike");
   return (
     <form
       onSubmit={(e) => {
@@ -715,12 +738,28 @@ export function StrikeRoll({ label }: { label: string }) {
           No matching ammunition in inventory. Check supply before attacking.
         </small>
       )}
+      {attack.precise && s.panache && (!mode || mode === "prey") && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={!!options.finisher}
+            onChange={(e) =>
+              setOptions({
+                ...options,
+                finisher: e.target.checked ? "Confident Finisher" : undefined,
+              })
+            }
+          />
+          Confident Finisher · spend panache
+        </label>
+      )}
       {unavailable(s, cost, name) && (
         <small role="alert">{unavailable(s, cost, name)}</small>
       )}
       <Footer
         title="Review"
         disabled={
+          (!!options.finisher && !attack.precise) ||
           attack.outOfRange ||
           (mode === "reaction" &&
             attack.ranged &&

@@ -2,7 +2,7 @@ import { stockByName } from "../content/gear.ts";
 import { durability } from "./durability.ts";
 import { weapons } from "./strikes.ts";
 import type { State, Op } from "./model.ts";
-import type { Item } from "./economy.ts";
+import { carried, type Item } from "./economy.ts";
 import type { Degree } from "./dice.ts";
 
 export type Oil = {
@@ -113,8 +113,7 @@ add(
 );
 export function oilTarget(item: Item, label: string) {
   const spec = oils.get(label);
-  if (!spec?.slot || item.quantity !== 1 || item.location === "Storage")
-    return false;
+  if (!spec?.slot || item.quantity !== 1 || !carried(item)) return false;
   if (
     spec.limit !== undefined &&
     (item.bulk === undefined ||

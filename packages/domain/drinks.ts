@@ -427,6 +427,7 @@ export function takeDrink(
   o: Use,
   diff: Diff,
   damage: (o: Extract<Op, { kind: "damage" }>) => void,
+  quick = false,
 ) {
   const d = drinkProfile(label);
   if (!d || s.build.edition !== "Remaster")
@@ -457,7 +458,7 @@ export function takeDrink(
     }
     s.effects.splice(s.effects.indexOf(conflict.old), 1);
   }
-  let seconds = d.seconds,
+  let seconds = quick ? Math.min(d.seconds, 600) : d.seconds,
     value = d.value ?? 1;
   if (d.label === "Time Shield Potion") {
     if (!o.rounds) throw Error("Roll 2d4 rounds.");

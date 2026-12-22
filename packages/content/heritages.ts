@@ -36,6 +36,179 @@ export const enhanceSight = new Set([
 ]);
 export const localHeritages = new Map<string, { id: number; note: string }>([
   [
+    "Coral Athamaru",
+    {
+      id: 284,
+      note: "Wear natural medium armor (+4, Dex cap +1, Strength +3, check –2, Speed –5 feet) with aquadynamic and comfort. No other armor.",
+    },
+  ],
+  [
+    "Hopeful Athamaru",
+    {
+      id: 285,
+      note: "Become Large. Allies within 10 feet get +1 circumstance on saves against fear.",
+    },
+  ],
+  [
+    "Kaleidoscopic Athamaru",
+    {
+      id: 286,
+      note: "+1 circumstance to Performance in bright or dim light. Use Dazzle Seeker to force the worse of two flat checks against your concealment.",
+    },
+  ],
+  [
+    "Quilled Athamaru",
+    { id: 287, note: "Gain agile, finesse quills that deal 1d6 piercing." },
+  ],
+  [
+    "Climbing Animal",
+    { id: 288, note: "Gain land and climb Speeds of 20 feet." },
+  ],
+  [
+    "Flying Animal",
+    {
+      id: 289,
+      note: "Land Speed 20 feet. Take no falling damage. Take Flight and its upgrades unlock flight.",
+    },
+  ],
+  ["Running Animal", { id: 290, note: "Gain a land Speed of 30 feet." }],
+  [
+    "Swimming Animal",
+    {
+      id: 291,
+      note: "Aquatic animals breathe water and swim 30 feet. Water-dwellers breathe air, hold their breath for 10 minutes and move or swim 20 feet.",
+    },
+  ],
+  [
+    "Budding Speaker Centaur",
+    {
+      id: 292,
+      note: "Choose Faithspeaker for a divine innate cantrip or Greenspeaker for a primal one.",
+    },
+  ],
+  ["Fleetwind Centaur", { id: 293, note: "Increase land Speed by 5 feet." }],
+  [
+    "Ironhoof Centaur",
+    { id: 294, note: "Gain finesse hooves that deal 1d6 bludgeoning." },
+  ],
+  [
+    "Mottle-Coat Centaur",
+    {
+      id: 295,
+      note: "Choose a terrain for a +1 circumstance bonus to Hide, Sneak and Feint there.",
+    },
+  ],
+  [
+    "Ponygait Centaur",
+    { id: 296, note: "Become Medium and add +1 circumstance on Reflex saves." },
+  ],
+  [
+    "Stoutheart Centaur",
+    {
+      id: 297,
+      note: "Begin with 10 ancestry HP. Gain +1 circumstance to Balance and to your DC against Trip.",
+    },
+  ],
+  [
+    "Abyssal Merfolk",
+    { id: 298, note: "Gain darkvision and ignore water pressure." },
+  ],
+  [
+    "Carcharodon Merfolk",
+    {
+      id: 299,
+      note: "Gain imprecise scent out to 30 feet. Check longer ranges for blood on land or in water.",
+    },
+  ],
+  [
+    "Pelagic Merfolk",
+    {
+      id: 300,
+      note: "Use Shielding Wave for one action to resist the first acid or fire damage before your next turn.",
+    },
+  ],
+  [
+    "Reef Merfolk",
+    {
+      id: 301,
+      note: "Resist poison equal to half your level (minimum 1). Recover faster from poison on successful saves.",
+    },
+  ],
+  [
+    "Sailfish Merfolk",
+    {
+      id: 302,
+      note: "Swim 30 feet and gain +1 circumstance on checks to jump.",
+    },
+  ],
+  [
+    "Ghost Bull Minotaur",
+    {
+      id: 303,
+      note: "Cast Know the Way as an innate occult cantrip. Add +1 circumstance to saves against confusion.",
+    },
+  ],
+  [
+    "Glacier Cavern Minotaur",
+    {
+      id: 304,
+      note: "Resist cold equal to half your level (minimum 1). Treat environmental cold as one step milder.",
+    },
+  ],
+  [
+    "Littlehorn Minotaur",
+    {
+      id: 305,
+      note: "Become Medium. Your horns gain agile and deal 1d6 piercing.",
+    },
+  ],
+  [
+    "Roaming Minotaur",
+    {
+      id: 306,
+      note: "Train Survival or replace duplicate training. Gain Terrain Expertise.",
+    },
+  ],
+  [
+    "Slabsoul Minotaur",
+    {
+      id: 307,
+      note: "Raise Slabs once daily for two actions. Adjacent creatures attempt basic Reflex against 1d6 bludgeoning per odd level. Critical failure knocks prone.",
+    },
+  ],
+  [
+    "Stalker Minotaur",
+    {
+      id: 308,
+      note: "Train Stealth or replace duplicate training. Gain Terrain Stalker for rubble.",
+    },
+  ],
+  [
+    "Breaker Surki",
+    {
+      id: 309,
+      note: "Gain agile, finesse claws that deal 1d4 slashing or bludgeoning.",
+    },
+  ],
+  [
+    "Elytron Surki",
+    { id: 310, note: "Use your wings to avoid falling damage." },
+  ],
+  [
+    "Hardshell Surki",
+    {
+      id: 311,
+      note: "Wear a natural medium plate shell (+4, Dex cap +1, Strength +3, check –2, Speed –5 feet). No other armor.",
+    },
+  ],
+  [
+    "Lantern Surki",
+    {
+      id: 312,
+      note: "Interact to switch your lanterns on or off. Shed bright light for 20 feet and dim light for 20 more.",
+    },
+  ],
+  [
     "Rainfall Orc",
     {
       id: 277,

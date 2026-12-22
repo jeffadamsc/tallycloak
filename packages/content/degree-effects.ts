@@ -1,3 +1,4 @@
+import { maneuverNamed, maneuverResult } from "./maneuvers.ts";
 import type { Effect, SpellGuide } from "./spell-guides.ts";
 import type { Degree } from "../domain/dice.ts";
 
@@ -403,6 +404,20 @@ export function spellResult(
     fail = crit || grade === "Failure",
     avoid = grade === "Critical success";
   switch (name.trim().toLowerCase()) {
+    case "grease":
+      if (variant !== "Enter surface") return;
+      if (crit) return "Fall prone and end your turn.";
+      if (fail)
+        return "Stay still and lose the action, or fall prone and end your turn.";
+      return avoid
+        ? "Move up to your Speed."
+        : "Move up to your Speed through difficult terrain.";
+    case "tidal surge":
+      return fail
+        ? "Move up to 10 feet over land or 20 feet through water."
+        : "Avoid forced movement.";
+    case "telekinetic maneuver":
+      return maneuverResult(maneuverNamed(variant ?? "") ?? "Trip", grade);
     case "gravity well":
       return avoid
         ? "Remain in place."

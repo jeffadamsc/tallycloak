@@ -1,3 +1,7 @@
+import { impulses } from "../content/impulses.ts";
+import { kineticGate } from "./gates.ts";
+import { swashAction, panacheRestriction } from "./panache.ts";
+import { curseRestriction, oracleAction } from "./oracle.ts";
 import { featFact } from "../content/feat-facts.ts";
 import { featRestriction, recordFeat } from "./feat-rules.ts";
 import type { Timing } from "../content/action-rules.ts";
@@ -21,6 +25,14 @@ export function actionCost(cost: number, timing?: Timing, minutes?: number) {
   if (!minutes) return timing;
   const duration = minutes % 60 ? minutes + " min" : minutes / 60 + " h";
   return timing + " · " + duration;
+}
+function pinnacleAction(label: string, cost: number) {
+  return (
+    cost === 1 &&
+    (label === "Channel Elements" ||
+      label === "Elemental Blast" ||
+      !!impulses.get(label)?.stance)
+  );
 }
 function canUseHaste(label: string, allegro = false) {
   return (
@@ -56,7 +68,10 @@ export function unavailable(
 ) {
   const t = s.turn;
   if (timing === "Automatic") return "";
-  const limitation = featRestriction(s, label);
+  const limitation =
+    panacheRestriction(s, label, cost) ||
+    curseRestriction(s, label) ||
+    featRestriction(s, label);
   if (limitation) return limitation;
   if (s.build.edition === "Remaster") {
     const disabled = [
@@ -129,15 +144,43 @@ export function unavailable(
     return "Reaction spent";
   if (cost > t.actions) return "Not enough actions";
   if (
-    t.haste &&
+    (t.haste || t.pinnacle) &&
     cost > 0 &&
     cost === t.actions &&
-    !canUseHaste(label, t.allegro)
+    !(t.haste && canUseHaste(label, t.allegro)) &&
+    !(t.pinnacle && pinnacleAction(label, cost))
   )
-    return t.allegro
-      ? "Save one action for Strike, Stride or Step"
-      : "Save one action for Strike or Stride";
+    return t.pinnacle
+      ? "Save the extra action for Kinetic Pinnacle" +
+          (t.haste ? " or Haste" : "")
+      : t.allegro
+        ? "Save one action for Strike, Stride or Step"
+        : "Save one action for Strike or Stride";
   return "";
+}
+// The active character chooses which remaining actions to lose. Spend a
+// restricted extra action first, preserving ordinary actions for any use.
+export function absorbStun(s: State, diff: Diff) {
+  const t = s.turn,
+    stunned = active(s, "Stunned");
+  if (
+    !t?.actions ||
+    t.delayed ||
+    t.ended ||
+    !stunned ||
+    stunned.until ||
+    s.build.edition !== "Remaster"
+  )
+    return;
+  const lost = Math.min(stunned.value, t.actions);
+  diff("Actions", t.actions, t.actions - lost);
+  t.actions -= lost;
+  delete t.pinnacle;
+  delete t.haste;
+  delete t.allegro;
+  diff(stunned.label, stunned.value, stunned.value - lost || "Removed");
+  stunned.value -= lost;
+  if (!stunned.value) s.effects.splice(s.effects.indexOf(stunned), 1);
 }
 function nextActions(s: State) {
   const source = active(s, "Haste");
@@ -147,10 +190,13 @@ function nextActions(s: State) {
     remaster &&
     (allegro ||
       (source && (!source.until || source.until > s.time + (s.turn ? 6 : 0))));
+  const pinnacle =
+    remaster && s.progress?.feats.some((f) => f.label === "Kinetic Pinnacle");
   return {
+    pinnacle,
     haste,
     allegro,
-    full: remaster && (haste || active(s, "Quickened")) ? 4 : 3,
+    full: remaster && (haste || pinnacle || active(s, "Quickened")) ? 4 : 3,
   };
 }
 export function turnCapacity(s: State) {
@@ -159,11 +205,15 @@ export function turnCapacity(s: State) {
 export function startTurn(s: State, diff: Diff, warnings: string[]) {
   for (const effect of s.effects) delete effect.repeatDone;
   const before = s.turn;
+  if (before && typeof s.panache === "number" && before.number >= s.panache) {
+    diff("Panache", s.panache, "Expired");
+    delete s.panache;
+  }
   const remaster = s.build.edition === "Remaster";
   const slowed = remaster ? (active(s, "Slowed")?.value ?? 0) : 0;
   const stunned = remaster && active(s, "Stunned");
-  const { allegro, haste, full } = nextActions(s);
-  if (full === 4 && !haste)
+  const { allegro, haste, pinnacle, full } = nextActions(s);
+  if (full === 4 && !haste && !pinnacle)
     warnings.push(
       "Spend the extra action only as allowed by the source of Quickened.",
     );
@@ -183,10 +233,22 @@ export function startTurn(s: State, diff: Diff, warnings: string[]) {
     actions: Math.max(0, full - Math.max(lost, slowed)),
     reaction: true,
     attacks: 0,
+    ...(pinnacle && !lost && !slowed ? { pinnacle: true as const } : {}),
     ...(haste && !lost && !slowed
       ? { haste: true, ...(allegro ? { allegro: true as const } : {}) }
       : {}),
   };
+  if (
+    s.build.level >= 19 &&
+    !s.kineticAura &&
+    kineticGate(s) &&
+    !active(s, "Unconscious") &&
+    s.hp
+  ) {
+    s.kineticAura = 10;
+    s.turn.finalGate = true;
+    diff("Final Gate", "Inactive", "Channel Elements · free");
+  }
   diff("Turn", before?.number, s.turn.number);
   diff("Actions", before?.actions, s.turn.actions);
   diff("Reaction", before && (before.reaction ? "Ready" : "Spent"), "Ready");
@@ -203,7 +265,11 @@ export function spend(
   const reason = unavailable(s, cost, label, timing);
   if (reason) throw Error(reason);
   const t = s.turn;
-  if (timing !== "Automatic") recordFeat(s, op, diff);
+  if (timing !== "Automatic") {
+    recordFeat(s, op, diff);
+    oracleAction(s, op, diff);
+    swashAction(s, op, diff);
+  }
   if (t && timing !== "Automatic") {
     if (label === "Delay" || label === "Return from Delay") {
       if (timing !== "Triggered free")
@@ -232,6 +298,7 @@ export function spend(
       diff("Actions", t.actions, 0);
       t.actions = 0;
       delete t.haste;
+      delete t.pinnacle;
     } else if (cost === -1) {
       const bonus = extraReactions(s).find((x) => x === label);
       if (bonus) {
@@ -249,8 +316,13 @@ export function spend(
       t.begun = true;
       diff("Actions", t.actions, t.actions - cost);
       t.actions -= cost;
-      if (cost === 1 && t.haste && canUseHaste(label, t.allegro))
+      if (
+        (cost === 1 && t.haste && canUseHaste(label, t.allegro)) ||
+        (t.pinnacle && pinnacleAction(label, cost))
+      ) {
         delete t.haste;
+        delete t.pinnacle;
+      }
     }
     if (flourish(label)) t.flourish = true;
     if (op.failedEscape && label === "Escape") t.escapeFailed = true;

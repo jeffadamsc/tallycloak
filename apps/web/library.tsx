@@ -1,3 +1,5 @@
+import { GripAction } from "./grip.tsx";
+import { carried } from "../../packages/domain/economy.ts";
 import { pendingSave } from "../../packages/domain/repeat-saves.ts";
 import { stockByName } from "../../packages/content/gear.ts";
 import { effectiveRank } from "../../packages/domain/spells.ts";
@@ -120,7 +122,7 @@ export function ActionLibrary() {
           (filter === "Reactions" &&
             stockByName.get(x.stockId ?? x.label)?.cost === -1)) &&
         x.quantity &&
-        x.location !== "Storage" &&
+        carried(x) &&
         matches(x.label + " " + (x.category ?? "")),
     )
     .sort(
@@ -285,6 +287,19 @@ export function ActionLibrary() {
           </>
         )}
       </div>
+      {s.items.map(
+        (item, index) =>
+          item.grip && (
+            <div key={index} className="wrap">
+              <small>
+                {item.grip === "loose"
+                  ? "Weakened grip · −2 with this item"
+                  : "On the ground · check reach and free hands"}
+              </small>
+              <GripAction index={index} />
+            </div>
+          ),
+      )}
       <div className="actionsearch row">
         <Icon name="search" size={18} />
         <input

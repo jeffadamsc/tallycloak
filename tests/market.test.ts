@@ -43,7 +43,7 @@ test("buying and selling use the list value and cannot overdraft", () => {
   );
 });
 
-import { quote, heldBulk } from "../packages/domain/market.ts";
+import { quote, heldBulk, returns } from "../packages/domain/market.ts";
 import { stock, stockByName } from "../packages/content/gear.ts";
 test("zero-indexed transactions consume the last unit and remove it from the inventory", () => {
   const empty = { ...sample, items: [] };
@@ -524,4 +524,16 @@ test("A specialty wand cannot be redirected to another spell and crafting uses t
     craftFeat({ label: "Beverages (Mug of Ale)", category: "Services" }),
     undefined,
   );
+});
+
+test("a rank five magic wand uses the corrected GM Core price", () => {
+  const { cost, item } = quote({
+    id: "Magic wand · rank 5",
+    mode: "list",
+    quantity: 1,
+    description: "Heal",
+  });
+  assert.equal(cost, 140000);
+  assert.equal(item.price, cost);
+  assert.equal(returns(item, 1, "standard"), 70000);
 });

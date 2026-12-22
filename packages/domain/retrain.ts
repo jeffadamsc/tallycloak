@@ -1,5 +1,6 @@
 import type { State } from "./model.ts";
 import type { Creation, Advancement } from "./progression.ts";
+import { qiChoices, qiField } from "./qi.ts";
 
 // Ignore object key order, including when an older build came from a backup.
 function canonical(x: unknown): string {
@@ -70,8 +71,30 @@ export function retraining(s: State, next: Creation, levels: Advancement[]) {
       "trained" in b ? b.trained : b.skills,
       level,
     );
-    compare(a.choices, b.choices, level);
-    compare(a.features ?? {}, b.features ?? {}, level);
+    // A spell and its tradition belong to the feat which granted them.
+    // Swapping the feat also replaces its dependent selections.
+    function selections(step: Creation | Advancement) {
+      const feats = { ...step.choices };
+      const features = { ...step.features };
+      for (const [slot, label] of Object.entries(step.choices)) {
+        if (!qiChoices(label)) continue;
+        const key = qiField(slot);
+        feats[slot as keyof typeof feats] = [
+          label,
+          features[key],
+          features["Qi tradition"],
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        delete features[key];
+        delete features["Qi tradition"];
+      }
+      return { feats, features };
+    }
+    const before = selections(a),
+      after = selections(b);
+    compare(before.feats, after.feats, level);
+    compare(before.features, after.features, level);
   }
   examine({ ...p.origin, name: s.build.name }, next, 1);
   for (const [i, level] of levels.entries())

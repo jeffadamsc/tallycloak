@@ -1,3 +1,4 @@
+import { impulses } from "./impulses.ts";
 import { coreFeats } from "./core-feats.ts";
 // Mechanical facts for the feats in the local catalog. Numeric IDs refer to Archives of Nethys. Search links flag unverified names.
 // Cost is null when the feat itself has no action icon. Some of those feats grant separate abilities.
@@ -197,7 +198,12 @@ const rows: [
   ["Combat Climber", 5134, 1, null],
   ["Combat Grab", 4780, 2, 1, "Press"],
   ["Come and Get Me", 5845, 10, 1, "Concentrate Rage"],
-  ["Command Elemental", 4189, 4, 2],
+  ["Command Elemental", 4189, 4, 2, "Impulse"],
+  ["Purify Element", 4195, 8, 2, "Impulse"],
+  ["Fearsome Familiar", 4192, 6, 3, "Impulse"],
+  ["Extended Kinesis", 4184, 1, null],
+  ["Voice of the Elements", 4188, 2, null],
+  ["Omnikinesis", 4205, 20, 1],
   ["Communal Crafting", 5135, 2, null],
   ["Communal Healing", 4648, 2, null],
   ["Complete the Hero’s Journey", 7180, 14, 1, "", 600],
@@ -995,6 +1001,14 @@ export const featFacts = new Map(
     },
   ]),
 );
+for (const [name, x] of impulses)
+  featFacts.set(name, {
+    id: x.id,
+    level: x.level,
+    cost: x.cost,
+    traits: ["Impulse", ...x.elements, ...x.traits],
+    frequency: undefined,
+  });
 for (const f of coreFeats)
   if (!featFacts.has(f.name))
     featFacts.set(f.name, {

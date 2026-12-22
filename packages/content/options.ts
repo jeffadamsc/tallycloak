@@ -272,7 +272,7 @@ const base = new Map<string, Tradition>([
 export const localTraditions = new Map<string, Tradition>();
 export function optionsFor(role: string, path: string): Profile {
   const normalized =
-    path === "Angel"
+    role === "Sorcerer" && path === "Angel"
       ? "Angelic"
       : path === "The Spinner of Threads"
         ? "Spinner of Threads"

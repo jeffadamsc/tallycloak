@@ -1,5 +1,7 @@
+import { wildFeatures } from "./wild.ts";
 import { otherState } from "./dual.ts";
-import { reconcilePets, abilitiesOf } from "./companions.ts";
+import { reconcilePets, familiarLoad } from "./companions.ts";
+import { qiSpells } from "./qi.ts";
 import { vessels } from "./decisions.ts";
 import { optionsFor } from "../content/options.ts";
 import type { Creation } from "./progression.ts";
@@ -46,6 +48,19 @@ export function grants(
   const profile = optionsFor(role, path);
   const feats = new Set(p.feats.map((f) => f.label));
   const emitted: Spell[] = [];
+  if (d.apprentice?.cantrips) {
+    const a = d.apprentice;
+    for (const label of a.cantrips ?? [])
+      emitted.push({
+        label,
+        rank: 0,
+        cost: null,
+        grant: "Class",
+        source:
+          a.role + " · " + optionsFor(a.role, a.path).tradition + " apprentice",
+        attribute: a.attribute,
+      });
+  }
   if (!secondary && p.background === "Blessed")
     grant("Guidance", "Blessed · Divine innate", 0, null);
   if (!secondary && p.heritage === "Liminal Catfolk")
@@ -59,17 +74,18 @@ export function grants(
     source: string,
     rank: number,
     cost: string | null,
+    owner = role,
   ) {
     emitted.push({
       label,
-      source: role + " · " + source,
+      source: owner + " · " + source,
       rank,
       cost,
       grant: "Class",
     });
   }
-  const focus = (label: string) =>
-    grant(label, "Focus", highest, "Focus Points");
+  const focus = (label: string, owner = role) =>
+    grant(label, "Focus", highest, "Focus Points", owner);
   const daily = (label: string, max: number, was?: number) => {
     const pool = s.pools.find((x) => x.label === label);
     if (!pool && max > 0) {
@@ -84,6 +100,65 @@ export function grants(
       } else warnings.push("Check custom resource " + label + ".");
     }
   };
+  if (!secondary) {
+    const choices = wildFeatures(p);
+    const source = (tradition: string) =>
+      d.ancestry + " · " + tradition + " innate";
+    const innate = (
+      label: string,
+      tradition: string,
+      rank = 0,
+      pool = label,
+    ) => {
+      if (!label) return;
+      if (rank) daily(pool, 1);
+      grant(label, source(tradition), rank, rank ? pool : null);
+    };
+    if (p.heritage === "Ghost Bull Minotaur") innate("Know the Way", "Occult");
+    const speaker = choices["Speaker tradition"];
+    const magiphage = choices["Magiphage tradition"];
+    if (p.heritage === "Budding Speaker Centaur")
+      innate(choices["Speaker cantrip"], speaker);
+    if (feats.has("Sequestered Spell"))
+      innate(choices["Sequestered cantrip"], magiphage);
+    if (feats.has("Pantheon Magic"))
+      innate(choices["Pantheon cantrip"], "Divine");
+    if (feats.has("Awakened Magic"))
+      innate(choices["Awakened cantrip"], "Primal");
+    if (feats.has("Emissary Assistance")) {
+      innate("Feet to Fins", "Primal", 3);
+      innate("Water Breathing", "Primal", 3);
+    }
+    if (feats.has("Animal Summoner"))
+      innate("Summon Animal", "Primal", highest);
+    if (feats.has("Fearsome Form")) innate("Mask of Terror", "Primal", 7);
+    if (feats.has("Speaker in Training"))
+      innate(speaker === "Divine" ? "Bless" : "Fleet Step", speaker, 1);
+    if (feats.has("Mentor of Legends")) innate("Heroism", "Divine", 3);
+    if (feats.has("Speaker's Defense"))
+      for (const name of speaker === "Divine"
+        ? ["Share Life", "Status"]
+        : ["Entangling Flora", "Environmental Endurance"])
+        innate(name, speaker, 2);
+    if (feats.has("Miraculous Medic")) innate("Breath of Life", "Primal", 5);
+    if (feats.has("Merge with the Source"))
+      innate(choices["Speaker form"], speaker, 7);
+    if (feats.has("Apprentice Sea Witch")) {
+      innate("Create Water", "Primal", 1, "Apprentice Sea Witch");
+      innate("Hydraulic Push", "Primal", 1, "Apprentice Sea Witch");
+    }
+    if (feats.has("Sea Witch")) {
+      innate("Aqueous Orb", "Primal", 5);
+      innate("Control Water", "Primal", 5);
+    }
+    if (feats.has("Labyrinthine Echoes"))
+      innate("Ventriloquism", "Occult", level >= 7 ? 2 : 1);
+    if (feats.has("Siphon Torment")) innate("Claim Curse", "Divine", 3);
+    if (feats.has("Into the Labyrinth")) innate("Quandary", "Occult", 8);
+    if (feats.has("Nodal Regeneration")) innate("Regenerate", magiphage, 7);
+    if (Object.values(choices).includes("Glowing wings"))
+      innate("Fly", magiphage, 4);
+  }
   const oldLevel = previous?.build.level ?? 0;
   if (role === "Cleric") {
     const size = (n: number) => (n >= 15 ? 6 : n >= 5 ? 5 : 4);
@@ -100,16 +175,16 @@ export function grants(
     feats.has("Blessed One Dedication") &&
     d.devotion !== "Lay on Hands"
   )
-    focus("Lay on Hands");
+    focus("Lay on Hands", "Blessed One");
   if (!secondary && feats.has("Blessed Sacrifice"))
-    focus("Protector’s Sacrifice");
+    focus("Protector’s Sacrifice", "Blessed One");
   if (
     !secondary &&
     feats.has("Heal Animal") &&
     !(role === "Druid" && path === "Animal") &&
     !(d.dual?.role === "Druid" && d.dual.path === "Animal")
   )
-    focus("Heal Animal");
+    focus("Heal Animal", "Beastmaster");
   if (role === "Champion") focus(d.devotion ?? "Shields of the Spirit");
   if (role === "Witch") {
     focus(d.hex ?? "Phase Familiar");
@@ -158,31 +233,19 @@ export function grants(
     s.pools = s.pools.filter((x) => x.label !== "Versatile vials");
     diff("Versatile vials", "Alchemical Sciences", null);
   }
-  if (role === "Psychic" || role === "Animist") {
-    const capacity = (n: number) =>
-      role === "Psychic" ? (n >= 5 ? 3 : 2) : n >= 15 ? 3 : n >= 7 ? 2 : 1;
-    const pool = s.pools.find((x) => x.label === "Focus Points");
-    const max = capacity(level);
-    if (!pool) {
-      s.pools.push({
-        label: "Focus Points",
-        current: max,
-        max,
-        recovery: "Refocus",
-      });
-      diff("Focus Points", 0, max);
-    } else if (pool.max === capacity(oldLevel) && max > pool.max) {
-      diff("Focus capacity", pool.max, max);
-      pool.current += max - pool.max;
-      pool.max = max;
-    }
-  }
   if (role === "Animist") {
     const primary = d.features?.["Primary apparition"];
     if (primary && Object.hasOwn(vessels, primary)) focus(vessels[primary]);
     for (let i = 1; i <= highest; i++) {
-      const capacity = (n: number) => (n >= 10 && i < Math.ceil(n / 2) ? 2 : 1);
-      daily("Apparition · Rank " + i, capacity(level), capacity(oldLevel));
+      const capacity = (n: number) =>
+        n >= 10 && i <= Math.ceil(n / 2) - 2 ? 2 : 1;
+      const label = "Apparition · Rank " + i;
+      // Older generated pools granted a second slot one rank too high.
+      const legacy =
+        oldLevel >= 10 &&
+        i === Math.ceil(oldLevel / 2) - 1 &&
+        s.pools.some((x) => x.label === label && x.max === 2);
+      daily(label, capacity(level), legacy ? 2 : capacity(oldLevel));
     }
   }
   if (role === "Necromancer") {
@@ -213,7 +276,12 @@ export function grants(
     if (rank <= highest)
       grant(label, "Repertoire", rank, rank ? role + " · Rank " + rank : null);
   }
-  let secondFocus = 0;
+  if (!secondary) {
+    const qi = qiSpells(p);
+    if (qi.tradition)
+      for (const label of qi.labels)
+        grant(label, qi.tradition + " Focus", highest, "Focus Points", "Monk");
+  }
   if (d.dual) {
     const other = otherState(s);
     other.spells = s.spells.filter((x) => x.grant !== "Class");
@@ -230,77 +298,67 @@ export function grants(
     );
     s.familiar = other.familiar;
     for (const pool of other.pools) {
-      if (pool.label === "Focus Points") secondFocus = pool.max;
-      else if (!s.pools.includes(pool)) s.pools.push(pool);
+      if (!s.pools.includes(pool)) s.pools.push(pool);
     }
     emitted.push(...other.spells.filter((x) => x.grant === "Class"));
   }
   const prior = s.spells.filter((x) => x.grant === "Class");
-  const before = prior.filter((x) => x.cost === "Focus Points").length;
-  const after = emitted.filter((x) => x.cost === "Focus Points").length;
-  if (d.dual) {
-    const pool = s.pools.find((x) => x.label === "Focus Points");
-    const extra = s.spells.filter(
-      (x) => x.grant !== "Class" && x.cost === "Focus Points",
-    ).length;
-    const primary =
-      role === "Psychic"
-        ? level >= 5
-          ? 3
-          : 2
-        : role === "Animist"
-          ? level >= 15
-            ? 3
-            : level >= 7
-              ? 2
-              : 1
-          : 0;
-    const count = (owner: string) =>
-      emitted.filter(
-        (x) => x.cost === "Focus Points" && x.source.startsWith(owner + " · "),
-      ).length;
-    const max = Math.min(
-      3,
-      extra +
-        Math.max(primary, count(role)) +
-        Math.max(secondFocus, count(d.dual.role)),
+  if (!secondary) {
+    // Count spells from both classes and dedications once. Psychic amps and
+    // additional apparitions can grant capacity beyond the spells displayed.
+    const focusCapacity = (spells: Spell[], n: number) => {
+      const focus = spells.filter((x) => x.cost === "Focus Points");
+      let count = focus.length;
+      for (const owner of [role, d.dual?.role]) {
+        const minimum =
+          owner === "Psychic"
+            ? n >= 5
+              ? 3
+              : 2
+            : owner === "Animist"
+              ? n >= 15
+                ? 3
+                : n >= 7
+                  ? 2
+                  : 1
+              : 0;
+        if (minimum && n) {
+          const displayed = focus.filter((x) =>
+            x.source.startsWith(owner + " · "),
+          ).length;
+          count += Math.max(0, minimum - displayed);
+        }
+      }
+      return Math.min(3, count);
+    };
+    const manual = s.spells.filter((x) => x.grant !== "Class");
+    const before = focusCapacity(
+      previous?.spells ?? s.spells,
+      oldLevel || level,
     );
-    if (max && !pool) {
+    const max = focusCapacity([...manual, ...emitted], level);
+    const pool = s.pools.find((x) => x.label === "Focus Points");
+    if (!pool && max) {
       s.pools.push({
         label: "Focus Points",
-        max,
         current: max,
+        max,
         recovery: "Refocus",
       });
       diff("Focus Points", 0, max);
-    } else if (max && pool && max > pool.max) {
-      diff("Focus capacity", pool.max, max);
-      pool.current += max - pool.max;
-      pool.max = max;
-    }
-  } else if (after !== before) {
-    const pool = s.pools.find((x) => x.label === "Focus Points");
-    if (!pool && after > 0) {
-      s.pools.push({
-        label: "Focus Points",
-        current: Math.min(3, after),
-        max: Math.min(3, after),
-        recovery: "Refocus",
-      });
-      diff("Focus Points", 0, Math.min(3, after));
-    } else if (pool && pool.max === Math.min(3, before) && after > 0) {
-      const spent = pool.max - pool.current;
-      diff("Focus capacity", pool.max, Math.min(3, after));
-      pool.max = Math.min(3, after);
-      pool.current = Math.max(0, pool.max - spent);
-    } else if (
-      pool &&
-      before &&
-      after === 0 &&
-      !s.spells.some((x) => x.grant !== "Class" && x.cost === pool.label)
-    ) {
-      s.pools = s.pools.filter((x) => x !== pool);
-      diff("Focus Points", pool.max, 0);
+    } else if (pool && max !== pool.max && before !== max) {
+      if (pool.max !== before || pool.recovery !== "Refocus")
+        warnings.push(
+          "Custom focus resources preserved. Check their spells and capacity.",
+        );
+      else if (max) {
+        diff("Focus capacity", pool.max, max);
+        pool.current = Math.max(0, pool.current + max - pool.max);
+        pool.max = max;
+      } else {
+        s.pools = s.pools.filter((x) => x !== pool);
+        diff("Focus Points", pool.max, 0);
+      }
     }
   }
   const summary = (xs: Spell[]) =>
@@ -341,7 +399,7 @@ export function grants(
     } else if (
       oldLevel &&
       s.familiar.max ===
-        (abilitiesOf(s.familiar.abilities).includes("Tough") ? 7 : 5) *
+        (familiarLoad(s, s.familiar).names.includes("Tough") ? 7 : 5) *
           oldLevel &&
       oldLevel !== level
     ) {

@@ -1,5 +1,6 @@
 import { Select } from "./dropdown.tsx";
 import { classInfo, casting } from "../../packages/domain/builder.ts";
+import { castingInfo } from "../../packages/domain/play.ts";
 import { penalties } from "../../packages/domain/engine.ts";
 import { plus } from "../../packages/domain/model.ts";
 import { otherState } from "../../packages/domain/dual.ts";
@@ -18,34 +19,58 @@ import {
 } from "../../packages/domain/spells.ts";
 import { useApp, Footer } from "./shared.tsx";
 
-export function OtherClassStats({
+export function CastingStats({
   s,
   onlyMagic,
 }: {
   s: State;
   onlyMagic?: boolean;
 }) {
-  if (!s.progress?.origin?.dual) return null;
-  const other = otherState(s),
-    p = other.progress!,
-    { role, level } = other.build;
-  const v = casting(role, p, level),
-    key = role === "Magus" ? "Int" : p.key;
-  const caster = !!classInfo(role)?.slots;
-  if (!caster && onlyMagic) return null;
+  const p = s.progress;
+  if (!p) return null;
+  const secondary = p.origin?.dual;
+  const rows = new Map<string, NonNullable<ReturnType<typeof castingInfo>>>();
+  const add = (spell?: Spell) => {
+    const value = castingInfo(s, spell)!;
+    rows.set(value.source + " · " + value.attr, value);
+  };
+  if (classInfo(s.build.role)?.slots) add();
+  if (secondary && classInfo(secondary.role)?.slots)
+    add({ source: secondary.role, label: "", rank: 0, cost: null });
+  for (const spell of s.spells) add(spell);
+  const other =
+    secondary && !onlyMagic
+      ? casting(secondary.role, otherState(s).progress!, s.build.level)
+          .classDC + penalties(s, secondary.key, "Class DC").total
+      : undefined;
   return (
-    <div className="grant">
-      <b>
-        {role}
-        {!onlyMagic &&
-          " · Class DC " + (v.classDC + penalties(s, p.key, "Class DC").total)}
-        {caster &&
-          " · Spell attack " +
-            plus(v.spell + penalties(s, key, "Spell attacks").total) +
-            " · Spell DC " +
-            (v.dc + penalties(s, key, "Spell DC").total)}
-      </b>
-    </div>
+    <>
+      {secondary &&
+        other !== undefined &&
+        ![...rows.values()].some((row) => row.source === secondary.role) && (
+          <div className="grant">
+            <b>
+              {secondary.role} · Class DC {other}
+            </b>
+          </div>
+        )}
+      {[...rows].map(([key, row]) => (
+        <div className="grant" key={key}>
+          <b>
+            {row.source}
+            {other !== undefined &&
+              row.source === secondary?.role &&
+              " · Class DC " + other}
+            {" · Spell attack " +
+              plus(row.attack) +
+              " · Spell DC " +
+              row.dc +
+              " · " +
+              row.attr}
+          </b>
+        </div>
+      ))}
+    </>
   );
 }
 export function selectedMagic(rows: MagicRank[]) {

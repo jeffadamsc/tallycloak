@@ -5,7 +5,7 @@ import { stats } from "../../packages/domain/engine.ts";
 import {
   airCapacity,
   airCheck,
-  gridCost,
+  pathCost,
   hasFeat,
   movement,
   type Move,
@@ -69,11 +69,13 @@ function MoveForm({ action }: { action: Move }) {
   const [vertical, rise] = useState(false);
   const [wind, blow] = useState("");
   const [ignore, skip] = useState(
-    action === "Step" && hasFeat(s, "Feather Step"),
+    (action === "Step" && hasFeat(s, "Feather Step")) ||
+      (swim && (hasFeat(s, "Fishblooded") || hasFeat(s, "Skilled Swimmer"))),
   );
   const [squares, move] = useState("");
   const [diagonals, diagonal] = useState("0");
   const [part, partial] = useState("");
+  const [greaterPart, setGreaterPart] = useState("");
   const [water, enter] = useState(false);
   const waterActive = active(s, "Aquatic combat");
   const rankDC = (n: number) =>
@@ -101,22 +103,29 @@ function MoveForm({ action }: { action: Move }) {
       ? Math.min(+land, base + (grade === "Critical success" ? 10 : 5))
       : base;
   const double = fly && (wind === "Down" || wind === "With");
-  const difficulty = Math.max(
-    0,
-    Math.max(terrain, Number(vertical) + Number(wind === "Against")) -
-      Number(ignore),
+  const worst = Math.max(
+    terrain,
+    Number(vertical) + Number(wind === "Against"),
   );
+  const difficulty = Math.max(0, worst - Number(ignore));
   const straight =
     Math.floor(allowance / (5 * (1 + difficulty))) * (double ? 2 : 1);
   const n = failed ? 0 : squares === "" ? straight : +squares;
   const d = failed ? 0 : +diagonals;
-  const difficult = !difficulty
-    ? 0
-    : vertical || wind === "Against" || part === ""
-      ? n
-      : +part;
+  const difficult =
+    !difficulty || failed
+      ? 0
+      : vertical || wind === "Against" || part === ""
+        ? n
+        : +part;
   const previous = s.turn?.diagonals ?? 0;
-  const normal = gridCost(n, d, 0, previous) + 5 * difficult * difficulty;
+  const greater =
+    worst !== 2 || failed
+      ? 0
+      : vertical || wind === "Against" || greaterPart === ""
+        ? difficult
+        : +greaterPart;
+  const normal = pathCost(n, d, previous, difficult - greater, greater, ignore);
   const cost = double ? Math.ceil(normal / 10) * 5 : normal;
   const effectOps = grade
     ? movementEffects(s, action, grade, +special, ground)
@@ -143,7 +152,7 @@ function MoveForm({ action }: { action: Move }) {
                   ? "No full square fits this path."
                   : cost > allowance
                     ? "This path costs more than the available movement."
-                    : d > n || difficult > n
+                    : d > n || difficult > n || greater > difficult
                       ? "Check the number of squares."
                       : "");
   const samples = swim
@@ -424,6 +433,19 @@ function MoveForm({ action }: { action: Move }) {
                 value={part}
                 placeholder="All"
                 onChange={(e) => partial(e.target.value)}
+              />
+            </label>
+          )}
+          {worst === 2 && !vertical && wind !== "Against" && (
+            <label>
+              Of the difficult squares, how many are greater difficult?
+              <input
+                type="number"
+                min={0}
+                max={difficult}
+                value={greaterPart}
+                placeholder="All"
+                onChange={(e) => setGreaterPart(e.target.value)}
               />
             </label>
           )}

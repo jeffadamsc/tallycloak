@@ -1,3 +1,4 @@
+import { ClassResources } from "./class-resources.tsx";
 import { pendingSave } from "../../packages/domain/repeat-saves.ts";
 import {
   persistentText,
@@ -8,17 +9,20 @@ import { airCheck } from "../../packages/domain/environment.ts";
 import { staminaLimits } from "../../packages/domain/stamina.ts";
 import { describe } from "../../packages/domain/campaign.ts";
 import { currentMaxHP } from "../../packages/domain/health.ts";
-import { recoveryInfo, canRecover } from "../../packages/domain/knockout.ts";
+import {
+  recoveryInfo,
+  canRecover,
+  canHearNoise,
+} from "../../packages/domain/knockout.ts";
 import { RestButtons } from "./rest.tsx";
 import { Select } from "./dropdown.tsx";
 import { nextDeadline } from "../../packages/domain/afflictions.ts";
 import { conditionTitle, durationText } from "../../packages/content/play.ts";
 import { sheetProfile } from "../../packages/domain/profile.ts";
-import { SpellButtons, OtherClassStats } from "./spells.tsx";
+import { SpellButtons, CastingStats } from "./spells.tsx";
 import { suggestMagic } from "../../packages/domain/spells.ts";
 import { useEffect, useState } from "react";
-import { casting, classInfo } from "../../packages/domain/builder.ts";
-import { stats, effectInfo, penalties } from "../../packages/domain/engine.ts";
+import { stats, effectInfo } from "../../packages/domain/engine.ts";
 import {
   plus,
   selectors,
@@ -93,6 +97,11 @@ export function Dashboard() {
                 " / " +
                 staminaLimits(s).resolve}
             {s.stamina.wake && " · Wake next turn"}
+          </button>
+        )}
+        {canHearNoise(s) && (
+          <button onClick={() => open("Use action", "Wake to noise")}>
+            Wake to noise
           </button>
         )}
         <div className="trio">
@@ -495,6 +504,7 @@ export function Dashboard() {
             />
           }
         >
+          <ClassResources />
           {s.pools.length === 0 && (
             <p>Add a pool to track points and daily uses.</p>
           )}
@@ -772,13 +782,6 @@ export function Collection({ page }: { page: Page }) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(entry);
   }
-  const magic =
-    s.progress && classInfo(s.build.role)?.slots
-      ? casting(s.build.role, s.progress, s.build.level)
-      : null;
-  const spellAttr = s.build.role === "Magus" ? "Int" : s.progress?.key;
-  const attack = spellAttr ? penalties(s, spellAttr, "Spell attacks").total : 0;
-  const dc = spellAttr ? penalties(s, spellAttr, "Spell DC").total : 0;
   return (
     <Card
       title={page}
@@ -897,15 +900,7 @@ export function Collection({ page }: { page: Page }) {
         </>
       ) : (
         <>
-          {magic && (
-            <div className="grant">
-              <b>
-                {s.build.role} · Spell attack {plus(magic.spell + attack)} ·
-                Spell DC {magic.dc + dc}
-              </b>
-            </div>
-          )}
-          <OtherClassStats s={s} onlyMagic />
+          <CastingStats s={s} onlyMagic />
           <div className="slotgrid">
             {s.pools
               .filter(

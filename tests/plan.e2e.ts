@@ -181,3 +181,94 @@ test("Ancestry boost alternatives and voluntary flaws reset when suggestions are
   await dialog.getByLabel("Find Class", { exact: true }).fill("no such class");
   await expect(dialog).toContainText("No matches for this level.");
 });
+
+test("A monk chooses a qi tradition once and learns a different spell at level two", async ({
+  page,
+}, info) => {
+  const { dialog, click } = await build(page, "Jun " + info.project.name);
+  const pick = (label: string) => dialog.getByLabel(label, { exact: true });
+  await pick("Class").selectOption("Monk");
+  await pick("Class feat").selectOption("Qi Spells");
+  await pick("Qi tradition").selectOption("Occult");
+  await pick("Qi spell").selectOption("Qi Rush");
+  await dialog.getByLabel("Starting level").selectOption("2");
+  await dialog.getByRole("button", { name: "Level 2", exact: true }).click();
+  await pick("Class feat").selectOption("Qi Spells");
+  await expect(pick("Qi spell")).toHaveValue("Inner Upheaval");
+  await expect(pick("Qi tradition")).toHaveCount(0);
+  await click("Review build");
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await click("Build");
+  await click("Edit level 1");
+  await expect(pick("Qi tradition")).toHaveValue("Occult");
+  await expect(pick("Qi spell")).toHaveValue("Qi Rush");
+});
+
+test("A commoner can take a first class, then undo the promotion", async ({
+  page,
+}, info) => {
+  const { click, dialog } = await build(page, "Lo " + info.project.name);
+  await dialog.getByLabel("Starting level").selectOption("0");
+  const training = dialog.getByLabel("Apprentice class", { exact: true });
+  await expect(training).toHaveValue("None");
+  await training.selectOption("Fighter");
+  await dialog
+    .getByLabel("Trained martial weapon", { exact: true })
+    .selectOption("Rapier");
+  await training.selectOption("Monk");
+  await expect(dialog).toContainText("Powerful Fist");
+  await training.selectOption("Alchemist");
+  await expect(dialog).toContainText("two daily items");
+  await training.selectOption("Wizard");
+  await dialog
+    .getByLabel("Apprentice cantrip 1", { exact: true })
+    .selectOption("Light");
+  await expect(
+    dialog.getByLabel("Apprentice cantrip 2", { exact: true }),
+  ).toBeVisible();
+  await training.selectOption("None");
+  await dialog
+    .getByLabel("Trained simple weapon", { exact: true })
+    .selectOption("Mace");
+  await expect(dialog.getByLabel("Class feat", { exact: true })).toHaveCount(0);
+  await click("Review build");
+  await expect(dialog.locator(".summaryplan")).toContainText("Level 0");
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await click("Build");
+  await expect(page.locator("main")).toContainText("Trained weapon · Mace");
+  await click("Level up");
+  await dialog.getByLabel("Class", { exact: true }).selectOption("Wizard");
+  await click("Review level up");
+  await click("Confirm");
+  await expect(page.locator("main")).toContainText("Level 1 · Wizard");
+  await click("Undo");
+  await expect(page.locator("main")).toContainText("Level 0 · Commoner");
+});
+
+test("Stamina starts at creation and Mythic Trials wait for the first completed trial", async ({
+  page,
+}, info) => {
+  const { click, dialog } = await build(page, "Sky " + info.project.name);
+  await dialog.getByLabel("Start with Stamina").check();
+  await dialog
+    .getByLabel("Resolve rules", { exact: true })
+    .selectOption("Stabilize");
+  await dialog
+    .getByRole("checkbox", { name: "Mythic Trials", exact: true })
+    .check();
+  await click("Review build");
+  await expect(dialog.locator(".summaryplan")).toContainText("Stamina");
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await click("Build");
+  await page
+    .getByRole("combobox", { name: "Mythic Calling", exact: true })
+    .selectOption("Hunter’s Calling");
+  await click("Record mythic trial");
+  await click("Confirm");
+  await expect(page.locator("main")).toContainText("Tier 0 · Hunter’s Calling");
+});

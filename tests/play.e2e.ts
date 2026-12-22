@@ -27,6 +27,7 @@ test("Conditions distinguish duration, severity and actions lost in manual and s
   await expect(dialog.getByLabel("Duration")).toHaveValue("6");
   await click("Cancel");
   await click("Undo");
+  await expect(effects).not.toContainText("Blinded");
   await click("Incoming effect");
   await dialog.getByLabel("Spell or effect").fill("Blindness");
   await dialog.getByLabel("Save DC").fill("25");
@@ -36,6 +37,7 @@ test("Conditions distinguish duration, severity and actions lost in manual and s
   await confirm();
   await expect(effects).toContainText("1 min left");
   await click("Undo");
+  await expect(effects).not.toContainText("Blinded");
   await click("Incoming effect");
   await click("Custom effect");
   await dialog.getByLabel("Add a condition").check();
@@ -2746,7 +2748,8 @@ test("Sound Body remembers the caster DC and rank, pauses the whole source and r
     .selectOption({ index: 1 });
   await expect(dialog.getByLabel(/Target counteract rank/)).toHaveValue("4");
   await expect(dialog.getByLabel("Target effect DC")).toHaveValue("19");
-  await expect(dialog.getByLabel("Total modifier")).toHaveValue("10");
+  // Level 5 + trained 2 + Ranger Wisdom 3 − Sickened 1.
+  await expect(dialog.getByLabel("Total modifier")).toHaveValue("9");
   await dialog.getByLabel("d20 face").fill("10");
   await expect(dialog).toContainText("Suppressed until your next turn");
   await capture("sound-body-suppression");

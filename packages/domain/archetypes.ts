@@ -1,3 +1,4 @@
+import { prerequisiteSkills } from "./skill-options.ts";
 import {
   coreFeats,
   additions,
@@ -16,6 +17,8 @@ import {
   type Attribute,
 } from "../content/creation.ts";
 import type { Progress } from "./progression.ts";
+import { missingRequirement } from "./decisions.ts";
+import { canRepeatQi, qiSpells } from "./qi.ts";
 import type { State } from "./model.ts";
 import type { Diff } from "./market.ts";
 
@@ -262,7 +265,18 @@ function reason(
   if (a.role === role || a.role === p.origin?.dual?.role)
     return "You cannot take a multiclass dedication for your own class.";
   if (level < e.level) return "Requires level " + e.level + ".";
-  const missing = unmetCoreRequirement(label, p.skills, taken, p.attributes);
+  const requiredRanks = prerequisiteSkills(
+    p.skills,
+    taken,
+    p.origin ?? { role, path: p.path },
+    false,
+  );
+  const missing = unmetCoreRequirement(
+    label,
+    requiredRanks,
+    taken,
+    p.attributes,
+  );
   if (missing) return "Requires " + missing + ".";
   if (!e.requires) {
     if (
@@ -304,7 +318,7 @@ function reason(
       (r === "Acrobat" && !p.skills.Acrobatics) ||
       (r === "Bastion" && !taken.includes("Shield Block")) ||
       (r === "Medic" &&
-        (!taken.includes("Battle Medicine") || !p.skills.Medicine)) ||
+        (!taken.includes("Battle Medicine") || !requiredRanks.Medicine)) ||
       (r === "Beastmaster" && !p.skills.Nature) ||
       (r === "Cavalier" && !p.skills.Nature && !p.skills.Society) ||
       (r === "Marshal" &&
@@ -345,7 +359,7 @@ function reason(
   if (skill && !p.skills[skill]) return "Requires training in " + skill;
   if (label === "Shoving Sweep" && (p.skills.Athletics ?? 0) < 2)
     return "Requires expert Athletics.";
-  if (label === "Resuscitate" && (p.skills.Medicine ?? 0) < 4)
+  if (label === "Resuscitate" && (requiredRanks.Medicine ?? 0) < 4)
     return "Requires legendary Medicine.";
   if (
     label === "Blessed Spell" &&
@@ -353,8 +367,27 @@ function reason(
     !taken.some((k) => k.endsWith(" Spellcasting"))
   )
     return "Requires spell slots.";
-  if (e.feat && taken.some((x) => x === e.feat || x.endsWith(" · " + e.feat)))
-    return "Already trained in " + e.feat + ".";
+  if (e.feat) {
+    if (
+      !canRepeatQi(e.feat, taken) &&
+      taken.some((x) => x === e.feat || x.endsWith(" · " + e.feat))
+    )
+      return "Already trained in " + e.feat + ".";
+    const required = missingRequirement(
+      e.feat,
+      a.role,
+      "",
+      [...taken, ...qiSpells(p).labels],
+      p.attributes,
+      {
+        skills: p.skills,
+        level,
+        origin: p.origin,
+        archetype: true,
+      },
+    );
+    if (required) return "Requires " + required + ".";
+  }
   if (
     e.label.startsWith("Basic ") &&
     e.feat &&
@@ -405,7 +438,9 @@ export function dedicationOptions(
   const taken = [...p.feats.map((f) => f.label), ...other].filter(Boolean);
   return entries
     .filter(
-      (e) => !taken.includes(e.label) && !reason(e, role, p, level, taken),
+      (e) =>
+        (!taken.includes(e.label) || canRepeatQi(e.label, taken)) &&
+        !reason(e, role, p, level, taken),
     )
     .map((e) => e.label);
 }

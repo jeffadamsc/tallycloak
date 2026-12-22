@@ -49,8 +49,13 @@ export function currentMaxHP(s: State, drainedRecovery = 0) {
   );
 }
 
+export function underRevival(s: State) {
+  return s.effects.some((e) => e.label === "Revival" && e.origin === "Revival");
+}
+
 // Damage that cannot heal remains separate from a change to maximum HP.
 export function healingLimit(s: State, recovery = 0) {
+  if (underRevival(s)) return s.hp;
   const maximum = currentMaxHP(s, recovery);
   let locked = s.effects.reduce((sum, e) => sum + (e.lockedHP ?? 0), 0);
   for (const a of s.afflictions ?? []) {

@@ -1,6 +1,7 @@
 import { rituals } from "../content/rituals.ts";
 import { afflictionGuides, sourceFor } from "../content/affliction-guides.ts";
 import { staminaLimits } from "./health.ts";
+import { validTrials, isMythic } from "./mythic.ts";
 import { projects, projectSetup, stepSchema } from "./campaign-model.ts";
 import { degrees, rollRange } from "./dice.ts";
 import { timings } from "../content/action-rules.ts";
@@ -38,11 +39,19 @@ const ritualID = count.refine(
 );
 const positive = count.min(1);
 const signed = z.number().int().min(-9999).max(9999);
+const minionTurn = z
+  .object({
+    left: count.max(2),
+    support: z.literal(true).optional(),
+    other: z.literal(true).optional(),
+  })
+  .strict()
+  .optional();
 const formula = z.object({ id: label, rarity: count.max(10) }).strict();
 const pendingCraft = z
   .object({
     id: label,
-    quantity: positive.max(4),
+    quantity: positive.max(8),
     spell: label.optional(),
     grade: z.enum(["Success", "Critical success"]),
     balance: z.number().int().positive().max(1e10),
@@ -67,7 +76,7 @@ export type Selector = (typeof selectors)[number];
 export const buildSchema = z
   .object({
     name: label,
-    level: positive.max(30),
+    level: count.max(30),
     ancestry: label,
     role: label,
     maxHP: positive,
@@ -145,6 +154,7 @@ const effect = z
     origin: label.optional(),
     sourceDC: count.optional(),
     sourceRank: positive.max(10).optional(),
+    sleepRank: positive.max(10).optional(),
     repeat,
     repeatDone: z.literal(true).optional(),
     fullUntil: clock.optional(),
@@ -168,6 +178,7 @@ export const spell = z
     label,
     rank: count.max(10),
     source: label,
+    attribute: attribute.optional(),
     cost: label.nullable(),
     prepared: z.boolean().optional(),
     spent: z.boolean().optional(),
@@ -186,6 +197,8 @@ const familiar = z
       .refine((name) => forms.has(name), "Unknown specific familiar")
       .optional(),
     abilities: z.string().max(500),
+    cantripSource: label.optional(),
+    batterySlot: label.optional(),
     notes: z.string().max(1000),
   })
   .strict()
@@ -247,12 +260,45 @@ const ticks = z
   )
   .min(1)
   .max(32);
+const runicPart = z
+  .object({
+    id: positive.max(44),
+    turn: positive.optional(),
+    until: clock.optional(),
+    trigger: label.optional(),
+  })
+  .strict();
+const runePlacement = z
+  .object({
+    id: positive.max(44),
+    bearer: label,
+    base: count.optional(),
+    trigger: label.optional(),
+  })
+  .strict();
+const runeBook = z.array(positive.max(44)).max(12);
 export const frame = z
   .object({
     build: buildSchema,
+    runic: z
+      .object({
+        known: runeBook,
+        active: z
+          .array(
+            runicPart.extend({ bearer: label, mark: runicPart.optional() }),
+          )
+          .max(128),
+        cooldowns: z.record(clock).optional(),
+        prep: clock.nullable().optional(),
+      })
+      .strict()
+      .optional(),
     projects: projects.optional(),
     crafts: z.array(pendingCraft).max(100).optional(),
     formulas: z.array(formula).max(1000).optional(),
+    advancedUsed: positive.optional(),
+    alchemyPrep: clock.nullable().optional(),
+    extraVialUsed: z.literal(true).optional(),
     stamina: z
       .object({
         current: count,
@@ -273,6 +319,7 @@ export const frame = z
     temp: count,
     tempSource: label.optional(),
     mode: z.enum(modes),
+    kineticAura: positive.max(30).multipleOf(5).optional(),
     turn: z
       .object({
         number: positive,
@@ -294,9 +341,16 @@ export const frame = z
         begun: z.boolean().optional(),
         ended: z.boolean().optional(),
         flourish: z.boolean().optional(),
+        finisher: z.literal(true).optional(),
         haste: z.boolean().optional(),
         allegro: z.literal(true).optional(),
+        overflow: z.literal(true).optional(),
+        impulseJunction: z.literal(true).optional(),
+        pinnacle: z.literal(true).optional(),
+        finalGate: z.literal(true).optional(),
         escapeFailed: z.boolean().optional(),
+        familiar: minionTurn,
+        companion: minionTurn,
       })
       .strict()
       .optional(),
@@ -306,6 +360,7 @@ export const frame = z
         rounds: count,
         saves: count.max(100),
         priorUnconscious: z.literal(true).optional(),
+        priorUntil: clock.optional(),
       })
       .strict()
       .optional(),
@@ -316,7 +371,7 @@ export const frame = z
         activity: label,
         hustle: count,
         exposure: label,
-        partial: count.max(59),
+        partial: z.number().nonnegative().lt(60),
         end: clock,
       })
       .strict()
@@ -373,7 +428,10 @@ export const frame = z
     companions: z.array(companion).max(40).optional(),
     lastPrep: clock.nullable(),
     staffUntil: clock.optional(),
+    panache: z.union([positive, z.literal("lasting")]).optional(),
     vialSeconds: seconds.optional(),
+    cursebound: positive.max(4).optional(),
+    forestallCurse: z.literal(true).optional(),
     lastRest: clock.nullable(),
     lastWake: clock.optional(),
     // A GM-declared night can end at the same clock time as the previous
@@ -389,7 +447,17 @@ export const frame = z
         code: "custom",
         message: "Turn tracking requires Encounter mode.",
       });
-    if (s.progress?.origin?.mythic) {
+    if ((s.build.level === 0) !== !!s.progress?.origin?.levelZero)
+      c.addIssue({
+        code: "custom",
+        message: "Choose the level 0 variant to play a commoner.",
+      });
+    if (!validTrials(s.progress))
+      c.addIssue({
+        code: "custom",
+        message: "Invalid mythic trial progression.",
+      });
+    if (isMythic(s.progress)) {
       const resource = s.pools.find((x) => x.label === "Mythic Points");
       if (
         !resource ||
@@ -589,6 +657,38 @@ export const operation = z.discriminatedUnion("kind", [
     unwilling: z.boolean().optional(),
   }),
   command("revive", { rank: positive.min(5).max(10), critical: z.boolean() }),
+  command("transferRune", {
+    from: count,
+    to: count,
+    rune: label,
+    swap: label.optional(),
+    grade: z.enum(degrees),
+    extra: count.max(365).optional(),
+    authorized: z.literal(true).optional(),
+  }),
+  command("alchemy", {
+    method: z.enum(["Advanced", "Quick", "Quick vial", "Extra Vial"]),
+    id: label.optional(),
+    quantity: positive.max(100).optional(),
+    toolkit: z.literal(true).optional(),
+  }),
+  command("runicBook", { ids: runeBook }),
+  command("etchRunes", {
+    entries: z.array(runePlacement).min(1).max(6),
+    toolkit: z.literal(true).optional(),
+    preparing: z.literal(true).optional(),
+  }),
+  command("traceRune", {
+    entry: runePlacement,
+    ranged: z.literal(true).optional(),
+  }),
+  command("invokeRunes", {
+    indices: z.array(count).min(1).max(2),
+    reaction: z.literal(true).optional(),
+    nextBearer: label.optional(),
+    extra: count.optional(),
+  }),
+  command("removeRune", { index: count }),
   command("formula", { formula, remove: z.boolean().optional() }),
   command("craftProgress", {
     project: pendingCraft,
@@ -664,13 +764,30 @@ export const operation = z.discriminatedUnion("kind", [
   command("endPersistent", { label: damageType }),
   command("persistentTick", { rolls: ticks }),
   command("nextTurn", { rolls: ticks.optional() }),
+  command("raiseDead", {
+    rank: positive.min(6).max(10),
+    revival: positive.min(50).max(120).optional(),
+  }),
+  command("grease", {
+    index: count,
+    grade: z.enum(degrees).optional(),
+    dc: count.optional(),
+  }),
+  command("grip", {
+    grade: z.enum(degrees).optional(),
+    action: z.enum(["Loosen", "Drop", "Regrip", "Pick up"]),
+    index: count,
+    face: positive.max(20).optional(),
+  }),
   command("reload", {
     strike: count,
     rotate: z.literal(true).optional(),
     split: z.boolean().optional(),
     face: positive.max(20).optional(),
   }),
+  command("panache", { grade: z.enum(degrees) }),
   command("activity", {
+    bravado: z.enum(degrees).optional(),
     label,
     cost: z.number().int().min(-1).max(3),
     attacks: count.max(3).optional(),
@@ -697,13 +814,15 @@ export const operation = z.discriminatedUnion("kind", [
     attackTypes: z.array(label).max(12).optional(),
     types: z.array(label).max(12).optional(),
     ferocity: z.literal(true).optional(),
+    keepHeld: z.array(count).max(500).optional(),
     impact: z.enum(["critical", "nonlethal", "manual"]).optional(),
   }),
   command("session", { phase: z.enum(["start", "end"]) }),
   command("heroicRecovery", {}),
+  command("noise", { grade: z.enum(degrees) }),
   command("wake", { minutes: positive.min(10).max(1440).optional() }),
   command("longTermRest", {}),
-  command("heal", { amount: positive }),
+  command("heal", { amount: positive, magical: z.literal(true).optional() }),
   command("temp", { amount: count, source: label.optional() }),
   command("restorePrepared", { index: count }),
   command("cleanse", { label }),
@@ -712,7 +831,12 @@ export const operation = z.discriminatedUnion("kind", [
   command("updatePool", { pool }),
   command("removePool", { label }),
   command("counteractCondition", {
-    spell: z.enum(["sound body", "clear mind"]),
+    spell: z.enum([
+      "sound body",
+      "clear mind",
+      "sure footing",
+      "symphony of the unfettered heart",
+    ]),
     rank: positive.min(2).max(10),
     label,
     origin: label.optional(),
@@ -720,11 +844,13 @@ export const operation = z.discriminatedUnion("kind", [
   }),
   command("repeatSave", { origin: label, grade: z.enum(degrees).nullable() }),
   command("condition", {
+    offTurn: z.literal(true).optional(),
     repeat,
     label,
     origin: label.optional(),
     sourceDC: count.optional(),
     sourceRank: positive.max(10).optional(),
+    sleepRank: positive.max(10).optional(),
     value: count,
     seconds,
     sustain: z.literal(true).optional(),
@@ -820,6 +946,9 @@ export const operation = z.discriminatedUnion("kind", [
   command("eraseSpell", { index: count }),
   command("spell", { spell }),
   command("cast", {
+    disrupted: z.literal(true).optional(),
+    performance: z.enum(degrees).optional(),
+    sustain: label.optional(),
     index: count,
     rank: count.max(10).optional(),
     amp: z.boolean().optional(),
@@ -847,6 +976,37 @@ export const operation = z.discriminatedUnion("kind", [
   command("removeSpell", { index: count }),
   command("companion", { index: count, data: companion.nullable() }),
   command("familiar", { familiar }),
+  command("reflow", {
+    from: label,
+    to: label,
+    method: z.enum(["Daily preparations", "Rapid Reattunement", "Omnikinesis"]),
+  }),
+  command("kinetic", {
+    label,
+    element: label.optional(),
+    damageType: label.optional(),
+    melee: z.boolean().optional(),
+    cost: z.number().int().min(-1).max(3).optional(),
+    targets: positive.max(3).optional(),
+    radius: positive.max(30).multipleOf(5).optional(),
+    channel: z.boolean().optional(),
+    junction: z.boolean().optional(),
+    retaliation: z.enum(["acid", "electricity", "piercing"]).optional(),
+  }),
+  command("minion", {
+    actor: z.enum(["companion", "familiar"]),
+    action: z.enum([
+      "Command",
+      "Move",
+      "Strike",
+      "Support",
+      "Other",
+      "Familiar Focus",
+      "Restorative Familiar",
+      "Recall Familiar",
+      "Share Senses",
+    ]),
+  }),
   command("baseline", { build: buildSchema }),
   command("profile", { data: profile }),
   command("notes", { notes: z.string().max(5000) }),

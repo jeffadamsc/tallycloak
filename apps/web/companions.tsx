@@ -1,7 +1,13 @@
+import { minionInfo } from "../../packages/domain/minions.ts";
+import { familiarMagicOptions } from "../../packages/domain/familiar-magic.ts";
 import { Select } from "./dropdown.tsx";
 import { useState } from "react";
 import {
   companions,
+  eidolonChoices,
+  meleeTraits,
+  energyTypes,
+  rangedTypes,
   sheet,
   petDefaults,
   templates,
@@ -23,6 +29,7 @@ export function FamiliarPicks({ s }: { s: State }) {
   const [form, choose] = useState(s.familiar?.form ?? "");
   const [search, filter] = useState("");
   const load = familiarLoad(s, { form, abilities: text });
+  const { sources, batteries } = familiarMagicOptions(s);
   const picks = abilitiesOf(text),
     { limit } = familiarStats(s);
   return (
@@ -124,6 +131,50 @@ export function FamiliarPicks({ s }: { s: State }) {
         Separate abilities with commas. Keep innate abilities and check
         prerequisites with the GM.
       </small>
+      {picks.includes("Cantrip Connection") && (
+        <label>
+          Cantrip Connection · casting class
+          <Select
+            name="cantripSource"
+            required
+            defaultValue={s.familiar?.cantripSource ?? sources[0]}
+          >
+            {!sources.length && (
+              <option value="">
+                Requires cantrip preparation or a repertoire
+              </option>
+            )}
+            {sources.map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </Select>
+          <small>
+            Choose the extra cantrip in Spells. For a repertoire, keep the same
+            selection until retrained.
+          </small>
+        </label>
+      )}
+      {picks.includes("Spell Battery") && (
+        <label>
+          Spell Battery · extra daily slot
+          <Select
+            name="batterySlot"
+            required
+            defaultValue={s.familiar?.batterySlot ?? batteries[0]}
+          >
+            {!batteries.length && (
+              <option value="">Requires rank 4 spell slots</option>
+            )}
+            {batteries.map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </Select>
+          <small>
+            At least 3 ranks below your highest slot. Prepare the extra copy in
+            Spells.
+          </small>
+        </label>
+      )}
       {load.names.map((name, i) => {
         const rule = abilityRules.get(name.split(" (")[0]);
         return (
@@ -180,6 +231,78 @@ function Numbers({ data }: { data: ReturnType<typeof sheet> }) {
     </>
   );
 }
+function MinionActions({ actor }: { actor: "companion" | "familiar" }) {
+  const { v, run } = useApp();
+  const s = v.state;
+  const { actions, options, independent, name } = minionInfo(s, actor);
+  const [heal, setHeal] = useState("");
+  const dice = Math.max(1, Math.floor(s.build.level / 2));
+  if (!s.turn && !options.length) return null;
+  return (
+    <div className="stepfields">
+      {s.turn && (
+        <small>
+          {name} ·{" "}
+          {actions
+            ? actions.left + " actions left"
+            : independent
+              ? "Command or take one independent action"
+              : "Command for 2 actions"}
+        </small>
+      )}
+      {options.includes("Restorative Familiar") && (
+        <label>
+          In your space · healing rolled ({dice}d8)
+          <input
+            type="number"
+            min={dice}
+            max={dice * 8}
+            value={heal}
+            onChange={(e) => setHeal(e.target.value)}
+          />
+        </label>
+      )}
+      <div className="wrap">
+        {options.map((action) => (
+          <button
+            key={action}
+            disabled={
+              action === "Restorative Familiar" &&
+              (!Number.isInteger(+heal) || +heal < dice || +heal > dice * 8)
+            }
+            onClick={() => {
+              const op = { kind: "minion" as const, actor, action };
+              run(
+                action === "Restorative Familiar"
+                  ? [op, { kind: "heal", amount: +heal }]
+                  : op,
+              );
+            }}
+          >
+            {action === "Command"
+              ? "Command " + name + " · 1 action"
+              : action === "Recall Familiar"
+                ? "Recall Familiar · 3 actions"
+                : action === "Share Senses"
+                  ? "Share Senses · 1 action"
+                  : action === "Strike"
+                    ? "Strike without a roll"
+                    : action === "Other"
+                      ? "Other action"
+                      : action}
+          </button>
+        ))}
+      </div>
+      {actor === "companion" && s.turn && (
+        <small>
+          Rolling a Strike below spends one action. Support permits only basic
+          moves into position.
+        </small>
+      )}
+    </div>
+  );
+}
+
 export function Companions() {
   const { v, open } = useApp(),
     s = v.state,
@@ -227,6 +350,10 @@ export function Companions() {
                   </strong>
                 </div>
                 <Numbers data={data} />
+                {data.evolutions?.map((text) => (
+                  <small key={text}>{text}</small>
+                ))}
+                {data.attributes && <MinionActions actor="companion" />}
                 {shared ? (
                   <>
                     <small>
@@ -254,6 +381,10 @@ export function Companions() {
                     {[0, 1, 2].map((n) => (
                       <button
                         key={n}
+                        disabled={
+                          !!s.turn &&
+                          !minionInfo(s, "companion").options.includes("Strike")
+                        }
                         aria-label={
                           pet.name + " " + a.label + " attack " + (n + 1)
                         }
@@ -282,8 +413,13 @@ export function Companions() {
                 {pet.notes && <p>{pet.notes}</p>}
                 {data.attributes && (
                   <small>
-                    Unarmored values. Apply barding, modifications and
-                    situational effects before rolling.
+                    Gear ·{" "}
+                    {data.gear?.join(", ") ||
+                      "Assign items to Companion in Inventory."}
+                    <br />
+                    {data.barding
+                      ? "Wearing " + data.barding
+                      : "Unarmored. Assign one intact suit of standard barding for an animal."}
                   </small>
                 )}
               </div>
@@ -329,6 +465,7 @@ export function Companions() {
                 </small>
               )}
               <div>{f.abilities || "Choose daily abilities"}</div>
+              <MinionActions actor="familiar" />
               <p>{f.notes}</p>
             </div>
           ) : (
@@ -355,6 +492,7 @@ export function CompanionForm({ label }: { label?: string }) {
     granted =
       old && old.template !== "Custom" && (shared || !!grantedTemplate(s));
   const [amount, setAmount] = useState("");
+  const choices = eidolonChoices(s);
   const save = (d: Pet | null) => run({ kind: "companion", index, data: d });
   return (
     <form
@@ -442,6 +580,117 @@ export function CompanionForm({ label }: { label?: string }) {
           : ""}
       </small>
       <Numbers data={data} />
+      {shared && choices.weaponry && (
+        <div className="pair">
+          <label>
+            Advanced Weaponry · attack
+            <Select
+              required
+              value={pet.weaponry?.attack ?? ""}
+              onChange={(e) =>
+                patch({
+                  weaponry: {
+                    attack: e.target.value as "Primary" | "Secondary",
+                    trait: pet.weaponry?.trait ?? "disarm",
+                  },
+                })
+              }
+            >
+              <option value="" disabled>
+                Choose attack
+              </option>
+              <option>Primary</option>
+              <option>Secondary</option>
+            </Select>
+          </label>
+          <label>
+            Added trait
+            <Select
+              disabled={!pet.weaponry}
+              value={pet.weaponry?.trait ?? "disarm"}
+              onChange={(e) =>
+                patch({
+                  weaponry: {
+                    ...pet.weaponry!,
+                    trait: e.target.value as (typeof meleeTraits)[number],
+                  },
+                })
+              }
+            >
+              {meleeTraits.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </Select>
+          </label>
+        </div>
+      )}
+      {shared && choices.heart && (
+        <div className="pair">
+          <label>
+            Energy Heart · attack
+            <Select
+              required
+              value={pet.heart?.attack ?? ""}
+              onChange={(e) =>
+                patch({
+                  heart: {
+                    attack: e.target.value as
+                      | "Primary"
+                      | "Secondary"
+                      | "Ranged",
+                    type: pet.heart?.type ?? "acid",
+                  },
+                })
+              }
+            >
+              <option value="" disabled>
+                Choose attack
+              </option>
+              <option>Primary</option>
+              <option>Secondary</option>
+              {choices.ranged && <option>Ranged</option>}
+            </Select>
+          </label>
+          <label>
+            Damage and resistance
+            <Select
+              disabled={!pet.heart}
+              value={pet.heart?.type ?? "acid"}
+              onChange={(e) =>
+                patch({
+                  heart: {
+                    ...pet.heart!,
+                    type: e.target.value as (typeof energyTypes)[number],
+                  },
+                })
+              }
+            >
+              {energyTypes.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </Select>
+          </label>
+        </div>
+      )}
+      {shared && choices.ranged && (
+        <label>
+          Ranged Combatant · damage
+          <Select
+            required
+            value={pet.ranged ?? ""}
+            onChange={(e) =>
+              patch({ ranged: e.target.value as (typeof rangedTypes)[number] })
+            }
+          >
+            <option value="" disabled>
+              Choose type
+            </option>
+            {rangedTypes.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </Select>
+        </label>
+      )}
       {!shared && (
         <>
           <div className="pair">

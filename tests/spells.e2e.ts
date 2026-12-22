@@ -179,3 +179,26 @@ test("Encounter amp selection previews the Focus Point cost and cancels without 
   await click("Overview");
   await expect(page.locator(".turnbar")).toContainText("3 left");
 });
+
+test("A Psychic can preview Telekinetic Rend as a single type or a paid two-type amp", async ({
+  page,
+}) => {
+  const { click, dialog, confirm } = await openCaster(page, "Psychic");
+  await click("Overview");
+  await click("Start encounter");
+  await confirm();
+  await click("Spells");
+  const row = page
+    .locator(".spellentry")
+    .filter({ hasText: "Telekinetic Rend" });
+  await row.getByRole("button", { name: "Amp · 1 Focus" }).click();
+  const choice = dialog.getByLabel("Amp · spend 1 Focus Point");
+  await expect(dialog.getByLabel("Spell use")).toHaveValue("Amp");
+  await expect(dialog).toContainText("Roll both damage types");
+  await choice.uncheck();
+  await expect(dialog.getByLabel("Spell use")).toHaveValue("Bludgeoning");
+  await dialog.getByLabel("Spell use").selectOption("Slashing");
+  await choice.check();
+  await expect(dialog.getByLabel("Spell use")).toHaveValue("Amp");
+  await click("Cancel");
+});

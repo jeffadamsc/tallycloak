@@ -1,3 +1,15 @@
+import { curseValue, receivedHealing } from "../../packages/domain/oracle.ts";
+import { spellModes } from "../../packages/content/spell-guides.ts";
+import { useSpellResolution } from "./spell-resolutions.tsx";
+import { greaseTarget } from "../../packages/domain/grip.ts";
+import { checkInfo } from "../../packages/domain/play.ts";
+import { KeepHeld, heldChoices } from "./grip.tsx";
+import {
+  maneuvers,
+  maneuverGuide,
+  maneuverNamed,
+  maneuverResult,
+} from "../../packages/content/maneuvers.ts";
 import {
   itemSaves,
   itemRules,
@@ -49,7 +61,11 @@ import {
   confusionRecovery,
   repeatTiming,
 } from "../../packages/domain/repeat-saves.ts";
-import { ConditionFields, readCondition } from "./condition-fields.tsx";
+import {
+  ConditionFields,
+  readCondition,
+  StunTiming,
+} from "./condition-fields.tsx";
 import { bySpellName, spellList } from "../../packages/content/spells.ts";
 import {
   saves,
@@ -61,6 +77,7 @@ import { degreeFromTotal, type Degree } from "../../packages/domain/dice.ts";
 import { effectInfo, stats } from "../../packages/domain/engine.ts";
 import {
   actionList,
+  maneuverDefense,
   shieldHardness,
   incomingCheck,
   reflexArmorOptions,
@@ -120,12 +137,27 @@ export function Incoming({ initial = "" }: { initial?: string }) {
     active(s, "Undeath's Blessing") &&
     ["harm", "heal"].includes(name.trim().toLowerCase());
   const variant =
-    selection ?? hex?.[0] ?? (inverted ? "Undead target" : undefined);
+    (selection &&
+    spellModes(name.trim().toLowerCase(), rank, true)?.includes(selection) ===
+      false
+      ? undefined
+      : selection) ??
+    hex?.[0] ??
+    (curseValue(s, "Bones") && name.trim().toLowerCase() === "heal"
+      ? "Undead target"
+      : curseValue(s, "Bones") && name.trim().toLowerCase() === "harm"
+        ? "Living target"
+        : inverted
+          ? "Undead target"
+          : undefined);
   const supply = incomingSupply(name);
   const trap = hazardGuide(name) ?? snareGuide(name) ?? supply;
+  const maneuver = maneuverNamed(name);
   const guide = custom
     ? undefined
-    : (trap ?? spellGuide(name, rank, actions, variant));
+    : maneuver
+      ? maneuverGuide(maneuver)
+      : (trap ?? spellGuide(name, rank, actions, variant));
   const weapon =
     !!thrownGuide(name) || name.trim().toLowerCase() === "weapon attack";
   const hazard = hazards.find(
@@ -139,6 +171,7 @@ export function Incoming({ initial = "" }: { initial?: string }) {
     if (
       !value.trim() ||
       selected ||
+      maneuverNamed(value) ||
       hazardGuide(value) ||
       snareGuide(value) ||
       incomingSupply(value) ||
@@ -157,6 +190,7 @@ export function Incoming({ initial = "" }: { initial?: string }) {
           <SuggestInput
             choices={[
               ...spellList.map((x) => x.label),
+              ...maneuvers,
               ...hazards,
               ...traps.keys(),
               ...snares.keys(),
@@ -198,7 +232,7 @@ export function Incoming({ initial = "" }: { initial?: string }) {
       {hex && <small>Highest attribute · {hex.join(" or ")}</small>}
       {guide && !trap && hex?.length !== 1 && (
         <SpellVariant
-          choices={hex}
+          choices={hex ?? spellModes(name.trim().toLowerCase(), rank, true)}
           rank={rank}
           name={name}
           value={variant}
@@ -213,6 +247,7 @@ export function Incoming({ initial = "" }: { initial?: string }) {
         <Resolve
           key={custom ? "custom" : [name, rank, actions, variant].join("/")}
           name={
+            maneuver ||
             spell?.label ||
             supply?.name ||
             [...snares.keys()].find(
@@ -232,7 +267,7 @@ export function Incoming({ initial = "" }: { initial?: string }) {
           <small>
             {name.trim()
               ? "Choose a matching spell above, or use the GM’s instructions for a custom effect."
-              : "Search a spell or hazard by name, or enter Fall, Falling object or Environmental damage."}
+              : "Search a spell, maneuver or hazard by name, or enter Fall, Falling object or Environmental damage."}
           </small>
           <div className="wrap">
             <button type="button" onClick={() => select("Weapon attack")}>
@@ -271,7 +306,15 @@ function Resolve({
     run,
   } = useApp();
   const p = damageProfile(s);
-  const isSpell = !!guide && !trap;
+  const maneuver = guide?.maneuver;
+  const isSpell = !!guide && !trap && !maneuverNamed(name);
+  const disarm = maneuver === "Disarm";
+  const targets = disarm ? heldChoices(s) : [];
+  const [targetIndex, chooseItem] = useState(targets[0]?.index ?? -1);
+  const selectedItem = targets.find((t) => t.index === targetIndex);
+  const held = selectedItem?.item;
+  const [included, includeBonus] = useState(false);
+  const weakened = held?.grip === "loose";
   const subject = itemSaves.has(name)
     ? "Item"
     : snares.has(name)
@@ -279,6 +322,14 @@ function Resolve({
       : "Hazard";
   const recipient = useRecipient(s, isSpell ? name : "", rank, variant);
   const spellKey = isSpell ? name.toLowerCase() : "";
+  const resolution = useSpellResolution(
+    s,
+    guide?.event ? "" : spellKey,
+    rank,
+    variant,
+    true,
+    guide?.actions ?? 2,
+  );
   const cataclysm = spellKey === "cataclysm";
   const overLevel =
     spellKey === "massacre" &&
@@ -291,7 +342,23 @@ function Resolve({
   const [missSplash, toggleSplash] = useState(false);
   const [splashEntry, enterSplash] = useState("");
   const [manualDefense, choose] = useState<Defense>("None");
-  const defense = guide?.defense ?? (weapon ? "AC" : manualDefense);
+  const grease = spellKey === "grease";
+  const greasing = grease && variant === "Item";
+  const objects = greasing
+    ? s.items.flatMap((item, index) =>
+        greaseTarget(item) ? [{ item, index }] : [],
+      )
+    : [];
+  const [object, pickObject] = useState(objects[0]?.index ?? -1);
+  const usage =
+    greasing && object >= 0 ? greaseTarget(s.items[object]) : undefined;
+  const [greaseDC, setGreaseDC] = useState("");
+  const [acro, chooseAcro] = useState(false);
+  const defense =
+    usage === "pickup" || usage === "worn"
+      ? "None"
+      : (guide?.defense ?? (weapon ? "AC" : manualDefense));
+  const skillDefense = grease && acro && defense === "Reflex";
   const [isBasic, toggle] = useState(false);
   const basic = guide ? guide.basic : isBasic;
   const [traits, setTraits] = useState(
@@ -329,14 +396,17 @@ function Resolve({
   const [extraDamage, addDamage] = useState(false);
   const healing = !!guide?.healing;
 
-  const armorOptions = defense === "Reflex" ? reflexArmorOptions(s) : [];
+  const armorOptions =
+    !skillDefense && defense === "Reflex" ? reflexArmorOptions(s) : [];
   const [chosenArmor, setChosenArmor] = useState<string>();
   const armorSave = armorOptions.find(
     (option) =>
       option.name ===
       (chosenArmor ?? (guide?.damage || basic ? "Bulwark" : "")),
   )?.name;
-  const info = incomingCheck(s, defense, traits, reaction, isSpell, armorSave);
+  const info = skillDefense
+    ? checkInfo(s, "Acrobatics")
+    : incomingCheck(s, defense, traits, reaction, isSpell, armorSave);
   const lash =
     spellKey === "commanding lash" &&
     (active(s, "Frightened") || active(s, "Stupefied") || s.persistent?.length);
@@ -344,13 +414,19 @@ function Resolve({
     info.total -= 2;
     info.explanation += " · Commanding Lash −2 circumstance";
   }
-  const roll = useD20(info.total, String(trap?.dc ?? ""), defense);
+  const roll = useD20(
+    info.total,
+    String(trap?.dc ?? ""),
+    skillDefense ? "Acrobatics" : defense,
+  );
   const save = defense !== "AC" && defense !== "None";
   const medallion =
     defense === "Will" &&
     /\bfear\b/i.test(traits) &&
     active(s, "Iron Medallion")?.value === 2;
-  const bonus = saveBenefit(s, defense, traits, armorSave);
+  const bonus = skillDefense
+    ? undefined
+    : saveBenefit(s, defense, traits, armorSave);
   const incapacitation =
     save &&
     s.build.edition === "Remaster" &&
@@ -383,6 +459,10 @@ function Resolve({
   const [effectChoice, setEffect] = useState<boolean>();
   const immune = immuneChoice ?? !!suggested.immune;
   const skip =
+    (spellKey === "life-giving form" &&
+      variant === "Healing touch" &&
+      !!active(s, "Life-Giving Form immunity")) ||
+    (spellKey === "fatal aria" && !!active(s, "Fatal Aria immunity")) ||
     overLevel ||
     (holy && !unholy) ||
     (effectChoice ?? (!!traitImmune && traitImmune !== "all"));
@@ -415,12 +495,12 @@ function Resolve({
     ac.applied.find((x) => x.type === "circumstance" && x.value > 0)?.value ??
     0;
   const dodge = reaction === "Nimble Dodge" ? Math.max(0, 2 - circumstance) : 0;
-  const defenseBonus = guide?.attackDC ? stats(s, guide.attackDC).total : null;
+  const maneuverCheck = maneuver && maneuverDefense(s, maneuver);
+  const repeatBonus = weakened && !included ? 2 : 0;
+  const attackerTotal = +total + repeatBonus;
   const dcName = guide?.attackDC ? guide.attackDC + " DC" : "AC";
-  const armor = guide?.attackDC
-    ? defenseBonus === null
-      ? null
-      : 10 + defenseBonus
+  const armor = maneuverCheck
+    ? maneuverCheck.dc
     : ac.total === null
       ? null
       : ac.total + dodge + Math.max(0, shieldAC - circumstance);
@@ -430,7 +510,7 @@ function Resolve({
       ? roll.grade
       : defense === "AC"
         ? total !== "" && armor !== null
-          ? degreeFromTotal(+total, armor, natural)
+          ? degreeFromTotal(attackerTotal, armor, natural)
           : attack
         : undefined;
   const [bypassImage, ignoreImage] = useState(false);
@@ -445,6 +525,7 @@ function Resolve({
   const grade = resolvedImage ? resolvedImage.grade : originalGrade;
   const followUp =
     spellKey === "disintegrate" &&
+    variant !== "Object or force construct" &&
     defense === "AC" &&
     !extraDamage &&
     (grade === "Success" || grade === "Critical success")
@@ -526,6 +607,10 @@ function Resolve({
     saveBenefit(s, "Fortitude", "sonic, alchemical"),
   ).outcome;
   const ready = defense === "None" || !!grade;
+  const outcomeText =
+    maneuver && outcome
+      ? maneuverResult(maneuver, outcome, true)
+      : spellResult(spellKey, outcome, variant);
   const candidates = (
     !sting && outcome ? (guide?.effects?.(outcome) ?? []) : []
   )
@@ -716,7 +801,7 @@ function Resolve({
       ? { label: "bleed", formula: "1d10" }
       : (snareBleed(name, outcome) ??
         hit?.persistent ??
-        (guide && outcome
+        (guide && (outcome || guide.event)
           ? spellPersistent(name, rank, outcome, variant)
           : undefined));
   const previous =
@@ -746,6 +831,7 @@ function Resolve({
   const pending =
     !skip &&
     (!ready ||
+      (!ignore && resolution.pending) ||
       (reflects && !!factor && !(+triggerDamage > 0)) ||
       (showDamage && catRoll && !cat.complete) ||
       (!!followUp && !outcome) ||
@@ -801,6 +887,7 @@ function Resolve({
     (!!secondary && otherTotal !== undefined);
   const hpAfter = hpAfterDamage(s, damage.final);
   const [rescue, chooseRescue] = useState(false);
+  const [keepHeld, keep] = useState<number[]>([]);
   const offerFerocity =
     showDamage &&
     s.hp > 0 &&
@@ -852,7 +939,14 @@ function Resolve({
         value: 1,
       });
     if (save && !skip && !immuneVenom)
-      ops.push(roll.op(name + " · " + defense));
+      ops.push(roll.op(name + " · " + (skillDefense ? "Acrobatics" : defense)));
+    if (!skip && !ignore && usage)
+      ops.push({
+        kind: "grease",
+        index: object,
+        grade: outcome,
+        dc: greaseDC ? +greaseDC : undefined,
+      });
     if (followUp && !skip) ops.push(secondRoll.op("Disintegrate · Fortitude"));
     if (catRoll && showDamage) ops.push(...cat.ops);
     if (stoneSave && !skip) ops.push(blast.op(name + " · Fortitude"));
@@ -878,16 +972,23 @@ function Resolve({
         replace: true,
       });
     const detail = [
-      trap ? subject + " " + trap.level : guide && "Rank " + rank,
+      trap ? subject + " " + trap.level : isSpell && "Rank " + rank,
       resolvedImage?.loss &&
         "Mirror Image · " + originalGrade + " · lost one image",
       variant,
+      !skip && !ignore && resolution.detail,
       skip ? "Immune to effect" : outcome,
-      !skip && spellResult(spellKey, outcome, variant),
+      !skip && disarm && (selectedItem?.name ?? "Untracked item"),
+      !skip && outcomeText,
       !skip &&
         total !== "" &&
         defense === "AC" &&
-        total + " vs " + dcName + " " + armor,
+        (repeatBonus ? total + " + 2 = " : "") +
+          attackerTotal +
+          " vs " +
+          dcName +
+          " " +
+          armor,
       !skip && followUp && "Attack · " + grade,
       !skip && save && applyBenefit && bonus,
       !skip && armorSave && (!applyBenefit || bonus !== armorSave) && armorSave,
@@ -951,6 +1052,16 @@ function Resolve({
             : ("Incoming · " + name).slice(0, 140),
       detail: detail.slice(0, 600),
     });
+    if (
+      !skip &&
+      held &&
+      (outcome === "Success" || outcome === "Critical success")
+    )
+      ops.push({
+        kind: "grip",
+        index: targetIndex,
+        action: outcome === "Success" ? "Loosen" : "Drop",
+      });
     if (magicBlock)
       ops.push(
         { kind: "condition", label: "Shield spell", value: 0, seconds: 0 },
@@ -962,6 +1073,7 @@ function Resolve({
         attackTypes,
         amount: damage.final,
         ferocity: ferocity || undefined,
+        keepHeld: !hpAfter && keepHeld.length ? keepHeld : undefined,
         types: damage.lines
           .filter((l) => l.amount > 0 && l.type)
           .map((l) => l.type),
@@ -989,9 +1101,13 @@ function Resolve({
         delta: -damage.final,
       });
     if (heal && s.hp < currentMaxHP(s))
-      ops.push({ kind: "heal", amount: heal });
+      ops.push({
+        kind: "heal",
+        amount: heal,
+        magical: isSpell ? true : undefined,
+      });
     if (!skip && !ignore) {
-      ops.push(...recipient.ops);
+      ops.push(...recipient.ops, ...resolution.ops);
       if (endedFrenzy)
         ops.push({
           kind: "condition",
@@ -1028,6 +1144,9 @@ function Resolve({
           ops.push({
             kind: "condition",
             ...x,
+            ...(x.label === "Stunned" && f.has("offTurn")
+              ? { offTurn: true as const }
+              : {}),
             origin,
             sourceDC:
               x.sourceDC ?? (origin && save && roll.dc ? +roll.dc : undefined),
@@ -1045,7 +1164,7 @@ function Resolve({
       }
     if (manual && !skip && f.has("damageFormula")) ops.push(readPersistent(f));
     else if (manual && !skip) {
-      const { label, value, seconds, suppressors, origin, sourceDC } =
+      const { label, value, seconds, suppressors, origin, sourceDC, offTurn } =
         readCondition(f, "condition");
       const duplicate = ops.findIndex(
         (x) =>
@@ -1069,6 +1188,7 @@ function Resolve({
           seconds,
           suppressors,
           origin,
+          offTurn,
           sourceDC,
         });
     }
@@ -1120,6 +1240,65 @@ function Resolve({
           )}
         </>
       )}
+      {greasing && (
+        <label>
+          Grease target
+          <Select
+            value={object}
+            onChange={(e) => {
+              pickObject(+e.target.value);
+              roll.changeFace("");
+            }}
+          >
+            {objects.map(({ item, index }) => (
+              <option key={index} value={index}>
+                {item.label} ·{" "}
+                {greaseTarget(item) === "check"
+                  ? "held"
+                  : greaseTarget(item) === "pickup"
+                    ? "on ground"
+                    : "worn"}
+                {item.bulk === undefined ? " · confirm Bulk" : ""}
+              </option>
+            ))}
+            <option value={-1}>Another object · resolve at table</option>
+          </Select>
+        </label>
+      )}
+      {usage === "pickup" && (
+        <label>
+          Grease DC for pickup
+          <input
+            type="number"
+            min={1}
+            max={999}
+            placeholder="Private"
+            value={greaseDC}
+            onChange={(e) => setGreaseDC(e.target.value)}
+          />
+        </label>
+      )}
+      {usage === "worn" && (
+        <small>
+          For one minute, gain +2 circumstance to Fortitude saves against
+          Grapple.
+        </small>
+      )}
+      {grease && save && (
+        <label>
+          Grease defense
+          <Select
+            value={acro ? "Acrobatics" : "Reflex"}
+            onChange={(e) => {
+              chooseAcro(e.target.value === "Acrobatics");
+              roll.changeFace("");
+            }}
+          >
+            <option>Reflex</option>
+            <option>Acrobatics</option>
+          </Select>
+        </label>
+      )}
       {reflects && (
         <label>
           Triggering damage
@@ -1163,6 +1342,7 @@ function Resolve({
           )}
         </div>
       )}
+      {!skip && !ignore && resolution.controls}
       {bomb && (
         <small>
           {bomb.direct} {bomb.type} on a hit plus {bomb.splash} splash. On a
@@ -1253,7 +1433,11 @@ function Resolve({
             </small>
           )}
           <D20
-            title={(basic ? "Basic " : "") + defense + " save"}
+            title={
+              skillDefense
+                ? "Acrobatics check"
+                : (basic ? "Basic " : "") + defense + " save"
+            }
             explanation={info.explanation}
             roll={roll}
             dcLabel="Save DC"
@@ -1268,13 +1452,57 @@ function Resolve({
             Your {dcName} {armor ?? "unknown"}
             {dodge > 0 && " · Nimble Dodge +" + dodge}
           </b>
+          {maneuverCheck && <small>{maneuverCheck.explanation}</small>}
+          {disarm &&
+            (targets.length ? (
+              <label>
+                Held item
+                <Select
+                  value={targetIndex}
+                  onChange={(e) => {
+                    chooseItem(+e.target.value);
+                    includeBonus(false);
+                    setAttack(undefined);
+                  }}
+                >
+                  {targets.map(({ name, index }) => (
+                    <option value={index} key={index}>
+                      {name}
+                    </option>
+                  ))}
+                  <option value={-1}>Other item · resolve at table</option>
+                </Select>
+              </label>
+            ) : (
+              <small>
+                No held item on the sheet. Resolve the item at the table.
+              </small>
+            ))}
+          {weakened && (
+            <small>
+              Weakened grip · +2 circumstance to Disarm {held.label}. Use only
+              the highest circumstance bonus.
+            </small>
+          )}
+          {weakened && total !== "" && (
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={included}
+                onChange={(e) => includeBonus(e.target.checked)}
+              />
+              The applicable bonus is already included
+            </label>
+          )}
           {armor !== null && (
             <label>
               Attacker’s total
               <input
                 type="number"
                 value={total}
-                placeholder="Including their bonus"
+                placeholder={
+                  repeatBonus ? "Before the +2 bonus" : "Including their bonus"
+                }
                 onChange={(e) => {
                   setTotal(e.target.value);
                   setRaise(false);
@@ -1397,14 +1625,22 @@ function Resolve({
               <b>End Moon Frenzy and remove its remaining temporary HP.</b>
             )}
             {guide &&
+              !maneuver &&
               !trap &&
               (guide.reminder ||
                 guide.atTable ||
                 (!guide.effects && !guide.damage)) &&
               defense !== "None" && <small>{guide.hint}</small>}
-            {spellResult(spellKey, outcome, variant) && (
-              <b>{spellResult(spellKey, outcome, variant)}</b>
+            {usage === "check" && outcome && (
+              <b>
+                {outcome === "Critical failure"
+                  ? "Release the item into an adjacent square the GM chooses."
+                  : outcome === "Failure"
+                    ? "−2 circumstance to checks using this item for 1 minute."
+                    : "Keep using the item normally."}
+              </b>
             )}
+            {outcomeText && <b>{outcomeText}</b>}
             {missed && !bomb && (
               <label className="row">
                 <input
@@ -1743,14 +1979,21 @@ function Resolve({
               damage.final > s.temp + (s.stamina?.current ?? 0) &&
               !active(s, "Dying") &&
               s.build.edition === "Remaster" && (
-                <label className="row">
-                  <input type="checkbox" name="nonlethal" />
-                  Nonlethal knockout · no Dying
-                </label>
+                <>
+                  <label className="row">
+                    <input type="checkbox" name="nonlethal" />
+                    Nonlethal knockout · no Dying
+                  </label>
+                  {s.hp > 0 && <KeepHeld keep={keepHeld} change={keep} />}
+                </>
               )}
             {healing && hasAmount && (
               <b>
-                HP {s.hp} → {Math.min(currentMaxHP(s), s.hp + heal)}
+                HP {s.hp} →{" "}
+                {Math.min(
+                  currentMaxHP(s),
+                  s.hp + receivedHealing(s, heal, isSpell),
+                )}
               </b>
             )}
             {lasting && !ignore && (
@@ -1775,7 +2018,7 @@ function Resolve({
                         ? "Ask the GM before replacing " +
                           persistentText(previous) +
                           ". "
-                        : !damage.final
+                        : showDamage && !damage.final
                           ? "The initial damage was prevented. Check with the GM. "
                           : ""}
                       Roll damage and recovery at turn end.
@@ -1809,6 +2052,11 @@ function Resolve({
                   </small>
                 </div>
               ))}
+            {!ignore &&
+              !manual &&
+              effects.some((x) => x.label === "Stunned" && !x.seconds) && (
+                <StunTiming incoming />
+              )}
             {!ignore && recipient.controls}
             {guide?.effects &&
               !guide.reminder &&

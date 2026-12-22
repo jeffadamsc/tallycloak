@@ -1,3 +1,6 @@
+import { TransferRune } from "./rune-transfer.tsx";
+import { activeRunes } from "../../packages/domain/market.ts";
+import { GripAction } from "./grip.tsx";
 import {
   durability,
   durabilityText,
@@ -11,6 +14,7 @@ import { stock, stockByName, materials } from "../../packages/content/gear.ts";
 import {
   amount,
   categories,
+  carried,
   change,
   coinsText,
   denominations,
@@ -21,6 +25,7 @@ import {
   type Item,
 } from "../../packages/domain/economy.ts";
 import {
+  carryLimits,
   heldBulk,
   investments,
   expendable,
@@ -165,16 +170,12 @@ export function Inventory() {
             ? x.equipped
             : view === "Invested"
               ? x.invested
-              : view === "Storage"
-                ? x.location === "Storage"
-                : x.location !== "Storage")),
+              : view === "Storage" || view === "Companion"
+                ? x.location === view
+                : carried(x))),
     );
   const strMod = s.progress?.attributes.Str,
-    capacity =
-      (strMod ?? 0) +
-      (s.progress?.feats.some((f) => f.label.toLowerCase() === "hefty hauler")
-        ? 2
-        : 0);
+    { threshold, maximum } = carryLimits(s);
   return (
     <div className="inventory">
       <Card
@@ -211,7 +212,9 @@ export function Inventory() {
           <span>
             Bulk · {Math.floor(light / 10)}
             {light % 10 ? " + " + (light % 10) + "L" : ""}
-            {strMod !== undefined ? " / " + (5 + capacity) : ""}
+            {strMod !== undefined
+              ? " / " + threshold + " · max " + maximum
+              : ""}
             {unknown ? " · " + unknown + " unknown" : ""}
           </span>
         </div>
@@ -222,9 +225,9 @@ export function Inventory() {
             excluded
           </small>
         ))}
-        {strMod !== undefined && Math.floor(light / 10) > 5 + capacity && (
+        {strMod !== undefined && Math.floor(light / 10) > threshold && (
           <small className="adjusted">
-            {Math.floor(light / 10) > 10 + capacity
+            {Math.floor(light / 10) > maximum
               ? "Over carry limit. Move items to storage."
               : s.progress?.source === "guided"
                 ? "Encumbered · Clumsy 1 and the Speed penalty are included."
@@ -265,9 +268,11 @@ export function Inventory() {
             onChange={(e) => setView(e.target.value)}
           >
             <option value="">All locations</option>
-            {["Carried", "Equipped", "Invested", "Storage"].map((t) => (
-              <option key={t}>{t}</option>
-            ))}
+            {["Carried", "Equipped", "Invested", "Storage", "Companion"].map(
+              (t) => (
+                <option key={t}>{t}</option>
+              ),
+            )}
           </Select>
         </div>
         {!entries.length && (
@@ -286,7 +291,13 @@ export function Inventory() {
               </b>
               <small>
                 {[
-                  x.equipped ? "Equipped" : x.location || "Stowed",
+                  x.grip === "dropped"
+                    ? "On the ground"
+                    : x.grip === "loose"
+                      ? "Equipped · Weakened grip"
+                      : x.equipped
+                        ? "Equipped"
+                        : x.location || "Stowed",
                   x.invested
                     ? "Invested"
                     : x.equipped &&
@@ -294,6 +305,21 @@ export function Inventory() {
                         x.runes?.some((r) => /Resilient|Shadow/i.test(r))
                       ? "Invest in Manage item to activate magic"
                       : "",
+                  x.infused
+                    ? "Infused · " +
+                      (x.infused.method === "Advanced"
+                        ? Math.ceil((x.infused.until - s.time) / 60) +
+                          " min or next preparations"
+                        : x.infused.method === "Quick"
+                          ? "until next turn"
+                          : "this turn only")
+                    : "",
+                  x.size,
+                  x.quality
+                    ? x.quality === "junk"
+                      ? "Shoddy · Junk Tinker"
+                      : "Shoddy"
+                    : "",
                   x.broken ? "Broken" : "",
                   durabilityText(x),
                   x.charges
@@ -308,15 +334,29 @@ export function Inventory() {
                     ? ""
                     : moneyText(x.price) +
                       (x.pack && x.pack > 1 ? " / " + x.pack : ""),
-                  ...(x.runes ?? []),
+                  ...(x.runes ?? []).map((r) =>
+                    activeRunes(x)?.includes(r) ? r : r + " (dormant)",
+                  ),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </small>
+              {x.grease && (
+                <small>
+                  Grease ·{" "}
+                  {x.grease.usage === "pickup"
+                    ? "Check to pick up"
+                    : x.grease.usage === "check"
+                      ? "−2 to checks using this item"
+                      : "+2 to Fortitude saves against Grapple"}{" "}
+                  · {x.grease.until - s.time}s left
+                </small>
+              )}
               {x.notes && <small>{x.notes}</small>}
             </button>
             <div className="row">
-              {x.location !== "Storage" && (
+              {x.grip && <GripAction index={i} />}
+              {carried(x) && (
                 <>
                   {(![
                     "Ammunition",
@@ -811,6 +851,57 @@ function Shop({ custom }: { custom: boolean }) {
                     <option value="custom">Custom per lot</option>
                   </Select>
                 </div>
+                <details className="adjust">
+                  <summary>
+                    {[line.size, line.quality || "Size and quality"]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </summary>
+                  <label>
+                    Item size
+                    <Select
+                      value={line.size ?? ""}
+                      onChange={(e) =>
+                        update(i, {
+                          size: (e.target.value || undefined) as Line["size"],
+                        })
+                      }
+                    >
+                      <option value="">Small or Medium</option>
+                      {["Tiny", "Large", "Huge", "Gargantuan"].map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </Select>
+                  </label>
+                  <label>
+                    Quality
+                    <Select
+                      value={line.quality ?? ""}
+                      onChange={(e) =>
+                        update(i, {
+                          quality: (e.target.value ||
+                            undefined) as Line["quality"],
+                        })
+                      }
+                    >
+                      <option value="">Standard</option>
+                      <option value="shoddy">
+                        Shoddy · GM availability · half price
+                      </option>
+                      {s.progress?.feats.some(
+                        (f) => f.label === "Junk Tinker",
+                      ) &&
+                        !stockByName.get(line.id)?.level && (
+                          <option value="junk">
+                            Junk Tinker · made by you
+                          </option>
+                        )}
+                    </Select>
+                  </label>
+                  {line.quality && (
+                    <small>Half HP and Broken Threshold. Cannot be sold.</small>
+                  )}
+                </details>
                 <Options line={line} set={(values) => update(i, values)} />
                 {line.mode === "custom" && (
                   <Money
@@ -854,9 +945,11 @@ function Sale({ item, index }: { item: Item; index: number }) {
   const { run } = useApp(),
     [entered, setEntered] = useState(false),
     [mode, setMode] = useState<"standard" | "full" | "custom" | "drop">(
-      item.price === undefined || unusable(item) || item.broken
-        ? "custom"
-        : "standard",
+      item.quality || item.infused
+        ? "drop"
+        : item.price === undefined || unusable(item) || item.broken
+          ? "custom"
+          : "standard",
     ),
     [quantity, setQty] = useState(1),
     [value, set] = useState(zero);
@@ -893,6 +986,7 @@ function Sale({ item, index }: { item: Item; index: number }) {
         Transaction
         <Select
           value={mode}
+          disabled={!!item.quality || !!item.infused}
           onChange={(e) => setMode(e.target.value as typeof mode)}
         >
           <option
@@ -1204,6 +1298,7 @@ function Manage({ item, index }: { item: Item; index: number }) {
                 "Backpack",
                 "Belt",
                 "Storage",
+                "Companion",
               ]),
             ]}
             defaultValue={item.location || "Carried"}
@@ -1213,8 +1308,9 @@ function Manage({ item, index }: { item: Item; index: number }) {
       </div>
       <small>
         Choose a uniquely named container. Outer capacity includes nested gear.
-        Equip your backpack to exclude up to 2 Bulk. Storage removes the item
-        from carried Bulk.
+        Equip your backpack to exclude up to 2 Bulk. Choose Companion to assign
+        gear to your active animal or construct. Storage and Companion exclude
+        items from carried Bulk.
       </small>
       <div className="pair">
         <label>
@@ -1300,6 +1396,7 @@ function Manage({ item, index }: { item: Item; index: number }) {
           Buy or etch rune
         </button>
       )}
+      {!!item.runes?.length && <TransferRune from={index} />}
       <Footer title="Review item" />
     </form>
   );

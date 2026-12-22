@@ -48,6 +48,15 @@ test("Every local spell variant and legal rank offers replayable dice and valid 
                     ]).state.effects.length,
                     0,
                   );
+                } else if (
+                  label === "Sleep" &&
+                  r >= 4 &&
+                  effect.label === "Unconscious"
+                ) {
+                  assert.deepEqual(
+                    after.effects.map(({ label, until }) => [label, until]),
+                    [["Unconscious", null]],
+                  );
                 } else assert.equal(after.effects.length, 0, label);
               }
             }

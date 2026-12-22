@@ -1,3 +1,10 @@
+import {
+  apprentice,
+  apprenticeCantrips,
+  apprenticeBenefit,
+  martialWeapons,
+} from "../../packages/domain/apprentice.ts";
+import { prerequisiteSkills } from "../../packages/domain/skill-options.ts";
 import { Select } from "./dropdown.tsx";
 import {
   versatile,
@@ -44,8 +51,10 @@ import {
   selectionOf,
 } from "../../packages/domain/decisions.ts";
 import { classFeature } from "../../packages/content/features.ts";
+import { qiSpells } from "../../packages/domain/qi.ts";
 import {
   staminaFeats,
+  simpleWeapons,
   staminaRequirement,
   allowedKeys,
   advanceNeeds,
@@ -62,11 +71,14 @@ import {
 } from "../../packages/domain/builder.ts";
 import {
   assemble,
+  classOrigin,
+  takeClass,
   nextLevel,
   eligible,
   fillSkills,
   firstChoices,
   secondClass,
+  savedPlanIssue,
   granted,
   recommend,
   skillPool,
@@ -119,7 +131,9 @@ export function Modifiers({
       {attributes.map((k) => {
         const unknown = !data || missing.includes(k);
         const pending = !unknown && data.partial.includes(k);
-        const key = data?.key === k || data?.origin?.dual?.key === k;
+        const key =
+          !data?.origin?.levelZero &&
+          (data?.key === k || data?.origin?.dual?.key === k);
         return (
           <div key={k} className={key ? "keyability" : ""}>
             <span>{attrName[k]}</span>
@@ -174,10 +188,17 @@ export function AttributeSources({ s }: { s: State }) {
   const sources = [
     ["Ancestry", d.ancestryBoosts],
     ["Background", d.backgroundBoosts],
-    [
-      "Class",
-      [d.key, ...(d.dual?.boost && d.dual.key !== d.key ? [d.dual.key] : [])],
-    ],
+    ...(d.levelZero
+      ? []
+      : [
+          [
+            "Class",
+            [
+              d.key,
+              ...(d.dual?.boost && d.dual.key !== d.key ? [d.dual.key] : []),
+            ],
+          ] as const,
+        ]),
     ["Free", d.freeBoosts],
     ...p.journal
       .filter((i) => i.selection?.boosts.length)
@@ -348,6 +369,7 @@ function Pick({
   );
 }
 function Picks({
+  origin,
   stamina,
   slots,
   attrs,
@@ -364,6 +386,7 @@ function Picks({
   multiclass = [],
   path: primaryPath,
 }: {
+  origin?: Creation;
   stamina?: { unlimited: boolean };
   dual?: Creation["dual"];
   slots: Slot[];
@@ -401,6 +424,7 @@ function Picks({
           path,
           attrs,
           heritage,
+          origin,
         );
         if (stamina)
           options.push(
@@ -408,7 +432,18 @@ function Picks({
               (x) =>
                 !chosen.includes(x) &&
                 !(x === "Steel Your Resolve" && stamina.unlimited) &&
-                !staminaRequirement(x, slot, level, skills, style),
+                !staminaRequirement(
+                  x,
+                  slot,
+                  level,
+                  prerequisiteSkills(
+                    skills,
+                    chosen,
+                    origin ?? { role, path },
+                    true,
+                  ),
+                  style,
+                ),
             ),
           );
         if (slot === "Class" || slot === "Second class" || slot === "Archetype")
@@ -430,7 +465,13 @@ function Picks({
         )
           .filter((x) => !options.includes(x))
           .map((name) => {
-            const needed = missingRequirement(name, role, path, chosen, attrs);
+            const needed = missingRequirement(name, role, path, chosen, attrs, {
+              skills,
+              slot,
+              classSkill: style,
+              level,
+              origin,
+            });
             const skill = skillFeats[name];
             const reason = chosen.some(
               (x) =>
@@ -586,12 +627,16 @@ function BoostGrid({ d, set }: { d: Creation; set: (d: Creation) => void }) {
               type="button"
               aria-label={"Class " + attrName[k]}
               aria-pressed={
-                k === d.key || !!(d.dual?.boost && d.dual.key === k)
+                !d.levelZero &&
+                (k === d.key || !!(d.dual?.boost && d.dual.key === k))
               }
               disabled={!keys.includes(k) || keys.length === 1}
               onClick={() => patch({ key: k })}
             >
-              {d.key === k || (d.dual?.boost && d.dual.key === k) ? "+1" : "–"}
+              {!d.levelZero &&
+              (d.key === k || (d.dual?.boost && d.dual.key === k))
+                ? "+1"
+                : "–"}
             </button>
             {flags("freeBoosts", k)}
             <strong>{plus(mods[k])}</strong>
@@ -641,15 +686,17 @@ function Origin({
   d,
   set,
   locked,
+  promoting,
 }: {
   d: Creation;
   set: (v: Creation) => void;
   locked: boolean;
+  promoting?: Creation;
 }) {
   const a = ancestries[d.ancestry],
     b = backgroundInfo(d),
     c = classes[d.role];
-  const fixed = skillPool(d),
+  const fixed = [...skillPool(d), ...(promoting?.trained ?? [])],
     quota = trainingCount(d);
   const [topic, write] = useState("");
   const patch = (fields: Partial<Creation>) => {
@@ -683,8 +730,25 @@ function Origin({
       }),
     );
   }
+  const trainee = d.apprentice ?? d;
+  function changeApprentice(role: string, path?: string) {
+    const next = role === "None" ? undefined : apprentice(role, path);
+    const classSkills = next
+      ? recommend({ ...d, apprentice: next }).classSkills
+      : [];
+    revise({ apprentice: next, classSkills });
+  }
   const other = d.dual;
   function reset(fields: Partial<Creation>) {
+    if (promoting && (fields.role || fields.path || fields.key)) {
+      const next = classOrigin(
+        promoting,
+        fields.role ?? d.role,
+        fields.role ? undefined : (fields.path ?? d.path),
+      );
+      set(fields.key ? fillSkills({ ...next, key: fields.key }) : next);
+      return;
+    }
     const input = { ...d, ...fields };
     if (fields.role === input.dual?.role && fields.role) input.dual = undefined;
     const autoBackground =
@@ -744,26 +808,102 @@ function Origin({
             Character name
             <input
               aria-label="Character name"
+              disabled={!!promoting}
               value={d.name}
               maxLength={140}
               placeholder="Name your character"
               onChange={(e) => patch({ name: e.target.value })}
             />
           </label>
-          <Pick
-            label="Class"
-            disabled={locked}
-            value={d.role}
-            options={Object.keys(classes).sort()}
-            change={(role) =>
-              reset({
-                role,
-                path: undefined,
-                key: undefined,
-                alternate: undefined,
-              })
-            }
-          />
+          {d.levelZero ? (
+            <>
+              <Pick
+                label="Apprentice class"
+                value={d.apprentice?.role ?? "None"}
+                options={["None", ...Object.keys(classes).sort()]}
+                change={(role) => changeApprentice(role)}
+              />
+              {d.apprentice && (
+                <>
+                  {!!paths[trainee.role]?.length && (
+                    <Pick
+                      label={"Apprentice " + classes[trainee.role].sub}
+                      value={trainee.path}
+                      options={paths[trainee.role]}
+                      change={(path) => changeApprentice(trainee.role, path)}
+                    />
+                  )}
+                  {d.apprentice.weapon && (
+                    <Pick
+                      label="Trained martial weapon"
+                      options={martialWeapons}
+                      value={d.apprentice.weapon}
+                      change={(weapon) =>
+                        patch({ apprentice: { ...d.apprentice!, weapon } })
+                      }
+                    />
+                  )}
+                  {d.apprentice.attribute && (
+                    <Pick
+                      label="Spellcasting attribute"
+                      options={["Int", "Cha"]}
+                      value={d.apprentice.attribute}
+                      change={(attribute) =>
+                        patch({
+                          apprentice: {
+                            ...d.apprentice!,
+                            attribute: attribute as Attribute,
+                          },
+                        })
+                      }
+                    />
+                  )}
+                  {d.apprentice.cantrips?.map((spell, i) => (
+                    <Pick
+                      key={i}
+                      label={"Apprentice cantrip " + (i + 1)}
+                      value={spell}
+                      options={apprenticeCantrips(d.apprentice!).filter(
+                        (x) => x !== d.apprentice!.cantrips![1 - i],
+                      )}
+                      change={(label) =>
+                        patch({
+                          apprentice: {
+                            ...d.apprentice!,
+                            cantrips: d.apprentice!.cantrips!.map((x, j) =>
+                              i === j ? label : x,
+                            ),
+                          },
+                        })
+                      }
+                    />
+                  ))}
+                  <small>{apprenticeBenefit(d.apprentice)}</small>
+                </>
+              )}
+              <Pick
+                label="Trained simple weapon"
+                value={d.levelZero}
+                options={simpleWeapons}
+                change={(levelZero) => patch({ levelZero })}
+              />
+            </>
+          ) : (
+            <Pick
+              label="Class"
+              disabled={locked && !promoting}
+              value={d.role}
+              options={Object.keys(classes).sort()}
+              change={(role) =>
+                reset({
+                  role,
+                  path: undefined,
+                  key: undefined,
+                  alternate: undefined,
+                })
+              }
+            />
+          )}
           <Pick
             label="Ancestry"
             disabled={locked}
@@ -780,6 +920,7 @@ function Origin({
           />
           <Pick
             label="Heritage"
+            disabled={!!promoting}
             key={d.ancestry}
             value={d.heritage}
             options={[
@@ -813,13 +954,14 @@ function Origin({
           />
           <Pick
             label="Background"
+            disabled={!!promoting}
             options={Object.keys(backgrounds).sort()}
             value={d.background}
             change={(background) =>
               reset({ background, backgroundSkill: undefined, lore: undefined })
             }
           />
-          {c.sub && (
+          {c?.sub && (
             <Pick
               key={d.role}
               label={c.sub}
@@ -829,14 +971,16 @@ function Origin({
               other
             />
           )}
-          <Pick
-            label="Key attribute"
-            options={allowedKeys(d.role, d.path)}
-            value={d.key}
-            change={(key) =>
-              reset({ key: key as Attribute, alternate: undefined })
-            }
-          />
+          {!d.levelZero && (
+            <Pick
+              label="Key attribute"
+              options={allowedKeys(d.role, d.path)}
+              value={d.key}
+              change={(key) =>
+                reset({ key: key as Attribute, alternate: undefined })
+              }
+            />
+          )}
           {decisions(d, 1, undefined, d.features)
             .filter((f) => f.label !== "Mythic Calling")
             .map((f) => (
@@ -844,7 +988,7 @@ function Origin({
                 key={f.label}
                 {...f}
                 change={(value) =>
-                  patch({
+                  revise({
                     features: selectionOf(
                       decisions(d, 1, undefined, {
                         ...d.features,
@@ -932,7 +1076,7 @@ function Origin({
               change={(lore) => patch({ lore })}
             />
           )}
-          {skillChoices(d.role, d.path).map((k, i) =>
+          {skillChoices(trainee.role, trainee.path).map((k, i) =>
             k === "*" || k.includes("/") ? (
               <Pick
                 key={i}
@@ -951,7 +1095,7 @@ function Origin({
         <label className="row">
           <input
             type="checkbox"
-            disabled={locked}
+            disabled={locked || !!d.levelZero}
             checked={!!other}
             onChange={(e) =>
               setDual(
@@ -1083,11 +1227,13 @@ function Origin({
             )}
           </b>
           <small>
-            {d.role} · {classFeature(d.role, 1)}
+            {d.levelZero
+              ? "Level 0 · No class boost. Train in Perception, all saves, unarmored defense, unarmed attacks and your simple weapon."
+              : d.role + " · " + classFeature(d.role, 1)}
           </small>
         </div>
       </div>
-      <BoostGrid d={d} set={set} />
+      {!promoting && <BoostGrid d={d} set={set} />}
       <div className="fieldblock" data-section="Skills">
         <div className="planheading">
           <h3>
@@ -1157,6 +1303,52 @@ function Origin({
       </div>
       <div className="fieldblock" data-section="Feats">
         <h3>Optional rules</h3>
+        {!d.levelZero && !locked && (
+          <>
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={!!d.stamina}
+                onChange={(e) =>
+                  patch({ stamina: e.target.checked ? "Standard" : undefined })
+                }
+              />
+              Start with Stamina
+            </label>
+            {d.stamina && (
+              <Pick
+                label="Resolve rules"
+                value={d.stamina}
+                options={["Standard", "Stabilize", "No limit"]}
+                change={(value) =>
+                  patch({ stamina: value as Creation["stamina"] })
+                }
+              />
+            )}
+          </>
+        )}
+        <label className="row">
+          <input
+            type="checkbox"
+            disabled={locked || !!d.mythic}
+            checked={!!d.mythicTrials}
+            onChange={(e) => patch({ mythicTrials: e.target.checked })}
+          />
+          {variants.mythicTrials}
+        </label>
+        {d.mythicTrials && (
+          <small>
+            Record trials in Build. Earn a Calling at the first trial, then
+            feats and a destiny independently of character level.{" "}
+            <a
+              href="https://2e.aonprd.com/Rules.aspx?ID=3343"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Trial rules ↗
+            </a>
+          </small>
+        )}
         <label className="row">
           <input
             type="checkbox"
@@ -1173,7 +1365,7 @@ function Origin({
         <label className="row">
           <input
             type="checkbox"
-            disabled={locked}
+            disabled={locked || !!d.mythicTrials || !!d.levelZero}
             checked={!!d.mythic}
             onChange={(e) => {
               const next = { ...d, mythic: e.target.checked };
@@ -1243,7 +1435,7 @@ function Origin({
             </small>
           </div>
         ))}
-        <h3>Level 1 feats</h3>
+        <h3>Level {d.levelZero ? 0 : 1} feats</h3>
         {(versatile.has(d.heritage) || localHeritages.has(d.heritage)) && (
           <small>
             {d.heritage} · {heritageNote(d.heritage)}{" "}
@@ -1264,7 +1456,8 @@ function Origin({
         )}
         <small>Granted · {granted(d).join(" · ")}</small>
         <Picks
-          slots={creationSlots(d)}
+          origin={d}
+          slots={creationSlots(d).filter((slot) => !promoting?.choices[slot])}
           attrs={startingMods(d)}
           path={d.path}
           role={d.role}
@@ -1273,7 +1466,7 @@ function Origin({
           heritage={d.heritage}
           level={1}
           skills={Object.fromEntries(d.trained.map((k) => [k, 1]))}
-          taken={granted(d)}
+          taken={[...granted(d), ...Object.values(promoting?.choices ?? {})]}
           choices={d.choices}
           update={(choices) => revise({ choices })}
         />
@@ -1335,16 +1528,43 @@ function AdvanceFields({
     ? grantOptions(dedication.path, upgraded, data.dedicationSkills ?? [])
     : [];
   const source = classInfo(role);
+  const featureChoices = (
+    choices: Advancement["choices"],
+    selected = data.features,
+    skills = upgraded,
+  ) =>
+    decisions(
+      { role, key: p.key, path: p.path, choices },
+      level,
+      { ...p, skills },
+      selected,
+    );
+  function revisedSkills(skills: string[]) {
+    const ranks = { ...trained };
+    for (const k of skills) if (k) ranks[k] = (ranks[k] ?? 0) + 1;
+    return {
+      skills,
+      features:
+        p.source === "guided"
+          ? selectionOf(featureChoices(data.choices, data.features, ranks))
+          : undefined,
+    };
+  }
   const update = (choices: Advancement["choices"]) => {
     const next = advanceNeeds(role, level, choices, p.origin);
+    const retained = Object.fromEntries(
+      next.slots.filter((k) => choices[k]).map((k) => [k, choices[k]]),
+    );
     patch({
       dedicationSkills:
         dedication && Object.values(choices).includes(dedication.label)
           ? data.dedicationSkills
           : undefined,
-      choices: Object.fromEntries(
-        next.slots.filter((k) => choices[k]).map((k) => [k, choices[k]]),
-      ),
+      choices: retained,
+      features:
+        p.source === "guided"
+          ? selectionOf(featureChoices(retained))
+          : undefined,
     });
   };
   return (
@@ -1465,7 +1685,10 @@ function AdvanceFields({
                   patch({
                     boosts,
                     ...(next.skills.length !== data.skills.length
-                      ? { skills: next.skills, language: next.language }
+                      ? {
+                          ...revisedSkills(next.skills),
+                          language: next.language,
+                        }
                       : {}),
                   });
                 }}
@@ -1522,11 +1745,13 @@ function AdvanceFields({
                 (!skill ||
                   (!options.includes(skill) && skill.endsWith(" Lore")));
               const write = (v: string) =>
-                patch({
-                  skills: range(count).map((x) =>
-                    x === n ? v : (data.skills[x - 1] ?? ""),
+                patch(
+                  revisedSkills(
+                    range(count).map((x) =>
+                      x === n ? v : (data.skills[x - 1] ?? ""),
+                    ),
                   ),
-                });
+                );
               return (
                 <label key={i}>
                   {title}
@@ -1586,6 +1811,7 @@ function AdvanceFields({
         <div className="fieldblock">
           <h3>Level {level} feats</h3>
           <Picks
+            origin={p.origin}
             slots={needs.slots}
             stamina={s.stamina}
             attrs={growth.attributes}
@@ -1596,7 +1822,7 @@ function AdvanceFields({
             heritage={p.heritage}
             level={level}
             skills={upgraded}
-            taken={p.feats.map((f) => f.label)}
+            taken={[...p.feats.map((f) => f.label), ...qiSpells(p).labels]}
             choices={data.choices}
             update={update}
             style={p.classSkill}
@@ -1660,19 +1886,14 @@ function AdvanceFields({
         </div>
       )}
       {p.source === "guided" &&
-        decisions(
-          { role, key: p.key, path: p.path },
-          level,
-          p,
-          data.features,
-        ).map((f) => (
+        featureChoices(data.choices).map((f) => (
           <Pick
             key={f.label}
             {...f}
             change={(value) =>
               patch({
                 features: selectionOf(
-                  decisions({ role, key: p.key, path: p.path }, level, p, {
+                  featureChoices(data.choices, {
                     ...data.features,
                     [f.label]: value,
                   }),
@@ -1918,6 +2139,51 @@ function LevelMagic({
     </>
   );
 }
+export function FirstClass() {
+  const { v, run, busy, close } = useApp();
+  const s = v.state,
+    prior = s.progress!.origin!;
+  const [origin, set] = useState<Creation>(() => classOrigin(prior));
+  const [method, choose] = useState<"xp" | "fast" | "milestone">("milestone");
+  const op = {
+    kind: "takeClass" as const,
+    origin,
+    method,
+    reviewed: true as const,
+  };
+  const issue = explain(() => takeClass(structuredClone(s), op, () => {}));
+  return (
+    <>
+      <h3>Choose your first class</h3>
+      <p>
+        Keep your skills, feats, boosts, equipment and money. Gain the class
+        boost, additional skills and class features.
+      </p>
+      <Pick
+        label="Advancement"
+        value={method}
+        options={["milestone", "xp", "fast"]}
+        change={(value) => choose(value as typeof method)}
+      />
+      <small>
+        Standard advancement costs 1,000 XP. Fast advancement costs 800 XP. A GM
+        milestone keeps existing XP.
+      </small>
+      <Origin d={origin} set={set} promoting={prior} locked />
+      <footer className="planfoot">
+        {issue && <small role="alert">{issue}</small>}
+        <button onClick={close}>Cancel</button>
+        <button
+          disabled={busy || !!issue}
+          className="primary"
+          onClick={() => run(op)}
+        >
+          Review level up
+        </button>
+      </footer>
+    </>
+  );
+}
 export function LevelUp() {
   const { v, run, busy, close } = useApp(),
     s = v.state;
@@ -2158,6 +2424,22 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
     );
   function resize(n: number) {
     select(n);
+    if ((target === 0) !== (n === 0)) {
+      apply({});
+      change(
+        n === 0
+          ? recommend({
+              ...origin,
+              levelZero: "Dagger",
+              dual: undefined,
+              mythic: undefined,
+              stamina: undefined,
+            })
+          : classOrigin(origin),
+      );
+      equip({ funds: "standard", purchases: [] });
+      return;
+    }
     const permanent =
       n === 1
         ? []
@@ -2231,7 +2513,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
   });
   const pending = states.length + 1,
     level = Math.min(focus, pending, target);
-  const current = states[level - 1],
+  const current = states[Math.max(0, level - 1)],
     d = levels[level - 2],
     last = states.at(-1);
   const displayed =
@@ -2309,6 +2591,13 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
           <b>
             {review.hp} HP · AC {review.build.AC} · {review.build.Speed} ft ·{" "}
             {moneyText(review.copper)}
+            {review.stamina &&
+              " · " +
+                review.stamina.current +
+                " Stamina · " +
+                (review.stamina.unlimited
+                  ? "Unlimited Resolve"
+                  : review.stamina.resolve + " Resolve")}
           </b>
         </p>
         <p>
@@ -2393,9 +2682,10 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                 value={target}
                 onChange={(e) => {
                   resize(+e.target.value);
-                  jump(Math.min(+e.target.value, level));
+                  jump(Math.min(+e.target.value, Math.max(1, level)));
                 }}
               >
+                <option value="0">0 · Commoner</option>
                 {range(20).map((n) => (
                   <option key={n} value={n}>
                     {n}
@@ -2406,7 +2696,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
           )}
         </div>
         <div className="levelrail" ref={rail}>
-          {range(target).map((n) => (
+          {(target === 0 ? [0] : range(target)).map((n) => (
             <button
               key={n}
               aria-label={"Level " + n}
@@ -2456,7 +2746,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
           </div>
           <Modifiers
             data={
-              level === 1
+              level <= 1
                 ? {
                     attributes: startingMods(origin),
                     partial: [],
@@ -2466,7 +2756,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                 : (current?.progress ?? last?.progress)
             }
           />
-          {level === 1 && (
+          {level <= 1 && (
             <nav className="sectionjump" aria-label="Creation sections">
               {[
                 "Character",
@@ -2506,7 +2796,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
           )}
         </div>
         <div className="stepfields" key={level}>
-          {level === 1 ? (
+          {level <= 1 ? (
             <>
               <Origin d={origin} set={update} locked={edit} />
               {!edit && (
@@ -2728,8 +3018,28 @@ export function LevelList({
   const p = s.progress ?? s.candidate,
     b = s.build;
   const first = s.progress?.origin;
+  const issue = edit ? savedPlanIssue(s) : undefined;
   return (
     <div className="levelcards">
+      {issue && (
+        <p role="alert">
+          Review saved level {issue.level}. {issue.reason} Your saved choices
+          are unchanged.
+        </p>
+      )}
+      {first?.levelZero && (
+        <section>
+          <h3>
+            Level 0 ·{" "}
+            {first.apprentice
+              ? first.apprentice.role + " apprentice"
+              : "Commoner"}
+          </h3>
+          {first.apprentice && <p>{apprenticeBenefit(first.apprentice)}</p>}
+          <p>Trained weapon · {first.levelZero}</p>
+          <p>{p?.feats.map((x) => x.label).join(" · ")}</p>
+        </section>
+      )}
       {range(b.level).map((n) => {
         const journal = s.progress?.journal.find((x) => x.level === n),
           selection = journal?.selection;

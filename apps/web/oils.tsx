@@ -1,3 +1,4 @@
+import { receivedHealing } from "../../packages/domain/oracle.ts";
 import { useState } from "react";
 import { oilEffect, oilTarget, oils } from "../../packages/domain/oils.ts";
 import { active, unavailable } from "../../packages/domain/turn.ts";
@@ -83,7 +84,8 @@ export function ApplyOil({ index, label }: { index: number; label: string }) {
         ];
         if (spec.heal && dice.value) {
           ops.push(...dice.ops(label));
-          if (self) ops.push({ kind: "heal", amount: dice.value.total });
+          if (self)
+            ops.push({ kind: "heal", amount: dice.value.total, magical: true });
         }
         if (counter) ops.push(roll.op("Counteract paralysis"));
         if (self) {
@@ -170,7 +172,10 @@ export function ApplyOil({ index, label }: { index: number; label: string }) {
               HP {s.hp} →{" "}
               {Math.max(
                 s.hp,
-                Math.min(healingLimit(s), s.hp + dice.value.total),
+                Math.min(
+                  healingLimit(s),
+                  s.hp + receivedHealing(s, dice.value.total, true),
+                ),
               )}
             </b>
           )}

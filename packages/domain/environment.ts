@@ -1,3 +1,4 @@
+import { hasWildHeritage } from "./wild.ts";
 import { drinkProfile } from "./drinks.ts";
 import type { State, Op } from "./model.ts";
 import type { Degree } from "./dice.ts";
@@ -27,9 +28,14 @@ export function fall(s: State, feet: number, depth = 0, dive = false) {
   const reduction =
     (cat ? ([0, 10, 25, 50][rank] ?? 0) : 0) + (active(s, "Jade Cat") ? 20 : 0);
   const cushion = Math.min(depth, dive ? 30 : 20);
-  const distance = legendary
-    ? 0
-    : Math.max(0, Math.min(1500, feet) - cushion - reduction);
+  const wings =
+    s.progress &&
+    (hasWildHeritage(s.progress, "Flying Animal") ||
+      hasWildHeritage(s.progress, "Elytron Surki"));
+  const distance =
+    legendary || wings
+      ? 0
+      : Math.max(0, Math.min(1500, feet) - cushion - reduction);
   return {
     legendary,
     reduction,
@@ -122,21 +128,29 @@ export type Journey = Extract<Op, { kind: "journey" }>;
 export function journeyInfo(s: State, o: Journey) {
   const raw = exposure(o.temperature, o);
   const climate = temperatures.indexOf(raw.name) - 4;
-  const protectedFor = Math.max(
-    0,
-    ...s.effects.map((e) => {
-      const limit = drinkProfile(e.label)?.climate;
-      return limit &&
-        Math.sign(limit) === Math.sign(climate) &&
-        Math.abs(climate) <= Math.abs(limit)
-        ? Math.floor(((e.until ?? s.time) - s.time) / 60)
-        : 0;
-    }),
+  // Use seconds internally so a protection ending between whole minutes
+  // gives the same results on one continuous leg or several shorter ones.
+  const duration = o.minutes * 60;
+  const protectedSeconds = Math.min(
+    duration,
+    Math.max(
+      0,
+      ...s.effects.map((e) => {
+        const limit = drinkProfile(e.label)?.climate;
+        return limit &&
+          Math.sign(limit) === Math.sign(climate) &&
+          Math.abs(climate) <= Math.abs(limit)
+          ? e.until === null
+            ? duration
+            : e.until - s.time
+          : 0;
+      }),
+    ),
   );
   const risk =
-    protectedFor >= o.minutes
-      ? { ...raw, interval: 0, fatigue: o.rain ? 240 : 480 }
-      : raw;
+    protectedSeconds >= duration
+      ? { ...raw, protectedSeconds, interval: 0, fatigue: o.rain ? 240 : 480 }
+      : { ...raw, protectedSeconds };
   const previous = s.journey?.wake === s.lastWake ? s.journey : undefined;
   const moving = !["Stationary exposure", "Sense Direction"].includes(
     o.activity,
@@ -149,12 +163,12 @@ export function journeyInfo(s: State, o: Journey) {
       : 0;
   const key = risk.type + "/" + risk.interval;
   const carried =
-    continuous && previous.exposure === key ? previous.partial : 0;
-  const elapsed = protectedFor
-    ? Math.max(0, o.minutes - protectedFor)
-    : carried + o.minutes;
-  const hits = risk.interval ? Math.floor(elapsed / risk.interval) : 0;
-  const partial = risk.interval ? elapsed % risk.interval : 0;
+    !protectedSeconds && continuous && previous.exposure === key
+      ? previous.partial
+      : 0;
+  const elapsed = duration - protectedSeconds + Math.round(carried * 60);
+  const hits = risk.interval ? Math.floor(elapsed / (risk.interval * 60)) : 0;
+  const partial = risk.interval ? (elapsed % (risk.interval * 60)) / 60 : 0;
   const fatigue = moving && minutes >= risk.fatigue && !active(s, "Fatigued");
   const blocked =
     unavailable(s, 0, o.activity, "Exploration") ||
@@ -246,6 +260,19 @@ export function gridCost(
     5 * (squares * (1 + terrain) + Math.floor((diagonals + (previous % 2)) / 2))
   );
 }
+export function pathCost(
+  squares: number,
+  diagonals: number,
+  previous: number,
+  difficult: number,
+  greater: number,
+  ignore = false,
+) {
+  return (
+    gridCost(squares, diagonals, 0, previous) +
+    5 * (ignore ? greater : difficult + 2 * greater)
+  );
+}
 export function movement(
   action: Move,
   land: number,
@@ -296,9 +323,12 @@ export function changeBreath(
   }
   if (!a) throw Error("Start holding your breath first.");
   if (o.event === "Restore") {
-    if (!a.rounds && !a.priorUnconscious && s.hp > 0) {
+    if (!a.rounds && s.hp > 0) {
       const e = active(s, "Unconscious");
-      if (e) {
+      if (e && a.priorUntil !== undefined && a.priorUntil > s.time) {
+        e.until = a.priorUntil;
+        diff("Unconscious", "Suffocating", "Timed");
+      } else if (e && (!a.priorUnconscious || a.priorUntil !== undefined)) {
         s.effects.splice(s.effects.indexOf(e), 1);
         diff("Unconscious", "Active", "Removed");
       }
@@ -344,7 +374,11 @@ export function changeBreath(
   );
   a.rounds = remaining;
   if (!remaining) {
-    if (active(s, "Unconscious")) a.priorUnconscious = true;
+    const prior = active(s, "Unconscious");
+    if (prior) {
+      a.priorUnconscious = true;
+      if (prior.until !== null) a.priorUntil = prior.until;
+    }
     for (const label of ["Unconscious", "Prone"]) {
       const e = active(s, label);
       if (e && e.until === null) continue;

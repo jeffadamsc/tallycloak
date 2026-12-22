@@ -1,4 +1,5 @@
 import { test, expect, reload } from "./browser.ts";
+import { openSampleCopy } from "./character.ts";
 test("Find a class, choose a mixed heritage, review magical treasure and plan an additional level", async ({
   page,
 }, info) => {
@@ -63,7 +64,7 @@ test("Find a class, choose a mixed heritage, review magical treasure and plan an
 test("Search an effect, preview the change and reverse it", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openSampleCopy(page);
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   await click("Reference");

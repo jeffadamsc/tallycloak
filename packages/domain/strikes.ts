@@ -1,3 +1,8 @@
+import { activeRunes } from "./market.ts";
+import { wildFeatures, hasWildHeritage } from "./wild.ts";
+import { shoddyPenalty } from "./bulk.ts";
+import { curseValue } from "./oracle.ts";
+import { gripPenalty } from "./grip.ts";
 import { coreWeapons, weaponProfile } from "../content/core-weapons.ts";
 import { unusable } from "./durability.ts";
 import { otherState, hasClass } from "./dual.ts";
@@ -50,7 +55,21 @@ function add(
 const B = "bludgeoning",
   P = "piercing",
   S = "slashing";
-add("Brawling", 4, B, "Fist", "saf");
+add("Brawling", 4, B, "Fist/Animal wing", "saf");
+add("Brawling", 8, P, "Minotaur horns/Merfolk jaws", "s");
+add("Brawling", 6, P, "Littlehorn horns", "sa");
+add("Brawling", 6, P, "Athamaru quills", "saf");
+add("Brawling", 6, B, "Centaur hoof/Animal tongue/Animal tail", "sf");
+add("Brawling", 8, B, "Steelhoof", "sf");
+add("Brawling", 4, S, "Surki claw/Animal claw", "saf");
+add(
+  "Brawling",
+  6,
+  P,
+  "Animal antler/Animal beak/Animal fangs/Animal horn/Animal jaws",
+  "sf",
+);
+add("Brawling", 4, P, "Animal talon", "saf");
 add("Brawling", 4, S, "Mutagen claw", "sa");
 add("Brawling", 6, P, "Mutagen jaws", "s");
 add("Brawling", 6, B, "Crane wing", "saf");
@@ -185,10 +204,17 @@ export function specialization(
 
 export function rankAt(
   s: State,
-  w: Pick<Weapon, "group" | "simple">,
+  w: Pick<Weapon, "group" | "simple"> & { label?: string },
   fist: boolean,
 ) {
   const { role, level } = s.build;
+  if (level === 0)
+    return Number(
+      fist ||
+        (!!w.label && s.progress?.origin?.levelZero === w.label) ||
+        (!!s.progress?.origin?.apprentice?.weapon &&
+          (w.simple || w.label === s.progress.origin.apprentice.weapon)),
+    );
   if (role === "Alchemist" && w.group === "Bomb")
     return level >= 15 ? 3 : level >= 7 ? 2 : 1;
   if (role === "Gunslinger" && ["Firearm", "Crossbow"].includes(w.group))
@@ -264,6 +290,7 @@ export function ammoOptions(s: State, type?: string) {
   return s.items.flatMap((item, index) =>
     item.quantity > 0 &&
     item.location !== "Storage" &&
+    item.location !== "Companion" &&
     type &&
     item.category === "Ammunition" &&
     (item.stockId ?? item.label).toLowerCase() === type.toLowerCase()
@@ -282,6 +309,25 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
   const instinct = instinctOf(s);
   const bestial = remaster && instinct === "Animal" && !!active(s, "Rage");
   const natural = ["Fist"];
+  if (s.build.ancestry === "Awakened Animal") {
+    const forms = wildFeatures(p);
+    const attack = (name: string) =>
+      name === "Fist" ? "Fist" : "Animal " + name.toLowerCase();
+    if (forms["Animal attack"]) natural[0] = attack(forms["Animal attack"]);
+    if (forms["Second animal attack"])
+      natural.push(attack(forms["Second animal attack"]));
+  }
+  if (p.heritage === "Quilled Athamaru") natural.push("Athamaru quills");
+  if (p.heritage === "Ironhoof Centaur")
+    natural.push(feat("Steelhoof") ? "Steelhoof" : "Centaur hoof");
+  if (s.build.ancestry === "Minotaur")
+    natural.push(
+      p.heritage === "Littlehorn Minotaur"
+        ? "Littlehorn horns"
+        : "Minotaur horns",
+    );
+  if (hasWildHeritage(p, "Breaker Surki")) natural.push("Surki claw");
+  if (feat("Ocean's Bite")) natural.push("Merfolk jaws");
   const dose = activeDrink(s, "Bestial Mutagen");
   if (dose) natural.push("Mutagen claw", "Mutagen jaws");
   if (p.heritage === "Taloned Tengu") natural.push("Talons");
@@ -368,6 +414,21 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
       unarmed = !("category" in item);
     const info = weaponProfile.get(key);
     const familiarity =
+      ((feat("Athamaru Weapon Familiarity") ||
+        feat("Merfolk Weapon Familiarity")) &&
+        [
+          "Crossbow",
+          "Heavy crossbow",
+          "Longspear",
+          "Spear",
+          "Trident",
+        ].includes(key)) ||
+      (feat("Minotaur Weapon Familiarity") &&
+        ["Battle axe", "Falchion", "Glaive", "Greataxe"].includes(key)) ||
+      (feat("Centaur Weapon Familiarity") &&
+        ["Lance", "Longbow", "Longspear", "Shortbow", "Spear"].includes(key)) ||
+      (feat("Surki Weapon Familiarity") &&
+        ["Pick", "Light pick", "Greatpick"].includes(key)) ||
       (info?.ancestry &&
         feat(
           ({ Elf: "Elven", Dwarf: "Dwarven" } as Record<string, string>)[
@@ -383,7 +444,7 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
         w.simple ||
         (!!familiarity && info?.training === "Martial") ||
         (info?.ancestry === "Monk" && feat("Monastic Weaponry"));
-      return rankAt(sheet, { ...w, simple }, unarmed);
+      return rankAt(sheet, { ...w, simple, label: key }, unarmed);
     };
     const rank = Math.max(
       training(s),
@@ -433,6 +494,7 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
     const nonlethal = !!t.nonlethal && !stone && !(fist && feat("Iron Fists"));
     const powerfulFist =
       hasClass(s, "Monk") ||
+      s.progress?.origin?.apprentice?.role === "Monk" ||
       feat("Monk Dedication") ||
       feat("Arcane Fists") ||
       feat("Martial Artist Dedication");
@@ -474,9 +536,10 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
         ?.value ?? 0;
     const spellTier =
       spellRank >= 9 ? 3 : spellRank >= 6 ? 2 : spellRank ? 1 : 0;
+    const live = activeRunes(item);
     const itemLevel = (family: string) =>
       automatic(p, level, family) ??
-      item.runes
+      live
         ?.map((x) => stockByName.get(x)?.rune)
         .find((r) => r?.family === family)?.tier ??
       0;
@@ -551,7 +614,16 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
       p.origin?.automaticBonus ? 0 : levelOf("Weapon potency"),
       unarmed,
     );
-    const mods = [...attack.applied, ...attack.suppressed];
+    const mods = [
+      ...attack.applied,
+      ...attack.suppressed,
+      ...("category" in item ? gripPenalty(item) : []),
+      ...("category" in item && shoddyPenalty(s, item)
+        ? [{ source: "Shoddy weapon", value: -2, type: "item" }]
+        : []),
+    ];
+    if (ranged && curseValue(s, "Tempest") >= 2)
+      mods.push({ source: "Cursebound", type: "circumstance", value: -2 });
     if (increment && increment > freeRange)
       mods.push({
         source: "Range",
@@ -682,18 +754,24 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
     ];
     if (rageType && !(underwater && rageType === "fire"))
       components.push({ amount: String(rageDamage), type: rageType });
+    const precise = !!(
+      remaster &&
+      hasClass(s, "Swashbuckler") &&
+      (w.agile || w.finesse) &&
+      (!ranged ||
+        unarmed ||
+        (feat("Flying Blade") && thrown && (increment ?? 1) <= 1))
+    );
     const offGuard: typeof components = [];
     if (!options.suppressPrecision) {
       const tier = Math.min(4, Math.floor((level - 1) / 4));
       if (stratagem)
         components.push({ amount: 1 + tier + "d6", type: "precision" });
-      if (
-        remaster &&
-        hasClass(s, "Swashbuckler") &&
-        (w.agile || w.finesse) &&
-        (!ranged || unarmed)
-      )
-        components.push({ amount: String(2 + tier), type: "precision" });
+      if (precise)
+        components.push({
+          amount: String(2 + tier) + (options.finisher ? "d6" : ""),
+          type: "precision",
+        });
       if (hasClass(s, "Gunslinger")) {
         if (w.group === "Crossbow")
           components.push({
@@ -789,6 +867,8 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
         rotate: key === "Pepperbox" && !!reloadLeft && shots > 0,
         scatter: t.scatter ? dice : 0,
         components,
+        precise,
+        finisher: precise ? options.finisher : undefined,
         offGuard: options.offGuard ? [] : offGuard,
         group: w.group,
         reload: reloadCost(key, w.group),
@@ -834,7 +914,7 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
         dice,
         keen:
           !!active(s, "Oil of Keen Edges · " + item.label) ||
-          !!item.runes?.includes("Keen"),
+          !!live?.includes("Keen"),
         itemIndex: "category" in item ? s.items.indexOf(item) : undefined,
         ranged,
         weapon: !unarmed,

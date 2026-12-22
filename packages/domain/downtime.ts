@@ -58,7 +58,7 @@ const earnings = [
   [800, 4000, 7500, 15000, 20000],
   [0, 5000, 9000, 17500, 30000],
 ];
-function rate(level: number, rank: number, grade: Degree) {
+export function rate(level: number, rank: number, grade: Degree) {
   if (!Number.isInteger(level) || level < 0 || level > 20)
     throw Error("Choose a level from 0 to 20.");
   if (!rank || !ranks[rank]) throw Error("Choose a trained skill or higher.");
@@ -176,7 +176,8 @@ export function craftFeat(item: Pick<Stock, "label" | "category">) {
   if (item.category === "Consumables" && item.label !== "Holy water")
     return "Alchemical Crafting";
 }
-export function maxBatch(category: Stock["category"]) {
+export function maxBatch(category: Stock["category"], efficient = false) {
+  if (category === "Consumables" && efficient) return 8;
   return category === "Consumables" || category === "Scrolls" ? 4 : 1;
 }
 export function knownFormula(s: State, id: string, rarity: number) {
@@ -195,6 +196,7 @@ export function knownFormula(s: State, id: string, rarity: number) {
   );
 }
 export type Project = Work & {
+  efficient?: boolean;
   saved?: number;
   id: string;
   quantity?: number;
@@ -227,7 +229,13 @@ export function craft(p: Project) {
   if (
     !Number.isInteger(quantity) ||
     quantity < 1 ||
-    quantity > maxBatch(stock.category)
+    quantity >
+      maxBatch(
+        stock.category,
+        p.efficient &&
+          !!stockByName.get(id) &&
+          craftFeat(stockByName.get(id)!) === "Alchemical Crafting",
+      )
   )
     throw Error("Check the batch size for this item.");
   if (stock.level > level)

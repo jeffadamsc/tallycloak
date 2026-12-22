@@ -1,4 +1,6 @@
-// Player Core and Player Core 2 spell durations. A zero here means next daily
+import { isAmp } from "./spell-grants.ts";
+
+// Spell durations. A zero here means next daily
 // preparations. Each spell's catalog entry links to the individual source.
 const clocks = new Map<string, number>();
 export const sustained = new Set<string>();
@@ -8,7 +10,12 @@ function group(seconds: number, names: string[], sustain = false) {
     if (sustain) sustained.add(name);
   }
 }
+group(300, ["claim curse"]);
 group(60, [
+  "angel form",
+  "daemon form",
+  "demon form",
+  "devil form",
   "air bubble",
   "animal feature",
   "bit of luck",
@@ -219,8 +226,76 @@ group(12, ["sudden shift", "fey disappearance"]);
 group(18, ["angelic wings"]);
 group(0, ["anointed ground"]);
 group(0, ["imaginary lockbox", "threefold aspect"]);
-export function spellDuration(key: string, rank: number) {
+group(6, ["shields of the spirit", "extend blood magic", "qi rush"]);
+group(60, [
+  "darkness",
+  "mist",
+  "protector tree",
+  "wall of force",
+  "fortify summoning",
+]);
+group(60, ["blood ward", "mislead", "safe passage", "project image"], true);
+group(
+  600,
+  [
+    "familiar's face",
+    "figment",
+    "locate",
+    "quandary",
+    "retrocognition",
+    "scouting eye",
+  ],
+  true,
+);
+group(28800, ["dreaming potential"]);
+group(86400, ["animal messenger", "bind undead"]);
+group(0, ["dream message"]);
+group(6, [
+  "boost eidolon",
+  "reinforce eidolon",
+  "omnidirectional scan",
+  "thermal stasis",
+  "vector screen",
+]);
+group(24, ["lifelink surge"]);
+group(60, [
+  "runic impression",
+  "create thrall",
+  "evolution surge",
+  "entropic wheel",
+  "hologram cage",
+  "rally point",
+  "contagious idea",
+]);
+group(600, ["bilocation"]);
+group(
+  60,
+  [
+    "garden of healing",
+    "traveling workshop",
+    "store time",
+    "devouring dark form",
+    "darkened forest form",
+    "river carving mountains",
+    "embodiment of battle",
+    "wish market",
+    "foresee the path",
+    "distortion lens",
+    "ghostly shift",
+    "tesseract tunnel",
+  ],
+  true,
+);
+export function spellDuration(key: string, rank: number, mode?: string) {
+  key = key.replaceAll("’", "'");
+  if (key === "traveling workshop" && mode === "Workshop · 10 minutes")
+    return 28800;
+  if (isAmp(mode) && (key === "thermal stasis" || key === "vector screen"))
+    return 60;
   switch (key) {
+    case "project image":
+      if (rank >= 9) return 600;
+      break;
     case "darkvision":
       return rank >= 5 ? 0 : 3600;
     case "detect scrying":
@@ -280,4 +355,67 @@ export function spellDuration(key: string, rank: number) {
       break;
   }
   return clocks.get(key);
+}
+
+// Offensive spells and areas need a reminder on the caster's sheet separate
+// from any damage or conditions on recipients. A sustained spell without
+// another stated limit uses the usual 10-minute maximum.
+const casterClocks = new Map<string, number>();
+for (const key of [
+  "earth's bile",
+  "discomfiting whisper",
+  "nymph's grace",
+  "trickster's mirrors",
+  "gift of the anemos",
+  "crown of prophets",
+  "dancing blade",
+  "poltergeist's fury",
+  "revival",
+  "spiritual armament",
+  "calm",
+  "floating flame",
+  "hypnotize",
+  "invoke spirits",
+  "field of life",
+  "duplicate foe",
+  "implosion",
+  "wrathful storm",
+  "unfathomable song",
+  "appearance of wealth",
+  "aqueous orb",
+  "clinging ice",
+  "curse of death",
+  "evil eye",
+  "malicious shadow",
+  "mind probe",
+  "needle of vengeance",
+  "personal blizzard",
+  "shroud of night",
+  "veil of dreams",
+  "vibrant pattern",
+  "wilding word",
+  "animated assault",
+  "confusing colors",
+  "ice storm",
+  "interstellar void",
+  "leaden steps",
+  "lifewood cage",
+  "lightning storm",
+  "rouse skeletons",
+])
+  casterClocks.set(key, 60);
+for (const key of ["telekinetic hand", "laughing fit", "enthrall", "scrying"])
+  casterClocks.set(key, 600);
+export function requiresSustain(key: string, mode?: string) {
+  if (key === "traveling workshop" && mode === "Workshop · 10 minutes")
+    return false;
+  if (isAmp(mode) && (key === "distortion lens" || key === "tesseract tunnel"))
+    return false;
+  return sustained.has(key);
+}
+export function casterDuration(key: string, rank: number, mode?: string) {
+  key = key.replaceAll("’", "'");
+  if (key === "astral rain" && isAmp(mode)) return 60;
+  if (sustained.has(key) && !requiresSustain(key, mode)) return;
+  return sustained.has(key) ? spellDuration(key, rank) : casterClocks.get(key);
 }

@@ -11,12 +11,15 @@ import { allowedKeys } from "../packages/domain/builder.ts";
 import {
   recommend,
   assemble,
+  classOrigin,
   secondClass,
   nextLevel,
   propose,
 } from "../packages/domain/planner.ts";
 import { outfit, suggestions } from "../packages/domain/starting.ts";
 import { frame } from "../packages/domain/model.ts";
+import { currentMaxHP, staminaLimits } from "../packages/domain/health.ts";
+import { nextTrial } from "../packages/domain/mythic.ts";
 import { suggestMagic } from "../packages/domain/spells.ts";
 import { act } from "../packages/domain/engine.ts";
 import assert from "node:assert/strict";
@@ -66,6 +69,71 @@ for (const role of Object.keys(classes))
       }
     }
 console.log("Level 1 defaults with highest eligible key modifier", starts);
+let promotions = 0,
+  alternate = 0;
+for (const ancestry of Object.keys(ancestries)) {
+  try {
+    const origin = recommend({
+      name: "Fixture",
+      ancestry,
+      levelZero: "Dagger",
+    });
+    const commoner = assemble(origin, []);
+    frame.parse(commoner);
+    assert.equal(commoner.build.level, 0);
+    assert.equal(commoner.copper, 500);
+    for (const role of Object.keys(classes)) {
+      try {
+        const hero = act(commoner, [
+          {
+            kind: "takeClass",
+            origin: classOrigin(origin, role),
+            method: "milestone",
+            reviewed: true,
+          },
+        ]).state;
+        frame.parse(hero);
+        assert.equal(hero.build.level, 1);
+        assert.equal(hero.build.role, role);
+        promotions++;
+      } catch (error) {
+        report({ ancestry, role, level: 1 }, error);
+      }
+    }
+  } catch (error) {
+    report({ ancestry, level: 0 }, error);
+  }
+}
+console.log("Commoner transitions from level 0 to level 1", promotions);
+for (const role of Object.keys(classes))
+  for (const stamina of ["Standard", "Stabilize", "No limit"]) {
+    let level = 1;
+    try {
+      let state = assemble(
+        recommend({ name: "Fixture", role, stamina, mythicTrials: true }),
+        [],
+      );
+      for (let trial = 1; trial <= 27; trial++) {
+        const choice = nextTrial(state.progress).options[0];
+        state = act(state, [{ kind: "mythicTrial", choice }]).state;
+        if (level < 20) {
+          level++;
+          state = nextLevel(state, propose(state));
+        }
+      }
+      assert.equal(state.progress.trials.choices.length, 11);
+      assert.equal(state.stamina.current, staminaLimits(state).max);
+      assert.equal(state.hp, currentMaxHP(state));
+      frame.parse(state);
+      alternate++;
+    } catch (error) {
+      report({ role, stamina, level }, error);
+    }
+  }
+console.log(
+  "Stamina starts through level 20 and Mythic Trials through tier 10",
+  alternate,
+);
 for (const mode of ["standard", "Free Archetype", "combined variants"]) {
   const freeArchetype = mode !== "standard",
     extra = mode === "combined variants";
@@ -151,7 +219,7 @@ for (const combined of [false, true]) {
     }
   console.log(
     combined
-      ? "Dual class pairs with all variants through 20"
+      ? "Dual class pairs with combined variants through 20"
       : "Default dual class pairs to level 20 including spell choices",
     pairs,
   );

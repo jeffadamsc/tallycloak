@@ -6,7 +6,7 @@ import {
   valueLabel,
 } from "../../packages/content/play.ts";
 import { Select, SuggestInput } from "./dropdown.tsx";
-import { Num, num, str } from "./shared.tsx";
+import { Num, num, str, useApp } from "./shared.tsx";
 
 const durations = new Map([
   ["0", "Until removed"],
@@ -29,6 +29,9 @@ export function readCondition(form: FormData, field: "label" | "condition") {
         : Number(duration);
   return {
     label,
+    ...(label === "Stunned" && form.has("offTurn")
+      ? { offTurn: true as const }
+      : {}),
     ...(str(form, "origin") ? { origin: str(form, "origin") } : {}),
     ...(str(form, "sourceDC") ? { sourceDC: num(form, "sourceDC") } : {}),
     value: form.has("value") ? num(form, "value") : 1,
@@ -39,6 +42,25 @@ export function readCondition(form: FormData, field: "label" | "condition") {
   };
 }
 
+export function StunTiming({ incoming = false }: { incoming?: boolean }) {
+  const {
+    v: { state: s },
+  } = useApp();
+  if (s.build.edition !== "Remaster" || !s.turn?.actions || s.turn.delayed)
+    return null;
+  return (
+    <>
+      <label className="row">
+        <input type="checkbox" defaultChecked={incoming} name="offTurn" />{" "}
+        Stunned on another creature’s turn
+      </label>
+      <small>
+        On your turn, finish your activity and lose remaining actions first. Any
+        excess carries over.
+      </small>
+    </>
+  );
+}
 export function ConditionFields({
   field,
   initial = "",
@@ -153,6 +175,9 @@ export function ConditionFields({
                 ))}
               </Select>
             </label>
+            {stunned && duration === "0" && (
+              <StunTiming incoming={field === "condition"} />
+            )}
             {duration === "rounds" && (
               <Num title="Rounds" name="rounds" min={1} value={2} />
             )}

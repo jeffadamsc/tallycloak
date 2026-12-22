@@ -8,6 +8,7 @@ type Effect = State["effects"][number];
 const sources = new Map([
   ["petrify", "Slowed"],
   ["stone bullet", "Slowed"],
+  ["medusa's wrath", "Slowed"],
   ["dominate", "Controlled"],
   ["confusion", "Confused"],
 ]);
@@ -18,6 +19,10 @@ export function repeatTiming(
   grade?: Degree,
 ): Effect["repeat"] {
   const name = origin.trim().toLowerCase();
+  if (name === "medusa's wrath")
+    return label === "Slowed" && grade?.endsWith("uccess")
+      ? "Turn end"
+      : undefined;
   if (sources.get(name) !== label || !grade?.endsWith("ailure")) return;
   if (grade === "Critical failure") {
     if (name === "confusion") return;
@@ -42,11 +47,14 @@ export function repeatDefense(s: State, e: Effect) {
   const stone = e.label === "Slowed";
   const dominate = e.label === "Controlled";
   const defense = stone ? "Fortitude" : "Will";
-  const traits = stone
-    ? "concentrate, earth, manipulate, incapacitation"
-    : dominate
-      ? "concentrate, incapacitation, manipulate, mental"
-      : "concentrate, emotion, manipulate, mental";
+  const traits =
+    e.origin === "Medusa's Wrath"
+      ? "incapacitation, manipulate, monk"
+      : stone
+        ? "concentrate, earth, manipulate, incapacitation"
+        : dominate
+          ? "concentrate, incapacitation, manipulate, mental"
+          : "concentrate, emotion, manipulate, mental";
   const rank = e.sourceRank ?? 6;
   const incapacitation =
     (stone || dominate) &&

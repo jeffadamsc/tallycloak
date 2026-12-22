@@ -12,6 +12,10 @@ Use **Add damage type or dice total** for additional components of one effect. M
 
 A critical miss deals no splash. For an ordinary weapon miss, mark **This weapon deals splash damage** if applicable and enter just the splash amount. The sheet keeps critical-only components out of the total if a changed attack roll turns a critical hit into a hit. Immunity to critical hits prevents doubling on attacks. It leaves extra critical-only dice and a critically failed basic save intact. See [Player Core, immunity](https://2e.aonprd.com/Rules.aspx?ID=2312).
 
+## Knockouts and held gear
+
+On a Remaster knockout, review the held items that will drop. For direct damage, check **Keep** beside any item the GM allows you to retain. Dropped items stay listed outside carried Bulk. Waking leaves them on the ground. After checking reach and hand availability, use **Pick up** for each Interact. [Sleep and waking](player-rules-audit.md#unconsciousness-and-sleep) explains when a character can attempt a noise check. If a critical Trip reduces HP to zero, the attack and knockout share one Prone condition.
+
 ## Bombs
 
 Choose a carried bomb under **Overview → Equipment** to throw it, or enter its full name and grade under **Incoming effect** when targeted. Use the separate damage field for the initial amount before splash. For the 35 catalog bombs the sheet adds the listed splash automatically. It applies defenses to the combined amount for each type.

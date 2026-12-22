@@ -36,9 +36,20 @@ Open **Rituals** from Overview or Spells. Choose a ritual and a role. Confirm ac
 
 The check result gives guidance for other effects. Record summoned or created creatures, separate undead versions, terrain, social obligations, area effects, ongoing hazards and changes to other characters separately. Some ritual-specific eligibility and secondary roles require a table ruling. Additional rituals beyond these two books require manual resolution.
 
+## Level 0 commoners and apprentices
+
+Choose **Starting level → 0 · Commoner**. Leave **Apprentice class** at **None** for a commoner or choose the class the character is studying. Both start with 5 gp, ancestry HP plus Constitution and four free boosts. Neither receives a class boost until level 1. The [GM Core apprentice option](https://2e.aonprd.com/Rules.aspx?ID=2754) adds class skills and one set of benefits.
+
+- Martial apprentices train in light armor, all simple weapons and a selected martial weapon. Confirm access to uncommon weapons. For a Kineticist, agree on an alternate benefit with the GM and record it in Notes.
+- A Monk apprentice has Powerful Fist. A fist deals 1d6 damage and the character can deal lethal damage with a nonlethal unarmed attack without the usual penalty.
+- An Alchemist apprentice can make two items during daily preparations with Advanced Alchemy. The local catalog has no qualifying level 0 items. Confirm the use of level 1 starter formulas with the GM. Quick Alchemy and versatile vials begin with the full class.
+- A spellcasting apprentice chooses two different cantrips from the class tradition. The character uses trained proficiency and the spellcasting attribute. Both choices stay fixed through daily preparations. Continuing into the same class and path keeps those cantrips as part of its ordinary selection.
+
+Choose **Level up** to review the full class. A milestone preserves XP, standard advancement costs 1,000 XP and fast advancement costs 800 XP. The promotion retains gear, cash, damage and earlier choices. Record additional treasure awarded during the prequel in Inventory.
+
 ## Stamina variant
 
-The [Gamemastery Guide Stamina variant](https://2e.aonprd.com/Rules.aspx?ID=1378) is optional. Enable it under **Build → Stamina rules** with a confirmed class HP value and attributes. Use the normal, no-limit or optional stabilization settings agreed with the GM. Switching preserves the current combined health and requires a conscious character out of combat. Restore spent Resolve before turning it off.
+The [Gamemastery Guide Stamina variant](https://2e.aonprd.com/Rules.aspx?ID=1378) is optional. During creation at level 1 or higher, choose **Optional rules → Start with Stamina** and select the Resolve rules agreed with the GM. For an existing character, open **Build → Stamina rules** with a confirmed class HP value and attributes. Switching preserves the current combined health and requires a conscious character out of combat. Restore spent Resolve before turning it off.
 
 - Damage consumes temporary HP, Stamina Points and then HP. Normal healing restores HP. At 0 HP the usual unconsciousness and dying rules still matter. Build retains the ordinary base maximum so it can calculate the pools again after a level change.
 - In Overview, open **Stamina actions** to **Take a Breather**, use **Rally**, record help received or use an eligible feat. A breather is a distinct 10-minute activity. The clock override leaves unrelated timers alone. A full night restores Stamina and Resolve.

@@ -19,6 +19,8 @@ In **Actions → Action type**, choose a specific timing or review variable cost
 
 **Ready** records a single action or untriggered free action, the trigger and the current [attack penalty](https://2e.aonprd.com/Rules.aspx?ID=2289). Confirming ends the turn. **Readied · Strike** rolls the chosen weapon using the stored attack count. Other readied actions offer a check, notes and a resource. For a specific readied spell or item, open that spell or item and choose Reaction to spend its use together. Check eligibility before doing so. Unused readiness expires at the next turn. Resolve initiative changes and ongoing effects when delaying with the GM.
 
+[Numbered Stunned](https://paizo.com/pathfinder/faq) now consumes remaining actions after the current activity. Mark **Stunned on another creature’s turn** to defer the loss. Unpaid actions carry over. A timed stun still prevents actions for its duration.
+
 **Next turn** refreshes the player's budget and reaction. The solo clock represents a round as six seconds. For [Slowed and Stunned](https://2e.aonprd.com/Conditions.aspx?ID=93), the tracker counts overlapping losses once. With [Haste](https://2e.aonprd.com/Spells.aspx?ID=1553), it uses the restricted extra action first for a normal Strike or Stride. It gives that action up first when actions are lost. Check other Quickened sources, simultaneous start and end triggers, extra reactions and durations keyed to other creatures manually. See [gaining and losing actions](https://2e.aonprd.com/Rules.aspx?ID=2341) and [duration](https://2e.aonprd.com/Rules.aspx?ID=2378).
 
 ## Rule corrections and checks
@@ -54,9 +56,9 @@ Run `node tools/audit-actions.mjs` from the root with Node 24. It uses generated
 | --- | --- |
 | 95 shared entries | 46 single actions, 6 two-action activities, 3 reactions, 2 free actions, 26 exploration, 7 downtime, 3 variable and 2 automatic. Generated weapon choices replace the plain Strike on guided sheets. Lie checks one to three actions and a timed example. Cast a Spell and Activate an Item route to the resource workflows. Refocus and class grants are separate. |
 | 580 class and level combinations | Default progression for 29 classes at levels 1–20. Check selectable feats, finite check modifiers and at least one Strike. |
-| 2,045 feat records | [1,286 benefits, 759 activations and 13 additional grants](feat-coverage.md). Exercise costs and tracked uses of the 772 activations. Class entries with shared names count separately. |
+| 2,176 feat records | [1,376 benefits, 800 activations and 13 additional grants](feat-coverage.md). Exercise costs and tracked uses of the 813 activations. Class entries with shared names count separately. |
 | 18 named feature prompts | Includes class grants and reactions. Some supply reminders only. Rage tracks selected instincts and the duration of its temporary HP. Verify transformations and subclass exceptions. |
-| 633 listed spells | Exercise 1,053 casting scenarios. Verify prepared copies, pools, repeat casting, timing, variable costs and refusal on depletion. See [spell coverage](spell-coverage.md) for default formulas, effects and the 353 guides that keep manual resolution available. |
+| 705 listed spells | Exercise 1,144 casting scenarios. Verify prepared copies, pools, repeat casting, timing, variable costs and refusal on depletion. The separate `npm run rules:gaps` audit covers each legal cost by rank and identifies follow-up events that require no new casting. See [spell coverage](spell-coverage.md) for default formulas, effects and the 338 guides that keep manual resolution available. |
 | 42 conditions | Apply each separately and check resulting modifiers for valid values. Some conditions provide reminders, with no numerical adjustment. |
 | 1,246 equipment records | Test decrementing all 402 expendable lots. The Consumables category has 382 entries. Each has one [inventory workflow](consumables.md). The audit checks 13 healing or protective items, 37 splash weapons and 332 additional item profiles. Some uses track cost, time or an item-specific prompt while the table resolves the effect. |
 

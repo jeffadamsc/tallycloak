@@ -231,7 +231,9 @@ function JourneyForm({ activity }: { activity: string }) {
           ? "Track for up to 60 minutes per check."
           : hits > 8
             ? "Split this trip into legs of up to " +
-              (8 * risk.interval - carried) +
+              Math.floor(
+                8 * risk.interval + risk.protectedSeconds / 60 - carried,
+              ) +
               " minutes to review each hit."
             : "");
   const submit = !!(
@@ -240,7 +242,11 @@ function JourneyForm({ activity }: { activity: string }) {
     !reason &&
     (!hits || rolled || failed)
   );
-  const effects = travelEffects(s, activity);
+  const effects = travelEffects(s, activity, minutes);
+  const elapsedText = (seconds: number) =>
+    Math.floor(seconds / 60) +
+    " min" +
+    (seconds % 60 ? " " + (seconds % 60) + " sec" : "");
   const weather = (
     <>
       <label>
@@ -600,7 +606,11 @@ function JourneyForm({ activity }: { activity: string }) {
             {hits} {risk.type} damage roll{hits === 1 ? "" : "s"}
           </b>
           <small>
-            {carried} min carried in · {partial} min toward the next hit
+            {risk.protectedSeconds > 0
+              ? elapsedText(risk.protectedSeconds) + " protected"
+              : elapsedText(Math.round(carried * 60)) + " carried in"}
+            {" · "}
+            {elapsedText(Math.round(partial * 60))} toward the next hit
           </small>
           {hits > 0 && hits <= 8 && (
             <>

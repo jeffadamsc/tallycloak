@@ -35,7 +35,7 @@ export function Rest({ night }: { night: boolean }) {
     (p) =>
       s.build.edition === "Remaster" &&
       p.recovery === "Refocus" &&
-      p.current < p.max,
+      (p.current < p.max || !!s.cursebound),
   );
   const [focus, choose] = useState(pools[0]?.label ?? "");
   const [prepare, setPrepare] = useState(false);
@@ -125,7 +125,12 @@ export function Rest({ night }: { night: boolean }) {
             </small>
           )
         )}
-        {focus && !night && <small>{focus} +1</small>}
+        {focus && !night && (
+          <small>
+            {focus}
+            {s.cursebound ? " · reduce Cursebound by 1" : " +1"}
+          </small>
+        )}
       </div>
       {!night &&
         !!pools.length &&
@@ -136,7 +141,8 @@ export function Rest({ night }: { night: boolean }) {
               checked={!!focus}
               onChange={(e) => choose(e.target.checked ? pools[0].label : "")}
             />
-            Refocus · recover{" "}
+            Refocus ·{" "}
+            {s.cursebound ? "reduce Cursebound and recover up to " : "recover "}
             {fullRefocus(s) ? "all Focus Points" : "1 Focus Point"}
           </label>
         ) : (

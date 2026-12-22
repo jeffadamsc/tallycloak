@@ -1,3 +1,4 @@
+import { naturalArmor, wildSize } from "./wild.ts";
 import { z } from "zod";
 import { stockByName, type Stock } from "../content/gear.ts";
 import { act } from "./engine.ts";
@@ -44,6 +45,7 @@ export const starting = z
   .strict();
 export type Starting = z.infer<typeof starting>;
 export function allowance(level: number, mode: Starting["funds"]) {
+  if (level === 0) return 5;
   return mode === "base" ? 15 : wealth[level - 1][mode === "lump" ? 1 : 0];
 }
 export function treasureSlots(level: number) {
@@ -73,7 +75,12 @@ export function itemGrants(level: number) {
     )
     .join(", ");
 }
-export function suggestions({ role, key, path }: Creation) {
+export function suggestions(d: Creation) {
+  const { role, key, path, levelZero } = d;
+  if (levelZero)
+    return ["Adventurer’s pack", levelZero].flatMap(
+      (x) => stockByName.get(x) ?? [],
+    );
   const blade = key === "Dex" ? "Rapier" : "Longsword";
   const armor = key === "Dex" ? "Leather armor" : "Breastplate";
   const kits: Record<string, string[]> = {
@@ -125,9 +132,18 @@ export function suggestions({ role, key, path }: Creation) {
     Sorcerer: ["Dagger", "Explorer’s clothing"],
     Witch: ["Staff", "Explorer’s clothing"],
   };
-  return ["Adventurer’s pack", ...(kits[role] ?? ["Dagger"])].map(
-    (id) => stockByName.get(id)!,
-  );
+  return ["Adventurer’s pack", ...(kits[role] ?? ["Dagger"])]
+    .map((id) => stockByName.get(id)!)
+    .filter((x) => x.category !== "Armor" || !naturalArmor(d.heritage))
+    .map((x) => {
+      if (x.category !== "Armor" || wildSize(d) !== "Large") return x;
+      // A Large breastplate costs 16 gp before buying anything else.
+      const fitted =
+        x.price * 2 > allowance(1, "standard") * 100
+          ? stockByName.get("Hide armor")!
+          : x;
+      return { ...fitted, price: fitted.price * 2 };
+    });
 }
 export function outfit(s: State, raw: unknown) {
   const {
@@ -171,6 +187,7 @@ export function outfit(s: State, raw: unknown) {
     ["Scrolls", "Wands"].includes(stockByName.get(id)?.category ?? "")
       ? spells[key] || undefined
       : undefined;
+  const size = wildSize(s.progress!.origin!);
   const ops: Op[] = [
     {
       kind: "shop",
@@ -178,6 +195,12 @@ export function outfit(s: State, raw: unknown) {
         ...[...purchases, ...extras].map((id, i) => ({
           id,
           description: selectedSpell(id, "buy" + (i - purchases.length)),
+          size:
+            i < purchases.length &&
+            stockByName.get(id)?.category === "Armor" &&
+            (size === "Tiny" || size === "Large")
+              ? (size as "Tiny" | "Large")
+              : undefined,
           mode: "list" as const,
           quantity: 1,
         })),

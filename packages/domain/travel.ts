@@ -4,8 +4,10 @@ import { skillCheck, stats } from "./engine.ts";
 import { checkInfo, selfEffect, mitigation, incomingDamage } from "./play.ts";
 import { active } from "./turn.ts";
 import { hasFeat, type Move } from "./environment.ts";
+import { activeDrink } from "./drinks.ts";
+import { wildSpeeds } from "./wild.ts";
 
-export function travelEffects(s: State, activity: string): Op[] {
+export function travelEffects(s: State, activity: string, minutes = 1): Op[] {
   const effect =
     activity === "Defend"
       ? selfEffect(s, "Raise a Shield")
@@ -13,9 +15,9 @@ export function travelEffects(s: State, activity: string): Op[] {
         ? selfEffect(s, "Scout")
         : undefined;
   const previous = effect && active(s, effect.label);
-  // The clock advances at least one minute before the arrival effect.
   return effect &&
-    (!previous || (previous.until !== null && previous.until <= s.time + 60))
+    (!previous ||
+      (previous.until !== null && previous.until <= s.time + minutes * 60))
     ? [{ kind: "condition", ...effect }]
     : [];
 }
@@ -115,12 +117,16 @@ export function aquaticCombat(s: State, swimSpeed: boolean): Op {
 // Defenses can expire between hits on the same leg.
 export function exposureAmounts(
   s: State,
-  risk: { type: string; interval: number },
+  risk: { type: string; interval: number; protectedSeconds?: number },
   carried: number,
   raw: number[],
 ) {
   return raw.map((amount, i) => {
-    const time = s.time + ((i + 1) * risk.interval - carried) * 60;
+    const time =
+      s.time +
+      (risk.protectedSeconds ?? 0) +
+      (i + 1) * risk.interval * 60 -
+      Math.round(carried * 60);
     const snapshot = {
       ...s,
       time,
@@ -142,10 +148,33 @@ export function specialSpeed(s: State, action: Move) {
   const heritage = s.progress?.origin?.heritage ?? s.progress?.heritage;
   let speed = 0;
   if (action === "Burrow" && hasFeat(s, "Warren Digger")) speed = 15;
-  if (action === "Swim" && hasFeat(s, "Swift Swimmer"))
-    speed = heritage === "Wetlander Lizardfolk" ? 25 : 15;
+  if (
+    action === "Fly" &&
+    (hasFeat(s, "Soaring Form") || hasFeat(s, "True Dragon's Flight"))
+  )
+    speed = 20;
+  if (action === "Swim") {
+    if (heritage === "Undine") speed = 10;
+    if (
+      [
+        "Wetlander Lizardfolk",
+        "Riverside Tripkee",
+        "Wavediver Tengu",
+        "Tunnelflood Kobold",
+      ].includes(heritage ?? "")
+    )
+      speed = 15;
+    if (hasFeat(s, "Swift Swimmer"))
+      speed = heritage === "Wetlander Lizardfolk" ? 25 : 15;
+    if (activeDrink(s, "Sea Touch Elixir")) speed = Math.max(20, speed);
+  }
   if (action === "Climb") {
-    if (hasFeat(s, "Tree Climber") || hasFeat(s, "Cave Climber")) speed = 10;
+    if (
+      hasFeat(s, "Tree Climber") ||
+      hasFeat(s, "Cave Climber") ||
+      hasFeat(s, "Climbing Claws")
+    )
+      speed = 10;
     if (hasFeat(s, "Prodigious Climber"))
       speed = heritage === "Stickytoe Tripkee" ? 20 : 10;
     if (hasFeat(s, "Gecko’s Grip") && heritage === "Cliffscale Lizardfolk")
@@ -157,5 +186,8 @@ export function specialSpeed(s: State, action: Move) {
     s.progress?.skills.Athletics === 4
   )
     speed = Math.max(speed, stats(s, "Speed").total ?? 0);
-  return speed || undefined;
+  return (
+    Math.max(speed, s.progress ? (wildSpeeds(s.progress)[action] ?? 0) : 0) ||
+    undefined
+  );
 }

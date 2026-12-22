@@ -1,6 +1,6 @@
 import { currentMaxHP } from "../../packages/domain/health.ts";
 import { conditionTitle } from "../../packages/content/play.ts";
-import { OtherClassStats } from "./spells.tsx";
+import { CastingStats } from "./spells.tsx";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -35,7 +35,6 @@ export function Sheet({ s }: { s: State }) {
     bulk = heldBulk(s);
   const magic =
     s.progress && classInfo(b.role) && casting(b.role, s.progress, b.level);
-  const spellAttr = b.role === "Magus" ? "Int" : s.progress?.key;
   const future = s.future ?? [],
     pets = companions(s);
   return (
@@ -88,20 +87,8 @@ export function Sheet({ s }: { s: State }) {
           s.progress &&
           " · Class DC " +
             (magic.classDC + penalties(s, s.progress.key, "Class DC").total)}
-        {magic && classInfo(b.role)?.slots
-          ? " · Spell attack " +
-            plus(
-              magic.spell +
-                (spellAttr
-                  ? penalties(s, spellAttr, "Spell attacks").total
-                  : 0),
-            ) +
-            " · DC " +
-            (magic.dc +
-              (spellAttr ? penalties(s, spellAttr, "Spell DC").total : 0))
-          : ""}
       </p>
-      <OtherClassStats s={s} />
+      <CastingStats s={s} />
       <div className="printstrip">
         {selectors.map((k) => {
           const total = stats(s, k).total;
@@ -243,6 +230,8 @@ export function Sheet({ s }: { s: State }) {
                 a.hp + "/" + a.max + " HP",
                 a.ac && "AC " + a.ac,
                 a.speed,
+                ...(a.gear ?? []),
+                ...(a.evolutions ?? []),
                 ...a.attacks.map(
                   (w) => w.label + " " + plus(w.bonus) + " " + w.damage,
                 ),

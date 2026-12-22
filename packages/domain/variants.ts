@@ -7,6 +7,7 @@ export const variants = {
   gradual: "Gradual Attribute Boosts",
   paragon: "Ancestry Paragon",
   mythic: "Mythic",
+  mythicTrials: "Mythic Trials",
   withoutLevel: "Proficiency without Level",
   automaticBonus: "Automatic Bonus Progression",
 } as const;

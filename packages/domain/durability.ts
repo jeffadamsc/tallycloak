@@ -35,7 +35,17 @@ function base(item: Item) {
 export function durability(item: Item) {
   if (item.quantity !== 1) return;
   const stats = item.durability ?? base(item);
-  if (stats) return { ...stats, hp: stats.max - (item.hpLost ?? 0) };
+  if (stats) {
+    const max = item.quality
+      ? Math.max(1, Math.floor(stats.max / 2))
+      : stats.max;
+    return {
+      ...stats,
+      max,
+      bt: item.quality ? Math.floor(stats.bt / 2) : stats.bt,
+      hp: max - (item.hpLost ?? 0),
+    };
+  }
 }
 export function unusable(item: Item) {
   const d = durability(item);

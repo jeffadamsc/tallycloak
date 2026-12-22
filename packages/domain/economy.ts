@@ -81,7 +81,19 @@ export const objectStats = z
   .object({ max: quantity, bt: count, hardness: count })
   .strict()
   .refine((d) => d.bt < d.max, "Broken Threshold must be below maximum HP.");
+const workmanship = {
+  size: z.enum(["Tiny", "Large", "Huge", "Gargantuan"]).optional(),
+  quality: z.enum(["shoddy", "junk"]).optional(),
+};
 const properties = {
+  infused: z
+    .object({
+      method: z.enum(["Advanced", "Quick", "Quick vial"]),
+      until: z.number().int().positive(),
+    })
+    .strict()
+    .optional(),
+  ...workmanship,
   talismans: z.array(name).min(1).max(2).optional(),
   reloadLeft: quantity.max(3).optional(),
   shotsLeft: count.max(6).optional(),
@@ -118,13 +130,39 @@ export const inventoryItem = z
     label: name,
     quantity: count,
     equipped: z.boolean(),
+    grease: z
+      .object({
+        until: z.number().int().positive(),
+        usage: z.enum(["check", "pickup", "worn"]),
+        dc: count.optional(),
+      })
+      .strict()
+      .optional(),
+    grip: z.enum(["loose", "dropped"]).optional(),
     ...properties,
   })
-  .strict();
+  .strict()
+  .refine(
+    (item) =>
+      !item.grip ||
+      (item.quantity === 1 &&
+        item.location !== "Storage" &&
+        item.location !== "Companion" &&
+        item.equipped === (item.grip === "loose")),
+    "Invalid grip for this item.",
+  );
 export type Item = z.infer<typeof inventoryItem>;
+export function carried(item: Item) {
+  return (
+    item.location !== "Storage" &&
+    item.location !== "Companion" &&
+    item.grip !== "dropped"
+  );
+}
 export const shopLine = z
   .object({
     id: name,
+    ...workmanship,
     quantity,
     material: name.optional(),
     runes: z.array(name).max(6).optional(),

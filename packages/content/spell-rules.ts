@@ -1,6 +1,7 @@
 // Mechanical fields for the local spell list. A positive ID links to the
 // individual Archives of Nethys entry. See docs/action-audit.md for sources.
 import type { Defense, Save } from "./spell-guides.ts";
+import { grantedSpells } from "./spell-grants.ts";
 import { coreSpells } from "./core-spells.ts";
 export type SpellRule = {
   id: number;
@@ -13,7 +14,7 @@ export type SpellRule = {
 };
 
 export const spellRules = new Map<string, SpellRule>(
-  coreSpells.map((x) => [x.label.toLowerCase(), x]),
+  [...coreSpells, ...grantedSpells].map((x) => [x.label.toLowerCase(), x]),
 );
 function record(
   name: string,

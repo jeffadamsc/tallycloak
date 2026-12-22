@@ -246,7 +246,7 @@ test("Start-of-turn healing, conditional healing and transferred HP have distinc
   }
   assert.equal(spellGuide("Revival", 10)?.healing, "10d8+40");
   assert.equal(spellGuide("Revival", 10, 2, "Dead target")?.healing, undefined);
-  assert.equal(spellGuide("Revival", 10, 2, "Dead target")?.atTable, true);
+  assert.equal(spellGuide("Revival", 10, 2, "Dead target")?.reminder, true);
   assert.equal(spellGuide("Stabilize", 1)?.healing, undefined);
 });
 
@@ -539,7 +539,7 @@ test("Flying targets, greased items and later sustains change the rolled effects
     spellGuide("Grease", 1, 2, "Item")?.effects?.("Failure") ?? [],
     [],
   );
-  assert.equal(spellGuide("Grease", 1, 2, "Item")?.atTable, true);
+  assert.equal(spellGuide("Grease", 1, 2, "Item")?.reminder, true);
   const later = spellGuide("Invoke Spirits", 7, 2, "Sustained area")!;
   assert.equal(later.damage, "3d4+3d4");
   assert.deepEqual(later.effects?.("Critical failure"), [

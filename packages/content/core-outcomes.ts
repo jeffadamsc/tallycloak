@@ -1,3 +1,5 @@
+import { spellLimits } from "./spell-limits.ts";
+import { spellDuration } from "./spell-durations.ts";
 import { degreeEffects } from "./degree-effects.ts";
 import { coreByName } from "./core-spells.ts";
 import type { Effect, SpellGuide } from "./spell-guides.ts";
@@ -132,8 +134,33 @@ export function coreOutcome(
   const x = coreByName.get(key);
   if (!x) return;
   const delta = Math.max(0, rank - (x.rank || 1));
+  // A printed base-rank scope can contradict the heightened cast. Keep
+  // unaffected qualifiers (for example "willing ally") in the prompt.
+  const minimum = x.minimum || x.rank || 1;
+  const original = spellLimits(key, minimum, x.actions);
+  const current = spellLimits(key, rank, actions, variant);
+  const scope = x.scope
+    ?.split(" · ")
+    .filter((part) => {
+      if (part.startsWith("Range"))
+        return (
+          current.feet === original.feet &&
+          current.range === original.range &&
+          current.miles === original.miles
+        );
+      if (part.startsWith("Area")) return current.area === original.area;
+      if (part.startsWith("Target"))
+        return (
+          current.targets === original.targets &&
+          current.additional === original.additional
+        );
+      if (part.startsWith("Duration"))
+        return spellDuration(key, rank) === spellDuration(key, minimum);
+      return true;
+    })
+    .join(" · ");
   const g: Partial<SpellGuide> & { hint: string } = {
-    hint: x.hint + (x.scope ? " " + x.scope : ""),
+    hint: x.hint + (scope ? " " + scope : ""),
     atTable: true,
   };
   const save = [2, 1, 0.5, 0] as const;

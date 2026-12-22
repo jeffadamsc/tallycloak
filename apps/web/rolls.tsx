@@ -5,7 +5,7 @@ import {
 } from "../../packages/domain/feat-rules.ts";
 import { validSkill } from "../../packages/domain/progression.ts";
 import { Select } from "./dropdown.tsx";
-import { spellVariants } from "../../packages/content/guidance.ts";
+import { spellModes } from "../../packages/content/spell-guides.ts";
 import type { Timing } from "../../packages/content/action-rules.ts";
 import { useState, type ReactNode } from "react";
 import {
@@ -40,7 +40,7 @@ export function SpellVariant({
   value?: string;
   change: (variant: string) => void;
 }) {
-  const options = choices ?? spellVariants.get(name.trim().toLowerCase());
+  const options = choices ?? spellModes(name.trim().toLowerCase(), rank);
   if (
     !options ||
     (name.trim().toLowerCase() === "enlarge" && rank !== undefined && rank < 6)

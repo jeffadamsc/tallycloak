@@ -320,3 +320,29 @@ test("Confusion, Spellstrike expenditure and a critical Escape failure restrict 
     3,
   );
 });
+
+test("numbered Stunned pays from remaining actions on your turn, then carries only the balance", () => {
+  const stride: Op = { kind: "activity", label: "Stride", cost: 1 };
+  const hit = condition("Stunned") as Extract<Op, { kind: "condition" }>;
+  const base = act(rangerSample(), [start, stride]).state;
+  const paid = act(base, [hit]).state;
+  assert.equal(paid.turn?.actions, 1);
+  assert.ok(!paid.effects.some((e) => e.label === "Stunned"));
+  assert.equal(act(paid, [stride, next]).state.turn?.actions, 3);
+  const carry = act(base, [condition("Stunned", 4)]).state;
+  assert.equal(carry.turn?.actions, 0);
+  assert.equal(carry.effects.find((e) => e.label === "Stunned")?.value, 2);
+  assert.equal(act(carry, [next]).state.turn?.actions, 1);
+  const other = act(base, [{ ...hit, offTurn: true }]).state;
+  assert.equal(other.turn?.actions, 2);
+  assert.equal(act(other, [next]).state.turn?.actions, 2);
+  const timed = act(base, [condition("Stunned", 1, 60)]).state;
+  assert.throws(() => act(timed, [stride]), /cannot act/);
+  const quick = act(rangerSample(), [
+    condition("Haste", 1, 60),
+    start,
+    hit,
+  ]).state;
+  assert.equal(quick.turn?.actions, 3);
+  assert.equal(quick.turn?.haste, undefined);
+});

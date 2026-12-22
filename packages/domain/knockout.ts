@@ -68,9 +68,7 @@ export function knockout(
   }
   const { dying } = recoveryInfo(s);
   if (!dying) {
-    warnings.push(
-      "Move initiative just before the source of the knockout. Drop held items unless the GM says otherwise.",
-    );
+    warnings.push("Move initiative just before the source of the knockout.");
     mark(s, "Unconscious", 1, diff);
     mark(s, "Prone", 1, diff);
     if (damage.impact === "nonlethal") return;
@@ -121,4 +119,32 @@ export function heroicRecovery(s: State, diff: Diff) {
   diff("Hero Points", points, 0);
   mark(s, "Dying", 0, diff);
   mark(s, "Unconscious", 1, diff);
+}
+
+export function canHearNoise(s: State) {
+  const effect = active(s, "Unconscious");
+  return (
+    s.build.edition === "Remaster" &&
+    s.hp > 0 &&
+    !!effect &&
+    !effect.stageBound &&
+    !effect.massive &&
+    (effect.sleepRank ?? 0) < 4 &&
+    !active(s, "Deafened") &&
+    !active(s, "Dying") &&
+    s.air?.rounds !== 0 &&
+    !(s.turn && (s.turn.begun || effect.repeatDone))
+  );
+}
+
+export function noiseCheck(
+  s: State,
+  grade: Extract<Op, { kind: "noise" }>["grade"],
+  diff: Diff,
+) {
+  if (!canHearNoise(s)) throw Error("Cannot attempt a noise check now.");
+  const success = grade === "Success" || grade === "Critical success";
+  diff("Noise · Perception", grade, success ? "Awake" : "Still asleep");
+  if (success) wake(s, diff);
+  else if (s.turn) active(s, "Unconscious")!.repeatDone = true;
 }

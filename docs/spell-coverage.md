@@ -1,34 +1,57 @@
 # Local spell coverage
 
-The [builder list](../packages/content/spells.ts) contains 633 spells. Each has a named prompt and an individual Archives of Nethys link in the [casting rules](../packages/content/spell-rules.ts). Both casting and incoming effects use the [same guides](../packages/content/spell-guides.ts). The individual entries were checked for base rank and traditions. The review corrected 39 tradition assignments and moved [Cleanse Affliction](https://2e.aonprd.com/Spells.aspx?ID=1467) to rank 2. It can reduce a stage before it gains counteracting at rank 3.
+The [class-grant audit](single-character-audit.md#spells-granted-outside-the-catalog) led to 67 new guides. Another five cover innate magic in [Howl of the Wild](https://2e.aonprd.com/Sources.aspx?ID=226). The [grant catalog](../packages/content/spell-grants.ts) includes individual source links, amp choices and heightening rules. Run `node tools/audit-player-rules.mjs` to check generated grants for missing guides.
+
+The [builder list](../packages/content/spells.ts) contains 705 spells. Each has a named prompt and an individual Archives of Nethys link in the [casting rules](../packages/content/spell-rules.ts). Both casting and incoming effects use the [same guides](../packages/content/spell-guides.ts). The individual entries were checked for base rank and traditions. The review corrected 39 tradition assignments and moved [Cleanse Affliction](https://2e.aonprd.com/Spells.aspx?ID=1467) to rank 2. It can reduce a stage before it gains counteracting at rank 3.
 
 | What the guide supplies | Local spells |
 | --- | ---: |
-| Initial damage formula in the default mode | 120 |
-| Healing amount or dice in the default mode | 17 |
-| Spell use menu | 55 |
-| Damage formula selected by degree in the default mode | 4 |
-| Variable action cost | 17 |
-| Default mode retains manual resolution controls | 353 |
-| Damage amount or dice in at least one use | 135 |
-| Healing amount or dice in at least one use | 18 |
-| Conditions by degree in at least one use | 136 |
-| Persistent damage in at least one use | 17 |
-| Recipient effect or timer in at least one use | 250 |
-| Caster Sustain reminder in at least one use | 39 |
-| Manual controls in at least one use | 355 |
+| Initial damage formula in the default mode | 141 |
+| Healing amount or dice in the default mode | 18 |
+| Spell use menu at one or more ranks, including incoming events | 122 |
+| Damage formula selected by degree in the default mode | 5 |
+| Variable action cost at the minimum rank | 18 |
+| Multiple action costs across all ranks | 21 |
+| Damage amount or dice in at least one use | 176 |
+| Healing amount or dice in at least one use | 23 |
+| Conditions by degree in at least one use | 158 |
+| Persistent damage in at least one use | 22 |
+| Recipient effect or timer in at least one use | 327 |
+| Caster Sustain reminder in at least one use | 106 |
+| Range, area or target limits | 560 |
+| Separate incoming events after casting | 26 |
+| Summon level check | 13 |
+| Barrier or object defenses | 6 |
+| Manual controls in the default mode | 338 |
+| Manual controls in at least one use | 339 |
 
-These counts overlap. A manual control supports a choice, another roll or a table ruling. A guide without that control can still require checking triggers, targets and exceptions. Each resolution handles one recipient or event.
+These counts overlap. Of the 339 spells with manual controls, 270 can apply a recipient effect or timer in the same use. [Medusa’s Wrath](https://2e.aonprd.com/Spells.aspx?ID=2057) also supports a recipient effect in a separate use. Choose **Strike** for the attack and **Hit** or **Critical hit** for the corresponding result. The controls allow the player to include another roll or a GM ruling. Even a spell with a fixed formula can require a decision about a trigger, target or exception. Each resolution handles one recipient or event.
 
-The [catalog workflows](../tests/catalog.e2e.ts) check all 633 incoming presets on desktop and phone. The [effect workflows](../tests/spell-guides.e2e.ts) exercise target selection, defense changes, Mirror Image, Sure Strike, battle form replacement, mixed damage and undo. The [action audit](action-audit.md) separately checks resource use and timing. Run `npm run rules:gaps` for the per-rank, per-mode formulas and outcomes in `test-results/spell-review.json`. A spell attack uses the attacker’s result. A save uses the recipient’s result.
+The [catalog workflows](../tests/catalog.e2e.ts) check all 705 incoming presets on desktop and phone. The [effect workflows](../tests/spell-guides.e2e.ts) exercise target selection, defense changes, Mirror Image, Sure Strike, battle form replacement, mixed damage and undo. The [action audit](action-audit.md) separately checks resource use and timing. Run `npm run rules:gaps` for the per-rank, per-mode formulas and outcomes in `test-results/spell-review.json`. A spell attack uses the attacker’s result. A save uses the recipient’s result.
 
-The [expanded catalog](../packages/content/core-spells.ts) covers the additional names and [selected outcomes](../packages/content/core-outcomes.ts) from both player books. The audit counts 280 detailed defaults and 6,089 combinations of rank, use and casting cost. The [degree rules](../packages/content/degree-effects.ts) distinguish the four results after natural faces, defensive training and applicable incapacitation adjustments. The per-use report checks which conditions the app can record. A clock can still require applying a situational bonus, selecting an eligible target or moving a token at the table.
+The [expanded catalog](../packages/content/core-spells.ts) covers the additional names and [selected outcomes](../packages/content/core-outcomes.ts) from both player books. The audit counts 367 defaults without the additional manual controls and 7,750 combinations of rank, use and action cost. These include 316 follow-up events. In the report, `event: true` with zero actions identifies a recipient resolution. The action required to trigger it, such as Interact, still applies. The [degree rules](../packages/content/degree-effects.ts) distinguish the four results after natural faces, defensive training and applicable incapacitation adjustments. The per-use report checks which conditions the app can record. A clock can still require applying a situational bonus, selecting an eligible target or moving a token at the table.
+
+See [Sleep and waking](player-rules-audit.md#unconsciousness-and-sleep) for the Perception penalty, early waking, held gear and the rank 4 duration change.
+
+## Resolving a cast and later events
+
+Choose the spell, rank and use first. **Check limits** accepts a distance or a target count where the spell supplies a fixed limit. Enter the distance to a burst’s origin. For travel that includes the caster, count the other travelers. If the GM changes the limit, confirm the exception to include it in the log. These checks use [the printed ranges and areas](../packages/content/spell-limits.ts). The player still checks line of effect, valid terrain, creature traits and willingness.
+
+- [Thoughtful Gift](https://2e.aonprd.com/Spells.aspx?ID=2037) reaches 500 feet at rank 3. From rank 5, its three-action option can reach a mile. [Peaceful Rest](https://2e.aonprd.com/Spells.aspx?ID=1625) takes three actions from rank 5 and requires embalming fluid. Record material costs separately.
+- For a [later event](../packages/content/spell-events.ts), open **Incoming effect** on the affected character and select **Spell use**. Use **Third healing** for the third touch of [Vital Beacon](https://2e.aonprd.com/Spells.aspx?ID=1743), **Eat produce** after consuming [Nature’s Bounty](https://2e.aonprd.com/Spells.aspx?ID=1823), or **Pool exposure** when [Corrosive Muck](https://2e.aonprd.com/Spells.aspx?ID=1982) calls for a save. These uses leave the original cast and its timer alone. Count uses shared between characters at the table.
+- Use **Ignite** when fire triggers [Incendiary Aura](https://2e.aonprd.com/Spells.aspx?ID=2078). [Ranger’s Bramble](https://2e.aonprd.com/Spells.aspx?ID=1871) resolves the turn-start save separately from casting. Escape can remove the movement effects while the bleed continues.
+- [Grease](https://2e.aonprd.com/Spells.aspx?ID=1547) distinguishes standing on a new surface, [entering it](https://2e.aonprd.com/Actions.aspx?ID=2369), Stepping or Crawling, and a single object. For a held item, choose Reflex or Acrobatics. A failure gives a one-minute circumstance penalty on checks using that item. On a critical failure the holder releases it into a square the GM chooses. Casting on a dropped item adds a pickup check. For a worn item the Fortitude bonus applies only against attempts to Grapple the wearer.
+- [Mending](https://2e.aonprd.com/Spells.aspx?ID=1597) uses tracked object HP and known Bulk and magic. [Shatter](https://2e.aonprd.com/Spells.aspx?ID=1670) compares the whole Hardness value to its heightened threshold before subtracting any of it. Confirm unknown Bulk, magical status and unattended objects with the GM.
+- [Untamed Form](https://2e.aonprd.com/Spells.aspx?ID=1861) filters supported shapes by rank. Confirm the required feats. The [form rules](../packages/content/spell-guides.ts) supply AC, temporary HP and skill floors for supported forms, including Dinosaur, Dragon and Sacred Form. Choose the particular attacks, movement and conditional bonuses from the form’s entry.
+- When [Lingering Composition](https://2e.aonprd.com/Spells.aspx?ID=1769) or [Fortissimo Composition](https://2e.aonprd.com/Spells.aspx?ID=1766) applies to the next composition, enter the Performance result. A failed check leaves the Focus Point available. Select the resulting variant on Courageous Anthem, Rallying Anthem or Song of Strength. Each affected character needs the same result.
+- For [Raise Dead](https://2e.aonprd.com/Spells.aspx?ID=1645), confirm eligibility and a successful return before changing the dead character’s sheet. The caster can calculate the gem cost by level. For [Revival](https://2e.aonprd.com/Spells.aspx?ID=1654), roll once and enter the same total for each eligible recipient. **Dead target** grants temporary HP, blocks other HP gains and applies the week of protected debilitation. Remove Revival on recipient sheets if the caster stops Sustaining early. The app does not synchronize separate rosters.
 
 ## Follow-up saves
 
 When an incoming spell imposes an ongoing condition, confirm the suggested effect. The sheet can remember the spell rank, source and save DC with the condition. Choose **Next turn** to resolve a pending save before refreshing your actions. If another effect still needs a roll, choose **Next turn** again after confirming the first one. If a DC is private, report the displayed total to the GM and select the announced degree.
 
 - [Petrify](https://2e.aonprd.com/Spells.aspx?ID=1628) and Stone Bullet prompt for Fortitude after an initial failure or critical failure. The repeated save has incapacitation. Success reduces this source of Slowed by 1. Failure adds 1 and critical failure adds 2. Reaching zero ends the spell. Losing all your normal actions to this source petrifies you. Other sources of Slowed stay separate.
+- For [Medusa’s Wrath](https://2e.aonprd.com/Spells.aspx?ID=2057), first resolve the unarmed Strike. Choose **Hit** or **Critical hit** on the recipient to start Slowed 1 or 2 and the turn-end Fortitude saves. The same petrification thresholds apply.
 - [Confusion](https://2e.aonprd.com/Spells.aspx?ID=1471) allows a Will save at turn end on a failure. Critical failure removes that opportunity. The duration still runs down. After damage from an attack or spell, **Incoming effect** separately offers the [DC 11 recovery check](https://2e.aonprd.com/Conditions.aspx?ID=63). Leave the die blank to decline. A success ends Confused while preserving any source tied to an ongoing affliction stage.
 - [Dominate](https://2e.aonprd.com/Spells.aspx?ID=1501) offers a Will save at turn end on a failure. After a critical failure, choose **Order against my nature** on the condition when that trigger occurs. Rank 10 can outlast daily preparations.
 
@@ -36,14 +59,14 @@ The [repeat save tests](../tests/repeat-saves.test.ts) cover overlapping sources
 
 ## Timed benefits
 
-For an eligible [sustained spell](https://2e.aonprd.com/Actions.aspx?ID=2317) on the caster’s sheet, choose **Sustain** under **Actions** on the following turn. The action extends the effect within its duration. If another character cast the spell, that caster handles Sustain. Check secondary effects such as commanding a summon or moving an area separately. Daily preparations clear qualifying daily effects even when using a rest override.
+For an eligible [sustained spell](https://2e.aonprd.com/Actions.aspx?ID=2317) on the caster’s sheet, choose **Sustain** under **Actions** on the following turn. The action extends the effect within its duration. Use the caster reminder on a spell with an area or attack, such as Spiritual Armament. [Cackle](https://2e.aonprd.com/Spells.aspx?ID=1875) offers a due spell and extends its clock without spending another action. If another character cast the spell, that caster handles Sustain. Check secondary effects such as commanding a summon or moving an area separately. Daily preparations clear qualifying daily effects even when using a rest override.
 
 ## Playing a spell
 
 - A focus spell heightens with character level. Choose a pool that recovers on Refocus for a ranked focus spell. A focus cantrip costs no points. Base rank and minimum casting level still matter.
 
 - Choose the appropriate **Spell use** before resolving. For [Disintegrate](https://2e.aonprd.com/Spells.aspx?ID=1492), resolve the attack and Fortitude save together, enter the GM’s final damage or select the save mode for a known hit. For a critical hit the save mode takes the original degree and worsens it once for damage. Spend the cast once.
-- Resolve [Field of Life](https://2e.aonprd.com/Spells.aspx?ID=1526) and [Regenerate](https://2e.aonprd.com/Spells.aspx?ID=1648) at turn start. Apply [Wall of Thorns](https://2e.aonprd.com/Spells.aspx?ID=1752) on qualifying movement. For [Spirit Link](https://2e.aonprd.com/Spells.aspx?ID=1686), the healing amount is a ceiling. Deduct the actual transfer from the caster separately. [Revival](https://2e.aonprd.com/Spells.aspx?ID=1654) grants temporary HP to qualifying dead targets. Track those separately.
+- Resolve [Field of Life](https://2e.aonprd.com/Spells.aspx?ID=1526) and [Regenerate](https://2e.aonprd.com/Spells.aspx?ID=1648) at turn start. Apply [Wall of Thorns](https://2e.aonprd.com/Spells.aspx?ID=1752) on qualifying movement. For [Spirit Link](https://2e.aonprd.com/Spells.aspx?ID=1686), the healing amount is a ceiling. Deduct the actual transfer from the caster separately. [Revival](https://2e.aonprd.com/Spells.aspx?ID=1654) grants temporary HP to qualifying dead targets. Reuse the shared roll in **Dead target**.
 - [Spider Sting](https://2e.aonprd.com/Spells.aspx?ID=1684) uses a single dialog for piercing damage and the Fortitude save. Track [venom stages](afflictions.md#what-a-player-still-decides) separately from the alchemical item. [Volcanic Eruption](https://2e.aonprd.com/Spells.aspx?ID=1746) adds heat even on a critical save success. Apply each independent portion once. For [Falling Stars](https://2e.aonprd.com/Spells.aspx?ID=1521) choose the energy and whether the target is in a center. Use one save even in overlapping bursts.
 - [Bless](https://2e.aonprd.com/Spells.aspx?ID=1451), [Bane](https://2e.aonprd.com/Spells.aspx?ID=1447) and [Calm](https://2e.aonprd.com/Spells.aspx?ID=1458) can adjust attack rolls. Remove the effect early if the recipient leaves the aura or the spell ends. [Tangle Vine](https://2e.aonprd.com/Spells.aspx?ID=1713) can adjust Speed and apply Immobilized. On a successful Escape, the sheet removes both effects from that source. An ordinary hit can also be escaped.
 
@@ -59,7 +82,9 @@ The [persistent damage rules](https://2e.aonprd.com/Rules.aspx?ID=2306) apply at
 
 ### Counteracting a condition
 
-For [Sound Body](https://2e.aonprd.com/Spells.aspx?ID=1679) and [Clear Mind](https://2e.aonprd.com/Spells.aspx?ID=1469), choose an eligible target on the sheet before rolling. A known spell DC and rank fill in automatically. On suppression, the source and its linked conditions and persistent damage pause for one round. **Next turn** or six seconds of elapsed time resumes them. For an incoming cast, confirm the caster’s result. Track differing initiative counts, suppression of poison stages, and natural states separately. Unrelated effects with identical source names need distinct labels.
+For [Sound Body](https://2e.aonprd.com/Spells.aspx?ID=1679), [Sure Footing](https://2e.aonprd.com/Spells.aspx?ID=1708) and [Clear Mind](https://2e.aonprd.com/Spells.aspx?ID=1469), choose an eligible target on the sheet before rolling. A known spell DC and rank fill in automatically. On suppression, the source and its linked conditions and persistent damage pause for one round. **Next turn** or six seconds of elapsed time resumes them. For an incoming cast, confirm the caster’s result. Track differing initiative counts, suppression of poison stages, and natural states separately. Unrelated effects with identical source names need distinct labels.
+
+[Symphony of the Unfettered Heart](https://2e.aonprd.com/Spells.aspx?ID=1777) uses Performance and has no suppression option. Record any one-day restriction on retrying the same effect against the same target. [Spell Riposte](https://2e.aonprd.com/Spells.aspx?ID=2027) applies only to a spell targeting you. Resolve a successful redirection on the original caster.
 
 ## Default modes with manual controls
 
@@ -83,7 +108,7 @@ The examples below illustrate manual resolution. The generated [review table](ru
 | [Darkness](https://2e.aonprd.com/Spells.aspx?ID=1480), [Mist](https://2e.aonprd.com/Spells.aspx?ID=1606) | Use the area and rank for line of sight. The GM determines which senses and light sources apply to each observer. |
 | [Resist Energy](https://2e.aonprd.com/Spells.aspx?ID=1651), [Oaken Resilience](https://2e.aonprd.com/Spells.aspx?ID=1617), [Flicker](https://2e.aonprd.com/Spells.aspx?ID=1532), [Mountain Resilience](https://2e.aonprd.com/Spells.aspx?ID=1610) | Choose the energy or check the damage type and material. Resistance and weakness expire with the spell. Incoming bludgeoning, piercing and slashing attacks shorten Mountain Resilience once per hit, including hits fully resisted. Save-only damage leaves the timer unchanged. Resolve random teleportation separately. |
 | [Mirror Image](https://2e.aonprd.com/Spells.aspx?ID=197) | Legacy entry. Incoming AC attacks roll for remaining images and consume one when appropriate. Bypass when the attacker ignores the illusion. |
-| [Telekinetic Maneuver](https://2e.aonprd.com/Spells.aspx?ID=1717) | Choose a maneuver. Attack against the corresponding DC. Trip applies Prone and rolls damage on a critical hit. Resolve forced movement and held items on the map. |
+| [Telekinetic Maneuver](https://2e.aonprd.com/Spells.aspx?ID=1717) | [Choose a maneuver](player-rules-audit.md#maneuvers-and-held-items) and attack against Reflex or Fortitude DC. Track grip and drops for Disarm, Prone and critical damage for Trip, and attacker mishaps. Choose legal movement on the map. |
 | [Speak with Animals](https://2e.aonprd.com/Spells.aspx?ID=1680), [Bind Undead](https://2e.aonprd.com/Spells.aspx?ID=1449), [Dream Message](https://2e.aonprd.com/Spells.aspx?ID=1503) | The GM determines responses, eligibility, sleep and when control breaks. Check communication and creature limits at the chosen rank. |
 | [Safe Passage](https://2e.aonprd.com/Spells.aspx?ID=1659), [Hypercognition](https://2e.aonprd.com/Spells.aspx?ID=1563) | Confirm hazard and path coverage before applying defenses. For knowledge checks, choose the skills and let the GM handle secret results. |
 | [Translocate](https://2e.aonprd.com/Spells.aspx?ID=1724), [Scouting Eye](https://2e.aonprd.com/Spells.aspx?ID=1661), [Project Image](https://2e.aonprd.com/Spells.aspx?ID=1640) | Verify visibility, displacement, plane and the spell’s point of origin. Heightened Translocate can track immunity. |
@@ -98,4 +123,4 @@ The examples below illustrate manual resolution. The generated [review table](ru
 
 The [passive caster reminders](../packages/content/caster-benefits.ts) cover 112 entries. The [feat index](../packages/content/feat-facts.ts) identifies their individual sources. Autonomic Psychic Action comes from [Paizo’s FAQ](https://paizo.com/pathfinder/faq/). Reminders include choices and triggered abilities that still need the table. [Healing Hands](https://2e.aonprd.com/Feats.aspx?ID=4646) and [Harming Hands](https://2e.aonprd.com/Feats.aspx?ID=4645) change only the caster’s dice. The [caster tests](../tests/spell-caster.test.ts) also cover list eligibility, conditional cleric effects, Refocus and resistance. See [content review](content-licenses.md) for source-use limits.
 
-Run `node --test tests/{guidance,spell-caster,spell-effects,spell-guides,action-rules,play,persistent,counteract}.test.ts` from the root with Node 24. The [guide tests](../tests/guidance.test.ts) exercise available variants, ranks, action costs and degrees. [Spell regressions](../tests/spell-guides.test.ts) check specific numerical results, the builder’s tradition filters and timed effects. The [browser cases](../tests/spell-guides.e2e.ts) cover incoming and outgoing resolutions.
+Run `node --test tests/{guidance,spell-caster,spell-effects,spell-guides,spell-events,spell-resolutions,timed-spells,action-rules,play,persistent,counteract}.test.ts` from the root with Node 24. The [guide tests](../tests/guidance.test.ts) exercise available variants, ranks, action costs and degrees. [Spell regressions](../tests/spell-guides.test.ts) check specific numerical results, the builder’s tradition filters and timed effects. The [browser cases](../tests/spell-guides.e2e.ts) cover incoming and outgoing resolutions.

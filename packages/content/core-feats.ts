@@ -1,6 +1,16 @@
 // Remastered core entries outside the original curated lists.
 // Timing and prerequisites come from the individual feat IDs. Hints identify relevant rolls and conditions.
-import { skillKey, attrName, attributes, type Attribute } from "./creation.ts";
+import { wildFeats } from "./wild-feats.ts";
+import {
+  skillKey,
+  attrName,
+  attributes,
+  classes,
+  extraFeats,
+  generalFeats,
+  skillFeats,
+  type Attribute,
+} from "./creation.ts";
 export type CoreFeat = {
   name: string;
   id: number;
@@ -1135,13 +1145,88 @@ export const coreFeats:CoreFeat[]=[
   {"name":"Deflect Projectile","id":5991,"level":4,"kind":"Class","family":["Monk"],"cost":-1,"traits":["Monk"],"hint":"React to a ranged weapon attack for an AC bonus."},
   {"name":"Disrupt Qi","id":6024,"level":12,"kind":"Class","family":["Monk"],"cost":2,"traits":["Monk"],"hint":"Strike a living creature and check persistent void damage."},
   {"name":"Flying Kick","id":5993,"level":4,"kind":"Class","family":["Monk"],"cost":2,"traits":["Monk"],"hint":"Combine a leap or jump with an unarmed Strike."},
-  {"name":"Harmonize Self","id":5995,"level":4,"kind":"Class","family":["Monk"],"cost":null,"traits":["Monk"],"hint":"Learn the Harmonize Self qi spell for healing or counteracting."},
+  {"name":"Harmonize Self","id":5995,"level":4,"kind":"Class","family":["Monk"],"cost":null,"traits":["Monk"],"requires":"Qi Spells","hint":"Learn the Harmonize Self qi spell for healing or counteracting."},
   {"name":"Ironblood Stance","id":6011,"level":8,"kind":"Class","family":["Monk"],"cost":1,"traits":["Monk","Stance"],"hint":"Enter a stance that grants resistance and iron sweep attacks."},
   {"name":"One-Inch Punch","id":6003,"level":6,"kind":"Class","family":["Monk"],"cost":2,"traits":["Monk"],"hint":"Make an unarmed Strike. Choose two or three actions for extra damage."},
+  ...wildFeats,
 ]
 const normalized = (name: string) => name.replaceAll("’", "'").toLowerCase();
 const index = new Map(coreFeats.map((f) => [normalized(f.name), f]));
 export const coreFeat = (name: string) => index.get(normalized(name));
+// A prerequisite can be a curated feat outside the numbered supplement.
+const featNames = new Set([
+  ...index.keys(),
+  ...Object.values(classes)
+    .flatMap((c) => c.starter)
+    .map(normalized),
+  ...Object.values(extraFeats).flatMap((xs) =>
+    xs.map(([name]) => normalized(name)),
+  ),
+  ...Object.keys(skillFeats).map(normalized),
+  ...generalFeats.map(normalized),
+]);
+// Each outer entry is required. Alternatives within an entry qualify equally.
+// Keep these groupings explicit since the display text loses the distinction
+// between a list of alternatives and separate requirements.
+const featGroups: Record<string, (string | string[])[]> = {
+  "Urban Jungle": ["Fascinated by Society"],
+  "Shift the Little Ones": ["Friendly Nudge"],
+  "Clever Counterspell": ["Counterspell", "Quick Recognition"],
+  "Courageous Onslaught": ["Courageous Advance", "Courageous Assault"],
+  "Defensive Coordination": ["Rallying Anthem"],
+  "Flinging Shove": [["Aggressive Block", "Brutish Shove"]],
+  Godbreaker: ["Crushing Grab", "Whirling Throw"],
+  "Greater Mental Evolution": [["Arcane Evolution", "Occult Evolution"]],
+  "Greater Physical Evolution": [["Arcane Evolution", "Primal Evolution"]],
+  "Greater Spiritual Evolution": [["Divine Evolution", "Occult Evolution"]],
+  "Greater Vital Evolution": [["Divine Evolution", "Primal Evolution"]],
+  "Heal Mount": ["Faithful Steed"],
+  "Implausible Infiltration": ["Quick Squeeze"],
+  "Impossible Polymath": ["Esoteric Polymath"],
+  "Knowledge of Shapes": [["Reach Spell", "Widen Spell"]],
+  "Legendary Monster Hunter": ["Master Monster Hunter"],
+  "Legendary Shot": ["Far Shot"],
+  "Lunging Stance": ["Lunge"],
+  "Master Monster Hunter": ["Monster Hunter"],
+  "Masterful Companion": ["Animal Companion"],
+  "Powerful Shove": [["Aggressive Block", "Brutish Shove"]],
+  "Qi Center": ["Master of Many Styles", "Qi Spells"],
+  "Reactive Distraction": ["Perfect Distraction"],
+  "Reactive Transformation": [
+    "Untamed Form",
+    ["Dragon Shape", "Elemental Shape", "Plant Shape", "Soaring Shape"],
+  ],
+  "Return Fire": ["Deflect Projectile", "Monastic Archer Stance"],
+  "Shared Prey": ["Double Prey", "Warden's Boon"],
+  "Shield of Reckoning": ["Shield Warden"],
+  "Stealthy Companion": ["Animal Companion", "Camouflage"],
+  "Stumbling Feint": ["Stumbling Stance"],
+  "Terrain Master": ["Favored Terrain"],
+  "Triangle Shot": ["Monastic Archer Stance", "Stunning Blows"],
+  "True Shapeshifter": ["Dragon Shape", "Untamed Form"],
+  "Cobra Envenom": ["Cobra Stance"],
+  "Elemental Fist": ["Inner Upheaval"],
+  "Adaptive Adept": ["Adapted Cantrip"],
+  "Impeccable Crafting": ["Specialty Crafting"],
+  "Leverage Connections": [["Courtly Graces", "Streetwise"]],
+  "Numb to Death": ["Diehard"],
+  "Quick Recognition": ["Recognize Spell"],
+  "Signature Crafting": ["Magical Crafting"],
+  "Snare Genius (Kobold)": ["Snare Crafting"],
+  "Underground Network": ["Streetwise"],
+  "Vicious Snares": ["Snare Crafting"],
+};
+export function hasPrerequisite(taken: string[], name: string) {
+  const key = normalized(name);
+  return taken.some((x) => {
+    const label = normalized(x);
+    return (
+      label === key ||
+      label.startsWith(key + " (") ||
+      (/^(basic|advanced) /.test(label) && label.endsWith(" · " + key))
+    );
+  });
+}
 const byOwner = new Map<string, CoreFeat[]>();
 for (const f of coreFeats) {
   for (const owner of f.family.length ? f.family : [f.kind]) {
@@ -1204,9 +1289,16 @@ export function unmetCoreRequirement(
     )
       return rule.requires;
   }
-  if (
-    index.has(normalized(rule.requires)) &&
-    !taken.some((x) => normalized(x) === normalized(rule.requires!))
+  const groups = featGroups[rule.name];
+  if (groups) {
+    for (const group of groups) {
+      const options = Array.isArray(group) ? group : [group];
+      if (!options.some((x) => hasPrerequisite(taken, x)))
+        return options.join(" or ");
+    }
+  } else if (
+    featNames.has(normalized(rule.requires)) &&
+    !hasPrerequisite(taken, rule.requires)
   )
     return rule.requires;
 }

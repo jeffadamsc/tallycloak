@@ -189,3 +189,103 @@ test("No air blocks natural waking and regeneration respects suppression and Wou
   wake(healed, () => {}, true);
   assert.equal(active(healed, "Unconscious"), undefined);
 });
+
+test("A knockout drops held gear once, respects the GM's exceptions and never undresses the character", () => {
+  const s = run(
+    { ...rangerSample(), hp: 1 },
+    { kind: "equip", index: 5 },
+    { kind: "grip", action: "Loosen", index: 5 },
+  );
+  const t = run(s, { ...hit, keepHeld: [0] });
+  assert.equal(t.items[0].equipped, true);
+  assert.equal(t.items[1].equipped, true);
+  assert.equal(t.items[5].grip, "dropped");
+  assert.equal(run(t, hit).items[0].equipped, true);
+  assert.equal(run(t, heal).items[5].grip, "dropped");
+  assert.equal(
+    run(s, { ...hit, impact: "nonlethal" }).items[0].grip,
+    "dropped",
+  );
+  assert.equal(run(s, { ...hit, impact: "manual" }).items[0].grip, undefined);
+  assert.equal(run({ ...s, temp: 1 }, hit).items[0].grip, undefined);
+  const legacy = run({ ...s, build: { ...s.build, edition: "Legacy" } }, hit);
+  assert.equal(legacy.items[0].grip, undefined);
+  assert.equal(run(s, condition("Unconscious", 1)).items[0].grip, "dropped");
+});
+
+test("Sleep distinguishes a light sleep, the heightened spell and normal sleep after expiry", async () => {
+  const { spellGuide } = await import("../packages/content/guidance.ts");
+  const sleep = (rank: number, grade: (typeof degrees)[number]) =>
+    spellGuide("Sleep", rank)!.effects!(grade).map((x) => ({
+      kind: "condition" as const,
+      ...x,
+    }));
+  const s = rangerSample();
+  const base = stats(s, "Perception").total!;
+  const saving = run(s, ...sleep(3, "Success"));
+  assert.equal(stats(saving, "Perception").total, base - 1);
+  assert.equal(
+    stats(run(saving, { kind: "advance", seconds: 6 }), "Perception").total,
+    base,
+  );
+  assert.equal(sleep(3, "Critical success").length, 0);
+  const light = run(s, ...sleep(3, "Failure"));
+  assert.equal(light.items[0].equipped, true);
+  assert.ok(!active(light, "Prone"));
+  assert.equal(stats(light, "Perception").total, base - 4);
+  assert.ok(
+    !active(run(light, { kind: "advance", seconds: 60 }), "Unconscious"),
+  );
+  assert.equal(
+    active(run(s, ...sleep(1, "Critical failure")), "Unconscious")?.until,
+    s.time + 3600,
+  );
+  const deep = run(s, ...sleep(4, "Failure"));
+  assert.ok(active(deep, "Prone"));
+  assert.equal(deep.items[0].grip, "dropped");
+  assert.throws(() => run(deep, { kind: "noise", grade: "Success" }), /noise/i);
+  const normal = run(deep, { kind: "advance", seconds: 6 });
+  assert.equal(active(normal, "Unconscious")?.until, null);
+  assert.ok(
+    !active(run(normal, { kind: "noise", grade: "Success" }), "Unconscious"),
+  );
+  const long = run(s, ...sleep(6, "Critical failure"));
+  assert.equal(active(long, "Unconscious")?.until, s.time + 60);
+  assert.ok(!active(run(long, hit), "Unconscious"));
+  assert.ok(
+    !active(run(long, hit, { kind: "advance", seconds: 60 }), "Unconscious"),
+  );
+});
+
+test("Noise checks use the announced degree, once per turn, and cannot wake a dying character", () => {
+  const s = run(
+    rangerSample(),
+    { kind: "mode", mode: "Encounter" },
+    condition("Unconscious", 1),
+  );
+  for (const grade of degrees) {
+    const result = run(s, { kind: "noise", grade });
+    assert.equal(!!active(result, "Unconscious"), grade.endsWith("ailure"));
+    assert.equal(result.turn?.actions, 3);
+    assert.throws(() => run(result, { kind: "noise", grade }), /noise/i);
+  }
+  const next = run(
+    s,
+    { kind: "noise", grade: "Failure" },
+    { kind: "nextTurn" },
+    { kind: "noise", grade: "Success" },
+  );
+  assert.ok(!active(next, "Unconscious"));
+  assert.throws(
+    () => run(down, { kind: "noise", grade: "Critical success" }),
+    /noise/i,
+  );
+  assert.throws(
+    () =>
+      run(run(s, condition("Deafened", 1)), {
+        kind: "noise",
+        grade: "Success",
+      }),
+    /noise/i,
+  );
+});

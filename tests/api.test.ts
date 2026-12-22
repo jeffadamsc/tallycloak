@@ -423,3 +423,48 @@ test(
     assert.ok(statSync(join(dir, ".data", "wayfinder.sqlite")).size > 0);
   },
 );
+
+test("A Disarm preview preserves the item through confirmation, backup and Undo", async () => {
+  const {
+    body: { roster },
+  } = await request<{ roster: { id: string; sample: number }[] }>("roster");
+  const actor = roster.find((row) => row.sample)!.id;
+  const { body: before } = await request<View>("view?id=" + actor);
+  const preview = (action: string) =>
+    request<Preview>("preview", {
+      actor,
+      revision: before.revision,
+      ops: [{ kind: "grip", index: 0, action }],
+    });
+  assert.equal((await preview("Pick up")).status, 400);
+  const { body: plan } = await preview("Loosen");
+  assert.ok(
+    plan.changes.some(
+      (c) => c.field === "Shortbow" && c.after === "Weakened grip",
+    ),
+  );
+  assert.deepEqual(
+    (await request<View>("view?id=" + actor)).body.state,
+    before.state,
+  );
+  const { body: after } = await request<View>("confirm", {
+    key: plan.id,
+    confirm: true,
+  });
+  assert.equal(after.state.items[0].grip, "loose");
+  const backup = (await request("backup?id=" + actor)).body;
+  const {
+    body: { key },
+  } = await request<{ key: string }>("validate", {
+    raw: JSON.stringify(backup),
+  });
+  const restored = await request<View>("restore", { key, confirm: true });
+  assert.deepEqual(restored.body.state, after.state);
+  const undo = await request<View>("reverse", {
+    actor,
+    revision: after.revision,
+    direction: "undo",
+    key: randomUUID(),
+  });
+  assert.deepEqual(undo.body.state, before.state);
+});

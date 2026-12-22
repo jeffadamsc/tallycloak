@@ -2,7 +2,8 @@ import { stock } from "../content/gear.ts";
 import { proficiency } from "./builder.ts";
 import type { Degree } from "./dice.ts";
 import { otherState } from "./dual.ts";
-import { penalties } from "./engine.ts";
+import { penalties, stack } from "./engine.ts";
+import { curseValue } from "./oracle.ts";
 import type { State, Op } from "./model.ts";
 import { rankAt, specialization } from "./strikes.ts";
 import { unavailable, active } from "./turn.ts";
@@ -68,6 +69,20 @@ export function thrownGuide(label: string): Bomb | undefined {
   return bombGuide(label);
 }
 export function bombGuide(label: string) {
+  const vial = /^Versatile vial \((lesser|moderate|greater|major)\)$/i.exec(
+    label,
+  );
+  if (vial) {
+    const bonus = grades.indexOf(vial[1].toLowerCase());
+    return {
+      label,
+      type: "acid",
+      bonus,
+      direct: bonus + 1 + "d6",
+      splash: bonus + 1,
+      dc: undefined,
+    };
+  }
   const name = label
     .trim()
     .toLowerCase()
@@ -121,7 +136,9 @@ export function bombOutcome(
       ? { label: "bleed", formula: String(factor) }
       : hit && b.type === "poison"
         ? { label: "poison", formula: b.splash * factor + "d4" }
-        : hit && ["fire", "acid"].includes(b.type)
+        : hit &&
+            ["fire", "acid"].includes(b.type) &&
+            !b.label.toLowerCase().startsWith("versatile vial")
           ? {
               label: b.type,
               formula:
@@ -191,13 +208,21 @@ export function bombAttack(s: State, b: Bomb, draw = false) {
   );
   const trained = proficiency(level, rank, p);
   const item = (p && automatic(p, level, "Weapon potency")) ?? b.bonus;
-  const mods = penalties(
+  const base = penalties(
     s,
     "Dex",
     "attack",
     undefined,
     p?.origin?.automaticBonus ? 0 : item,
   );
+  const mods =
+    curseValue(s, "Tempest") >= 2
+      ? stack([
+          ...base.applied,
+          ...base.suppressed,
+          { source: "Cursebound", type: "circumstance", value: -2 },
+        ])
+      : base;
   const map = -5 * Math.min(s.turn?.attacks ?? 0, 2);
   const modifier = p
     ? p.attributes.Dex + trained + item + mods.total + map
@@ -246,6 +271,7 @@ export function throwBomb(
     !b ||
     !x.quantity ||
     x.location === "Storage" ||
+    x.location === "Companion" ||
     x.category !== "Consumables"
   )
     throw Error("Choose a carried bomb");

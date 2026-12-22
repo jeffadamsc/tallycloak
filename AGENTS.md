@@ -18,7 +18,7 @@ Use the language’s standard indentation and naming conventions. Commit any sha
 
 ## Testing
 
-Follow the test runner’s discovery rules. Mirror source module names in test filenames so contributors can locate related tests. Include a regression test for each bug fix. Run `npm run check` and `npm run test:coverage` for TypeScript, formatting and Node checks. Use `npm run test:ui`, `npm run e2e` and `npm run e2e:coverage` for browser changes. For rules work, run `node tools/audit-actions.mjs`, `npm run rules:gaps` and `npm run coverage`. Document remaining exceptions in the player audit. The package scripts and CI workflow specify coverage thresholds.
+Follow the test runner’s discovery rules. Mirror source module names in test filenames so contributors can locate related tests. Include a regression test for each bug fix. Run `npm run check` and `npm run test:coverage` for TypeScript, formatting and Node checks. Use `npm run test:ui`, `npm run e2e` and `npm run e2e:coverage` for browser changes. For rules work, run `node tools/audit-actions.mjs`, `npm run rules:gaps`, `node tools/audit-player-rules.mjs` and `npm run coverage`. Document remaining exceptions in the player audit. The package scripts and CI workflow specify coverage thresholds.
 
 ## Commits and Pull Requests
 

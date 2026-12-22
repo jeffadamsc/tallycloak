@@ -1,3 +1,4 @@
+import { grantedSpells } from "./spell-grants.ts";
 import { coreSpells } from "./core-spells.ts";
 import type { Tradition } from "./options.ts";
 export type SpellChoice = {
@@ -130,13 +131,15 @@ add(10, {
   ADOP: "Remake/Indestructibility",
 });
 spellList.push(
-  ...coreSpells.map(({ label, rank, traditions, focus, minimum }) => ({
-    label,
-    rank,
-    traditions,
-    focus,
-    minimum,
-  })),
+  ...[...coreSpells, ...grantedSpells].map(
+    ({ label, rank, traditions, focus, minimum }) => ({
+      label,
+      rank,
+      traditions,
+      focus,
+      minimum,
+    }),
+  ),
 );
 export const bySpellName = new Map(
   spellList.map((x) => [x.label.toLowerCase(), x]),

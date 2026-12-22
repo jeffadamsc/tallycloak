@@ -28,6 +28,7 @@ export const skillKey: Record<string, Attribute> = {
 };
 export const ranks = ["Untrained", "Trained", "Expert", "Master", "Legendary"];
 export type Ancestry = {
+  id?: number;
   hp: number;
   speed: number;
   boosts: Attribute[];
@@ -49,7 +50,7 @@ function ancestry(
     boosts,
     flaw,
     heritages: heritages.split("/"),
-    feats: feats.split("/"),
+    feats: feats ? feats.split("/") : [],
   };
 }
 export const ancestries: Record<string, Ancestry> = {
@@ -181,6 +182,72 @@ export const ancestries: Record<string, Ancestry> = {
     "Thickskin Tripkee/Stickytoe Tripkee/Poisonhide Tripkee/Riverside Tripkee/Snaptongue Tripkee/Windweb Tripkee",
     "Tripkee Lore/Tripkee Weapon Familiarity",
   ),
+  Athamaru: {
+    ...ancestry(
+      8,
+      20,
+      ["Str", "Wis"],
+      "Int",
+      "Quilled Athamaru/Coral Athamaru/Hopeful Athamaru/Kaleidoscopic Athamaru",
+      "",
+    ),
+    id: 71,
+  },
+  "Awakened Animal": {
+    ...ancestry(
+      8,
+      20,
+      ["Con", "Wis"],
+      "Int",
+      "Running Animal/Climbing Animal/Flying Animal/Swimming Animal",
+      "",
+    ),
+    id: 72,
+  },
+  Centaur: {
+    ...ancestry(
+      8,
+      30,
+      ["Str", "Wis"],
+      "Cha",
+      "Fleetwind Centaur/Budding Speaker Centaur/Ironhoof Centaur/Mottle-Coat Centaur/Ponygait Centaur/Stoutheart Centaur",
+      "",
+    ),
+    id: 73,
+  },
+  Merfolk: {
+    ...ancestry(
+      8,
+      5,
+      ["Dex", "Cha"],
+      "Con",
+      "Abyssal Merfolk/Carcharodon Merfolk/Pelagic Merfolk/Reef Merfolk/Sailfish Merfolk",
+      "",
+    ),
+    id: 74,
+  },
+  Minotaur: {
+    ...ancestry(
+      10,
+      25,
+      ["Str", "Con"],
+      "Cha",
+      "Ghost Bull Minotaur/Glacier Cavern Minotaur/Littlehorn Minotaur/Roaming Minotaur/Slabsoul Minotaur/Stalker Minotaur",
+      "",
+    ),
+    id: 75,
+  },
+  Surki: {
+    ...ancestry(
+      8,
+      25,
+      ["Con"],
+      undefined,
+      "Breaker Surki/Elytron Surki/Hardshell Surki/Lantern Surki",
+      "",
+    ),
+    id: 76,
+  },
 };
 export type Background = {
   id?: number;
@@ -1153,6 +1220,7 @@ const supplemental: Record<string, Record<number, string[]>> = {
     8: ["Delay Trap"],
   },
   Wizard: {
+    1: ["Counterspell"],
     4: ["Spell Protection Array"],
     6: ["Explosive Arrival", "Irresistible Magic", "Split Slot"],
     8: ["Advanced School Spell", "Form Retention"],
@@ -1532,7 +1600,7 @@ Object.assign(classes, {
     ["Nature"],
     3,
     "First element",
-    "Weapon Infusion/Versatile Blasts/Elemental Familiar",
+    "Weapon Infusion/Versatile Blasts/Elemental Familiar/Extended Kinesis",
     0,
     [9],
     [1, 7, 15],
@@ -1760,15 +1828,15 @@ const expansionFeats: Record<string, Record<number, string>> = {
     14: "Soaring Armor/Paragon Companion",
   },
   Kineticist: {
-    2: "Kinetic Activation",
+    2: "Kinetic Activation/Voice of the Elements",
     4: "Safe Elements/Command Elemental",
-    6: "Counter Element/Two-Element Infusion",
-    8: "Elemental Overlap",
+    6: "Counter Element/Two-Element Infusion/Fearsome Familiar",
+    8: "Elemental Overlap/Purify Element",
     10: "Aura Shaping",
     12: "Effortless Impulse",
-    14: "Rapid Reattunement/Flowing Kinetics",
+    14: "Rapid Reattunement",
     18: "All Shall End in Flames",
-    20: "Kinetic Pinnacle",
+    20: "Kinetic Pinnacle/Omnikinesis",
   },
   Magus: {
     2: "Force Fang/Expansive Spellstrike/Spirit Sheath",

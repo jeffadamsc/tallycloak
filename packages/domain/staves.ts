@@ -1,3 +1,4 @@
+import { carried } from "./economy.ts";
 import { stockByName } from "../content/gear.ts";
 import { bySpellName } from "../content/spells.ts";
 import { optionsFor } from "../content/options.ts";
@@ -28,7 +29,7 @@ export function staffOptions(s: State, index: number) {
     !item ||
     item.category !== "Staves" ||
     item.quantity !== 1 ||
-    item.location === "Storage"
+    !carried(item)
   )
     return [];
   const list = stockByName.get(item.stockId ?? item.label)?.staff ?? [];

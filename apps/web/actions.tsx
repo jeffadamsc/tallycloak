@@ -1,3 +1,6 @@
+import { curseValue } from "../../packages/domain/oracle.ts";
+import { KeepHeld, useFirmGrip } from "./grip.tsx";
+import { validSkill } from "../../packages/domain/progression.ts";
 import { currentMaxHP } from "../../packages/domain/health.ts";
 import { restHealing } from "../../packages/domain/recovery.ts";
 import { RestButtons } from "./rest.tsx";
@@ -26,7 +29,11 @@ import {
   type State,
 } from "../../packages/domain/model.ts";
 
-import { skillKey } from "../../packages/content/creation.ts";
+import {
+  skillKey,
+  attributes,
+  type Attribute,
+} from "../../packages/content/creation.ts";
 import { initiative, rewriteModifier } from "../../packages/domain/engine.ts";
 import type { Preview, View } from "../../packages/storage/store.ts";
 import type { Answer } from "../../packages/ai/assistant.ts";
@@ -175,6 +182,21 @@ function SpellFields({ initial = "" }: { initial?: string }) {
         title="Casting source"
         value={castingSource}
       />
+      {!bookOnly && (
+        <label>
+          Spellcasting attribute
+          <Select name="attribute" defaultValue="">
+            <option value="">From casting source</option>
+            {attributes.map((key) => (
+              <option key={key}>{key}</option>
+            ))}
+          </Select>
+          <small>
+            Use the class name or include “innate” in the source. Choose an
+            attribute for exceptions.
+          </small>
+        </label>
+      )}
       {focus && !bookOnly ? (
         <>
           <input name="rank" type="hidden" value={rank} />
@@ -397,6 +419,9 @@ function opFrom(panel: DialogState, f: FormData): Op {
           source: text("source"),
           rank: n("rank"),
           cost: text("cost") || null,
+          ...(text("attribute")
+            ? { attribute: text("attribute") as Attribute }
+            : {}),
           ...(text("prepared") ? { prepared: true } : {}),
         },
       };
@@ -409,6 +434,10 @@ function opFrom(panel: DialogState, f: FormData): Op {
           max: n("max"),
           ...(text("form") ? { form: text("form") } : {}),
           abilities: text("abilities"),
+          ...(text("cantripSource")
+            ? { cantripSource: text("cantripSource") }
+            : {}),
+          ...(text("batterySlot") ? { batterySlot: text("batterySlot") } : {}),
           notes: text("notes"),
         },
       };
@@ -516,8 +545,8 @@ function Clock({ initial }: { initial?: string }) {
             </Select>
           </label>
           <p>
-            Spend 10 minutes to regain one Focus Point. Include this time only
-            once.
+            Spend 10 minutes to recover Focus Points and reduce Cursebound if
+            active. Include this time only once.
           </p>
         </>
       ) : (
@@ -575,13 +604,26 @@ function Check({ panel }: { panel: DialogState }) {
     s = v.state;
   const [selected, select] = useState(panel.stat ?? panel.label ?? "Custom");
   const r = initiativeRoll ? initiative(s, skill) : null;
-  const info = checkInfo(s, selected);
+
   const parts = panel.label?.split("/");
   const position = Number(parts?.[2]);
   const pet =
     parts?.[0] === "pet" ? companions(v.state)[Number(parts[1])] : undefined;
   const companion = pet && sheet(v.state, pet),
     strike = companion?.attacks[position];
+  const grip = useFirmGrip(!initiativeRoll && !pet && validSkill(selected));
+  const [grapple, vsGrapple] = useState(false);
+  const wornGrease =
+    selected === "Fortitude" &&
+    !pet &&
+    s.items.some((x) => x.equipped && x.grease?.usage === "worn");
+  const info = checkInfo(
+    s,
+    selected,
+    wornGrease && grapple
+      ? [{ source: "Grease", type: "circumstance", value: 2 }]
+      : grip.modifiers,
+  );
   const bonus = strike
     ? strike.bonus - strike.step * Number(parts?.[3])
     : companion?.checks[parts?.[2] ?? ""];
@@ -608,7 +650,12 @@ function Check({ panel }: { panel: DialogState }) {
         const f = new FormData(e.currentTarget);
         const op = roll.op(str(f, "label"));
         if (rewrite) op.mythic = true;
-        if (initiativeRoll && s.effects.some((e) => e.label === "Scouting"))
+        if (strike && s.turn)
+          run([{ kind: "minion", actor: "companion", action: "Strike" }, op]);
+        else if (
+          initiativeRoll &&
+          s.effects.some((e) => e.label === "Scouting")
+        )
           run([
             op,
             { kind: "condition", label: "Scouting", value: 0, seconds: 0 },
@@ -699,6 +746,17 @@ function Check({ panel }: { panel: DialogState }) {
           }
         />
       </div>
+      {grip.controls}
+      {wornGrease && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={grapple}
+            onChange={(e) => vsGrapple(e.target.checked)}
+          />
+          Save against Grapple · Grease +2 circumstance
+        </label>
+      )}
       {selected === "Perception" && (
         <small>
           For Seek or Sense Motive the GM may roll secretly. Check which senses
@@ -749,7 +807,9 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
     [plan, setPlan] = useState<Preview>(),
     [error, fail] = useState("");
   const [impact, setImpact] = useState("");
+  const [keepHeld, keep] = useState<number[]>([]);
   const [types, setTypes] = useState("");
+  const [magical, setMagical] = useState(false);
   const knockout =
     name === "Damage" &&
     v.state.build.edition === "Remaster" &&
@@ -770,6 +830,7 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
           {
             kind,
             amount: +input,
+            ...(magical && kind === "heal" ? { magical: true } : {}),
             ...(types.trim()
               ? {
                   types: types
@@ -779,6 +840,10 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
                 }
               : {}),
             impact: (knockout && impact) || undefined,
+            keepHeld:
+              knockout && impact !== "manual" && keepHeld.length
+                ? keepHeld
+                : undefined,
           },
         ],
       })
@@ -792,7 +857,7 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
     return () => {
       mounted = false;
     };
-  }, [input, v, kind, knockout, impact, types]);
+  }, [input, v, kind, knockout, impact, types, keepHeld, magical]);
   return (
     <form
       onSubmit={(e) => {
@@ -829,6 +894,19 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
           }}
         />
       </label>
+      {kind === "heal" && !!curseValue(v.state, "Life") && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={magical}
+            onChange={(e) => {
+              setMagical(e.target.checked);
+              setPlan(undefined);
+            }}
+          />
+          Magical healing · apply Life curse
+        </label>
+      )}
       {kind === "damage" &&
         v.state.effects.some(
           (x) => x.label.toLowerCase() === "regeneration",
@@ -863,6 +941,16 @@ function Health({ name }: { name: "Damage" | "Heal" | "Temporary HP" }) {
             <option value="manual">GM handles conditions</option>
           </Select>
         </label>
+      )}
+      {knockout && !!v.state.hp && impact !== "manual" && (
+        <KeepHeld
+          keep={keepHeld}
+          change={(values) => {
+            keep(values);
+            setPlan(undefined);
+            fail("");
+          }}
+        />
       )}
       <div role="status">
         {error ||

@@ -1,3 +1,4 @@
+import { wildFeatures, wildSize, wildSpeeds } from "./wild.ts";
 import { enhanceSight, mixed, versatile } from "../content/heritages.ts";
 import { z } from "zod";
 import type { State } from "./model.ts";
@@ -36,6 +37,15 @@ export const profile = z.record(
 export type Profile = z.infer<typeof profile>;
 const options = new Map(
   Object.entries({
+    Athamaru: ["Thalassic", "Alghollthu Azlanti Fey Tien"],
+    "Awakened Animal": [
+      "",
+      "Elven Dwarven Draconic Goblin Halfling Gnomish Orcish",
+    ],
+    Centaur: ["Fey", "Arboreal Cyclops Dwarven Elven Gnomish Halfling Jotun"],
+    Merfolk: ["Thalassic", "Aklo Azlanti Draconic Elven Fey"],
+    Minotaur: ["Jotun", "Cyclops Dwarven Fey Petran Sakvroth"],
+    Surki: ["Surki", "Elven Fey Sakvroth"],
     Human: ["", "Elven Dwarven Draconic Goblin Halfling Gnomish Orcish"],
     Dwarf: ["Dwarven", "Gnomish Goblin Jotun Orcish Petran Sakvroth"],
     Elf: ["Elven", "Draconic Empyrean Fey Gnomish Goblin Kholo Orcish"],
@@ -94,19 +104,70 @@ export function profileDefaults(s: State): Profile {
       ].filter(Boolean),
     ),
   ];
-  const low = !["Human", "Halfling", "Lizardfolk"].includes(ancestry);
+  const features = wildFeatures(p);
+  const extraSenses = Object.entries(features)
+    .filter(([k]) => k.startsWith("Natural sense "))
+    .map(([, v]) => v);
+  const has = (label: string) => p.feats.some((f) => f.label === label);
+  if (has("Keen Nose") || p.heritage === "Carcharodon Merfolk")
+    extraSenses.push("Imprecise scent 30 ft");
+  if (has("Vestigial Magicsense")) extraSenses.push("Vague magicsense 30 ft");
+  const specials = Object.entries(wildSpeeds(p)).map(
+    ([mode, speed]) => mode + " " + speed + " ft",
+  );
+  if (ancestry === "Merfolk")
+    specials.push(
+      "Aquatic Grace",
+      "Hydration · track 24 and 48 hours out of water",
+    );
+  if (ancestry === "Centaur")
+    specials.push("Robust", "Mount · rider one size smaller");
+  if (ancestry === "Surki")
+    specials.push("Magiphage · " + features["Magiphage tradition"]);
+  if (ancestry === "Awakened Animal") specials.push("Awakened Mind");
+  const traits = new Map([
+    ["Merfolk", ["Amphibious", "Humanoid"]],
+    ["Athamaru", ["Amphibious", "Humanoid"]],
+    ["Minotaur", ["Beast", "Humanoid"]],
+    ["Centaur", ["Beast", "Humanoid"]],
+    ["Surki", ["Humanoid"]],
+    [
+      "Awakened Animal",
+      features.Habitat === "Aquatic" ? ["Beast", "Aquatic"] : ["Beast"],
+    ],
+  ]).get(ancestry);
+  const low = !["Awakened Animal", "Human", "Halfling", "Lizardfolk"].includes(
+    ancestry,
+  );
   const dark =
     (low && enhanceSight.has(p.heritage)) ||
-    ["Dwarf", "Goblin", "Orc", "Hobgoblin", "Kobold"].includes(ancestry) ||
-    ["Cavern Elf", "Umbral Gnome", "Deep Rat", "Cave Kholo"].includes(
-      p.heritage,
-    );
+    extraSenses.includes("Darkvision") ||
+    [
+      "Centaur",
+      "Minotaur",
+      "Surki",
+      "Dwarf",
+      "Goblin",
+      "Orc",
+      "Hobgoblin",
+      "Kobold",
+    ].includes(ancestry) ||
+    [
+      "Abyssal Merfolk",
+      "Cavern Elf",
+      "Umbral Gnome",
+      "Deep Rat",
+      "Cave Kholo",
+    ].includes(p.heritage);
   const improved =
+    extraSenses.includes("Low-light vision") ||
     low ||
     mixed.has(p.heritage) ||
     enhanceSight.has(p.heritage) ||
     p.heritage === "Twilight Halfling";
   const resistance = new Map([
+    ["Glacier Cavern Minotaur", "Cold"],
+    ["Reef Merfolk", "Poison"],
     ["Ifrit", "Fire"],
     ["Talos", "Electricity"],
     ["Forge Dwarf", "Fire"],
@@ -116,11 +177,12 @@ export function profileDefaults(s: State): Profile {
     ["Winter Kholo", "Cold"],
   ]).get(p.heritage);
   return {
-    ...(versatile.has(p.heritage)
+    ...(traits || versatile.has(p.heritage)
       ? {
           traits: [
             ancestry,
-            p.heritage,
+            ...(traits ?? []),
+            versatile.has(p.heritage) ? p.heritage : "",
             mixed.get(p.heritage),
             p.heritage === "Undine"
               ? "Amphibious"
@@ -146,8 +208,10 @@ export function profileDefaults(s: State): Profile {
     )
       ? { specials: "Swim 15 ft" }
       : {}),
+    ...(specials.length ? { specials: specials.join(", ") } : {}),
     size:
-      p.heritage === "Ant Kholo"
+      wildSize(d) ??
+      (p.heritage === "Ant Kholo"
         ? "Small"
         : [
               "Halfling",
@@ -159,8 +223,8 @@ export function profileDefaults(s: State): Profile {
               "Tripkee",
             ].includes(ancestry)
           ? "Small"
-          : "Medium",
-    senses:
+          : "Medium"),
+    senses: [
       p.background === "Feral Child"
         ? (dark || improved ? "Darkvision" : "Low-light vision") +
           ", imprecise scent 30 ft"
@@ -169,6 +233,10 @@ export function profileDefaults(s: State): Profile {
           : improved
             ? "Low-light vision"
             : "Normal vision",
+      ...extraSenses.filter(
+        (x) => !["Low-light vision", "Darkvision"].includes(x),
+      ),
+    ].join(", "),
     languages: languages.join(", "),
     ...(d.deity ? { deity: d.deity } : {}),
   };

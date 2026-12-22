@@ -52,7 +52,9 @@ export function stageChange(s: State, o: Save) {
   if (exposure) return { stage, success: old?.success };
   const fast =
     (source.type === "Poison" &&
-      s.progress?.heritage === "Strong-Blooded Dwarf") ||
+      ["Strong-Blooded Dwarf", "Reef Merfolk"].includes(
+        s.progress?.heritage ?? "",
+      )) ||
     (source.type !== "Curse" && source.save === "Fortitude" && fastRecovery(s));
   if (source.virulent && !crit && !fast)
     return old?.success

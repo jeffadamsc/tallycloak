@@ -1,3 +1,4 @@
+import { curseValue } from "./oracle.ts";
 import { superstitiousRage } from "./instinct.ts";
 import type { Defense, Save } from "../content/spell-guides.ts";
 import { stockByName } from "../content/gear.ts";
@@ -222,6 +223,8 @@ export function saveBenefit(
     grants.push(armor);
   const ordinary = first ?? other;
   if (ordinary) grants.push(ordinary);
+  if (s.build.ancestry === "Merfolk" && any("water"))
+    grants.push("Aquatic Grace");
   if (heritage === "Death Warden Dwarf" && any("void", "undead"))
     grants.push(heritage);
   if (heritage === "Jinxed Tengu" && any("curse", "misfortune"))
@@ -317,6 +320,10 @@ export function saveModifiers(
   function bonus(source: string, value = 1, type = "circumstance") {
     mods.push({ source, value, type });
   }
+  if (spell && curseValue(s, "Battle") >= 2)
+    bonus("Cursebound", -Math.floor(curseValue(s, "Battle") / 2), "status");
+  if (any("forced movement") && curseValue(s, "Cosmos"))
+    bonus("Cursebound", -curseValue(s, "Cosmos"), "status");
   if (save === "Will")
     for (const e of s.effects) {
       if (
@@ -337,7 +344,11 @@ export function saveModifiers(
   if (any("fear") && active(s, "Iron Medallion"))
     bonus("Iron Medallion", 2, "status");
   if (any("fear") && active(s, "Courageous Anthem"))
-    bonus("Courageous Anthem", 1, "status");
+    bonus(
+      "Courageous Anthem",
+      active(s, "Courageous Anthem")?.adjustment?.amount ?? 1,
+      "status",
+    );
   if (save === "Will" && any("sleep") && active(s, "Veil of Dreams"))
     bonus("Veil of Dreams", -2, "status");
   if (active(s, "Soothed") && any("mental")) bonus("Soothe", 2, "status");
@@ -345,6 +356,23 @@ export function saveModifiers(
     if (feat("Forlorn")) bonus("Forlorn");
     if (feat("Undaunted")) bonus("Undaunted");
   }
+  if (active(s, "Daemon Form") && any("death"))
+    bonus("Daemon Form", 2, "status");
+  if (heritage === "Ponygait Centaur" && save === "Reflex") bonus(heritage);
+  if (heritage === "Ghost Bull Minotaur" && any("confusion", "confused"))
+    bonus(heritage);
+  if (feat("Keen Nose") && save === "Fortitude" && any("olfactory"))
+    bonus("Keen Nose");
+  if (
+    feat("Practiced Brawn") &&
+    save === "Fortitude" &&
+    any("fatigue", "fatigued")
+  )
+    bonus("Practiced Brawn");
+  if (feat("Stubborn Defiance") && any("mental"))
+    bonus("Stubborn Defiance", 1, "status");
+  if (feat("Coral Symbiotes") && any("poison"))
+    bonus("Coral Symbiotes", 1, "status");
   if (any("fear") && feat("Stone Face")) bonus("Stone Face");
   if (any("trap") && feat("Trap Finder")) bonus("Trap Finder");
   if (save === "Will" && any("illusion") && feat("Illusion Sense"))

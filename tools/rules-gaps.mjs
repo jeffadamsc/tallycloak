@@ -28,13 +28,15 @@ import {
 } from "../packages/content/guidance.ts";
 import {
   spellPersistent,
-  spellVariants,
+  spellModes,
 } from "../packages/content/spell-guides.ts";
 import { spellList } from "../packages/content/spells.ts";
 import { degrees, rollRange } from "../packages/domain/dice.ts";
 import { batch } from "../packages/domain/model.ts";
 import { repeatTiming } from "../packages/domain/repeat-saves.ts";
-import { sustained } from "../packages/content/spell-durations.ts";
+import { spellLimits } from "../packages/content/spell-limits.ts";
+import { summonLimit, barrier } from "../packages/content/spell-resolutions.ts";
+import { casterDuration } from "../packages/content/spell-durations.ts";
 import { outcomeDamage, spellBuff } from "../packages/domain/spell-effects.ts";
 import {
   itemRules,
@@ -92,11 +94,11 @@ const spellReview = [];
 for (const spell of spellList) {
   const { label } = spell;
   const key = label.toLowerCase().replaceAll("’", "'");
-  const modes = spellVariants.get(key) ?? [undefined];
-  const preset = guides.get(label);
   for (let rank = spell.minimum || spell.rank || 1; rank <= 10; rank++)
-    for (const mode of modes)
-      for (const actions of preset.variable ?? [preset.actions]) {
+    for (const mode of spellModes(key, rank, true) ?? [undefined])
+      for (const actions of spellGuide(label, rank, 2, mode).variable ?? [
+        spellGuide(label, rank, 2, mode).actions,
+      ]) {
         const g = spellGuide(label, rank, actions, mode);
         const outcomes = {};
         for (const degree of g.defense === "None" ? [undefined] : degrees) {
@@ -132,19 +134,32 @@ for (const spell of spellList) {
             ? spellBuff(holder, label, rank, mode)
             : undefined;
         if (recipient) batch.parse([{ kind: "condition", ...recipient }]);
+        const limits = g.event ? {} : spellLimits(key, rank, actions, mode);
+        assert.ok(
+          (limits.targets ?? 1) > 0 &&
+            (limits.additional ?? 1) > 0 &&
+            !((limits.range || limits.miles) && limits.feet !== undefined),
+          label,
+        );
         spellReview.push({
+          limits: Object.keys(limits).length ? limits : undefined,
+          summonedLevel: summonLimit(key, rank),
+          barrier: g.event ? undefined : barrier(key, rank),
           name: label,
           rank,
           mode,
           actions,
           minutes: g.minutes,
           source: g.source,
-          defense: g.defense,
+          defense: g.attackDC ? g.attackDC + " DC" : g.defense,
           basic: g.basic,
           traits: g.traits,
           healing: g.healing,
           recipient,
-          sustained: (recipient && sustained.has(key)) || undefined,
+          event: g.event,
+          sustained:
+            !g.event && casterDuration(key, rank, mode) ? true : undefined,
+          sustainSeconds: g.event ? undefined : casterDuration(key, rank, mode),
           outcomes,
           manual: !!g.atTable,
           hint: g.hint,
@@ -217,12 +232,17 @@ const spellMetrics = [
   [
     "Repeat save prompts",
     (s) =>
+      s.recipient?.repeat ||
       Object.values(s.outcomes).some((row) =>
         row.effects?.some((e) => e.repeat),
       ),
   ],
   ["Recipient effects or clocks", (s) => s.recipient],
   ["Sustain reminders for the caster", (s) => s.sustained],
+  ["Range, area or target limits", (s) => s.limits],
+  ["Later events on a recipient", (s) => s.event],
+  ["Creature level limit", (s) => s.summonedLevel !== undefined],
+  ["Object defenses", (s) => s.barrier],
   ["Manual controls", (s) => s.manual],
 ];
 const spellRows = Object.groupBy(spellReview, (s) => s.name);
@@ -342,12 +362,16 @@ const queue = records.map((r) => {
       : {}),
     ...(r.kind === "Spell"
       ? {
-          defense: guide?.defense,
-          costs: guide?.variable ?? [guide?.actions],
+          defense: guide?.attackDC ? guide.attackDC + " DC" : guide?.defense,
+          costs: [
+            ...new Set(
+              spellRows[r.name].filter((s) => !s.event).map((s) => s.actions),
+            ),
+          ],
           minutes: guide?.minutes,
-          variants: spellVariants.get(
-            r.name.toLowerCase().replaceAll("’", "'"),
-          ),
+          variants: spellRows[r.name].some((s) => s.mode)
+            ? [...new Set(spellRows[r.name].map((s) => s.mode).filter(Boolean))]
+            : undefined,
           damage: guide?.damage,
           damageByDegree: guide?.damageByDegree,
           healing: guide?.healing,

@@ -12,7 +12,9 @@ export const focusSpell = (label: string) => {
   return spell?.focus ? spell : undefined;
 };
 export function effectiveRank(s: State, x: Spell, rank = x.rank) {
-  return !rank || focusSpell(x.label) ? Math.ceil(s.build.level / 2) : rank;
+  return !rank || focusSpell(x.label)
+    ? Math.max(1, Math.ceil(s.build.level / 2))
+    : rank;
 }
 export function rememberSpell(
   s: State,
@@ -46,11 +48,13 @@ export function spellChoices(s: State, rank: number) {
   const capacity =
     rank === 0
       ? (role === "Animist" ? 2 : role === "Psychic" ? 3 : 5) +
-        (p?.feats.some((x) => x.label === "Cantrip Expansion") ? 2 : 0)
+        (p?.feats.some((x) => x.label === "Cantrip Expansion") ? 2 : 0) +
+        Number(s.familiar?.cantripSource === role)
       : pool
         ? rank === 10 && !prepared
           ? 2
-          : pool.max
+          : pool.max -
+            Number(!prepared && s.familiar?.batterySlot === pool.label)
         : 0;
   const assigned = s.spells.filter(
     (x) =>
@@ -239,7 +243,20 @@ export function validateSpell(s: State, x: Spell) {
     return;
   }
   s = spellSource(s, x);
-  if (s.progress?.source !== "guided" || !x.cost) return;
+  if (s.progress?.source !== "guided") return;
+  if (!x.cost) {
+    if (
+      !x.rank &&
+      x.source === s.build.role &&
+      optionsFor(s.build.role, s.progress.path).tradition
+    ) {
+      const { remaining, assigned } = spellChoices(s, 0);
+      if (!remaining) throw Error("No remaining capacity for another cantrip.");
+      if (assigned.some((y) => y.label.toLowerCase() === x.label.toLowerCase()))
+        throw Error("Choose distinct cantrips.");
+    }
+    return;
+  }
   const rank = x.cost.match(/ · Rank (\d+)$/);
   if (!rank) return;
   if (Number(rank[1]) !== x.rank)

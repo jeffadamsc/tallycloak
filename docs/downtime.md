@@ -26,6 +26,12 @@ To pause, clear **Finish now after these days**. On your next visit to **Craft**
 
 Checking **I have the formula** records a formula on confirmation. **Known formulas** lets you reuse or forget it. The sheet recognizes matching catalog grades and potency upgrades of the same category and checks the selected rarity. Check [item types and upgrades](https://2e.aonprd.com/Rules.aspx?ID=3157) with the GM for custom items, unusual variants or different rarities. Record acquisition costs, copies and physical books separately.
 
+## Transfer or swap equipment runes
+
+Choose **Inventory → Manage item → Transfer or swap runes**. Pick the receiving item and, for a swap, the rune coming back. Confirm the prerequisites and the Crafting result. Review the time, cost and changes to each item before confirming. The [transfer tests](../tests/rune-transfer.test.ts) cover payment, additional work days, failure and swaps. Record any fee for hiring someone separately.
+
+Moving a potency rune can leave an item with more properties than it can use. The sheet keeps the excess runes on the item and treats them as dormant in inventory order. Review the active properties on both items. [Runesmith magic](single-character-audit.md#class-actions-and-equipment) uses a separate repertoire and time limits.
+
 ## Repairs, shelter and treatment
 
 - [Repair](https://2e.aonprd.com/Actions.aspx?ID=2384) updates one carried item or records an outside object in History. Verify [object HP, Hardness and broken threshold](https://2e.aonprd.com/Rules.aspx?ID=2160) with the GM. Critical failure applies Hardness to 2d6 damage. [Quick Repair](https://2e.aonprd.com/Feats.aspx?ID=5198) shortens ordinary repairs to a minute, then to three actions at master or one at legendary.

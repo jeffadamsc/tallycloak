@@ -4,6 +4,12 @@ In **Overview → Equipment**, choose the item you intend to spend. Check the ac
 
 For example, choose **Use Freezing Ammunition** with a loaded bow. The attack uses your weapon and attack count. Enter the opponent’s AC or the attack result. On a hit, tell the GM which save to roll and its DC, then enter their result. A critical failure shows Slowed 1 for a minute. The condition belongs to the target. If the ammunition hits you instead, enter **Freezing Ammunition** in **Incoming effect**. The sheet supplies the save and item DC and offers to apply the result to you.
 
+## Alchemist preparations
+
+Use **Overview → Resources** to review your formula book. Advanced Alchemy spends the daily allowance and adds infused items. For Quick Alchemy, confirm your toolkit and free hand. Creating a known consumable spends a versatile vial. A quick vial can be thrown as a bomb. Check the expiry before ending a turn or starting the next day’s preparations.
+
+When drinking a quick item, check the duration shown in the preview. Limit any manually resolved long-lasting effect to ten minutes. See the [alchemy tests](../tests/alchemy.test.ts) for expiry, resource costs and familiar benefits.
+
 ## What each inventory option does
 
 | Family | Entries | What to do |

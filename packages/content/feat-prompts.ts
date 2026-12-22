@@ -432,6 +432,16 @@ export const featPrompts: Record<string, string> = {
     "For 1 round, resolve electricity damage when a foe touches you or connects with a qualifying attack.",
   "Weapon Infusion":
     "Shape the next Elemental Blast like a weapon. Choose the damage type and allowed weapon traits.",
+  "Extended Kinesis":
+    "Base Kinesis can expand a natural element, adjust its temperature or shape it into a simple object.",
+  "Voice of the Elements":
+    "With your aura active, speak your elements’ languages and gain +2 circumstance on Charisma skill checks against matching elementals.",
+  "Fearsome Familiar":
+    "Exchange your familiar for a summoned elemental. A second use in one day kills the familiar upon its return.",
+  "Purify Element":
+    "Remove impurities from one cubic foot of your element. Counteract magical pollutants using class DC minus 10.",
+  Omnikinesis:
+    "Use Reflow Elements in Resources to exchange one eligible impulse in a single action.",
   "Command Elemental":
     "Direct a controlled elemental. Check language, range and which actions it can take.",
   "Counter Element":

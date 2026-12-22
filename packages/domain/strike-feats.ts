@@ -13,8 +13,18 @@ export const strikeFeats = new Set([
   "Mug",
   "Disrupt Prey",
   "Mythic Strike",
+  "Retreating Finisher",
+  "Unbalancing Finisher",
+  "Stunning Finisher",
+  "Stumbling Finisher",
+  "Targeting Finisher",
+  "Mobile Finisher",
+  "Bleeding Finisher",
+  "Impaling Finisher",
+  "Revitalizing Finisher",
 ]);
 export function strikeEligibility(name: string, weapon: Weapon) {
+  if (name.endsWith(" Finisher")) return weapon.precise;
   if (name === "Head Stomp") return !weapon.weapon && !weapon.ranged;
   if (name === "Parting Shot")
     return weapon.weapon && weapon.ranged && !weapon.reloadLeft;

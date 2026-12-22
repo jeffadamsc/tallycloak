@@ -165,7 +165,11 @@ test("Thrown melee weapons switch to ranged Dexterity with Strength damage, and 
 });
 
 test("Fatal upgrades all weapon dice before doubling, then adds one die. Deadly scales separately", () => {
-  const s = wield("Greatpick", "Fighter", 1, ["Striking (greater)", "Flaming"]);
+  const s = wield("Greatpick", "Fighter", 1, [
+    "Weapon potency +1",
+    "Striking (greater)",
+    "Flaming",
+  ]);
   const a = strikes(s)[0];
   assert.equal(a.formula, "3d10 + 2 + 1d6");
   assert.equal(a.criticalFormula, "3d12 + 2 + 1d6");

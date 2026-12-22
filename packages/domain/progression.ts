@@ -25,7 +25,7 @@ const boosts = z
   .max(4)
   .refine(unique, "Choose different attributes at this step.");
 const feat = z
-  .object({ kind: name, label: name, level: z.number().int().min(1).max(20) })
+  .object({ kind: name, label: name, level: z.number().int().min(0).max(20) })
   .strict();
 export const validSkill = (k: string) =>
   Object.hasOwn(skillKey, k) || /^[\p{L}\p{N} '’()-]+ Lore$/u.test(k);
@@ -106,6 +106,19 @@ export const creation = z
     gradual: z.boolean().optional(),
     paragon: z.boolean().optional(),
     mythic: z.boolean().optional(),
+    mythicTrials: z.boolean().optional(),
+    stamina: z.enum(["Standard", "Stabilize", "No limit"]).optional(),
+    levelZero: name.optional(),
+    apprentice: z
+      .object({
+        role: name,
+        path: text,
+        weapon: name.optional(),
+        cantrips: z.array(name).length(2).optional(),
+        attribute: attribute.optional(),
+      })
+      .strict()
+      .optional(),
     withoutLevel: z.boolean().optional(),
     automaticBonus: z.boolean().optional(),
     deity: text.optional(),
@@ -158,6 +171,13 @@ export const progress = foundation
     source: z.enum(["guided", "confirmed"]),
     allocation: allocation.optional(),
     origin: creation.optional(),
+    trials: z
+      .object({
+        count: z.number().int().min(1).max(27),
+        choices: z.array(name).min(1).max(11),
+      })
+      .strict()
+      .optional(),
     journal: z.array(
       z
         .object({
@@ -207,6 +227,17 @@ export function planText(d?: Advancement) {
   );
 }
 export const progressionOps = [
+  z
+    .object({ kind: z.literal("mythicTrial"), choice: name.optional() })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("takeClass"),
+      origin: creation,
+      method: z.enum(["milestone", "xp", "fast"]),
+      reviewed: z.literal(true),
+    })
+    .strict(),
   z
     .object({ kind: z.literal("forecast"), levels, reviewed: z.literal(true) })
     .strict(),

@@ -8,18 +8,18 @@ Run `npm run rules:gaps` for the review table and JSON report. The [fact table](
 
 | Type | Builder records | Additional granted actions |
 | --- | ---: | ---: |
-| Single action | 351 | 7 |
-| Activity | 163 | 6 |
-| Reaction | 145 | 0 |
-| Free action | 78 | 0 |
-| Exploration | 17 | 0 |
+| Single action | 365 | 7 |
+| Activity | 180 | 6 |
+| Reaction | 151 | 0 |
+| Free action | 81 | 0 |
+| Exploration | 18 | 0 |
 | Downtime | 5 | 0 |
-| Benefit or separate grant | 1,286 | 0 |
-| Total | 2,045 | 13 |
+| Benefit or separate grant | 1,376 | 0 |
+| Total | 2,176 | 13 |
 
-`node tools/audit-actions.mjs` checks that selected feats have reachable guidance. It simulates the 772 activations on a fixture, including time categories, action and reaction costs, frequency markers and Mythic Point expenditure where configured. It supplies prerequisites such as an earlier attack for Press. This leaves legal character construction, the full trigger, subordinate actions and individual effect exceptions to check separately.
+`node tools/audit-actions.mjs` checks that selected feats have reachable guidance. It simulates the 813 activations on a fixture, including time categories, action and reaction costs, frequency markers and Mythic Point expenditure where configured. It supplies prerequisites such as an earlier attack for Press. This leaves legal character construction, the full trigger, subordinate actions and individual effect exceptions to check separately.
 
-The counts include 1,809 feat rows and 236 directly profiled archetype entries. Many other archetype routes point to an existing ability. The [additional feat profiles](../packages/content/core-feats.ts) supply timing, traits, level and available prerequisite or roll hints. The sheet tracks a frequency for 112 profiles. Reference shows the timing, available checks and granted actions before a feat is selected. Review the linked rule for restrictions that depend on the target or situation.
+The counts include 1,940 feat rows and 236 directly profiled archetype entries. Many other archetype routes point to an existing ability. The [additional feat profiles](../packages/content/core-feats.ts) supply timing, traits, level and available prerequisite or roll hints. The sheet tracks a frequency for 131 profiles. Reference shows the timing, available checks and granted actions before a feat is selected. Review the linked rule for restrictions that depend on the target or situation.
 
 ## What changes on the sheet
 
@@ -40,7 +40,7 @@ The counts include 1,809 feat rows and 236 directly profiled archetype entries. 
 
 ## Open questions
 
-Three names retained for existing sheets have no verified individual entry yet. **Eat Anything**, **Hurried Retreat** and **Tengu Mariner** display the uncertainty and possible, separately named options to check. **Flowing Kinetics** has a [playtest source](https://downloads.paizo.com/PZO2113_KineticistClassPlaytest.pdf#page=11). Verify its use at the table. The [Legendary Negotiation](https://2e.aonprd.com/Feats.aspx?ID=804) entry accepts the older local label in play.
+The following four labels are excluded from new recommendations and choices. Three names retained for existing sheets have no verified individual entry yet. **Eat Anything**, **Hurried Retreat** and **Tengu Mariner** display the uncertainty and possible, separately named options to check. **Flowing Kinetics** has a [playtest source](https://downloads.paizo.com/PZO2113_KineticistClassPlaytest.pdf#page=11). Verify its use at the table. The [Legendary Negotiation](https://2e.aonprd.com/Feats.aspx?ID=804) entry accepts the older local label in play.
 
 A source link or a reminder does not establish that every benefit has been applied. Verify grants on familiars, action compression, casting and impulse variants, passive bonuses, eligibility, special ammunition, party targets, additional daily activations and conflicting triggers against each entry. Check individual prerequisites and errata before relying on imported choices. See [the full review queue](rules-gaps.md).
 

@@ -1,6 +1,9 @@
+import { durability } from "./durability.ts";
+import { carried } from "./economy.ts";
 import { strikes } from "./strikes.ts";
-import { castingInfo } from "./play.ts";
-import { sustained } from "../content/spell-durations.ts";
+import { castingInfo, selfEffect } from "./play.ts";
+import { isAmp } from "../content/spell-grants.ts";
+import { requiresSustain, spellDuration } from "../content/spell-durations.ts";
 import { skillKey } from "../content/creation.ts";
 import { activeDrink } from "./drinks.ts";
 import {
@@ -17,12 +20,16 @@ import type { Op, State } from "./model.ts";
 import { currentMaxHP } from "./health.ts";
 import { active } from "./turn.ts";
 import { fullRefocus, fastRecovery, restHealing } from "./recovery.ts";
-import { selfEffect } from "./play.ts";
 import { currentForm, frenzyHP } from "./spell-defense.ts";
 import { spontaneous } from "./spells.ts";
 
 export function apprenticeWeapons(s: State) {
-  return strikes(s).filter((w) => w.weapon && !w.ranged && w.rank > 0);
+  const weapons = strikes(s).filter((w) => w.weapon && !w.ranged && w.rank > 0);
+  return weapons.map((w) =>
+    weapons.some((other) => other !== w && other.name === w.name)
+      ? { ...w, name: w.name + " · item " + ((w.itemIndex ?? 0) + 1) }
+      : w,
+  );
 }
 export function casterGuide(
   s: State,
@@ -37,7 +44,10 @@ export function casterGuide(
   if (key === "hand of the apprentice") {
     const options = apprenticeWeapons(s);
     const w = options.find((w) => w.name === variant) ?? options[0];
-    const magic = castingInfo(s);
+    const magic = castingInfo(
+      s,
+      s.spells.find((x) => x.label.toLowerCase() === key),
+    );
     if (w && magic) {
       const base = w.components[0].amount.split(" ")[0];
       const mod =
@@ -170,10 +180,64 @@ export function spellBuff(
   rank: number,
   variant?: string,
 ) {
-  const key = name.trim().toLowerCase();
-  if (spellGuide(key, rank, 2, variant)?.defense !== "None") return;
+  const key = name.trim().replaceAll("’", "'").toLowerCase();
+  const guide = spellGuide(key, rank, 2, variant);
+  if (guide?.defense !== "None" || guide.event) return;
+  if (
+    key === "medusa's wrath" &&
+    rank >= 8 &&
+    rank <= 10 &&
+    (variant === "Hit" || variant === "Critical hit")
+  ) {
+    return {
+      ...effect("Slowed", variant === "Hit" ? 1 : 2),
+      origin: "Medusa's Wrath",
+      sourceRank: rank,
+      repeat: "Turn end" as const,
+    };
+  }
+  if (key === "untamed form") {
+    const shape = variant ?? "Pest Form";
+    if (
+      !spellVariants.get(key)?.includes(shape) ||
+      !formStats(shape.toLowerCase(), rank)
+    )
+      return;
+    return selfEffect(s, shape, rank);
+  }
   const buff = selfEffect(s, name, rank);
   if (!buff) return;
+  if (["thermal stasis", "vector screen", "traveling workshop"].includes(key))
+    buff.seconds = spellDuration(key, rank, variant) ?? buff.seconds;
+  if (key === "wish market")
+    buff.adjustment = {
+      targets: [
+        "Perception",
+        variant && spellVariants.get(key)?.includes(variant)
+          ? variant
+          : "Acrobatics",
+      ],
+      type: "status",
+      amount: rank >= 7 ? 3 : rank >= 4 ? 2 : 1,
+    };
+  if (
+    (key === "one with plants" || key === "one with stone") &&
+    variant === "Transform"
+  )
+    buff.seconds = 28800;
+  if (
+    ["courageous anthem", "rallying anthem", "song of strength"].includes(key)
+  ) {
+    if (key === "rallying anthem") buff.sourceRank = rank;
+    if (variant && spellVariants.get(key)?.includes(variant)) {
+      const critical = variant.endsWith("critical success");
+      if (variant.startsWith("Fortissimo") && buff.adjustment) {
+        buff.value = critical ? 3 : 2;
+        buff.adjustment.amount = buff.value;
+      }
+      if (variant.startsWith("Lingering")) buff.seconds = critical ? 24 : 18;
+    }
+  }
   if (key === "illusory creature" && variant === "Image Strike") return;
   if (key === "fiery body" && variant === "Contact") return;
   if (key === "sweet dream") {
@@ -221,7 +285,48 @@ export function spellChoices(
   canCounteract = true,
 ) {
   const options: Choice[] = [];
-  const key = name.trim().toLowerCase();
+  const key = name.trim().replaceAll("’", "'").toLowerCase();
+  if (key === "mending") {
+    s.items.forEach((item, index) => {
+      const d = durability(item);
+      const magical =
+        item.runes?.length ||
+        !!item.invested ||
+        ["Wands", "Staves", "Scrolls"].includes(item.category ?? "");
+      const limit = magical
+        ? rank >= 3
+          ? 10
+          : -1
+        : rank >= 3
+          ? 20
+          : rank === 2
+            ? 10
+            : 1;
+      if (
+        !d ||
+        d.hp === 0 ||
+        d.hp === d.max ||
+        item.quantity !== 1 ||
+        !carried(item) ||
+        limit < 0 ||
+        (item.bulk ?? 0) > limit
+      )
+        return;
+      const delta = Math.min(rank * 5, d.max - d.hp);
+      options.push({
+        value: String(index),
+        label:
+          item.label +
+          " · " +
+          d.hp +
+          " → " +
+          (d.hp + delta) +
+          " HP" +
+          (item.bulk === undefined ? " · confirm Bulk" : ""),
+        op: { kind: "itemHP", index, delta },
+      });
+    });
+  }
   if (
     (key === "runic weapon" && rank >= 1) ||
     (key === "ghostly weapon" && rank >= 3)
@@ -306,7 +411,10 @@ export function spellChoices(
   if (
     canCounteract &&
     rank >= 2 &&
-    (key === "clear mind" || key === "sound body")
+    (key === "clear mind" ||
+      key === "sound body" ||
+      key === "sure footing" ||
+      key === "symphony of the unfettered heart")
   ) {
     const eligible = counteractConditions(key, rank);
     for (const e of s.effects) {
@@ -321,7 +429,11 @@ export function spellChoices(
       )
         continue;
       const source = s.afflictions?.find((a) => a.label === e.origin);
-      if (source && source.type !== "Poison") continue;
+      if (
+        source &&
+        (source.type !== "Poison" || key === "symphony of the unfettered heart")
+      )
+        continue;
       if (source) {
         if (!options.some((x) => x.value === "cure:" + source.label))
           options.push({
@@ -350,8 +462,12 @@ export function spellChoices(
   }
   return options;
 }
-export function spellTemp(name: string, rank: number) {
+export function spellTemp(name: string, rank: number, variant?: string) {
   const key = name.toLowerCase().trim();
+  if (key === "contagious idea")
+    return variant?.endsWith("Terrifying")
+      ? 0
+      : rank * (isAmp(variant) ? 2 : 1);
   if (key === "false vitality") return 10 + 3 * (rank - 2);
   if (key === "zealous conviction") return rank >= 9 ? 18 : 12;
   if (key === "hymn of healing") return 2 * rank;
@@ -368,12 +484,17 @@ export function applySpell(
   replaceTemp = false,
   caster = false,
 ): Op[] {
-  const key = name.trim().toLowerCase();
+  const key = name.trim().replaceAll("’", "'").toLowerCase();
   const ops: Op[] = [];
   const buff = spellBuff(s, name, rank, variant);
   const condition = (x: Effect) => ops.push({ kind: "condition", ...x });
   if (buff) {
-    if (caster && s.turn && sustained.has(key)) buff.sustain = true;
+    if (caster && s.turn && requiresSustain(key, variant)) buff.sustain = true;
+    if (key === "boost eidolon" || key === "reinforce eidolon") {
+      const other =
+        key === "boost eidolon" ? "Reinforce Eidolon" : "Boost Eidolon";
+      if (active(s, other)) condition(effect(other, 0));
+    }
     const old = buff.origin
       ? s.effects.find(
           (e) => e.origin === buff.origin && e.label === buff.label,
@@ -381,7 +502,8 @@ export function applySpell(
       : active(s, buff.label);
     if (old && old.value > buff.value && key !== "enlarge") return [];
     const form = currentForm(s);
-    if (form && form.key !== key && formStats(key, rank))
+    const formKey = key === "untamed form" ? buff.label.toLowerCase() : key;
+    if (form && form.key !== formKey && formStats(formKey, rank))
       condition(effect(form.label, 0));
     if (
       !old ||
@@ -396,14 +518,14 @@ export function applySpell(
         ...effect("Athletic Rush · Athletics", 1, 6),
         adjustment: { targets: ["Athletics"], type: "status", amount: 2 },
       });
-    const hp = spellTemp(key, rank);
+    const hp = spellTemp(formKey, rank, variant);
     if (
       hp &&
       (hp > s.temp ||
         replaceTemp ||
         (s.tempSource === form?.label &&
           s.tempSource !== undefined &&
-          form?.key !== key)) &&
+          form?.key !== formKey)) &&
       (hp !== s.temp || s.tempSource !== buff.label)
     )
       ops.push({ kind: "temp", amount: hp, source: buff.label });
@@ -420,6 +542,33 @@ export function applySpell(
     )
       condition(effect("Enlarge", damage, 300));
   }
+  if (
+    key === "restorative moment" &&
+    rank >= 5 &&
+    !active(s, "Restorative Moment immunity")
+  ) {
+    for (const old of s.effects) {
+      if (
+        !["Doomed", "Drained"].includes(old.label) ||
+        old.ritualLock ||
+        old.stageBound
+      )
+        continue;
+      condition({
+        ...effect(old.label, old.value - 1, old.until ? old.until - s.time : 0),
+        origin: old.origin,
+        adjustment: old.adjustment,
+      });
+    }
+    condition(effect("Restorative Moment immunity", 1, 86400));
+  }
+  if (
+    key === "life-giving form" &&
+    variant === "Healing touch" &&
+    rank >= 6 &&
+    !active(s, "Life-Giving Form immunity")
+  )
+    condition(effect("Life-Giving Form immunity", 1, 60));
   if (key === "stabilize" && s.hp === 0 && active(s, "Dying"))
     condition(effect("Dying", 0));
   if (
@@ -454,7 +603,7 @@ export function applySpell(
     }
     const healing = restHealing(s);
     if (healing && s.hp < currentMaxHP(s, drained))
-      ops.push({ kind: "heal", amount: 2 * healing });
+      ops.push({ kind: "heal", amount: 2 * healing, magical: true });
     condition(effect("Moment of Renewal immunity", 1, 86400));
   }
   if (key === "divine inspiration" && rank >= 8) {

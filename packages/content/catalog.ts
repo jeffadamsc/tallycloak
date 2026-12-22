@@ -261,14 +261,15 @@ export function indexRecords() {
       name,
       "Ancestry",
       [
-        a.hp + " HP",
-        a.speed + " ft",
+        name === "Awakened Animal" ? "6–10 HP by size" : a.hp + " HP",
+        name === "Awakened Animal" ? "Speed by heritage" : a.speed + " ft",
         a.boosts.length ? a.boosts.join(" + ") + " + free" : "Two free boosts",
         a.flaw ? "Flaw " + a.flaw : "",
       ]
         .filter(Boolean)
         .join(" · "),
       1,
+      a.id ? "Ancestries.aspx?ID=" + a.id : undefined,
     );
     for (const h of a.heritages) {
       const record = localHeritages.get(h);

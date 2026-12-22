@@ -1,3 +1,11 @@
+import { spellLimits } from "../../packages/content/spell-limits.ts";
+import { checkOptions } from "../../packages/domain/skill-options.ts";
+import { bravado } from "../../packages/domain/panache.ts";
+import { curseValue } from "../../packages/domain/oracle.ts";
+import { useSpellResolution } from "./spell-resolutions.tsx";
+import { GrabbedGrip, heldChoices, useFirmGrip } from "./grip.tsx";
+import { maneuverNamed } from "../../packages/content/maneuvers.ts";
+import { gripPenalty } from "../../packages/domain/grip.ts";
 import {
   superstition,
   canHealFromRage,
@@ -11,7 +19,6 @@ import {
   featCosts,
   featOutcome,
   limitText,
-  hasFeat,
 } from "../../packages/domain/feat-rules.ts";
 import { useRecipient, useCataclysm } from "./spell-effects.tsx";
 import {
@@ -60,6 +67,7 @@ import { ApplyOil } from "./oils.tsx";
 import { Attach, TalismanAction } from "./talismans.tsx";
 import { PlaceSnare, TriggerSnare } from "./snare.tsx";
 import { spellResult } from "../../packages/content/degree-effects.ts";
+import { psiModes } from "../../packages/content/spell-grants.ts";
 import { spellPersistent } from "../../packages/content/spell-guides.ts";
 import { persistentText } from "../../packages/domain/persistent.ts";
 import { splitFormula } from "../../packages/domain/damage.ts";
@@ -91,6 +99,7 @@ import {
 } from "../../packages/domain/model.ts";
 import {
   actionList,
+  maneuverWeapons,
   castingInfo,
   checkInfo,
   damageFactor,
@@ -539,6 +548,9 @@ export function UseAction({ panel }: { panel: DialogState }) {
     if (panel.label === "Repair" || panel.label === "Quick Repair")
       return <Repair />;
   }
+  if (panel.label === "Wake to noise") return <NoiseCheck />;
+  if (panel.label?.startsWith("Grip/"))
+    return <GrabbedGrip index={Number(panel.label.slice(5))} />;
   if (panel.label?.startsWith("Repair/"))
     return <Repair index={Number(panel.label.slice(7))} />;
   const actions = actionList(s);
@@ -854,7 +866,14 @@ function Resolve(props: Props) {
     "hand of the apprentice"
       ? apprenticeWeapons(s)
       : [];
-  const [variant, setVariant] = useState<string>();
+  const [selected, setVariant] = useState<string>();
+  const choices = psiModes(
+    (props.spell?.label ?? props.name).trim().toLowerCase(),
+    !!props.spell && canAmp(s, props.spell),
+    props.op?.kind === "cast" && !!props.op.amp,
+  );
+  const variant =
+    choices && !choices.includes(selected ?? "") ? choices[0] : selected;
   return (
     <>
       {weapons.length > 0 && (
@@ -873,6 +892,7 @@ function Resolve(props: Props) {
       {props.rank &&
         (!props.strike || props.spell?.label.toLowerCase() === "ignition") && (
           <SpellVariant
+            choices={choices}
             rank={props.rank}
             name={props.spell?.label ?? props.name}
             value={variant}
@@ -905,7 +925,7 @@ function ResolveForm({
   const [cost, changeCost] = useState(
     action?.cost ??
       (rank
-        ? (casterGuide(s, spell?.label ?? name, rank)?.actions ?? 2)
+        ? (casterGuide(s, spell?.label ?? name, rank, 2, variant)?.actions ?? 2)
         : (itemCost ?? 1)),
   );
   const guide = rank
@@ -931,23 +951,69 @@ function ResolveForm({
     !!strike && (strike.missedTarget || strike.grade === "Critical failure");
   const targetRoll = save && !spellFailed;
 
-  const magic = rank ? castingInfo(s, spell) : undefined;
-  const spellName = (spell?.label ?? name).toLowerCase();
+  const maneuver = guide?.maneuver ?? (action && maneuverNamed(name));
+  const [repeatDisarm, repeat] = useState(false);
+  const [usingWeapon, selectWeapon] = useState(-1);
+  const [drop, chooseDrop] = useState(false);
+  const [releaseIndex, selectRelease] = useState(-1);
+  const releasable = action?.name === "Release" ? heldChoices(s) : [];
+  const release = releasable.find((item) => item.index === releaseIndex);
+  const options = maneuver && !guide ? maneuverWeapons(s, maneuver) : [];
+  const weapon = options.find((w) => w.index === usingWeapon);
+  const mapStep = weapon?.agile ? 4 : 5;
+  const repeatMods =
+    maneuver === "Disarm" && repeatDisarm
+      ? [{ source: "Weakened grip", type: "circumstance", value: 2 }]
+      : [];
+  const spellName = (spell?.label ?? name).replaceAll("’", "'").toLowerCase();
+  const apprentice =
+    spellName === "hand of the apprentice" ? apprenticeWeapons(s) : [];
+  const hurled = apprentice.find((w) => w.name === variant) ?? apprentice[0];
+  const magic = rank
+    ? castingInfo(s, spell, [
+        ...(hurled?.itemIndex !== undefined
+          ? gripPenalty(s.items[hurled.itemIndex])
+          : repeatMods),
+        ...(curseValue(s, "Tempest") >= 2 &&
+        variant !== "Melee attack" &&
+        spellLimits(spellName, rank, cost, variant).feet
+          ? [{ source: "Cursebound", type: "circumstance", value: -2 }]
+          : []),
+      ])
+    : undefined;
   const counteract =
     rank && !strike ? counteractGuide(spellName, rank) : undefined;
   const [targetRank, setTargetRank] = useState("");
   const escapeOptions = name === "Escape" ? escapeChecks(s) : undefined;
+  const symphony =
+    spellName === "symphony of the unfettered heart" && !!counteract;
+  const [sustain, pickSustain] = useState("");
+  const due =
+    spellName === "cackle" && op?.kind === "cast"
+      ? s.effects.filter(
+          (e) =>
+            e.sustainLimit &&
+            e.until &&
+            e.until < e.sustainLimit &&
+            e.until <= s.time + 6,
+        )
+      : [];
+  const performance =
+    !!guide &&
+    ["lingering composition", "fortissimo composition"].includes(spellName);
   const [check, select] = useState(
-    escapeOptions
-      ? escapeOptions[0]
-      : counteract
-        ? "Counteract"
-        : (action?.check ??
-          (!strike && guide?.defense === "AC"
-            ? "Spell attack"
-            : name === "Strike"
-              ? "Custom"
-              : "")),
+    performance || symphony || (guide && spellName === "counter performance")
+      ? "Performance"
+      : escapeOptions
+        ? escapeOptions[0]
+        : counteract
+          ? "Counteract"
+          : (action?.check ??
+            (!strike && guide?.defense === "AC"
+              ? "Spell attack"
+              : name === "Strike"
+                ? "Custom"
+                : "")),
   );
   const [timing, setTiming] = useState(
     action?.timing ?? (guide?.minutes ? ("Exploration" as const) : undefined),
@@ -974,7 +1040,8 @@ function ResolveForm({
     sustained.has(name.toLowerCase()) &&
     /^(summon |phantasmal minion|illusory creature)/i.test(name);
   const [self, apply] = useState(
-    trackSummon ||
+    !!maneuver ||
+      trackSummon ||
       !!healing ||
       !!protection ||
       [
@@ -1027,7 +1094,10 @@ function ResolveForm({
   const gripCheck = held && manipulate;
   const [externallyDisrupted, disrupt] = useState(false);
   const stupefied =
-    rank && s.build.edition === "Remaster" && active(s, "Stupefied");
+    rank &&
+    s.build.edition === "Remaster" &&
+    (active(s, "Stupefied") ||
+      (curseValue(s, "Lore") >= 4 ? { value: 1 } : undefined));
   const tuberculosis = s.afflictions?.find(
     (a) => a.profile === 29 && !a.onset,
   )?.stage;
@@ -1068,24 +1138,44 @@ function ResolveForm({
     externallyDisrupted || flatDC > 20 || !!(flat && +flat < flatDC);
   const [map, setMap] = useState(Math.min(2, s.turn?.attacks ?? 0));
   const isAttack =
-    !!strike || check === "Spell attack" || action?.attack || manualAttack;
-  const info = counteract
-    ? {
-        total: magic?.counteract ?? null,
-        explanation:
-          "Spellcasting attribute and proficiency plus current check penalties. Include specific counteract modifiers. No multiple attack penalty.",
-      }
-    : check === "Spell attack"
+    !!strike ||
+    check === "Spell attack" ||
+    action?.attack ||
+    manualAttack ||
+    !!guide?.strikes;
+  const grip = useFirmGrip(!maneuver && validSkill(check));
+  const info =
+    counteract && !symphony
       ? {
-          total: magic?.attack ?? null,
-          explanation: magic?.attackText ?? "Enter your spell attack modifier.",
+          total: magic?.counteract ?? null,
+          explanation:
+            "Spellcasting attribute and proficiency plus current check penalties. Include specific counteract modifiers. No multiple attack penalty.",
         }
-      : checkInfo(s, check, contextualDrink(s, name, check));
+      : check === "Spell attack"
+        ? {
+            total: magic?.attack ?? null,
+            explanation:
+              magic?.attackText ?? "Enter your spell attack modifier.",
+          }
+        : checkInfo(s, check, [
+            ...contextualDrink(s, name, check),
+            ...(bravado(s, name)
+              ? [
+                  {
+                    source: "Stylish combatant",
+                    type: "circumstance",
+                    value: 1,
+                  },
+                ]
+              : []),
+            ...repeatMods,
+            ...(weapon?.modifiers ?? grip.modifiers),
+          ]);
   const mod =
     info.total === null
       ? null
       : info.total -
-        (isAttack ? map * 5 : 0) -
+        (isAttack ? map * mapStep : 0) -
         (name === "Legendary Negotiation" || name === "Legendary Negotiator"
           ? 5
           : 0);
@@ -1121,7 +1211,7 @@ function ResolveForm({
     !strike && check === "Spell attack",
     roll.sure,
   );
-  const grade =
+  const rolledGrade =
     visibility.failed || visibility.waiting || gm
       ? undefined
       : targetRoll
@@ -1130,13 +1220,27 @@ function ResolveForm({
           (check && roll.grade
             ? doseSkillGrade(s, check, roll.grade, name)
             : undefined));
+  const canDrop = !!weapon && rolledGrade === "Critical failure";
+  const dropping = canDrop && drop;
+  const grade = dropping ? "Failure" : rolledGrade;
+  const resolution = useSpellResolution(
+    s,
+    guide && !strike ? spellName : "",
+    rank ?? 0,
+    variant,
+    false,
+    guide?.actions ?? 2,
+    performance && check === "Performance" ? grade : undefined,
+  );
   const outcome =
     counteract && rank && grade
       ? counteractResult(
           rank,
           grade,
           targetRank === "" ? undefined : +targetRank,
-          spellName === "sound body" || spellName === "clear mind",
+          spellName === "sound body" ||
+            spellName === "clear mind" ||
+            spellName === "sure footing",
         )
       : guide && grade
         ? spellResult(spellName, grade, variant)
@@ -1145,7 +1249,10 @@ function ResolveForm({
             actionOutcome(name, grade, currentSkillRank(s, check)))
           : undefined;
   const conditionSpell =
-    spellName === "sound body" || spellName === "clear mind";
+    spellName === "sound body" ||
+    spellName === "clear mind" ||
+    spellName === "sure footing" ||
+    symphony;
   const recipient = useRecipient(
     s,
     guide && !strike ? spellName : "",
@@ -1173,6 +1280,7 @@ function ResolveForm({
   const [fortitude, setFortitude] = useState<Degree | "">("");
   const followUp =
     spellName === "disintegrate" &&
+    variant !== "Object or force construct" &&
     rank &&
     defense === "AC" &&
     (grade === "Success" || grade === "Critical success")
@@ -1243,15 +1351,10 @@ function ResolveForm({
     : "";
   const cataclysm = useCataclysm(variant, factor, !!active(s, "Fiery Body"));
   const cat = !!guide && spellName === "cataclysm" && !!factor;
-  const miss =
-    guide?.attackDC && grade === "Critical failure" && variant !== "Reposition";
-  const mishap = miss
-    ? {
-        label: variant === "Disarm" ? "Off-guard" : "Prone",
-        value: 1,
-        seconds: variant === "Disarm" ? 6 : 0,
-      }
-    : undefined;
+  const mishap =
+    guide?.maneuver && !spellFailed
+      ? outcomeEffect(s, guide.maneuver, grade)
+      : undefined;
   const effects =
     grade && !spellFailed && !disrupted && (targetRoll || defense === "AC")
       ? (guide?.effects?.(grade) ?? [])
@@ -1277,7 +1380,7 @@ function ResolveForm({
       : undefined;
   const canHeal =
     !!rest || (!!healFormula && !!dice.value && dice.value.total > 0);
-  const buff =
+  const buff: ReturnType<typeof selfEffect> =
     protection?.effect ||
     (action &&
       outcomeEffect(
@@ -1344,6 +1447,7 @@ function ResolveForm({
   const [exception, allowException] = useState(false);
   const [eligible, confirmEligibility] = useState(false);
   const confirmSpell = !!strike && !guide;
+  const alternatives = checkOptions(s, name, action?.check);
   const skillChoice =
     [
       "Aid",
@@ -1359,8 +1463,7 @@ function ResolveForm({
       "Earn Income",
       "Learn a Spell",
       "Investigate",
-    ].includes(name) ||
-    (name === "Treat Wounds" && hasFeat(s, "Natural Medicine"));
+    ].includes(name) || !!alternatives;
   const difficulty = counteract
     ? "Target effect DC"
     : (featDC[name] ??
@@ -1392,7 +1495,7 @@ function ResolveForm({
         select(x);
         roll.changeFace("");
       }}
-      choices={name === "Treat Wounds" ? ["Medicine", "Nature"] : escapeOptions}
+      choices={alternatives ?? escapeOptions}
       optional={!action?.check}
       magic={!!rank}
     />
@@ -1443,7 +1546,25 @@ function ResolveForm({
       onSubmit={(e) => {
         e.preventDefault();
         const ops: Op[] = [];
-        if (op) ops.push(op);
+        if (op) {
+          let committed: Op =
+            op.kind === "cast" && disrupted ? { ...op, disrupted: true } : op;
+          if (op.kind === "cast" && !disrupted && !visibility.failed) {
+            if (
+              performance &&
+              check === "Performance" &&
+              grade &&
+              spell?.cost &&
+              s.pools.some(
+                (p) => p.label === spell.cost && p.recovery === "Refocus",
+              )
+            )
+              committed = { ...op, performance: grade };
+            if (sustain && due.some((e) => e.label === sustain))
+              committed = { ...op, sustain };
+          }
+          ops.push(committed);
+        }
         if (pool) ops.push({ kind: "resource", label: pool, delta: -1 });
         const detail = visibility.failed
           ? "Target missed"
@@ -1452,6 +1573,13 @@ function ResolveForm({
             : [
                 note,
                 variant,
+                resolution.detail,
+                release?.name,
+                weapon &&
+                  (dropping
+                    ? "Drop " + weapon.name + " to take a failure"
+                    : weapon.name),
+                repeatDisarm && "Target has a weakened grip",
                 hiddenCheck ? "GM rolls " + check + " in secret" : "",
                 blockTraining && exception ? "Training exception" : "",
                 outcome,
@@ -1470,6 +1598,8 @@ function ResolveForm({
         ops.push({
           kind: "activity",
           label: label.trim(),
+          bravado:
+            grade && !disrupted && bravado(s, label.trim()) ? grade : undefined,
           patient: patientName || undefined,
           instinct: rage?.choice && instinct ? true : undefined,
           replaceTemp: grant && replaceTemp ? true : undefined,
@@ -1483,11 +1613,13 @@ function ResolveForm({
               : undefined,
           attacks:
             !disrupted && isAttack && cost !== -1
-              ? strike || spellName === "flurry of claws"
+              ? strike ||
+                spellName === "flurry of claws" ||
+                guide?.strikes === 2
                 ? 2
                 : 1
               : 0,
-          detail,
+          detail: detail.slice(0, 600),
         });
         if (flatDC && flatDC <= 20 && !externallyDisrupted)
           ops.push({
@@ -1507,6 +1639,7 @@ function ResolveForm({
           });
         if (!disrupted && visibility.check) ops.push(visibility.check);
         if (!disrupted && !visibility.failed) {
+          ops.push(...resolution.ops);
           if (strike) ops.push(...strike.ops(0, ""));
           if (check && !hiddenCheck)
             ops.push(
@@ -1514,6 +1647,10 @@ function ResolveForm({
                 name === "Recall Knowledge" ? check + " · " + name : check,
               ),
             );
+          if (dropping && weapon)
+            ops.push({ kind: "grip", action: "Drop", index: weapon.index });
+          if (release)
+            ops.push({ kind: "grip", action: "Drop", index: release.index });
           if (secretOmen) ops.push({ kind: "secretSkill", label: check });
           if (dayRest) ops.push({ kind: "longTermRest" });
           else if (timed && +minutes > 0)
@@ -1538,7 +1675,9 @@ function ResolveForm({
           if (self && guide && !mishap) ops.push(...recipient.ops);
           else if (self && escaping && canBuff) ops.push(...escaping.removes);
           else if (self && canBuff && buff) {
-            const old = active(s, buff.label);
+            const old = s.effects.find(
+              (x) => x.label === buff.label && x.origin === buff.origin,
+            );
             if (
               !old ||
               old.value !== buff.value ||
@@ -1547,7 +1686,7 @@ function ResolveForm({
               ops.push({ kind: "condition", ...buff });
           }
           if (restoreCaster && personalHealing && rank)
-            ops.push({ kind: "heal", amount: rank });
+            ops.push({ kind: "heal", amount: rank, magical: true });
           if (self && harm && dice.value && dice.value.total > 0)
             ops.push({ kind: "damage", amount: dice.value.total });
           if (
@@ -1563,7 +1702,11 @@ function ResolveForm({
               seconds: 0,
             });
           if (!dayRest && self && canHeal && s.hp < currentMaxHP(s))
-            ops.push({ kind: "heal", amount: healingAmount });
+            ops.push({
+              kind: "heal",
+              amount: healingAmount,
+              magical: rank || /^healing potion/i.test(name) ? true : undefined,
+            });
         }
         run(ops);
       }}
@@ -1601,6 +1744,40 @@ function ResolveForm({
           </small>
         )}
       </div>
+      {spellName === "hand of the apprentice" && !!guide && !hurled && (
+        <b>Equip a melee weapon you are trained to use.</b>
+      )}
+      {!disrupted && !visibility.failed && resolution.controls}
+      {!disrupted && due.length > 0 && (
+        <label>
+          Spell to Sustain
+          <Select value={sustain} onChange={(e) => pickSustain(e.target.value)}>
+            <option value="">Resolve at the table</option>
+            {due.map((e) => (
+              <option key={e.label}>{e.label}</option>
+            ))}
+          </Select>
+        </label>
+      )}
+      {releasable.length > 0 && (
+        <label>
+          Item to drop
+          <Select
+            value={releaseIndex}
+            onChange={(e) => selectRelease(+e.target.value)}
+          >
+            <option value={-1}>Release without dropping tracked gear</option>
+            {releasable.map(({ index, name }) => (
+              <option key={index} value={index}>
+                {name}
+              </option>
+            ))}
+          </Select>
+          <small>
+            Release doesn’t trigger reactions to manipulate actions.
+          </small>
+        </label>
+      )}
       {rage && (
         <small>
           Rage · +{rage.choice && !instinct ? 2 : rage.amount} melee damage for
@@ -2024,6 +2201,11 @@ function ResolveForm({
           )}
           {addRoll && custom && !strike && !save && chooseCheck}
           {skillChoice && !custom && chooseCheck}
+          {alternatives &&
+            check === "Performance" &&
+            name === "Impersonate" && (
+              <small>Use an acting performance to Impersonate.</small>
+            )}
           {secretOmen && (
             <small>
               Ill Omen · tell the GM to roll twice and keep the lower die.
@@ -2056,6 +2238,58 @@ function ResolveForm({
                 Attack trait · apply multiple attack penalty
               </label>
             )}
+          {maneuver && !guide && (
+            <>
+              <small>
+                Target at most one size larger unless an exception applies.{" "}
+                {weapon
+                  ? "Use the weapon’s reach."
+                  : maneuver === "Reposition"
+                    ? "Free hand required unless you’re grabbing or restraining the target."
+                    : "Use a free hand within reach."}
+              </small>
+              {options.length > 0 && (
+                <label>
+                  Maneuver weapon
+                  <Select
+                    value={usingWeapon}
+                    onChange={(e) => {
+                      selectWeapon(+e.target.value);
+                      chooseDrop(false);
+                      roll.report(undefined);
+                    }}
+                  >
+                    <option value={-1}>Free hand</option>
+                    {options.map((w) => (
+                      <option value={w.index} key={w.index}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </Select>
+                  {weapon && (
+                    <small>
+                      {weapon.reach ? "Reach · " : ""}
+                      {weapon.agile ? "Agile · " : ""}No free hand required.
+                    </small>
+                  )}
+                </label>
+              )}
+            </>
+          )}
+          {maneuver === "Disarm" && (
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={repeatDisarm}
+                onChange={(e) => {
+                  repeat(e.target.checked);
+                  roll.report(undefined);
+                }}
+              />
+              Target has a weakened grip on this item · +2 circumstance
+            </label>
+          )}
+          {grip.controls}
           {conditionSpell && recipient.controls}
           {check && !hiddenCheck && (
             <D20
@@ -2068,7 +2302,7 @@ function ResolveForm({
               explanation={
                 info.explanation +
                 (isAttack && map
-                  ? " · Multiple attack penalty −" + map * 5
+                  ? " · Multiple attack penalty −" + map * mapStep
                   : "")
               }
               dcLabel={
@@ -2099,13 +2333,15 @@ function ResolveForm({
                 <label>
                   Attack number
                   <Select value={map} onChange={(e) => setMap(+e.target.value)}>
-                    {["First", "Second · −5", "Third or later · −10"].map(
-                      (x, i) => (
-                        <option key={i} value={i}>
-                          {x}
-                        </option>
-                      ),
-                    )}
+                    {[
+                      "First",
+                      "Second · −" + mapStep,
+                      "Third or later · −" + mapStep * 2,
+                    ].map((x, i) => (
+                      <option key={i} value={i}>
+                        {x}
+                      </option>
+                    ))}
                   </Select>
                 </label>
               )}
@@ -2141,6 +2377,16 @@ function ResolveForm({
               />
             </label>
           )}
+          {canDrop && (
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={drop}
+                onChange={(e) => chooseDrop(e.target.checked)}
+              />
+              Drop {weapon.name} to take a failure instead of a critical failure
+            </label>
+          )}
           {outcome && <b className="outcome">{outcome}</b>}
           {sting && (
             <Dice
@@ -2168,7 +2414,7 @@ function ResolveForm({
                       ? "Spell damage dice"
                       : guide?.damage
                         ? "Damage · " + (split?.[0].type ?? guide.type)
-                        : name === "Trip"
+                        : maneuver === "Trip"
                           ? "Damage · bludgeoning"
                           : "Dice"
               }
@@ -2299,6 +2545,20 @@ function ResolveForm({
         title="Review"
         disabled={
           disabled ||
+          (!disrupted &&
+            !visibility.failed &&
+            (resolution.pending ||
+              (cat &&
+                !cataclysm.complete &&
+                cataclysm.parts.some((x) => x.amount > 0)) ||
+              (spellName === "retributive pain" &&
+                !!grade &&
+                !!factor &&
+                !(+triggerDamage > 0)))) ||
+          (spellName === "hand of the apprentice" &&
+            !!guide &&
+            s.progress?.source === "guided" &&
+            !hurled) ||
           waiting ||
           (!disrupted &&
             (visibility.waiting ||
@@ -2628,6 +2888,41 @@ function DoseAction({
       {breath && <Dice dice={recharge} title="Recharge in rounds" preset />}
       {blocked && <p>{blocked}</p>}
       <Footer title="Review" disabled={!ready} />
+    </form>
+  );
+}
+
+function NoiseCheck() {
+  const {
+    v: { state: s },
+    run,
+  } = useApp();
+  const info = checkInfo(s, "Perception");
+  const roll = useD20(info.total, "", "Perception");
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (roll.grade)
+          run([
+            roll.op("Perception · Wake to noise"),
+            { kind: "noise", grade: roll.grade },
+          ]);
+      }}
+    >
+      <b>Wake to noise · start of turn</b>
+      <small>
+        Use the lowest DC among audible noises or the Stealth DC of a creature
+        trying to stay quiet. On a success you wake up.
+      </small>
+      <D20
+        roll={roll}
+        title="Perception"
+        explanation={info.explanation}
+        report="check"
+        dcLabel="Noise DC (optional)"
+      />
+      <Footer title="Review" disabled={!roll.grade} />
     </form>
   );
 }

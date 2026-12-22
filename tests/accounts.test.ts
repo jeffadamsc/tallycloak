@@ -105,6 +105,11 @@ test("Password sessions are private, revocable and case insensitive for username
   const raw = JSON.stringify((await a.send("backup?id=" + id)).body);
   const key = (await a.send("validate", { raw })).body.key;
   assert.equal((await b.send("restore", { key, confirm: true })).status, 400);
+  const otherBackup = JSON.stringify(
+    (await b.send("backup?id=" + sibling)).body,
+  );
+  for (let i = 0; i < 4; i++)
+    assert.equal((await b.send("validate", { raw: otherBackup })).status, 200);
   assert.equal((await a.send("restore", { key, confirm: true })).status, 200);
   const stolen = a.cookie;
   assert.equal((await a.send("logout", {})).status, 200);

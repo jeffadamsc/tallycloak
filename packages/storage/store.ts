@@ -89,6 +89,24 @@ export function validateBackup(input: unknown) {
   });
   return data;
 }
+// Expire reviews globally, but only evict a player's own pending work.
+// The process-wide ceiling also bounds memory on a busy installation.
+export function reserveReview<T extends { owner: string; expires: number }>(
+  reviews: Map<string, T>,
+  owner: string,
+  limit: number,
+) {
+  const own: string[] = [];
+  const now = Date.now();
+  for (const [id, item] of reviews) {
+    if (item.expires <= now) reviews.delete(id);
+    else if (item.owner === owner) own.push(id);
+  }
+  if (own.length >= limit) reviews.delete(own[0]);
+  if (reviews.size >= limit * 4)
+    throw new Error("Too many pending reviews. Try again in a few minutes.");
+}
+
 export class Store {
   db: DatabaseSync;
   readonly owner: string;
@@ -283,10 +301,7 @@ export class Store {
     const result = act(v.state, ops);
     const id = randomUUID(),
       expires = Date.now() + 300000;
-    for (const [k, p] of this.plans)
-      if (p.expires < Date.now()) this.plans.delete(k);
-    if (this.plans.size >= 100)
-      this.plans.delete(this.plans.keys().next().value!);
+    reserveReview(this.plans, this.owner, 100);
     this.plans.set(id, {
       owner: this.owner,
       id,

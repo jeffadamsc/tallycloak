@@ -183,6 +183,7 @@ test("Owners cannot read, cancel, confirm or undo each other's saves even with m
   const review = one.preview(first.id, 1, damage, "ui");
   two.cancel(review.id);
   assert.throws(() => two.execute(review.id), /expired/);
+  for (let i = 0; i < 100; i++) two.preview(second.id, 1, damage, "ui");
   const changed = db.forOwner("one").execute(review.id);
   assert.equal(changed.state.hp, sample.hp - 3);
   assert.throws(() => two.execute(review.id), /expired/);

@@ -8,7 +8,11 @@ import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { packStore } from "../../packages/storage/packs.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { Store, validateBackup } from "../../packages/storage/store.ts";
+import {
+  Store,
+  validateBackup,
+  reserveReview,
+} from "../../packages/storage/store.ts";
 import {
   checkImport,
   readBuild,
@@ -144,9 +148,7 @@ export async function api(
     case "validate": {
       const data = validateBackup(JSON.parse(z.string().parse(b.raw))),
         key = randomUUID();
-      for (const [k, p] of imports)
-        if (p.expires < Date.now()) imports.delete(k);
-      if (imports.size >= 4) imports.delete(imports.keys().next().value!);
+      reserveReview(imports, user.id, 4);
       imports.set(key, { owner: user.id, data, expires: Date.now() + 300000 });
       return {
         key,

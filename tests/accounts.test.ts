@@ -37,6 +37,7 @@ test("Anonymous requests never reach character and pack routes", async () => {
   const session = await guest.send("session");
   assert.deepEqual(session.body, {
     user: null,
+    expires: null,
     google: false,
     claimable: false,
   });
@@ -68,6 +69,15 @@ test("Password sessions are private, revocable and case insensitive for username
     /passphrase|salt|hash|token/i,
   );
   assert.deepEqual((await a.send("session")).body, created.body);
+  const stale = browser();
+  stale.cookie = a.cookie;
+  assert.equal((await stale.send("import", {})).status, 401);
+  assert.equal(
+    (await a.send("import", {}, { "x-tallycloak-player": "someone-else" }))
+      .status,
+    401,
+  );
+  assert.ok(created.body.expires > Date.now());
   const alias = { ...credentials, username: "river" };
   assert.equal((await b.send("register", alias)).status, 400);
   const other = await b.send("register", { ...credentials, username: "Ocean" });

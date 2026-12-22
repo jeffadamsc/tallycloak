@@ -25,7 +25,12 @@ async function mount() {
     try {
       const result =
         pathname === "/v1/session"
-          ? { user, google: false, claimable: false }
+          ? {
+              user,
+              google: false,
+              claimable: false,
+              expires: Date.now() + 3600000,
+            }
           : await api(
               user,
               pathname.slice(4),

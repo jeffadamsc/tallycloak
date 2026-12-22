@@ -1,5 +1,5 @@
 import { test, expect, reload } from "./browser.ts";
-import { controls } from "./character.ts";
+import { controls, openSampleCopy } from "./character.ts";
 
 test("Registration, returning players and sign-out keep rosters private in the same browser", async ({
   page,
@@ -25,8 +25,16 @@ test("Registration, returning players and sign-out keep rosters private in the s
   await fill(name);
   await click("Create account");
   const id = await active();
+  await openSampleCopy(page);
+  await expect(button("Play test")).toBeVisible();
+  await click("Manage characters");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Mira Ashfall/ })
+    .click();
+  await expect(button("Mira Ashfall")).toBeVisible();
   await reload(page);
-  expect(await active()).toBe(id);
+  await expect(button("Mira Ashfall")).toBeVisible();
   const secondTab = await page.context().newPage();
   await secondTab.goto("/");
   await expect(
@@ -52,7 +60,10 @@ test("Registration, returning players and sign-out keep rosters private in the s
   await expect(page.getByRole("alert")).toContainText("Incorrect");
   await fill(name);
   await click("Sign in");
-  expect(await active()).toBe(id);
+  await expect(button("Mira Ashfall")).toBeVisible();
+  await click("Manage characters");
+  await expect(page.getByRole("dialog")).toContainText("Play test");
+  await click("Close");
   await click("Settings");
   await click("Content packs");
   await expect(button("Load example")).toHaveCount(0);
@@ -94,4 +105,50 @@ test("An existing roster can be claimed later from Settings", async ({
   await expect(page.getByRole("alert")).toContainText("Invalid");
   await click("Continue without claiming");
   await expect(button("Manage characters")).toBeVisible();
+});
+
+test("An idle sheet closes when the session expires without waiting for a request", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/");
+  const { button, click } = controls(page);
+  await click("Settings");
+  await page.clock.fastForward(8 * 24 * 60 * 60 * 1000);
+  await expect(button("Sign in")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(button("Manage characters")).toHaveCount(0);
+});
+
+test("A successful Google return updates the other tabs in this browser", async ({
+  page,
+  baseURL,
+}) => {
+  await page.context().clearCookies();
+  const register = async (username: string) => {
+    const result = await page.request.post("/v1/register", {
+      headers: { Origin: baseURL! },
+      data: { username, password: "test account password" },
+    });
+    expect(result.ok()).toBe(true);
+  };
+  const earlier = "Earlier-" + test.info().project.name;
+  await register(earlier);
+  await page.goto("/");
+  const { click, button } = controls(page);
+  await click("Settings");
+  await expect(page.getByRole("dialog")).toContainText(earlier);
+  const newer = "Newer-" + test.info().project.name;
+  const callback = await page.context().newPage();
+  // Simulate the provider's successful session cookie replacement and redirect.
+  await register(newer);
+  await callback.goto("/?auth=google");
+  await expect(
+    callback.getByRole("button", { name: "Manage characters" }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(button("Settings")).toBeVisible();
+  await click("Settings");
+  await expect(page.getByRole("dialog")).toContainText(newer);
+  await callback.close();
 });

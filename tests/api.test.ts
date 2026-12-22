@@ -10,7 +10,7 @@ const { server, ensureStarter } = await import("../apps/api/server.ts");
 const host = "127.0.0.1:4183";
 const { client } = await import("./http-fixture.ts");
 const player = client(server, host);
-await player.send("register", {
+const registered = await player.send("register", {
   username: "TestUser",
   password: "testing a local roster",
 });
@@ -34,7 +34,13 @@ function request<T>(
       {
         url: "/v1/" + path,
         method: data ? "POST" : "GET",
-        headers: { cookie, origin, host, "content-type": "application/json" },
+        headers: {
+          cookie,
+          "x-tallycloak-player": registered.body.user.id,
+          origin,
+          host,
+          "content-type": "application/json",
+        },
       },
     );
     const response = {
@@ -368,6 +374,7 @@ test("A request stream failing without an Error returns a generic message and le
       method: "POST",
       headers: {
         cookie,
+        "x-tallycloak-player": registered.body.user.id,
         host,
         origin: "http://" + host,
         "content-type": "application/json",

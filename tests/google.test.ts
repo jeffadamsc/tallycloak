@@ -118,7 +118,7 @@ test("Google sign-in verifies the callback and token and keeps the same roster a
   invalidSignature = false;
   const callback = await start(),
     oldCookie = a.cookie;
-  assert.equal((await a.send(callback)).headers.location, "/");
+  assert.equal((await a.send(callback)).headers.location, "/?auth=google");
   const first = await session();
   assert.equal(first.user.name, email);
   const id = (await a.send("roster")).body.roster[0].id;
@@ -127,12 +127,12 @@ test("Google sign-in verifies the callback and token and keeps the same roster a
   assert.equal((await a.send(callback)).headers.location, "/?auth=failed");
   assert.equal((await session()).user, null);
   email = "new@example.test";
-  assert.equal((await a.send(await start())).headers.location, "/");
+  assert.equal((await a.send(await start())).headers.location, "/?auth=google");
   assert.equal((await session()).user.id, first.user.id);
   assert.equal((await session()).user.name, email);
   assert.equal((await a.send("roster")).body.roster[0].id, id);
   await a.send("logout", {});
   settings = { sub: "second-subject" };
-  assert.equal((await a.send(await start())).headers.location, "/");
+  assert.equal((await a.send(await start())).headers.location, "/?auth=google");
   assert.notEqual((await session()).user.id, first.user.id);
 });

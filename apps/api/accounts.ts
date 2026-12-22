@@ -11,6 +11,7 @@ import type { Store } from "../../packages/storage/store.ts";
 export type Player = { id: string; name: string; managePacks: boolean };
 export type Session = {
   user: Player | null;
+  expires: number | null;
   google: boolean;
   claimable: boolean;
 };
@@ -163,17 +164,18 @@ export class Accounts {
     this.claimCode = undefined;
   }
 
-  current(token: string): Player | null {
+  current(token: string) {
     if (!token) return null;
     const row = this.store.db
       .prepare(
-        `SELECT id,name,manager FROM players JOIN sessions ON sessions.player=players.id
+        `SELECT id,name,manager,expires FROM players JOIN sessions ON sessions.player=players.id
       WHERE digest=? AND expires>?`,
       )
       .get(digest(token), Date.now());
-    return row ? player(row) : null;
+    return row ? { user: player(row), expires: Number(row.expires) } : null;
   }
   sessionCookie(previous: string, user?: Player) {
+    const expires = user ? Date.now() + lifetime * 1000 : null;
     const token = user ? randomBytes(32).toString("base64url") : "";
     this.store.write(() => {
       this.store.db
@@ -182,13 +184,15 @@ export class Accounts {
       if (user)
         this.store.db
           .prepare("INSERT INTO sessions VALUES(?,?,?)")
-          .run(digest(token), user.id, Date.now() + 1000 * lifetime);
+          .run(digest(token), user.id, expires);
     });
-    return (
-      "tallycloak=" +
-      token +
-      "; Path=/v1/; HttpOnly; SameSite=Strict; Max-Age=" +
-      (user ? lifetime : 0)
-    );
+    return {
+      expires,
+      cookie:
+        "tallycloak=" +
+        token +
+        "; Path=/v1/; HttpOnly; SameSite=Strict; Max-Age=" +
+        (user ? lifetime : 0),
+    };
   }
 }

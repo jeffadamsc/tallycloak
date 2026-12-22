@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 export function client(server: Server, host: string) {
   const origin = "http://" + host;
   let cookie = "";
+  let player: string | undefined;
   return {
     get cookie() {
       return cookie;
@@ -31,6 +32,7 @@ export function client(server: Server, host: string) {
               host,
               origin,
               cookie,
+              "x-tallycloak-player": player,
               "content-type": "application/json",
               ...extra,
             },
@@ -60,11 +62,9 @@ export function client(server: Server, host: string) {
             return this;
           },
           end(message?: string) {
-            resolve({
-              status: this.statusCode,
-              headers,
-              body: message ? JSON.parse(message) : null,
-            });
+            const body = message ? JSON.parse(message) : null;
+            if (body && "user" in body) player = body.user?.id;
+            resolve({ status: this.statusCode, headers, body });
           },
         });
       });

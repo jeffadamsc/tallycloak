@@ -46,8 +46,13 @@ const accounts = new Accounts(root);
 const google = googleSignIn("http://" + host, accounts);
 const catalog = new PlayerCatalog(root.db);
 const packRequest = packStore(root, catalog);
-function session(user: Player | null): Session {
-  return { user, google: !!google, claimable: !!user && !!accounts.claimCode };
+function session(user: Player | null, expires: number | null): Session {
+  return {
+    user,
+    expires,
+    google: !!google,
+    claimable: !!user && !!accounts.claimCode,
+  };
 }
 export function ensureStarter(store: Store) {
   const saves = store.roster();
@@ -76,9 +81,6 @@ export async function api(
   const store = root.forOwner(user.id);
   const b = z.record(z.unknown()).parse(value);
   switch (path) {
-    case "claim":
-      accounts.claim(user, b.code);
-      return session({ ...user, managePacks: true });
     case "packs":
       return packRequest(path, b);
     case "review-pack":
@@ -263,9 +265,9 @@ export const server = createServer(async (req, res) => {
           accounts.sessionCookie(
             cookieValue(req.headers.cookie, "tallycloak"),
             next,
-          ),
+          ).cookie,
         ]);
-        res.setHeader("Location", "/");
+        res.setHeader("Location", "/?auth=google");
       }
     } catch {
       res.setHeader("Set-Cookie", google.clear);
@@ -296,16 +298,17 @@ export const server = createServer(async (req, res) => {
   try {
     const token = cookieValue(req.headers.cookie, "tallycloak");
     const auth = endpoint === "register" || endpoint === "login";
-    const user = accounts.current(token);
+    const current = accounts.current(token);
+    const user = current?.user;
     if (endpoint === "session") {
-      res.end(JSON.stringify(session(user)));
+      res.end(JSON.stringify(session(user ?? null, current?.expires ?? null)));
       return;
     }
+    // An older tab must never submit its work to a different player's cookie.
+    const expected = req.headers["x-tallycloak-player"];
     if (
       !auth &&
-      (!user ||
-        (req.headers["x-tallycloak-player"] &&
-          req.headers["x-tallycloak-player"] !== user.id))
+      (!user || ((!get || expected !== undefined) && expected !== user.id))
     )
       throw new AccountError(401, "Sign in again.");
     const parts: Buffer[] = [];
@@ -322,12 +325,22 @@ export const server = createServer(async (req, res) => {
     if (auth || endpoint === "logout") {
       const next = auth ? await accounts.password(endpoint, body) : undefined;
       if (next && !accounts.claimCode) ensureStarter(root.forOwner(next.id));
-      res.setHeader("Set-Cookie", accounts.sessionCookie(token, next));
-      res.end(JSON.stringify(session(next ?? null)));
+      const { cookie, expires } = accounts.sessionCookie(token, next);
+      res.setHeader("Set-Cookie", cookie);
+      res.end(JSON.stringify(session(next ?? null, expires)));
       return;
     }
     if (!user || !accounts.current(token))
       throw new AccountError(401, "Sign in again.");
+    if (endpoint === "claim") {
+      accounts.claim(user, body?.code);
+      res.end(
+        JSON.stringify(
+          session({ ...user, managePacks: true }, current.expires),
+        ),
+      );
+      return;
+    }
     const answer = await api(user, endpoint, url.searchParams, body);
     if (endpoint === "backup")
       res.setHeader(

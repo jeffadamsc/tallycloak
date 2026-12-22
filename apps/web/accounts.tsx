@@ -40,8 +40,8 @@ export function AccountGate({ children }: { children: ReactNode }) {
     localStorage.setItem(changeKey, crypto.randomUUID());
   }
   useEffect(() => {
-    if (location.search.includes("auth=failed"))
-      history.replaceState(null, "", "/");
+    const auth = new URLSearchParams(location.search).get("auth");
+    if (auth) history.replaceState(null, "", "/");
     const refresh = () => location.reload();
     const storage = (e: StorageEvent) => {
       if (e.key === changeKey) refresh();
@@ -53,7 +53,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
     window.addEventListener("pageshow", restored);
     window.addEventListener("session-expired", refresh);
     void api<Session>("session")
-      .then(show)
+      .then(auth === "google" ? changed : show)
       .catch(() => fail("Could not reach Tallycloak."));
     return () => {
       window.removeEventListener("storage", storage);
@@ -61,6 +61,30 @@ export function AccountGate({ children }: { children: ReactNode }) {
       window.removeEventListener("session-expired", refresh);
     };
   }, []);
+  useEffect(() => {
+    const expires = session?.expires;
+    if (!expires) return;
+    const clear = () => {
+      show({
+        user: null,
+        expires: null,
+        claimable: false,
+        google: session.google,
+      });
+      fail("Your session expired. Sign in again.");
+    };
+    const resume = () => {
+      if (Date.now() >= expires) clear();
+    };
+    const timer = window.setTimeout(clear, Math.max(0, expires - Date.now()));
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
+    };
+  }, [session]);
   async function logout() {
     changed(await api<Session>("logout", {}));
     fail("");

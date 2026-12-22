@@ -20,10 +20,10 @@ let cookies:
   | Awaited<ReturnType<ReturnType<Page["context"]>["cookies"]>>
   | undefined;
 export const test = base.extend({
-  page: async ({ page }, use, info) => {
+  page: async ({ page, baseURL }, use, info) => {
     if (!cookies) {
       const options = {
-        headers: { Origin: "http://127.0.0.1:4182" },
+        headers: { Origin: baseURL! },
         data: { username: "Browser", password: "isolated test account" },
       };
       const response = await page.request.post("/v1/register", options);

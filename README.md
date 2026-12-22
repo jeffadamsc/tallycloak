@@ -2,6 +2,14 @@
 
 A local Pathfinder 2e character builder and state tracker for one player with any number of independently saved characters. Switch characters from the portrait or **Characters** menu. Each has its own session log, game clock, conditions, resources, inventory, spells, familiar and undo history.
 
+## License
+
+Tallycloak is source-available under the [Tallycloak Community License 1.0](LICENSE.md). You can download, modify and self-host it for free. You can share copies for free under the same terms if you keep the license and notices, credit the original work and identify material changes and unofficial releases.
+
+**Paid games and leagues are welcome.** You can charge for GM sessions, event admission or league membership and let participants use Tallycloak during and between sessions. Access must be incidental to play. Selling copies, charging for software access or managed hosting, and bundling Tallycloak into a paid product or service require a [separate written agreement](LICENSE.md#commercial-offerings), even if you rename or reskin it.
+
+See the [content inventory](docs/content-licenses.md) for Pathfinder material and the [third-party notices](THIRD_PARTY_NOTICES.txt) for bundled libraries. The community license grants no rights to Paizo’s reserved material or trademarks.
+
 ## Start on this Mac
 
 Double-click **Start Tallycloak.command**. Leave its Terminal window open during play. Press Control-C there to stop. The launcher selects Homebrew Node 24 when installed, builds the interface and opens [Tallycloak](http://127.0.0.1:4173/).
@@ -149,7 +157,7 @@ The [core book comparison](docs/core-index.md) lists source counts, name matches
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Watch frontend and server source. Refresh the browser after changes. |
-| `npm run build` | Bundle the UI and local artwork into `dist/`. |
+| `npm run build` | Bundle the UI and local artwork into `dist/` and copy the license and third-party notices. |
 | `npm run check` | Strict TypeScript and Prettier checks. |
 | `npm run format` | Apply Prettier. |
 | `npm test` | Run domain, importer, SQLite, HTTP handler and fake-provider tests. |

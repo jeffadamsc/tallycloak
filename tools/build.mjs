@@ -4,6 +4,8 @@ import { spawn } from "node:child_process";
 mkdirSync("dist", { recursive: true });
 cpSync("assets", "dist", { recursive: true });
 cpSync("apps/web/index.html", "dist/index.html");
+for (const file of ["LICENSE.md", "THIRD_PARTY_NOTICES.txt"])
+  cpSync(file, "dist/" + file);
 const watch = process.argv.includes("--watch");
 const ctx = await context({
   entryPoints: ["apps/web/main.tsx"],

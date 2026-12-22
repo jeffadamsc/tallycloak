@@ -1,6 +1,107 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readBuild } from "../packages/importers/pathbuilder.ts";
+import { checkImport, readBuild } from "../packages/importers/pathbuilder.ts";
+import { heldBulk } from "../packages/domain/market.ts";
+
+test("Nested focus spells spend focus instead of daily slots and focus cantrips stay free", () => {
+  const raw = JSON.stringify({
+    build: {
+      name: "Ash",
+      class: "Sorcerer",
+      level: 3,
+      ancestry: "Human",
+      maxHP: 28,
+      focusPoints: 1,
+      focus: {
+        arcane: {
+          cha: { focusSpells: ["Ancestral Memories"], focusCantrips: [] },
+        },
+        occult: {
+          cha: { focusCantrips: ["Courageous Anthem"], focusSpells: [] },
+        },
+      },
+      spellCasters: [
+        {
+          name: "Sorcerer",
+          perDay: [5, 4, 3],
+          spells: [{ spellLevel: 1, list: ["Grease"] }],
+        },
+      ],
+    },
+  });
+  const report = readBuild(raw);
+  const saved = checkImport(report.state, raw);
+  assert.equal(report.unknown.includes("focus"), false);
+  assert.equal(saved.spells.length, 3);
+  const focus = saved.spells.find((x) => x.label === "Ancestral Memories");
+  assert.equal(focus?.cost, "Focus Points");
+  assert.equal(focus?.rank, 2);
+  assert.equal(focus?.attribute, "Cha");
+  const cantrip = saved.spells.find((x) => x.label === "Courageous Anthem");
+  assert.equal(cantrip?.rank, 0);
+  assert.equal(cantrip?.cost, null);
+  assert.deepEqual(
+    saved.pools.filter((x) => x.recovery === "Daily").map((x) => x.max),
+    [4, 3],
+  );
+});
+
+test("A missing focus pool never makes a focus spell free", () => {
+  const report = readBuild(
+    JSON.stringify({
+      name: "Ash",
+      level: 3,
+      focus: { arcane: { cha: { focusSpells: ["Ancestral Memories"] } } },
+    }),
+  );
+  assert.equal(report.state.spells.length, 0);
+  assert.ok(report.warnings.some((w) => w.includes("Ancestral Memories")));
+});
+
+test("Sorcerer bloodline prefixes and the chosen Assurance skill survive advancement setup", () => {
+  const build = {
+    name: "Quill",
+    level: 2,
+    class: "Sorcerer",
+    specials: ["Bloodline: Imperial"],
+    feats: [
+      ["Assurance", "Occultism", "Awarded Feat", 1],
+      ["Bon Mot", null, "Skill Feat", 2],
+    ],
+  };
+  const report = readBuild(JSON.stringify(build));
+  assert.equal(report.state.candidate?.path, "Imperial");
+  assert.deepEqual(
+    report.state.candidate?.feats.map((x) => x.label),
+    ["Assurance (Occultism)", "Bon Mot"],
+  );
+  const conflict = readBuild(JSON.stringify({ ...build, subclass: "Fey" }));
+  assert.equal(conflict.state.candidate?.path, "");
+});
+
+test("Gear references use the named backpack while keeping packed items stowed", () => {
+  const report = readBuild(
+    JSON.stringify({
+      name: "Quill",
+      level: 2,
+      equipmentContainers: {
+        pack1: { containerName: "Backpack", backpack: true },
+      },
+      equipment: [
+        ["Backpack", 1, "Invested"],
+        ["Torch", 2, "pack1", "Invested"],
+        ["Soap", 1, "Pouch"],
+      ],
+    }),
+  );
+  const { items } = report.state;
+  assert.equal(items[1].location, "Backpack");
+  assert.equal(items[1].equipped, false);
+  assert.equal(items[1].invested, false);
+  assert.equal(items[2].location, "Pouch");
+  assert.equal(heldBulk(report.state).storage[0].entries, 1);
+  assert.equal(report.unknown.includes("equipmentContainers"), false);
+});
 
 test("Imported boosts resolve partial attributes and keep gear, XP and Tough familiar details", () => {
   const build = {

@@ -15,7 +15,7 @@ import {
   type Attribute,
 } from "../content/creation.ts";
 import { classInfo } from "../domain/builder.ts";
-import { initial, foundation } from "../domain/progression.ts";
+import { initial, foundation, validSkill } from "../domain/progression.ts";
 import { purse, amount, type Category } from "../domain/economy.ts";
 import { stock } from "../content/gear.ts";
 import { z } from "zod";
@@ -313,7 +313,7 @@ export function readBuild(raw: string) {
   const cls = classInfo(state.build.role),
     key = byAttribute(b.keyability) ?? cls?.keys[0] ?? ("Str" as Attribute);
   const feats = list(b.feats).flatMap((x) => {
-    const [label, , kind, level] = list(x);
+    const [label, choice, kind, level] = list(x);
     if (
       typeof label !== "string" ||
       !label.trim() ||
@@ -322,7 +322,12 @@ export function readBuild(raw: string) {
       return [];
     return [
       {
-        label,
+        label:
+          label === "Assurance" &&
+          typeof choice === "string" &&
+          validSkill(choice)
+            ? `Assurance (${choice})`
+            : label,
         kind: typeof kind === "string" && kind ? kind : "Imported",
         level: Math.max(1, integer(level) ?? 1),
       },
@@ -331,7 +336,11 @@ export function readBuild(raw: string) {
   const named = [
     b.classPath,
     b.subclass,
-    ...list(b.specials),
+    ...list(b.specials).map((value) =>
+      state.build.role === "Sorcerer" && typeof value === "string"
+        ? value.replace(/^bloodline:\s*/i, "")
+        : value,
+    ),
     ...feats.map((f) => f.label),
   ]
     .filter((x): x is string => typeof x === "string")
@@ -439,14 +448,9 @@ export function readBuild(raw: string) {
     "companions",
     "animalCompanions",
   ];
-  const unknown = Object.keys(b).filter((k) => !known.includes(k));
   if (!state.build.maxHP)
     warnings.push(
       "Enter maximum HP from your sheet. Component values are not totals.",
-    );
-  if (unknown.length)
-    warnings.push(
-      "Unmapped fields stay in the original export. Review bonuses, feats and variants manually.",
     );
   const focus = integer(b.focusPoints);
   if (focus && focus > 0)
@@ -456,6 +460,12 @@ export function readBuild(raw: string) {
       current: 0,
       recovery: "Refocus",
     });
+  const containers = new Map<string, string>();
+  for (const [id, value] of Object.entries(object(b.equipmentContainers))) {
+    const name = label.safeParse(object(value).containerName);
+    if (name.success) containers.set(id, name.data);
+  }
+  if (containers.size) known.push("equipmentContainers");
   for (const [field, category] of [
     ["equipment", "Other"],
     ["armor", "Armor"],
@@ -477,7 +487,7 @@ export function readBuild(raw: string) {
           ...(typeof parts[2] === "string" &&
           parts[2] &&
           parts[2] !== "Invested"
-            ? { location: parts[2] }
+            ? { location: containers.get(parts[2]) ?? parts[2] }
             : {}),
           invested: parts[2] === "Invested" || item.invested === true,
           label: name,
@@ -583,6 +593,40 @@ export function readBuild(raw: string) {
         " spell ranks and costs. Repertoire, signature and innate eligibility require review.",
     );
   }
+  // Focus entries are grouped by tradition and casting attribute, outside the daily spell lists.
+  for (const [tradition, group] of Object.entries(object(b.focus))) {
+    const source = label.safeParse(tradition + " · Focus");
+    if (!source.success) continue;
+    for (const [ability, block] of Object.entries(object(group))) {
+      const attribute = byAttribute(ability);
+      const spells = object(block);
+      for (const field of ["focusCantrips", "focusSpells"] as const) {
+        if (!Array.isArray(spells[field])) continue;
+        if (!known.includes("focus")) known.push("focus");
+        const cantrip = field === "focusCantrips";
+        for (const value of spells[field]) {
+          const name = text(value, "");
+          if (!name) continue;
+          if (!cantrip && (focus ?? 0) <= 0) {
+            warnings.push("Missing Focus Points. Add " + name + " manually.");
+            continue;
+          }
+          state.spells.push({
+            label: name,
+            source: source.data,
+            attribute,
+            rank: cantrip ? 0 : Math.min(10, Math.ceil(state.build.level / 2)),
+            cost: cantrip ? null : "Focus Points",
+          });
+        }
+      }
+    }
+  }
+  const unknown = Object.keys(b).filter((k) => !known.includes(k));
+  if (unknown.length)
+    warnings.push(
+      "Unmapped fields stay in the original export. Review bonuses, feats and variants manually.",
+    );
   const abilitiesText = (p: Record<string, unknown>) =>
     list(p.abilities)
       .map((v) => text(object(v).name ?? list(v)[0] ?? v, ""))

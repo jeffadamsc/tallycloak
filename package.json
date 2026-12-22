@@ -27,6 +27,7 @@
     "e2e:coverage": "node tools/ui-coverage.mjs"
   },
   "dependencies": {
+    "oauth4webapi": "3.8.9",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "zod": "3.25.76"

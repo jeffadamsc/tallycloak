@@ -25,6 +25,7 @@ import {
   type Player,
   type Session,
 } from "./accounts.ts";
+import { googleSignIn } from "./google.ts";
 const port = Number(process.env.PORT ?? 4173);
 const host = "127.0.0.1:" + port;
 mkdirSync(".data", { recursive: true, mode: 0o700 });
@@ -38,10 +39,11 @@ const root = new Store(
       : ".data/tallycloak.sqlite"),
 );
 const accounts = new Accounts(root);
+const google = googleSignIn("http://" + host, accounts);
 const catalog = new PlayerCatalog(root.db);
 const packRequest = packStore(root, catalog);
 function session(user: Player | null): Session {
-  return { user, google: false, claimable: !!user && !!accounts.claimCode };
+  return { user, google: !!google, claimable: !!user && !!accounts.claimCode };
 }
 export function ensureStarter(store: Store) {
   const saves = store.roster();
@@ -237,6 +239,39 @@ export const server = createServer(async (req, res) => {
     return;
   }
   const endpoint = path.slice(4);
+  if (endpoint === "google" || endpoint === "google/callback") {
+    if (!google || req.method !== "GET") {
+      res.writeHead(404).end();
+      return;
+    }
+    res.setHeader("Referrer-Policy", "no-referrer");
+    try {
+      if (endpoint === "google") {
+        const start = await google.start();
+        res.setHeader("Set-Cookie", start.cookie);
+        res.setHeader("Location", start.location);
+      } else {
+        const next = await google.finish(
+          cookieValue(req.headers.cookie, "tallycloak_google"),
+          url.searchParams,
+        );
+        if (!accounts.claimCode) ensureStarter(root.forOwner(next.id));
+        res.setHeader("Set-Cookie", [
+          google.clear,
+          accounts.sessionCookie(
+            cookieValue(req.headers.cookie, "tallycloak"),
+            next,
+          ),
+        ]);
+        res.setHeader("Location", "/");
+      }
+    } catch {
+      res.setHeader("Set-Cookie", google.clear);
+      res.setHeader("Location", "/?auth=failed");
+    }
+    res.writeHead(303).end();
+    return;
+  }
   const get = [
     "session",
     "roster",

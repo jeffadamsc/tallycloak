@@ -102,6 +102,16 @@ export class Accounts {
     return player(db.prepare("SELECT * FROM players WHERE id=?").get(id)!);
   }
 
+  google(subject: string, email: string): Player {
+    // A verified email is a display label. Only the provider subject identifies a returning player.
+    const row = this.store.db
+      .prepare(
+        "UPDATE players SET name=? WHERE google=? RETURNING id,name,manager",
+      )
+      .get(email, subject);
+    return row ? player(row) : this.create(email, undefined, subject);
+  }
+
   async password(mode: "login" | "register", body: unknown): Promise<Player> {
     const { username, password } = credentials.parse(body);
     if (mode === "register" && password.length < 12)

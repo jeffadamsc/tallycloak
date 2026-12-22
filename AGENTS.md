@@ -2,6 +2,8 @@
 
 Tallycloak is a local Pathfinder 2e player character builder and state tracker. Keep this guide current as the project changes.
 
+Each signed-in player owns a private roster. Derive the player from the server session and use the owner-scoped `Store` for all character operations, including previews and retries. The empty owner is reserved for unclaimed legacy saves. Content packs are shared and only the pack manager may change them. Keep test servers on temporary or in-memory databases and use simulated Google responses in tests.
+
 ## Project Structure
 
 Keep React UI in `apps/web`, HTTP handlers in `apps/api`, rules and state transitions in `packages/domain`, and the built-in catalog in `packages/content`. Shared configuration lives at the root. Use `docs/` for audits, `tools/` for build and verification scripts, and `tests/` for automated checks. Keep live rosters, imported backups, build outputs and generated reports out of Git.

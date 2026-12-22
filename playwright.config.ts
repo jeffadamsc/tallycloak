@@ -23,7 +23,13 @@ export default defineConfig({
   webServer: {
     command: `"${process.execPath}" apps/api/server.ts`,
     url: "http://127.0.0.1:4182/",
-    env: { PORT: "4182", TALLYCLOAK_DB: ":memory:", TALLYCLOAK_MODEL: "" },
+    env: {
+      PORT: "4182",
+      TALLYCLOAK_DB: ":memory:",
+      TALLYCLOAK_MODEL: "",
+      GOOGLE_CLIENT_ID: "",
+      GOOGLE_CLIENT_SECRET: "",
+    },
     reuseExistingServer: false,
   },
 });

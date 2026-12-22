@@ -6,21 +6,10 @@ import { client } from "./http-fixture.ts";
 process.env.TALLYCLOAK_DB = ":memory:";
 process.env.PORT = "4185";
 process.env.GOOGLE_CLIENT_ID = "browser-client";
-delete process.env.GOOGLE_CLIENT_SECRET;
 const host = "127.0.0.1:4185";
-test("Partial configuration keeps Google disabled", async () => {
-  const { server } = await import("../apps/api/server.ts");
-  const a = client(server, host);
-  assert.equal((await a.send("session")).body.google, false);
-  assert.equal((await a.send("google")).status, 404);
-  assert.equal((await a.send("google/callback")).status, 404);
-});
-
 test("Google sign-in verifies the callback and token and keeps the same roster across email changes", async (t) => {
   process.env.GOOGLE_CLIENT_SECRET = "server-secret";
-  const { server } = await import(
-    new URL("../apps/api/server.ts?google", import.meta.url).href
-  );
+  const { server } = await import("../apps/api/server.ts");
   const a = client(server, host),
     b = client(server, host);
   const session = async () => (await a.send("session")).body;

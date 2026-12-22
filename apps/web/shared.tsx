@@ -26,17 +26,21 @@ type AppContext = {
 };
 export const Context = createContext<AppContext>(null!);
 export const useApp = () => useContext(Context);
+let activePlayer: string | undefined;
+export function setPlayer(id: string | undefined) {
+  activePlayer = id;
+}
 export async function api<T>(path: string, body?: object): Promise<T> {
-  const response = await fetch(
-    "/v1/" + path,
-    body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {},
-  );
+  const headers: Record<string, string> = {};
+  if (activePlayer) headers["X-Tallycloak-Player"] = activePlayer;
+  if (body) headers["Content-Type"] = "application/json";
+  const response = await fetch("/v1/" + path, {
+    headers,
+    method: body ? "POST" : "GET",
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (response.status === 401 && activePlayer)
+    window.dispatchEvent(new Event("session-expired"));
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Request failed");
   return data;

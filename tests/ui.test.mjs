@@ -12,6 +12,7 @@ async function mount() {
   const source = pathToFileURL(process.cwd() + "/apps/api/server.ts");
   source.searchParams.set("test", crypto.randomUUID());
   const { api } = await import(source.href);
+  const user = { id: "tester", name: "Tester", managePacks: true };
   const dom = new JSDOM(readFileSync("dist/index.html", "utf8"), {
     runScripts: "outside-only",
     url: "http://127.0.0.1:4173/",
@@ -22,11 +23,15 @@ async function mount() {
   w.fetch = async (path, opts) => {
     const { pathname, searchParams } = new URL(path, w.location.href);
     try {
-      const result = await api(
-        pathname.slice(4),
-        searchParams,
-        JSON.parse(opts?.body ?? "{}"),
-      );
+      const result =
+        pathname === "/v1/session"
+          ? { user, google: false, claimable: false }
+          : await api(
+              user,
+              pathname.slice(4),
+              searchParams,
+              JSON.parse(opts?.body ?? "{}"),
+            );
       return { ok: true, json: async () => JSON.parse(JSON.stringify(result)) };
     } catch (err) {
       console.error("API error", err);
@@ -280,7 +285,7 @@ test("Build a fighter, shop, upgrade, sell and spend XP", async (t) => {
 test("Damage, import, recovery, spell activity and comparison", async (t) => {
   const { d, w, click, scope, hp, fill, select, tick } = await mount();
   t.after(() => w.close());
-  const originalId = w.localStorage.getItem("wayfinder-active");
+  const originalId = w.localStorage.getItem("wayfinder-active:tester");
   assert.ok(originalId);
   await click("Damage");
   fill("[name=amount]", 5);
@@ -400,12 +405,15 @@ test("Damage, import, recovery, spell activity and comparison", async (t) => {
   const sample = [...d.querySelectorAll("dialog .choice")].find((el) =>
     el.textContent.includes("Mira Ashfall"),
   );
-  assert.notEqual(w.localStorage.getItem("wayfinder-active"), originalId);
+  assert.notEqual(
+    w.localStorage.getItem("wayfinder-active:tester"),
+    originalId,
+  );
   sample.click();
   // The character switch saves the active ID before React renders Overview.
   for (let n = 0; n < 100 && !d.querySelector("[role=meter]"); n++)
     await tick();
-  assert.equal(w.localStorage.getItem("wayfinder-active"), originalId);
+  assert.equal(w.localStorage.getItem("wayfinder-active:tester"), originalId);
   assert.equal(hp(), 66);
   await click("Switch character");
   await click("New character");

@@ -37,6 +37,7 @@ import { ActionForm, Assistant } from "./actions.tsx";
 import { Inventory, TradePanel } from "./inventory.tsx";
 import { BuildPage, BuilderPanel } from "./builder.tsx";
 import "./style.css";
+import { AccountGate, useAccount } from "./accounts.tsx";
 import "./play.css";
 import { ChooseSpells } from "./spells.tsx";
 import { Forecast, Planner } from "./plan.tsx";
@@ -246,6 +247,9 @@ const navIcons: Record<Page, IconName> = {
   History: "history",
 };
 function App() {
+  const { user } = useAccount();
+  const activeKey = "wayfinder-active:" + user.id,
+    starterKey = "wayfinder-starter-v2:" + user.id;
   const [v, setView] = useState<View>(),
     [dir, setDir] = useState<Directory>({ roster: [], model: null });
   const [page, setPage] = useState<Page>("Overview"),
@@ -296,7 +300,7 @@ function App() {
     setView(next);
     setPanel(undefined);
     setPlan(undefined);
-    localStorage.setItem("wayfinder-active", next.id);
+    localStorage.setItem(activeKey, next.id);
     if (v)
       tell(
         switching
@@ -324,16 +328,16 @@ function App() {
       ]);
       setDir(directory);
       const last = directory.roster.find(
-        (r) => r.id === localStorage.getItem("wayfinder-active"),
+        (r) => r.id === localStorage.getItem(activeKey),
       );
       const fresh = directory.roster.find((r) => r.sample && r.editable);
       const upgraded =
         last?.sample &&
         !last.editable &&
-        !localStorage.getItem("wayfinder-starter-v2") &&
+        !localStorage.getItem(starterKey) &&
         fresh;
       const id = (upgraded || last || directory.roster[0]).id;
-      if (fresh) localStorage.setItem("wayfinder-starter-v2", "1");
+      if (fresh) localStorage.setItem(starterKey, "1");
       save(await api<View>("view?id=" + id));
     });
   }, []);
@@ -582,4 +586,8 @@ function App() {
     </Context.Provider>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <AccountGate>
+    <App />
+  </AccountGate>,
+);

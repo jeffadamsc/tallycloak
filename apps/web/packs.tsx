@@ -1,3 +1,4 @@
+import { useAccount } from "./accounts.tsx";
 import { useState } from "react";
 import { api, useApp } from "./shared.tsx";
 import { activatePacks, type Installed } from "../../packages/content/packs.ts";
@@ -47,6 +48,7 @@ const example = {
 };
 type Preview = Pick<Installed, "digest" | "data">;
 export function Packs() {
+  const { user } = useAccount();
   const { task, busy, open } = useApp();
   const [raw, setRaw] = useState(""),
     [review, setReview] = useState<Preview>(),
@@ -124,8 +126,9 @@ export function Packs() {
   ) : (
     <>
       <p>
-        Add original or authorized data in Tallycloak JSON format. Store packs
-        locally and back them up separately from character saves.
+        {user.managePacks
+          ? "Content packs are shared by all players. Add original or authorized Tallycloak JSON and back it up separately from your characters."
+          : "Content packs are shared by all players. Only the pack manager can install, enable or disable them."}
       </p>
       {active.map((p) => (
         <div className="choicepair" key={p.digest}>
@@ -158,55 +161,61 @@ export function Packs() {
           >
             Export
           </button>
-          <button onClick={() => show(p, !p.enabled)}>
-            {p.enabled ? "Disable" : "Enable"}
-          </button>
+          {user.managePacks && (
+            <button onClick={() => show(p, !p.enabled)}>
+              {p.enabled ? "Disable" : "Enable"}
+            </button>
+          )}
         </div>
       ))}
-      <label>
-        Content file
-        <input
-          type="file"
-          accept="application/json,.json"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file)
-              task(async () => {
-                if (file.size > 3000000)
-                  throw new Error("Choose a file under 3 MB.");
-                setRaw(await file.text());
-              });
-          }}
-        />
-      </label>
-      <label>
-        Pack JSON
-        <textarea
-          value={raw}
-          onChange={(e) => setRaw(e.target.value)}
-          rows={8}
-          placeholder="Paste your content here"
-        />
-      </label>
-      <div className="wrap">
-        <button
-          className="link"
-          disabled={!!raw}
-          onClick={() => setRaw(JSON.stringify(example, null, 2))}
-        >
-          Load example
-        </button>
-        <button className="link" onClick={() => open("Settings")}>
-          Settings
-        </button>
-        <button
-          className="primary"
-          disabled={!raw.trim() || busy}
-          onClick={preview}
-        >
-          Review pack
-        </button>
-      </div>
+      {user.managePacks && (
+        <>
+          <label>
+            Content file
+            <input
+              type="file"
+              accept="application/json,.json"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file)
+                  task(async () => {
+                    if (file.size > 3000000)
+                      throw new Error("Choose a file under 3 MB.");
+                    setRaw(await file.text());
+                  });
+              }}
+            />
+          </label>
+          <label>
+            Pack JSON
+            <textarea
+              value={raw}
+              onChange={(e) => setRaw(e.target.value)}
+              rows={8}
+              placeholder="Paste your content here"
+            />
+          </label>
+          <div className="wrap">
+            <button
+              className="link"
+              disabled={!!raw}
+              onClick={() => setRaw(JSON.stringify(example, null, 2))}
+            >
+              Load example
+            </button>
+            <button className="link" onClick={() => open("Settings")}>
+              Settings
+            </button>
+            <button
+              className="primary"
+              disabled={!raw.trim() || busy}
+              onClick={preview}
+            >
+              Review pack
+            </button>
+          </div>
+        </>
+      )}
     </>
   );
 }

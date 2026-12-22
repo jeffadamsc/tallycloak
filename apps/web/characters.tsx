@@ -1,3 +1,4 @@
+import { useAccount } from "./accounts.tsx";
 import { Select } from "./dropdown.tsx";
 import { compareBuild } from "../../packages/domain/compare.ts";
 import { sheet } from "../../packages/domain/companions.ts";
@@ -82,9 +83,24 @@ export function Roster() {
   );
 }
 export function Settings() {
-  const { open, v, dir } = useApp();
+  const { open, v, dir, task, busy } = useApp();
+  const { user, logout, claimable, showClaim } = useAccount();
   return (
     <>
+      <div className="account-row">
+        <div className="grow">
+          <small>Signed in as</small>
+          <b>{user.name}</b>
+        </div>
+        <button disabled={busy} onClick={() => task(logout)}>
+          Sign out
+        </button>
+      </div>
+      {claimable && (
+        <button disabled={busy} onClick={showClaim}>
+          Claim existing roster
+        </button>
+      )}
       <p>
         {v.state.build.name} · {v.state.build.edition} · solo-1 · notes-1
       </p>
@@ -128,7 +144,7 @@ export function Settings() {
         outside text fields.
       </small>
       <small>
-        Assistant · {dir.model || "Disabled"} · Solo saves stay on this
+        Assistant · {dir.model || "Disabled"} · Your saves stay on this
         computer.
       </small>
     </>

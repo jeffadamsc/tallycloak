@@ -7,11 +7,18 @@ import { sample } from "../packages/test-fixtures/sample.ts";
 
 process.env.TALLYCLOAK_DB = ":memory:";
 process.env.PORT = "4184";
-delete process.env.GOOGLE_CLIENT_ID;
+process.env.GOOGLE_CLIENT_ID = "partial";
 delete process.env.GOOGLE_CLIENT_SECRET;
 const { server } = await import("../apps/api/server.ts");
 const browser = () => client(server, "127.0.0.1:4184");
 const credentials = { username: "River", password: "a long unique passphrase" };
+
+test("Partial configuration keeps Google disabled", async () => {
+  const a = browser();
+  assert.equal((await a.send("session")).body.google, false);
+  assert.equal((await a.send("google")).status, 404);
+  assert.equal((await a.send("google/callback")).status, 404);
+});
 
 test("Anonymous requests never reach character and pack routes", async () => {
   const guest = browser();

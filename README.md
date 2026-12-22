@@ -1,6 +1,6 @@
 # Tallycloak
 
-A local Pathfinder 2e character builder and state tracker for one player with any number of independently saved characters. Switch characters from the portrait or **Characters** menu. Each has its own session log, game clock, conditions, resources, inventory, spells, familiar and undo history.
+A local Pathfinder 2e character builder and state tracker. Each player has a private roster with any number of independently saved characters. Switch characters from the portrait or **Characters** menu. Each has its own session log, game clock, conditions, resources, inventory, spells, familiar and undo history.
 
 ## License
 
@@ -21,13 +21,37 @@ npm ci
 npm start
 ```
 
-Open http://127.0.0.1:4173/ using that exact address. Override the port with `PORT=4180 npm start`. The server accepts only loopback requests with the expected host. Anyone using that local account can access every save. Keep the service private. Do not forward the port.
+Open http://127.0.0.1:4173/ using that exact address. Override the port with `PORT=4180 npm start`. The server accepts only loopback requests with the expected host. Keep the service private. Do not forward the port. Anyone who can read the SQLite database can still read every save.
 
-### Upgrading from Wayfinder
+## Player accounts
+
+Select **Create account**. Choose a username of 3–40 letters (A–Z), digits, dots, underscores or hyphens and a password of 12–256 characters. Usernames are case-insensitive. Store the password somewhere safe. There is no password recovery service. Password sign-in works offline. Each new player starts with a separate copy of Mira Ashfall.
+
+Use **Settings → Sign out** before another player uses this browser. Signing out ends this browser session across tabs. Sessions expire after seven days. The app remembers the active character separately for each player. Sign in with the same method each time. Password and Google accounts have separate rosters.
+
+**Content packs** are shared across the installation. All players can use and export them. Only the player who claims the existing roster can install or toggle packs. On a fresh installation this role goes to the first account.
+
+### Upgrading an existing Tallycloak or Wayfinder roster
+
+Stop the old server and back up the entire `.data/` directory before upgrading. For a custom database include its SQLite sidecar files. Run `npm ci` to install the updated dependencies. The first start upgrades the database in place. Keep the backup if you need to return to an older version.
+
+When the server finds unclaimed characters, it prints a **one-time roster claim code** in the terminal. Sign in to the account that should own the entire old roster, enter that code and select **Claim roster**. The code grants access to all existing characters, imports and history. Keep it private. Restarting the server replaces an unused code. Other players can select **Continue without claiming**. The owner can also use **Settings → Claim existing roster** later. Claiming preserves any new characters that account already created.
 
 Use **Start Tallycloak.command** in your existing checkout. Tallycloak opens `.data/wayfinder.sqlite` in place if there is no `.data/tallycloak.sqlite`. If you have both, set `TALLYCLOAK_DB` to choose a database. Existing character backups and content packs still work. The app remembers the active character when you use the same browser and local address.
 
 Existing `WAYFINDER_*` settings still work. A matching `TALLYCLOAK_*` setting takes precedence, including when you set it to an empty string. To update an older SSH checkout, run `git remote set-url origin git@github.com:jeffadamsc/tallycloak.git`.
+
+### Optional Google sign-in
+
+Create a [Google OAuth web application client](https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred) and register `http://127.0.0.1:4173/v1/google/callback` as an authorized redirect URI. Match the port if you changed `PORT`. Set both variables in the server environment before starting it.
+
+```sh
+export GOOGLE_CLIENT_ID='your-web-client-id'
+export GOOGLE_CLIENT_SECRET='your-web-client-secret'
+npm start
+```
+
+The **Continue with Google** link appears only when both values are present. Keep the secret out of source control. Google sign-in needs internet access and requests identity and email only. Tallycloak uses the [Google account identifier](https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo) to find the same roster if the email changes. Characters remain on this machine. Keep Google sign-in configured to retain access to Google accounts.
 
 ## First session
 
@@ -144,7 +168,7 @@ To back up the whole roster, stop the server and copy the entire `.data/` direct
 
 ## Optional assistant
 
-The sheet and local reference search work offline. Source links require a connection. No account or model is required. For local natural-language proposals, run Ollama on 127.0.0.1 port 11434 with an installed tool-capable local model. Start Tallycloak with `TALLYCLOAK_MODEL=your-installed-model npm start`. Omit this variable to disable the adapter.
+The sheet and local reference search work offline. Source links require a connection. The model is optional. For local natural-language proposals, run Ollama on 127.0.0.1 port 11434 with an installed tool-capable local model. Start Tallycloak with `TALLYCLOAK_MODEL=your-installed-model npm start`. Omit this variable to disable the adapter.
 
 **Send to model** sends the prompt, active character’s confirmed stats, HP, game time, mode, effects, resources and spells to that endpoint. Use a locally running model you trust. The adapter accepts a single structured routing call. It supports summaries, reference lookup and proposed HP, condition, pool, time, refocus and cast actions. Every mutation requires review. A model response never commits a change. Unsupported requests may need direct controls.
 

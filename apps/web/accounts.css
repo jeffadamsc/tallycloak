@@ -1,0 +1,70 @@
+.account-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  align-items: center;
+  padding: clamp(26px, 9vw, 170px);
+  background:
+    linear-gradient(90deg, #0a1017db, #10182035 70%),
+    url(/valley.png) 61% center / cover;
+}
+.account-panel {
+  width: min(100%, 424px);
+  padding: clamp(24px, 4vw, 40px);
+  border: 1px solid #ecc68b45;
+  border-radius: 18px;
+  box-shadow: 0 20px 65px #0006;
+  background: linear-gradient(155deg, #1a232dfc, #0f151df7);
+}
+.account-brand {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font: 26px var(--serif);
+  color: var(--gold);
+  margin-bottom: 32px;
+}
+.account-panel h1 {
+  font: 36px/1.12 var(--serif);
+  margin-bottom: 8px;
+}
+.account-panel form {
+  margin: 24px 0 14px;
+}
+.account-panel input,
+.account-panel .primary,
+.account-panel .button {
+  min-height: 46px;
+  font-size: 16px;
+}
+.account-panel .error {
+  margin: 0;
+}
+.account-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 7px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--stroke);
+  padding-bottom: 12px;
+}
+@media (max-width: 600px) {
+  .account-page {
+    padding: 22vh 16px 32px;
+    align-items: start;
+    background:
+      linear-gradient(0deg, var(--bg) 27%, transparent 85%),
+      url(/valley.png) 63% top / auto 68% no-repeat;
+  }
+  .account-panel {
+    margin: auto;
+  }
+}

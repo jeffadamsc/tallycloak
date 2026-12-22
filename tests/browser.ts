@@ -16,8 +16,24 @@ export async function reload(page: Page) {
 
 // Measure the public navigation surface independently for each viewport.
 // Record only screen identifiers and executed bundle offsets. A character's data never belongs in this report.
+let cookies:
+  | Awaited<ReturnType<ReturnType<Page["context"]>["cookies"]>>
+  | undefined;
 export const test = base.extend({
   page: async ({ page }, use, info) => {
+    if (!cookies) {
+      const options = {
+        headers: { Origin: "http://127.0.0.1:4182" },
+        data: { username: "Browser", password: "isolated test account" },
+      };
+      const response = await page.request.post("/v1/register", options);
+      if (
+        !response.ok() &&
+        !(await page.request.post("/v1/login", options)).ok()
+      )
+        throw Error("Could not sign in to the test server");
+      cookies = await page.context().cookies();
+    } else await page.context().addCookies(cookies);
     const pages = new Set<string>(),
       panels = new Set<string>();
     const errors: string[] = [];

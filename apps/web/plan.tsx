@@ -2611,13 +2611,13 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
   const [origin, change] = useState<Creation>(() =>
     p?.origin && existing
       ? { ...p.origin, name: existing.build.name }
-      : recommend(),
+      : recommend(start === 0 ? { levelZero: "Dagger" } : {}),
   );
   const [retrain, train] = useState(false),
     [days, duration] = useState("7"),
     [cost, fee] = useState("0");
-  const [target, select] = useState(existing?.build.level ?? 1),
-    [focus, show] = useState(start);
+  const [target, select] = useState(existing?.build.level ?? start),
+    [focus, show] = useState(edit ? start : 1);
   const [starting, equip] = useState<Starting>({
     funds: "standard",
     purchases: [],

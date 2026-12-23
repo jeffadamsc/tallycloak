@@ -24,14 +24,30 @@ export function fall(s: State, feet: number, depth = 0, dive = false) {
   const cat =
     s.build.edition === "Remaster" &&
     s.progress?.feats.some((f) => f.label === "Cat Fall");
-  const legendary = !!cat && rank >= 4;
-  const reduction =
-    (cat ? ([0, 10, 25, 50][rank] ?? 0) : 0) + (active(s, "Jade Cat") ? 20 : 0);
-  const cushion = Math.min(depth, dive ? 30 : 20);
   const wings =
     s.progress &&
     (hasWildHeritage(s.progress, "Flying Animal") ||
       hasWildHeritage(s.progress, "Elytron Surki"));
+  return landing(
+    feet,
+    depth,
+    dive,
+    cat ? rank : 0,
+    active(s, "Jade Cat") ? 20 : 0,
+    !!wings,
+  );
+}
+export function landing(
+  feet: number,
+  depth = 0,
+  dive = false,
+  catRank = 0,
+  extra = 0,
+  wings = false,
+) {
+  const legendary = catRank >= 4;
+  const reduction = ([0, 10, 25, 50][catRank] ?? 0) + extra;
+  const cushion = Math.min(depth, dive ? 30 : 20);
   const distance =
     legendary || wings
       ? 0
@@ -298,11 +314,15 @@ export function hasFeat(s: State, label: string) {
 }
 export function airCapacity(s: State) {
   const con = constitution(s);
-  if (con !== undefined)
-    return Math.max(0, 5 + con) * (hasFeat(s, "Breath Control") ? 25 : 1);
+  if (con !== undefined) return breathRounds(con, hasFeat(s, "Breath Control"));
+}
+export function breathRounds(con: number, control = false) {
+  return Math.max(0, 5 + con) * (control ? 25 : 1);
 }
 export function airCheck(s: State) {
-  const n = s.air?.saves ?? 0;
+  return suffocationCheck(s.air?.saves ?? 0);
+}
+export function suffocationCheck(n: number) {
   return { dc: 20 + n * 5, formula: 1 + n + "d10" };
 }
 type Breath = Extract<Op, { kind: "breath" }>;

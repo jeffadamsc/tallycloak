@@ -1,0 +1,152 @@
+.gm-console,
+.gm-panel {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.gm-console .gm-tabs {
+  gap: 6px;
+}
+.gm-console .gm-tabs button[aria-pressed="true"] {
+  background: #3a3226;
+  color: var(--gold);
+  border-color: #af915c;
+}
+.gm-overview {
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  background: #131a21;
+  padding: 14px 18px;
+}
+.gm-overview b {
+  color: var(--gold);
+  font-size: 18px;
+}
+.gm-console .gm-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.gm-entry {
+  border-top: 1px solid var(--stroke);
+  padding-top: 12px;
+}
+.gm-entry summary {
+  font-size: 13px;
+}
+.gm-console details > summary {
+  color: var(--gold);
+  padding: 8px 0;
+}
+.gm-console .wrap > label:not(.row) {
+  flex: 1 1 130px;
+}
+.gm-console .wrap > label,
+.gm-console .wrap > button,
+.gm-console .wrap > select,
+.gm-console .wrap > input,
+.gm-console fieldset {
+  min-width: 0;
+  max-width: 100%;
+}
+.gm-console .wrap > select,
+.gm-console .wrap > input:not([type="checkbox"]) {
+  width: auto;
+  flex: 1 1 130px;
+}
+.gm-console .card > h2 {
+  margin: 0;
+}
+.gm-console h3,
+.gm-console h4 {
+  margin: 5px 0;
+}
+.gm-console .grow {
+  min-width: min(140px, 100%);
+}
+.gm-console .row:not(label) {
+  flex-wrap: wrap;
+}
+.gm-console .row > input:not([type="checkbox"]),
+.gm-console .row > select {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.gm-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.gm-panel th,
+.gm-panel td {
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--stroke);
+}
+@media (max-width: 600px) {
+  .gm-console .card {
+    padding: 15px;
+  }
+  .gm-console .wrap {
+    gap: 8px;
+  }
+  .gm-console .gm-tabs button {
+    flex: 1 1 auto;
+  }
+  .gm-console .wrap > button {
+    white-space: normal;
+  }
+  .gm-console .gm-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gm-panel table {
+    font-size: 12px;
+  }
+}
+.gm-initiative {
+  display: grid;
+  grid-template-columns: minmax(210px, 30%) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.gm-order {
+  position: sticky;
+  top: 10px;
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+}
+.gm-console details.card > summary {
+  padding: 0;
+}
+@media (max-width: 790px) {
+  .gm-initiative {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gm-order {
+    position: static;
+    max-height: 240px;
+  }
+}
+.gm-projector {
+  font-size: clamp(18px, 3vw, 36px);
+  margin-top: 5vh;
+}
+.gm-projector .notice {
+  margin-top: 1em;
+  padding: 1em;
+}
+.gm-projector .wrap {
+  padding: 0.4em 0;
+  border-block-end: 1px solid var(--stroke);
+}
+.gm-projector .wrap b {
+  color: var(--gold);
+}
+.gm-projector .wrap small {
+  font-size: 0.7em;
+}

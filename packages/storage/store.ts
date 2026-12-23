@@ -209,6 +209,18 @@ export class Store {
       editable: number;
     }[];
   }
+  characterSummary(id: string) {
+    const row = this.db
+      .prepare(
+        `SELECT json_extract(snapshot,'$.build.name') AS name,
+        json_extract(snapshot,'$.build.level') AS level,
+        json_extract(snapshot,'$.build.role') AS role
+      FROM actors WHERE id=? AND owner=?`,
+      )
+      .get(id, this.owner);
+    if (!row) throw new Error("Unknown character");
+    return row as { name: string; level: number; role: string };
+  }
   history(id: string) {
     return this.db
       .prepare(
@@ -399,7 +411,7 @@ export class Store {
   cancel(key: string) {
     if (this.plans.get(key)?.owner === this.owner) this.plans.delete(key);
   }
-  execute(key: string) {
+  execute(key: string, claim?: () => void) {
     return this.write(() => {
       const existing = this.receipt(key);
       if (existing) return existing;
@@ -407,6 +419,8 @@ export class Store {
       if (!p || p.owner !== this.owner || p.expires < Date.now())
         throw new Error("Preview expired. Review the action again.");
       this.current(p.actor, p.revision);
+      // Claim a linked offer in this same transaction, once per new edit.
+      claim?.();
       this.append(p.actor, p.revision + 1, event("edit", p.origin, p), key);
       this.plans.delete(key);
       return this.view(p.actor);

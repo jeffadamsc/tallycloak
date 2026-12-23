@@ -18,6 +18,7 @@ const account = createContext<{
 }>(null!);
 export const useAccount = () => useContext(account);
 const changeKey = "tallycloak-session";
+const inviteKey = "tallycloak-invitation";
 
 export function AccountGate({ children }: { children: ReactNode }) {
   const [session, update] = useState<Session>();
@@ -41,7 +42,16 @@ export function AccountGate({ children }: { children: ReactNode }) {
   }
   useEffect(() => {
     const auth = new URLSearchParams(location.search).get("auth");
-    if (auth) history.replaceState(null, "", "/");
+    if (auth) {
+      // The provider returns to a fixed callback. Restore only this tab's invite.
+      const saved = sessionStorage.getItem(inviteKey);
+      sessionStorage.removeItem(inviteKey);
+      history.replaceState(
+        null,
+        "",
+        saved?.startsWith("#invite=") ? "/" + saved : "/",
+      );
+    }
     const refresh = () => location.reload();
     const storage = (e: StorageEvent) => {
       if (e.key === changeKey) refresh();
@@ -155,9 +165,11 @@ export function AccountGate({ children }: { children: ReactNode }) {
             ? "To add the existing roster to " +
               user.name +
               ", enter the one-time code from the Tallycloak terminal. You can also claim them later in Settings."
-            : register
-              ? "Create a private roster for your Pathfinder 2e characters."
-              : "Open your Pathfinder 2e characters."}
+            : location.hash.startsWith("#invite=")
+              ? "Sign in or create an account to review your campaign invitation."
+              : register
+                ? "Create a private roster for your Pathfinder 2e characters."
+                : "Open your Pathfinder 2e characters."}
         </p>
         <form
           key={action}
@@ -208,7 +220,15 @@ export function AccountGate({ children }: { children: ReactNode }) {
             <Icon name="right" size={17} />
           </button>
           {!user && session.google && (
-            <a className="button" href="/v1/google">
+            <a
+              className="button"
+              href="/v1/google"
+              onClick={() => {
+                if (location.hash.startsWith("#invite="))
+                  sessionStorage.setItem(inviteKey, location.hash);
+                else sessionStorage.removeItem(inviteKey);
+              }}
+            >
               Continue with Google
             </a>
           )}

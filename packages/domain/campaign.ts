@@ -370,7 +370,9 @@ export function duelReaction(
       );
   }
 }
-function update(d: Project, o: Step, s: State) {
+// GM records track the table's result without accessing a private sheet.
+// Player operations also check the actor's proficiencies and spend resources.
+export function updateProject(d: Project, o: Step, s?: State) {
   const i = "grade" in o && o.grade ? degrees.indexOf(o.grade) : 0;
   const delta = [-1, 0, 1, 2][i];
   if (o.action === "Adjust points" && "points" in d) {
@@ -499,7 +501,7 @@ function update(d: Project, o: Step, s: State) {
       moveVehicle(d, o);
       break;
     case "Duel": {
-      requireRule(s.turn, "Start an encounter for a duel.");
+      if (s) requireRule(s.turn, "Start an encounter for a duel.");
       if (
         o.action === "Duel initiative" ||
         o.action === "Change Tradition Focus"
@@ -512,8 +514,8 @@ function update(d: Project, o: Step, s: State) {
         );
         const trained =
           o.skill === "Perception"
-            ? !!s.progress || !!o.trained
-            : s.progress
+            ? !!s?.progress || !!o.trained
+            : s?.progress
               ? (s.progress.skills[o.skill] ?? 0) > 0
               : !!o.trained;
         if (o.action === "Change Tradition Focus")
@@ -582,7 +584,7 @@ export function applyProject(
     diff(name, before, "Finished");
     return "Finish " + name;
   }
-  let note = update(d, step, s);
+  let note = updateProject(d, step, s);
   if (step.action === "Duel reaction" && d.type === "Duel" && d.magic) {
     const payment = step.spell;
     const found = counterSlots(s).find(

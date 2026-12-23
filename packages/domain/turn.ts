@@ -221,6 +221,15 @@ function nextActions(s: State) {
 export function turnCapacity(s: State) {
   return nextActions(s).full;
 }
+// Stunned absorbs actions first. The same lost actions count toward Slowed.
+export function refreshedActions(
+  full: number,
+  slowed: number,
+  stunned: number,
+) {
+  const lost = Math.min(full, stunned);
+  return { lost, actions: Math.max(0, full - Math.max(lost, slowed)) };
+}
 export function startTurn(
   s: State,
   diff: Diff,
@@ -241,11 +250,11 @@ export function startTurn(
     warnings.push(
       "Spend the extra action only as allowed by the source of Quickened.",
     );
-  const lost = stunned
-    ? stunned.until
-      ? full
-      : Math.min(full, stunned.value)
-    : 0;
+  const { lost, actions } = refreshedActions(
+    full,
+    slowed,
+    stunned ? (stunned.until ? full : stunned.value) : 0,
+  );
   if (stunned && !stunned.until) {
     const next = stunned.value - lost;
     diff("Stunned", stunned.value, next || "Removed");
@@ -256,7 +265,7 @@ export function startTurn(
     number: (before?.number ?? 0) + 1,
     ...(manualActions ? { manualActions } : {}),
     ...(before?.skippedRounds ? { skippedRounds: before.skippedRounds } : {}),
-    actions: Math.max(0, full - Math.max(lost, slowed)),
+    actions,
     reaction: true,
     attacks: 0,
     ...(pinnacle && !lost && !slowed ? { pinnacle: true as const } : {}),

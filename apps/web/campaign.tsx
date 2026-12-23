@@ -67,6 +67,22 @@ function NewProject() {
     run,
     v: { state: s },
   } = useApp();
+  return (
+    <ProjectSetup
+      speed={stats(s, "Speed").total}
+      start={(name, setup) => run({ kind: "startProject", name, setup })}
+    />
+  );
+}
+export function ProjectSetup({
+  speed,
+  start,
+  gm = false,
+}: {
+  speed: number | null;
+  start: (name: string, setup: Setup) => void;
+  gm?: boolean;
+}) {
   const [error, setError] = useState("");
   const [type, pick] = useState<Setup["type"]>("Influence");
   const [model, setModel] = useState("");
@@ -110,7 +126,7 @@ function NewProject() {
           return setError(
             "Check the value for " + setup.error.issues[0].path.join(" ") + ".",
           );
-        run({ kind: "startProject", name, setup: setup.data });
+        start(name, setup.data);
       }}
     >
       <label>
@@ -124,7 +140,17 @@ function NewProject() {
           ))}
         </Select>
       </label>
-      {source(type)}
+      {gm ? (
+        <a
+          href={"https://2e.aonprd.com/Rules.aspx?ID=" + sources[type]}
+          target="_blank"
+          rel="noreferrer"
+        >
+          GM Core · {type} ↗
+        </a>
+      ) : (
+        source(type)
+      )}
       {error && <small role="alert">{error}</small>}
       {type === "Vehicle" && (
         <label>
@@ -239,7 +265,7 @@ function NewProject() {
             name="speed"
             min={1}
             max={1000}
-            value={stats(s, "Speed").total}
+            value={speed}
           />
         )}
         {type === "Infiltration" && (
@@ -280,12 +306,16 @@ function NewProject() {
           </>
         )}
       </div>
-      <Footer title="Review" />
+      {gm ? (
+        <button className="primary">Start challenge</button>
+      ) : (
+        <Footer title="Review" />
+      )}
     </form>
   );
 }
 type Action = Step["action"];
-function moves(d: Project): Action[] {
+export function moves(d: Project): Action[] {
   switch (d.type) {
     case "Victory":
     case "Research":

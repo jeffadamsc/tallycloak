@@ -28,6 +28,15 @@ import {
   type Player,
   type Session,
 } from "./accounts.ts";
+import {
+  campaigns,
+  changeCampaign,
+  invitation,
+  setupCampaigns,
+} from "./campaigns.ts";
+import { table, onTableUndo, setupTable } from "./table.ts";
+import { participation } from "./participation.ts";
+import { readGmState, gmSession, setupGmSessions } from "./gm-session.ts";
 import { googleSignIn } from "./google.ts";
 const port = Number(process.env.PORT ?? 4173);
 const publicOrigin = process.env.TALLYCLOAK_PUBLIC_ORIGIN?.trim();
@@ -52,6 +61,9 @@ const root = new Store(
       : ".data/tallycloak.sqlite"),
 );
 const accounts = new Accounts(root, !!publicOrigin);
+setupCampaigns(root);
+setupGmSessions(root);
+setupTable(root);
 const google = googleSignIn(origin, accounts);
 const catalog = new PlayerCatalog(root.db);
 const packRequest = packStore(root, catalog);
@@ -90,6 +102,18 @@ export async function api(
           "Only the pack manager can change shared content.",
         );
       return packRequest(path, b);
+    case "table":
+      return table(store, b);
+    case "participation":
+      return participation(store, b, readGmState);
+    case "gm-session":
+      return gmSession(store, b, onTableUndo);
+    case "campaigns":
+      return campaigns(store);
+    case "campaign-invite":
+      return invitation(store, b.invite);
+    case "campaign":
+      return changeCampaign(store, b);
     case "roster":
       return {
         roster: store.roster(),
@@ -302,6 +326,7 @@ export const server = createServer(async (req, res) => {
   }
   const get = [
     "session",
+    "campaigns",
     "roster",
     "view",
     "portrait",

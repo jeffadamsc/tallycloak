@@ -2,6 +2,8 @@ import { RepeatSave } from "./repeat-save.tsx";
 import { Persistent } from "./persistent.tsx";
 import { Stamina } from "./stamina.tsx";
 import { Rituals } from "./rituals.tsx";
+import { Projector } from "./participation.tsx";
+import { Campaigns } from "./campaigns.tsx";
 import { Campaign } from "./campaign.tsx";
 import { Travel } from "./travel.tsx";
 import { Affliction } from "./affliction.tsx";
@@ -177,7 +179,7 @@ function Content({ panel }: { panel: DialogState }) {
       return (
         <Planner
           edit={panel.name === "Revise build"}
-          start={Number(panel.label) || 1}
+          start={Number(panel.label ?? 1)}
         />
       );
     case "Choose spells":
@@ -265,6 +267,17 @@ const navIcons: Record<Page, IconName> = {
 };
 function App() {
   const { user } = useAccount();
+  const [route, setRoute] = useState(location.hash);
+  useEffect(() => {
+    const navigate = () => {
+      setRoute(location.hash);
+      window.scrollTo?.(0, 0);
+    };
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+  const inCampaigns =
+    route === "#gm" || route === "#campaigns" || route.startsWith("#invite=");
   const activeKey = "wayfinder-active:" + user.id;
   const [v, setView] = useState<View>(),
     [dir, setDir] = useState<Directory>();
@@ -377,6 +390,7 @@ function App() {
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (
+        inCampaigns ||
         panel ||
         plan ||
         !v ||
@@ -454,6 +468,13 @@ function App() {
       {plan && <Review plan={plan} back={panel ? back : undefined} />}
     </Modal>
   );
+  if (inCampaigns)
+    return (
+      <Context.Provider value={ctx}>
+        <Campaigns key={route} route={route} error={panel ? "" : error} />
+        {modal}
+      </Context.Provider>
+    );
   if (!v)
     return (
       <Context.Provider value={ctx}>
@@ -532,14 +553,24 @@ function App() {
             />
           </div>
           <div className="identity">
-            <button
-              aria-label="Manage characters"
-              className="eyebrow"
-              onClick={() => open("Characters")}
-            >
-              <Icon name="users" size={16} />
-              Characters <Icon name="down" size={14} />
-            </button>
+            <div className="campaign-links">
+              <button
+                aria-label="Manage characters"
+                className="eyebrow"
+                onClick={() => open("Characters")}
+              >
+                <Icon name="users" size={16} />
+                Characters <Icon name="down" size={14} />
+              </button>
+              <button
+                className="eyebrow"
+                onClick={() => {
+                  location.hash = "campaigns";
+                }}
+              >
+                <Icon name="compass" size={16} /> Campaigns
+              </button>
+            </div>
             <h1>
               <button onClick={() => open("Characters")}>{b.name}</button>
             </h1>
@@ -610,6 +641,10 @@ function App() {
 }
 createRoot(document.getElementById("root")!).render(
   <AccountGate>
-    <App />
+    {location.hash.startsWith("#display=") ? (
+      <Projector id={location.hash.slice(9)} />
+    ) : (
+      <App />
+    )}
   </AccountGate>,
 );

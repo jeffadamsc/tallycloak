@@ -79,6 +79,16 @@ export function mitigation(s: State, type: string, traits: string) {
 export function criticalHitImmune(s: State) {
   return immunities(s).includes("critical hits");
 }
+type DamageOverrides = {
+  immune?: boolean;
+  resistance?: number;
+  weakness?: number;
+  attack?: boolean;
+  resolved?: boolean;
+  resistanceReduction?: number;
+  cringe?: boolean;
+};
+
 export function damageParts(
   s: State,
   parts: Part[],
@@ -86,19 +96,38 @@ export function damageParts(
   traits = "",
   assign: Record<string, string> = {},
   block = 0,
-  override: {
-    immune?: boolean;
-    resistance?: number;
-    weakness?: number;
-    attack?: boolean;
-    resolved?: boolean;
-    resistanceReduction?: number;
-    cringe?: boolean;
-  } = {},
+  override: DamageOverrides = {},
 ) {
-  const profile = damageProfile(s),
-    tags = entries(effectTraits(traits, parts)),
-    immunity = immunities(s);
+  const cringe =
+    override.cringe && s.progress?.feats.some((f) => f.label === "Cringe")
+      ? s.build.level + 2
+      : 0;
+  return resolveDamage(
+    damageProfile(s),
+    parts,
+    factor,
+    traits,
+    assign,
+    block,
+    override,
+    cringe,
+  );
+}
+
+export function resolveDamage(
+  profile: { immunities?: string; resistances?: string; weaknesses?: string },
+  parts: Part[],
+  factor: number,
+  traits = "",
+  assign: Record<string, string> = {},
+  block = 0,
+  override: DamageOverrides = {},
+  cringe = 0,
+) {
+  const tags = entries(effectTraits(traits, parts)),
+    immunity = entries(profile.immunities).map((x) =>
+      x.replace(/ damage$/, ""),
+    );
   const critical = factor === 2 && override.attack !== false;
   const multiplier =
     override.resolved || (critical && immunity.includes("critical hits"))
@@ -134,13 +163,7 @@ export function damageParts(
           ? entries(traits).includes(w.slice(0, -8))
           : applies(w, type, tags),
       );
-    const penalty =
-      i === 0 &&
-      critical &&
-      override.cringe &&
-      s.progress?.feats.some((f) => f.label === "Cringe")
-        ? s.build.level + 2
-        : 0;
+    const penalty = i === 0 && critical ? cringe : 0;
     const scaled = Math.max(
       0,
       scaleRoll(group.base, multiplier) + group.extra - penalty,

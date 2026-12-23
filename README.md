@@ -57,6 +57,40 @@ npm start
 
 The **Continue with Google** link appears only when both values are present. Keep the secret out of source control. Google sign-in needs internet access and requests identity and email only. Tallycloak uses the [Google account identifier](https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo) to find the same roster if the email changes. Characters stay on the Tallycloak server. Keep Google sign-in configured to retain access to Google accounts.
 
+## Optional campaigns and GM mode
+
+**Playing solo?** Open a character and play as usual. **Overview → Campaign** tracks that character’s [activities](#campaign-play-and-character-options) without any campaign setup. If you want a named campaign for solo play, create one and choose **Play in this campaign**. You can use your own character immediately with the same account.
+
+1. Open **Campaigns → GM mode** from a sheet, or choose **GM mode** in Settings or on the first-character screen. Enter a name and a starting level from 0 to 20, then choose **Create campaign**. Any account can run multiple campaigns and play in others.
+2. For group play, choose **Copy link** and share it privately. Everyone needs an account on the same installation. A local `127.0.0.1` link works only on that device. Use a [hosted installation](deploy/README.md) to play across devices.
+3. Open the link, sign in or register, review the campaign and choose **Request to join**. The GM sees your account name, which is your email address for Google sign-in.
+4. In **GM mode**, choose **Refresh** to see requests, then **Add player** or **Decline**. **Replace link** invalidates the previous link and keeps existing players and requests. **Remove player** disconnects that player’s character and leaves their save intact. Rejoining requires approval again.
+5. In **Player mode**, choose **Refresh** to check approval. Choose a character from your roster or use **Build at level** to start a new one. Choose **Save character**, then **Open character** to play. Each campaign has its own selection. You can switch characters or clear the selection.
+
+The starting level applies when selecting a character. You can level up normally afterward. **Edit campaign** changes the name or starting level and keeps existing selections. The GM sees the selected character’s name, class and current level. Your sheet, history, portrait and other characters remain private. Campaign membership stays on the server and is separate from character backups.
+
+### Running an encounter
+
+Choose **GM mode → Run encounters**. One account can run both sides with its own selected character. You can also use **Party → Add guest** for a paper character without creating a sheet.
+
+1. Check attendance in **Party**. Choose **Deployment** for a late arrival, a starting position or manually entered HP and AC. Enter missing values before resolving damage. Unshared characters start with placeholder values of 1 HP and AC 10.
+2. Use **NPCs** to create one opponent or numbered copies. Choose a role and level, or ask for a suggestion based on remaining XP. For a class-based rival, choose **Build with PC rules** and preview the suggested build. Save a template for future use. Adjustments to a template leave existing copies alone.
+3. In **Groups**, try **Add North Gate example**. Compare **Silence Bell** with **Raise Bell**. An unsent signal can increase the worst-case estimate. Only a sent signal can bring those reinforcements into combat. Select **Apply participants** to send the result to **Encounter**.
+4. In **Encounter**, check the budget for each wave, add hazards or suggested groups and choose **Set initiative**. During combat, use **Groups** to reconsider signals and travel, then apply the new participants and **Confirm reinforcements**. The current initiative order survives the merge.
+5. In **Combat**, roll NPCs, accept physical totals and review turns. Use **Pause encounter** to stop mid-turn. Reopen the campaign to resume. The GM can undo up to 20 saved decisions. If a different tab has saved a newer revision, reload the encounter before making more changes.
+6. Use **Table** to review the player display. NPCs start hidden. Select an anonymous alias or reveal a name and choose public effects. Use **Open player display in a new tab** for a second screen. The GM log stays private.
+7. Choose **Review outcome** and mark the challenges the party overcame. Check XP per character, record treasure and consequences, and update NPCs’ posts and morale. **History** keeps the latest 40 encounters. In a later encounter the same NPCs retain injuries, ongoing effects and spent resources until the GM changes them.
+
+In **Player mode**, select **View encounter** beside the chosen character. **Share combat stats** allows the GM to use current, maximum and temporary HP, defenses, Perception and Speed. Stopping sharing or changing characters ends future updates. Previously recorded encounter values can remain in GM history. Campaign turns and personal-sheet turns advance independently.
+
+Players can submit initiative rolls and decisions for GM review. The GM can send offers for damage, conditions and XP from **Table**. Only the character’s owner can preview and confirm an offer. Undoing a GM decision withdraws related pending offers and flags confirmed changes for the owner to review.
+
+**Challenges** runs independently of initiative. Start a negotiation, research project, chase, infiltration or another campaign activity. Record a result or roll a check, keep discoveries private and review XP when finishing. The GM tracks action costs and character resources separately.
+
+For a companion, create its card in **NPCs**, then choose **Encounter → Deployment → Minion controller**. Pick the bond and enter statistics appropriate to the character. Command it during that character’s turn. For a summon, pay the spell cost first and use **After casting**. Sustain it on later turns.
+
+See the [GM encounter guide](docs/gm-encounters.md) for the gate example. The [GM helpers](docs/gm-automation.md) walk through mixed-target spells, feat and creature rules, companion recovery, breath, falls and mixed-level XP. The [GM rules audit](docs/gm-rules-audit.md) lists the rulebook references and remaining table decisions.
+
 ## First session
 
 1. New password and Google accounts start with an empty roster. On **Your first character**, choose **Create character** to open the builder or **Import Pathbuilder 2e JSON** to upload a file or paste an export. You can also restore a Tallycloak backup.
@@ -184,7 +218,7 @@ If you imported a character or filled out a blank sheet, **Build → Review curr
 - **Adjust coins** tracks platinum, gold, silver and copper. Spending makes change automatically. Exchange keeps the same total value. Set balance replaces the wallet.
 - Select an item to edit value, Bulk, location or notes, split a stack, invest equipped gear, or buy a rune upgrade. Set its location to **Storage** to exclude its Bulk. **Sell** previews payment or lets you discard an item. **Use** spends one expendable unit. A recognized equipped weapon adds its attacks to Overview. Use **Overview → Equipment** for guided activations. Resolve unlisted effects at the table.
 - To pack an item, open it and choose a container under **Container or location**. Review the capacity and Bulk on Inventory. A single item can track charges and optional daily refills. Wands track their own daily use.
-- Switch from **Characters**. Portraits, wallets, gear, XP and history stay with the selected character. Shared campaign views are [deferred](docs/roadmap.md).
+- Switch from **Characters**. Portraits, wallets, gear, XP and history stay with the selected character. Switching sheets leaves your [campaign selections](#optional-campaigns-and-gm-mode) intact.
 
 ## Import and recovery
 
@@ -223,6 +257,7 @@ The [core book comparison](docs/core-index.md) lists source counts, name matches
 | `npm run coverage` | Check catalog paging, starting attributes, builds through level 20, equipment and spell defaults in memory. |
 | `npm run compare -- backup.json pathbuilder.json` | Read two local files and list supported field differences. |
 | `npm run test:ui` | Test the built React bundle against isolated in-memory rosters using jsdom. |
+| `node tools/audit-gm-rules.mjs` | Check generated NPCs, opening actions, party budgets and XP with synthetic encounters. |
 | `npm run e2e` | Run Chromium at desktop and phone viewport sizes against an in-memory server on port 4182. |
 | `npm run e2e:coverage` | After the full browser run, check all declared tabs and dialogs in both viewports and report mapped UI line coverage. |
 

@@ -147,7 +147,7 @@ export function CharacterActions() {
   );
 }
 function AccountControls() {
-  const { task, busy } = useRoster();
+  const { task, busy, close } = useRoster();
   const { user, logout, claimable, showClaim } = useAccount();
   return (
     <>
@@ -158,6 +158,26 @@ function AccountControls() {
         </div>
         <button disabled={busy} onClick={() => task(logout)}>
           Sign out
+        </button>
+      </div>
+      <div className="account-modes">
+        <button
+          disabled={busy}
+          onClick={() => {
+            close();
+            location.hash = "campaigns";
+          }}
+        >
+          <Icon name="compass" size={17} /> Campaigns
+        </button>
+        <button
+          disabled={busy}
+          onClick={() => {
+            close();
+            location.hash = "gm";
+          }}
+        >
+          <Icon name="fort" size={17} /> GM mode
         </button>
       </div>
       {claimable && (

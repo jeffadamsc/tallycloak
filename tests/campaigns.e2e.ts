@@ -1,0 +1,353 @@
+import { test, expect, reload, type Page } from "./browser.ts";
+import { controls } from "./character.ts";
+
+async function register(page: Page, name: string) {
+  const { click } = controls(page);
+  await click("Create account");
+  await page.getByLabel("Username").fill(name);
+  await page.getByLabel("Password").fill("campaign test password");
+  await click("Create account");
+  await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+}
+
+async function createCampaign(page: Page, level: number) {
+  const { click } = controls(page);
+  await click("GM mode");
+  await page.getByLabel("Campaign name").fill("Salt & Shadow");
+  await page.getByLabel("Starting level").fill(String(level));
+  await click("Create campaign");
+  await expect(
+    page.getByRole("heading", { name: "Salt & Shadow" }),
+  ).toBeVisible();
+}
+
+async function createCharacter(page: Page, level: number) {
+  const { click, dialog } = controls(page);
+  await click("Build at level " + level);
+  await expect(dialog.getByLabel("Starting level")).toHaveValue(String(level));
+  await dialog.getByLabel("Character name").fill("Aster");
+  await click("Review build");
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  const select = page.getByLabel("Campaign character");
+  await select.selectOption({ index: 1 });
+  await click("Save character");
+  await expect(controls(page).button("Open character")).toBeVisible();
+}
+
+test("An optional solo campaign works with one account and leaves the sheet's own campaign tools available", async ({
+  page,
+}, info) => {
+  await page.context().clearCookies();
+  await page.goto("/");
+  const { click, capture, button, dialog } = controls(page);
+  await register(page, "Solo-" + info.project.name);
+  await createCampaign(page, 0);
+  await click("Play in this campaign");
+  await createCharacter(page, 0);
+  await reload(page);
+  await expect(button("Open character")).toBeVisible();
+  await capture("solo-campaign");
+  await click("Open character");
+  await expect(button("Aster")).toBeVisible();
+  await click("Campaign");
+  await expect(
+    dialog.getByRole("combobox", { name: "Activity", exact: true }),
+  ).toBeVisible();
+  await click("Close");
+  await click("Campaigns");
+  await click("GM mode");
+  await click("Edit campaign");
+  await page.getByLabel("Starting level").fill("4");
+  await click("Save campaign");
+  await expect(page.getByText("Starting level 4")).toBeVisible();
+  await click("Player mode");
+  await expect(button("Open character")).toBeVisible();
+  await click("Build at level 4");
+  await expect(dialog.getByLabel("Starting level")).toHaveValue("4");
+  await click("Close");
+  await click("Back to characters");
+  await expect(button("Aster")).toBeVisible();
+  await click("Settings");
+  await click("GM mode");
+  await click("New campaign");
+  await page.getByLabel("Campaign name").fill("Second journey");
+  await click("Create campaign");
+  const switcher = page.getByLabel("Manage campaign");
+  await expect(switcher).toBeVisible();
+  await switcher.selectOption({ label: "Salt & Shadow" });
+  await expect(page.getByText(/Aster.*Level 0/)).toBeVisible();
+  await capture("multiple-campaigns");
+});
+
+test("A link survives registration, the GM approves a player and removal preserves the private sheet", async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  const gm = await browser.newPage({ viewport: page.viewportSize() });
+  try {
+    await gm.goto(baseURL!);
+    await register(gm, "Guide-" + info.project.name);
+    await createCampaign(gm, 2);
+    const host = controls(gm);
+    const link = gm.getByLabel("Invite link");
+    const url = await link.inputValue();
+    expect(url).toContain(baseURL + "/#invite=");
+    await page.context().clearCookies();
+    await page.goto(url);
+    await expect(page.getByText(/campaign invitation/i)).toBeVisible();
+    const player = "Pilot-" + info.project.name;
+    await register(page, player);
+    const { click, button, capture } = controls(page);
+    await expect(
+      page.getByRole("heading", { name: "Salt & Shadow" }),
+    ).toBeVisible();
+    await capture("invite");
+    await click("Request to join");
+    await expect(page.getByText(/Waiting for GM approval/)).toBeVisible();
+    await host.click("Refresh");
+    await expect(gm.getByText(player)).toBeVisible();
+    await host.click("Add player");
+    await expect(host.button("Remove player")).toBeVisible();
+    await click("Refresh");
+    await createCharacter(page, 2);
+    await host.click("Refresh");
+    await expect(gm.getByText(/Aster.*Level 2/)).toBeVisible();
+    await host.capture("gm-campaign");
+    await host.click("Remove player");
+    await host.click("Confirm removal");
+    await expect(gm.getByText(player)).toHaveCount(0);
+    await click("Refresh");
+    await expect(button("Open character")).toHaveCount(0);
+    await click("Back to characters");
+    await expect(button("Aster")).toBeVisible();
+    await host.click("Replace link");
+    await host.click("Confirm replacement");
+    await expect(link).not.toHaveValue(url);
+    await page.goto(url);
+    await expect(page.getByRole("alert")).toContainText("invalid");
+  } finally {
+    await gm.close();
+  }
+});
+
+test("Google sign-in returns to a private invitation and clears the callback before reload", async ({
+  page,
+  baseURL,
+}) => {
+  await page.context().clearCookies();
+  const { user } = await (
+    await page.request.post("/v1/register", {
+      headers: { Origin: baseURL! },
+      data: {
+        username: "Host-" + test.info().project.name,
+        password: "isolated test host",
+      },
+    })
+  ).json();
+  const {
+    managed: [campaign],
+  } = await (
+    await page.request.post("/v1/campaign", {
+      headers: { Origin: baseURL!, "X-Tallycloak-Player": user.id },
+      data: { action: "create", name: "Icefall", level: 1 },
+    })
+  ).json();
+  await page.context().clearCookies();
+  await page.route("**/v1/session", async (route) => {
+    const session = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...session, google: true } });
+  });
+  await page.route("**/v1/google", async (route) => {
+    const next = await page.request.post("/v1/register", {
+      headers: { Origin: baseURL! },
+      data: {
+        username: "Return-" + test.info().project.name,
+        password: "test account password",
+      },
+    });
+    expect(next.ok()).toBe(true);
+    await route.fulfill({
+      status: 303,
+      headers: { location: "/?auth=google" },
+    });
+  });
+  const link = baseURL + "/#invite=" + campaign.invite;
+  await page.goto(link);
+  await page.getByRole("link", { name: "Continue with Google" }).click();
+  await expect(controls(page).button("Request to join")).toBeVisible();
+  await expect(page).toHaveURL(link);
+  await reload(page);
+  await expect(controls(page).button("Request to join")).toBeVisible();
+  await controls(page).click("Cancel");
+  await expect(controls(page).button("Create character")).toBeVisible();
+  expect(
+    (await (await page.request.get("/v1/campaigns")).json()).joined,
+  ).toEqual([]);
+});
+
+test("A single account can use its own selected character in a shared turn order with opt-in defenses", async ({
+  page,
+}, info) => {
+  await page.context().clearCookies();
+  await page.goto("/");
+  const { click, button } = controls(page);
+  await register(page, "Lone-" + info.project.name);
+  await createCampaign(page, 1);
+  await click("Play in this campaign");
+  await createCharacter(page, 1);
+  await click("View encounter");
+  await click("Share combat stats");
+  await expect(button("Stop sharing combat stats")).toBeVisible();
+  await click("GM mode");
+  await click("Run encounters");
+  await expect(
+    page.getByText("Sharing combat stats", { exact: true }),
+  ).toBeVisible();
+  await click("Review encounter");
+  await click("Set initiative");
+  await page.getByLabel("Initiative total for Aster").fill("18");
+  await click("Save initiative for Aster");
+  await click("Begin initiative");
+  await click("Take actions");
+  await click("Table");
+  await page.getByLabel("Public announcement").fill("Aster can act");
+  await click("Announce to table");
+  await expect(page.getByText("Aster can act", { exact: true })).toBeVisible();
+  await click("Player mode");
+  // The inbox and displayed turn poll separately. A response for a different
+  // revision must not let either form submit against an unseen turn.
+  let staleInbox = true;
+  await page.route("**/v1/table", async (route) => {
+    if (!staleInbox || route.request().postDataJSON().action !== "playerRead")
+      return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), stamp: "0".repeat(64) },
+    });
+  });
+  await click("View encounter");
+  await expect(page.getByText("Current turn", { exact: true })).toBeVisible();
+  await expect(page.getByText("Aster can act", { exact: true })).toBeVisible();
+  await expect(button("Send initiative")).toBeDisabled();
+  await expect(button("Send decision")).toBeDisabled();
+  staleInbox = false;
+  await click("Refresh inbox");
+  await expect(button("Send initiative")).toBeEnabled();
+  await expect(button("Send decision")).toBeEnabled();
+  await click("Stop sharing combat stats");
+  await expect(button("Share combat stats")).toBeVisible();
+  await click("Open character");
+  await expect(button("Aster")).toBeVisible();
+});
+
+test("A connected player sends initiative, reviews an offer and receives an undo correction", async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  const gm = await browser.newPage({ viewport: page.viewportSize() });
+  try {
+    await gm.goto(baseURL!);
+    await register(gm, "Rolls-" + info.project.name);
+    await createCampaign(gm, 2);
+    const host = controls(gm);
+    const link = await gm.getByLabel("Invite link").inputValue();
+    await page.context().clearCookies();
+    await page.goto(link);
+    await register(page, "Dice-" + info.project.name);
+    const { click, capture } = controls(page);
+    await click("Request to join");
+    await expect(page.getByText(/Waiting for GM approval/)).toBeVisible();
+    await host.click("Refresh");
+    await host.click("Add player");
+    await expect(host.button("Remove player")).toBeVisible();
+    await click("Refresh");
+    await createCharacter(page, 2);
+    await host.click("Run encounters");
+    await host.click("NPCs");
+    await gm.getByLabel("NPC name").fill("Secret sentry");
+    await host.click("Create NPC");
+    await expect(gm.getByText(/1 opponent\b/)).toBeVisible();
+    await host.click("Review encounter");
+    await host.click("Set initiative");
+    await host.click("Roll NPCs");
+    await expect(host.button("Undo · Roll NPCs")).toBeEnabled();
+    await host.click("Table");
+    await click("View encounter");
+    await page.getByLabel("Physical initiative total").fill("22");
+    await click("Send initiative");
+    await host.click("Accept initiative");
+    await expect(
+      host.button("Undo · Accept initiative for Aster"),
+    ).toBeEnabled();
+    await expect(host.button("Accept initiative")).toHaveCount(0);
+    await gm.getByLabel("Offer type").selectOption("xp");
+    await gm.getByLabel("Amount", { exact: true }).fill("40");
+    await host.click("Send offer");
+    await click("Preview offer");
+    await capture("player-offer");
+    await click("Confirm offer");
+    await expect(page.getByText(/40 XP · confirmed/)).toBeVisible();
+    const linkToDisplay = gm.getByRole("link", { name: /Open player display/ });
+    const projector = gm.waitForEvent("popup");
+    await linkToDisplay.click();
+    const screen = await projector;
+    try {
+      await expect(screen.getByText("Aster", { exact: true })).toBeVisible();
+      await expect(screen.getByText("Secret sentry")).toHaveCount(0);
+      await expect(screen.getByRole("button")).toHaveCount(0);
+    } finally {
+      await screen.close();
+    }
+    await expect(page.getByText("Secret sentry")).toHaveCount(0);
+    await host.click("Undo · Accept initiative for Aster");
+    await expect(
+      gm.getByText("Correction needed", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(/The GM undid this decision/)).toBeVisible();
+    await host.click("Mark resolved");
+  } finally {
+    await gm.close();
+  }
+});
+
+test("A lower-level PC can receive a reviewed catch-up XP offer from encounter history", async ({
+  page,
+}, info) => {
+  await page.context().clearCookies();
+  await page.goto("/");
+  const { click, capture } = controls(page);
+  await register(page, "XP-catchup-" + info.project.name);
+  await createCampaign(page, 1);
+  await click("Play in this campaign");
+  await createCharacter(page, 1);
+  await click("GM mode");
+  await click("Run encounters");
+  await page.getByLabel("Party level override").fill("2");
+  await click("Set party level");
+  await expect(page.getByText(/Plan · 1 PC · Party level 2/)).toBeVisible();
+  await click("Review encounter");
+  await click("Set initiative");
+  await page.getByLabel("Initiative total for Aster").fill("18");
+  await click("Save initiative for Aster");
+  await click("Begin initiative");
+  await click("Review outcome");
+  await page.getByLabel("XP per character", { exact: true }).fill("40");
+  await expect(page.getByText(/Double XP/).locator("..")).toContainText(
+    "80 XP",
+  );
+  await click("Finish encounter");
+  await expect(page.getByText(/Aster · 80 XP/)).toBeVisible();
+  await click("Table");
+  await page.getByLabel("Offer type").selectOption("xp");
+  await page.getByRole("button", { name: /Use 80 XP from/ }).click();
+  await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("80");
+  await capture("gm-catchup");
+  await click("Send offer");
+  await click("Player mode");
+  await click("View encounter");
+  await expect(page.getByText(/80 XP/).first()).toBeVisible();
+});

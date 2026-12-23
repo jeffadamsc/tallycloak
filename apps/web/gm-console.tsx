@@ -1,0 +1,284 @@
+import { useEffect, useState } from "react";
+import type { CampaignList } from "../api/campaigns.ts";
+import type { GmSession } from "../api/gm-session.ts";
+import type { GmState } from "../../packages/domain/gm-session.ts";
+import {
+  beginEncounter,
+  mergeThreat,
+  prepare,
+  updateLibrary,
+} from "../../packages/domain/encounter-plan.ts";
+import { describeThreat } from "../../packages/domain/encounters.ts";
+import { api, useRoster } from "./shared.tsx";
+import { PartyPanel, OppositionPanel } from "./encounter-plan.tsx";
+import { GmGroups } from "./gm-groups.tsx";
+import { GmInbox } from "./table.tsx";
+import { Publish } from "./participation.tsx";
+import { BattlePanel } from "./battle.tsx";
+import { AftermathPanel } from "./aftermath.tsx";
+import { GmChallenges } from "./gm-challenges.tsx";
+import { NpcLibrary } from "./npcs.tsx";
+import "./gm-console.css";
+
+type Campaign = CampaignList["managed"][number];
+const tabs = [
+  "Party",
+  "NPCs",
+  "Groups",
+  "Encounter",
+  "Challenges",
+  "Combat",
+  "Table",
+  "History",
+] as const;
+type Tab = (typeof tabs)[number];
+
+export function GmConsole({
+  campaign,
+  exit,
+}: {
+  campaign: Campaign;
+  exit: () => void;
+}) {
+  const { busy, task } = useRoster();
+  const [session, update] = useState<GmSession>();
+  const [tab, choose] = useState<Tab>("Party");
+  const [error, fail] = useState("");
+  const [attempt, reload] = useState(0);
+  const [include, toggle] = useState(true);
+  const [reset, remount] = useState(0);
+  const id = campaign.id;
+  useEffect(() => {
+    let live = true;
+    fail("");
+    api<GmSession>("gm-session", { action: "read", id })
+      .then((data) => {
+        if (!live) return;
+        update(data);
+        choose(data.state.battle ? "Combat" : "Party");
+      })
+      .catch((e) => {
+        if (live) fail(e.message);
+      });
+    return () => {
+      live = false;
+    };
+  }, [id, attempt]);
+  const refresh = () => {
+    update(undefined);
+    reload(attempt + 1);
+  };
+  if (!session)
+    return (
+      <div className="wrap">
+        <button onClick={exit}>Campaign settings</button>
+        {error ? (
+          <>
+            <span role="alert">{error}</span>
+            <button onClick={refresh}>Retry</button>
+          </>
+        ) : (
+          <p>Loading encounter…</p>
+        )}
+      </div>
+    );
+  const { state, revision, undo } = session;
+  const { battle } = state;
+  const request = (change: object, next?: Tab) =>
+    task(async () => {
+      fail("");
+      try {
+        const saved = await api<GmSession>("gm-session", {
+          id,
+          revision,
+          ...change,
+        });
+        update(saved);
+        if (next) choose(next);
+        if (!saved.state.battle && tab === "Combat") choose("Encounter");
+        if ("action" in change && change.action === "undo") remount(reset + 1);
+      } catch (e) {
+        fail((e as Error).message);
+      }
+    });
+  const save = (state: GmState, reason: string, next?: Tab) =>
+    request({ action: "save", reason, state }, next);
+  const players = session.party;
+  const plan = prepare(state, players, campaign.level);
+  const props = { plan, state, save };
+  const { last } = plan;
+  const merged = mergeThreat(state, plan);
+  const overlap = merged ?? last;
+  const danger =
+    overlap.worst === undefined || overlap.worst >= overlap.limits.Severe;
+  const canStart =
+    plan.deployable.length > 0 ||
+    plan.opposition.some((o) => !o.slot.awaitingSignal);
+  const begin = () =>
+    save(
+      beginEncounter(state, plan),
+      battle ? "Update reinforcements" : "Start initiative",
+      "Combat",
+    );
+  return (
+    <div className="gm-console">
+      <div className="wrap">
+        <button className="link" onClick={exit}>
+          ← Campaign settings
+        </button>
+        <small className="grow">
+          {busy ? "Saving…" : "Saved · revision " + revision}
+        </small>
+        <button disabled={busy} onClick={refresh}>
+          Reload encounter
+        </button>
+        <button
+          disabled={busy || !undo}
+          title={undo ?? undefined}
+          onClick={() => request({ action: "undo" })}
+        >
+          Undo{undo && " · " + undo}
+        </button>
+      </div>
+      <h2>
+        {campaign.name}
+        {state.scene.name && " · " + state.scene.name}
+      </h2>
+      <div className="wrap gm-tabs" role="group" aria-label="GM tools">
+        {tabs.map((t) => (
+          <button key={t} onClick={() => choose(t)} aria-pressed={tab === t}>
+            {t}
+            {t === "Combat" && battle ? " · R" + battle.round : ""}
+          </button>
+        ))}
+      </div>
+      {error && (
+        <div className="error" role="alert">
+          {error}
+        </div>
+      )}
+      <fieldset className="gm-panel" disabled={busy} key={reset}>
+        {tab !== "Combat" &&
+          tab !== "History" &&
+          tab !== "Table" &&
+          tab !== "Challenges" && (
+            <div className="gm-overview wrap">
+              <div className="grow">
+                <small>
+                  Plan · {plan.party.length} PC
+                  {plan.party.length !== 1 ? "s" : ""} · Party level{" "}
+                  {plan.level} · {plan.foes.length} opponent
+                  {plan.foes.length !== 1 && "s"}
+                </small>
+                <b>
+                  {last.expected === undefined
+                    ? "Review levels"
+                    : last.expected +
+                      " XP · " +
+                      describeThreat(last.expected, last.limits)}
+                </b>
+                {last.worst !== last.expected && (
+                  <small>With reserves · {last.worst ?? "unknown"} XP</small>
+                )}
+              </div>
+              {tab !== "Encounter" ? (
+                <button onClick={() => choose("Encounter")}>
+                  Review encounter
+                </button>
+              ) : (
+                <button
+                  className="primary"
+                  disabled={!canStart || !!battle?.pending || battle?.paused}
+                  onClick={begin}
+                >
+                  {battle ? "Confirm reinforcements" : "Set initiative"}
+                </button>
+              )}
+            </div>
+          )}
+        {tab === "Groups" && (
+          <GmGroups
+            state={state}
+            players={players}
+            startingLevel={campaign.level}
+            save={save}
+            review={(next) => save(next, "Apply engagement", "Encounter")}
+          />
+        )}
+        {tab === "Table" && (
+          <>
+            <Publish id={id} {...props} />
+            <GmInbox
+              session={session}
+              id={id}
+              acceptRoll={(message) => request({ action: "accept", message })}
+            />
+          </>
+        )}
+        {tab === "Combat" && (
+          <>
+            {battle && (
+              <button
+                disabled={!!battle.pending || battle.paused}
+                onClick={() => choose("History")}
+              >
+                Review outcome
+              </button>
+            )}
+            <BattlePanel {...props} />
+          </>
+        )}
+        {tab === "History" && <AftermathPanel state={state} save={save} />}
+        {tab === "Challenges" && <GmChallenges {...props} />}
+        {tab === "Party" && <PartyPanel {...props} />}
+        {tab === "NPCs" && (
+          <>
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={include}
+                onChange={(e) => toggle(e.target.checked)}
+              />
+              Include new NPCs in this encounter
+            </label>
+            <NpcLibrary
+              npcs={state.npcs}
+              templates={state.templates}
+              partyLevel={plan.level}
+              suggestedLevel={plan.suggestedLevel}
+              save={(npcs, templates) =>
+                save(
+                  updateLibrary(state, npcs, templates, include),
+                  "Update NPC library",
+                )
+              }
+            />
+          </>
+        )}
+        {tab === "Encounter" && (
+          <>
+            {merged && (
+              <p>
+                Combined opposition · {merged.expected ?? "unknown"} XP expected
+                · {merged.worst ?? "unknown"} XP including reserves
+              </p>
+            )}
+            {danger && canStart && (
+              <div className="notice">
+                Review the overlap before combining forces. This could be Severe
+                or worse, or beyond the XP table.
+              </div>
+            )}
+            {battle && (
+              <p>
+                Confirming keeps current turns and replaces pending arrivals
+                with this plan. Resume and finish any interrupt before merging.
+              </p>
+            )}
+            <OppositionPanel {...props} />
+          </>
+        )}
+      </fieldset>
+    </div>
+  );
+}

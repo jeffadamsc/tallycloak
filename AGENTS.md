@@ -6,6 +6,14 @@ Each signed-in player owns a private roster. Derive the player from the server s
 
 New accounts start empty. Keep sign-in and roster reads free of automatic character creation. Tests that need a populated sheet can restore a backup from `tests/roster-fixture.ts`.
 
+Campaigns are optional. Keep solo play and each character’s campaign activities independent of membership. GM mode is a view available to every account. Check campaign ownership on the server for each management change. An invite requests membership. A GM can also play in their own campaign. Only active players may select their own characters at the starting level. Keep membership outside character snapshots. Share the selected character’s name, class and level with the GM by default. Additional combat stats require the owner's opt-in for that specific selection.
+
+Keep encounters optional. Authorize GM reads and changes on the server and reject stale revisions. Use opaque encounter seats tied to the current character selection. Build public responses through `playerDisplay` and keep hidden combatants, reserves, private effects, tactics, DCs and GM rolls out of player responses. Never change a player’s sheet through a GM save or undo. Apply sheet offers only after owner preview and confirmation. Keep encounter time separate from individual turns. Run the [North Gate tests](tests/north-gate.test.ts) when changing engagement, initiative or combat.
+
+Keep campaign challenges and their log private to the GM. Reuse project rules without spending a private character’s resources. Run `node tools/audit-gm-rules.mjs` for GM rules changes and update the [GM audit](docs/gm-rules-audit.md) when automation boundaries change.
+
+Generate NPCs built with PC rules in memory and save only the editable GM card. Keep shared spell, dice and environment rules in the domain or content packages. Persist rolls and pending decisions before effects resolve. Verify [GM helpers](docs/gm-automation.md) across reloads and keep geometry and ability eligibility under GM control.
+
 Keep GM grants in the character snapshot, separate from advancement choices. Use `playSpells(state)` for casting so GM spells share the same indices across the UI and engine. Limited grants refresh on full-night recovery independently of daily preparations.
 
 Keep portraits in owner-scoped storage outside gameplay snapshots. The browser crops the image locally. Uploads and character backups use fixed-size RGBA pixels, and the server encodes the PNG.

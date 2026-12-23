@@ -1,0 +1,94 @@
+import { z } from "zod";
+import { label } from "./model.ts";
+import type { Battle } from "./battle.ts";
+import { openingActor, setInitiative } from "./initiative.ts";
+
+const count = z.number().int().min(0).max(99999);
+const amount = count.min(1);
+export const offerSchema = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("damage"),
+      amount,
+      impact: z.enum(["critical", "nonlethal"]).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("condition"),
+      label,
+      value: count,
+      seconds: z.number().int().min(0).max(31536000).default(0),
+    })
+    .strict(),
+  z.object({ kind: z.literal("xp"), amount }).strict(),
+]);
+const total = z.number().int().min(-100).max(200);
+const roll = z
+  .object({ kind: z.literal("initiative"), skill: label.max(100), total })
+  .strict();
+const choice = z
+  .object({
+    kind: z.enum(["action", "reaction", "alert", "join"]),
+    details: z.string().trim().min(1).max(500),
+  })
+  .strict();
+export const decisionSchema = z.union([roll.partial({ total: true }), choice]);
+export const messageSchema = z.union([
+  roll.extend({ rolled: z.boolean() }),
+  choice,
+  offerSchema,
+]);
+export const statusSchema = z.enum([
+  "pending",
+  "reviewed",
+  "withdrawn",
+  "dismissed",
+  "confirmed",
+  "correction",
+  "resolved",
+]);
+export type TableItem = {
+  id: string;
+  status: z.infer<typeof statusSchema>;
+  body: z.infer<typeof messageSchema>;
+};
+export type GmItem = TableItem & {
+  seat: string;
+  battle: string | null;
+  round: number | null;
+};
+export type PlayerMail = { stamp: string; items: TableItem[] };
+export type GmMail = { revision: number; items: GmItem[] };
+
+// Keep polling cheap. Only clone and sort the battle when the GM accepts.
+export function initiativeProposal(battle: Battle | undefined, item: GmItem) {
+  const { seat, body } = item;
+  if (
+    !battle ||
+    battle.paused ||
+    battle.pending ||
+    battle.id !== item.battle ||
+    item.status !== "pending" ||
+    body.kind !== "initiative"
+  )
+    return;
+  const actor = battle.fighters.find((f) => f.id === seat);
+  if (
+    !actor ||
+    actor.kind !== "pc" ||
+    actor.out ||
+    (actor.initiative === body.total && actor.skill === body.skill) ||
+    (battle.phase === "initiative"
+      ? !openingActor(battle, actor)
+      : !actor.reserve || actor.arrival > battle.round)
+  )
+    return;
+  return () =>
+    setInitiative(battle, seat, {
+      skill: body.skill,
+      total: body.total,
+      reaction: actor.reaction,
+      bonus: actor.skill === body.skill ? actor.initiativeBonus : undefined,
+    });
+}

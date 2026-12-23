@@ -1,7 +1,9 @@
+import { logoPath, logoStrokeWidth } from "./logo.ts";
+
 const paths = {
   camera:
     "M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z",
-  logo: "M12 1 22 6.5v11L12 23 2 17.5v-11Z M12 1 6.2 15h11.6L12 1ZM6.2 15 2 6.5 12 9l10-2.5-4.2 8.5L12 23l-5.8-8L2 17.5M22 17.5 17.8 15",
+  logo: logoPath,
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   book: "M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4Q16 3 12 6v15",
   bag: "M8 5V3q0-1 4-1t4 1v2M8 5h8q4 0 4 6v10H4V11q0-6 4-6ZM7 21v-7h10v7M4 9h16m-8 0v2",
@@ -64,7 +66,7 @@ export function Icon({
       aria-hidden="true"
       fill={fill ? "currentColor" : "none"}
       stroke="currentColor"
-      strokeWidth={name === "logo" ? 1.3 : 1.8}
+      strokeWidth={name === "logo" ? logoStrokeWidth : 1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
     >

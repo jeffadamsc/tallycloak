@@ -22,7 +22,7 @@ ssh lurch "docker run --rm --network none tallycloak-app sh -c 'echo $sha dist/m
 node tools/verify-hosted.mjs
 ```
 
-The last command uses local Playwright Chromium. It checks the redirect, certificate validation, HSTS, session and roster access, JavaScript and CSS hashes, and both account forms. It never submits the forms. Run `npx playwright install chromium` first if the browser is missing.
+The last command uses local Playwright Chromium. It checks the redirect, certificate validation, HSTS, session and roster access, JavaScript, CSS and favicon hashes, the favicon link and both account forms. It never submits the forms. Run `npx playwright install chromium` first if the browser is missing.
 
 For status, run `docker compose ps` in `/opt/tallycloak`, `systemctl status tallycloak-tunnel.service` and `cloudflared tunnel info tallycloak` on the host. Docker starts the app after reboot unless explicitly stopped. The tunnel starts independently through systemd.
 

@@ -260,6 +260,7 @@ test("Static routes serve only the app assets, cache images and deny unlisted pa
     ["index.html", "text/html"],
     ["main.css", "text/css"],
     ["main.js", "text/javascript"],
+    ["favicon.svg", "image/svg+xml"],
     ["elara.png", "image/png"],
     ["valley.png", "image/png"],
   ]) {

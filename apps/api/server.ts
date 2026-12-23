@@ -216,6 +216,7 @@ const files = new Map([
   ["/", "text/html"],
   ["/main.css", "text/css"],
   ["/main.js", "text/javascript"],
+  ["/favicon.svg", "image/svg+xml"],
   ["/elara.png", "image/png"],
   ["/valley.png", "image/png"],
 ]);

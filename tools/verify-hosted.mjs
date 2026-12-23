@@ -25,13 +25,17 @@ try {
   expect((await session.json()).user).toBeNull();
   expect((await page.request.get(origin + "/v1/roster")).status()).toBe(401);
 
-  for (const asset of ["main.js", "main.css"]) {
+  for (const asset of ["main.js", "main.css", "favicon.svg"]) {
     const response = await page.request.get(origin + "/" + asset);
     expect(digest(await response.body()), asset).toBe(
       digest(readFileSync("dist/" + asset)),
     );
   }
   await page.goto(origin);
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
+    "href",
+    "/favicon.svg",
+  );
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(

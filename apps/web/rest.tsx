@@ -70,6 +70,7 @@ export function Rest({ night }: { night: boolean }) {
   const spent = s.pools.filter(
     (p) => p.recovery === "Daily" && p.current < p.max,
   );
+  const grants = s.gmGrants?.filter((g) => g.spent);
   if (blocked)
     return (
       <>
@@ -132,6 +133,11 @@ export function Rest({ night }: { night: boolean }) {
         {night && s.stamina && !nightmares && (
           <small>
             Restore all Stamina{!s.stamina.unlimited && " and Resolve"}.
+          </small>
+        )}
+        {night && !nightmares && !!grants?.length && (
+          <small>
+            Restore GM-granted uses for {grants.map((g) => g.label).join(", ")}.
           </small>
         )}
         {nightmares ? (
@@ -214,7 +220,7 @@ export function Rest({ night }: { night: boolean }) {
           <small>
             {prepare
               ? "Refresh daily pools, prepared spells, eligible Focus Points and daily item uses. Previous staff charges expire."
-              : "Spells and daily uses stay as they are. You can prepare separately later."}
+              : "Prepared spells and daily uses stay as they are. You can prepare separately later."}
           </small>
           {s.build.edition === "Remaster" && (
             <label className="row">

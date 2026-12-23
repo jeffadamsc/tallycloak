@@ -819,6 +819,11 @@ export function Collection({ page }: { page: Page }) {
         ref ? undefined : (
           <div className="wrap">
             <Button text="Rituals" icon="book" click={() => open("Rituals")} />
+            <Button
+              text="Add GM grant"
+              icon="magic"
+              click={() => open("GM grant")}
+            />
             {suggestMagic(s).length > 0 && (
               <button className="primary" onClick={() => open("Choose spells")}>
                 Choose spells

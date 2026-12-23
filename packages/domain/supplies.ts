@@ -4,6 +4,7 @@ import { strikes } from "./strikes.ts";
 import { type State, type Op } from "./model.ts";
 import { type Degree } from "./dice.ts";
 import { effectiveRank } from "./spells.ts";
+import { playSpells } from "./gm-grants.ts";
 import { casterGuide } from "./spell-effects.ts";
 import { bombAttack } from "./bombs.ts";
 import { hasFeat } from "./feat-rules.ts";
@@ -30,7 +31,7 @@ export function ammunitionWeapons(s: State, rule: ItemRule) {
 }
 export function ammunitionSpells(s: State, rule: ItemRule) {
   if (!rule.ammo || !rule.spellRank) return [];
-  return s.spells.flatMap((spell, index) => {
+  return playSpells(s).flatMap((spell, index) => {
     const rank = effectiveRank(s, spell);
     if (rank > rule.spellRank!) return [];
     const guide = casterGuide(s, spell.label, rank);

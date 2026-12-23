@@ -66,6 +66,16 @@ The **Continue with Google** link appears only when both values are present. Kee
 5. Click the clock for time and recovery. The clock never advances from real time. The app tracks individual timelines. Use **Short Rest** or **Long Rest** when the GM declares a break. Daily preparations are optional.
 6. Use **Undo** and **Redo**, or ⌘/Ctrl Z and ⌘/Ctrl Shift Z outside inputs. A new action clears the redo branch. History retains prior events. A stale preview requires refreshing and reviewing again.
 
+## GM grants
+
+In **Build → Add GM grant**, choose **Spell**, **Skill**, **Trait**, **Feat**, **Ability** or **Other**. Pick a suggestion or type a name. For a new Lore skill, include “Lore” in its name. Add notes and an optional HTTPS source link. Select **Review → Confirm**. Grants belong to this character, stay separate from level choices and travel with backups.
+
+For [Eldritch Lance](https://app.demiplane.com/nexus/pathfinder2e/spells/eldritch-lance), you can also start from **Spells → Add GM grant**. Enter the spell name, check the casting attribute with your GM and leave **Limit uses** checked with **Uses per long rest** set to **1**. The spell heightens as a cantrip. Cast it from **Spells** or search **Actions** on Overview. Confirming spends one use even on a miss. It costs no spell slot or Focus Point.
+
+Set a different number for other gifts, or uncheck **Limit uses** for an at-will spell or permanent benefit. **Long Rest** restores spent uses even with a paused clock and no daily preparations. Short rests and daily preparations alone leave the counter unchanged. To change or remove a grant, choose **Build → GM granted → Edit**. Use **Undo** to reverse an accidental use.
+
+Permanent skill grants use the better training rank for checks. Permanent traits appear in character details and feats appear in Actions. For a limited non-spell gift, select **Use** to spend one use and resolve its effect at the table. See the [player rules audit](docs/player-rules-audit.md#gm-grants) for automation limits.
+
 ## Character portraits
 
 Open a character and select the camera button beside the portrait or **Settings → Edit portrait**. Choose a PNG, JPEG or WebP file up to 10 MB. Zoom and drag the image to frame it, or focus the preview and use the arrow keys. Select **Save portrait**. Open the same editor to replace or remove it. Selecting the portrait itself still switches characters.

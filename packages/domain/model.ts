@@ -38,6 +38,43 @@ const ritualID = count.refine(
   "Unknown ritual.",
 );
 const positive = count.min(1);
+const grantFields = z
+  .object({
+    label,
+    notes: z.string().trim().max(2000).optional(),
+    url: z
+      .string()
+      .trim()
+      .max(2048)
+      .url()
+      .regex(/^https:\/\//i, "Use an HTTPS link.")
+      .optional(),
+    perRest: positive.max(999).optional(),
+    spent: positive.optional(),
+  })
+  .strict();
+const gmGrant = z
+  .discriminatedUnion("type", [
+    grantFields.extend({
+      type: z.literal("Spell"),
+      rank: count.max(10),
+      attribute: attribute.optional(),
+    }),
+    grantFields.extend({
+      type: z.literal("Skill"),
+      label: label.refine(
+        validSkill,
+        "Choose a skill or enter a name ending in Lore.",
+      ),
+      rank: positive.max(4),
+    }),
+    grantFields.extend({ type: z.enum(["Trait", "Feat", "Ability", "Other"]) }),
+  ])
+  .refine(
+    (g) => !g.spent || g.spent <= (g.perRest ?? 0),
+    "Invalid GM grant uses.",
+  );
+export type GMGrant = z.infer<typeof gmGrant>;
 const signed = z.number().int().min(-9999).max(9999);
 const minionTurn = z
   .object({
@@ -410,6 +447,16 @@ export const frame = z
       .optional(),
     afflictions: z.array(affliction).max(80).optional(),
     spells: z.array(spell).max(500),
+    gmGrants: z
+      .array(gmGrant)
+      .max(120)
+      .refine(
+        (list) =>
+          new Set(list.map((g) => g.type + "/" + g.label.toLowerCase()))
+            .size === list.length,
+        "This GM grant already exists.",
+      )
+      .optional(),
     importedRepertoires: z.array(label).max(500).optional(),
     spellbook: z.array(bookEntry).max(1000).optional(),
     items: z.array(inventoryItem).max(500),
@@ -956,6 +1003,15 @@ export const operation = z.discriminatedUnion("kind", [
   command("inscribe", { entry: bookEntry }),
   command("eraseSpell", { index: count }),
   command("spell", { spell, atWill: z.literal(true).optional() }),
+  command("gmGrant", {
+    index: count.optional(),
+    data: gmGrant.refine(
+      (g) => g.spent === undefined,
+      "Record uses separately.",
+    ),
+  }),
+  command("removeGMGrant", { index: count }),
+  command("useGMGrant", { index: count }),
   command("cast", {
     disrupted: z.literal(true).optional(),
     performance: z.enum(degrees).optional(),

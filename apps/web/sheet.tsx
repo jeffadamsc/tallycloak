@@ -1,4 +1,9 @@
 import { currentMaxHP } from "../../packages/domain/health.ts";
+import {
+  describeGrant,
+  grantedSkills,
+  grantedSkillRank,
+} from "../../packages/domain/gm-grants.ts";
 import { conditionTitle } from "../../packages/content/play.ts";
 import { CastingStats } from "./spells.tsx";
 import { useEffect, useState } from "react";
@@ -134,11 +139,22 @@ export function Sheet({ s }: { s: State }) {
               <b>{titles[k]}</b> {d[k]}
             </p>
           ))}
+        {!!s.gmGrants?.length && (
+          <>
+            <h2>GM granted</h2>
+            {s.gmGrants.map((g, i) => (
+              <p key={i}>
+                <b>{g.label}</b> {join([describeGrant(g), g.notes, g.url])}
+              </p>
+            ))}
+          </>
+        )}
         <h2>Skills</h2>
         {[
           ...new Set([
             ...Object.keys(skillKey),
             ...Object.keys(p?.skills ?? {}),
+            ...grantedSkills(s),
           ]),
         ]
           .sort()
@@ -148,7 +164,9 @@ export function Sheet({ s }: { s: State }) {
               <div className="printline" key={k}>
                 <span>{k}</span>
                 <span>
-                  {p ? ranks[p.skills[k] ?? 0] : "—"}{" "}
+                  {p
+                    ? ranks[Math.max(p.skills[k] ?? 0, grantedSkillRank(s, k))]
+                    : "—"}{" "}
                   <b>{check ? plus(check.total) : "—"}</b>
                 </span>
               </div>

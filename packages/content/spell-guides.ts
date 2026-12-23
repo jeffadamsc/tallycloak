@@ -10,7 +10,7 @@ import { spellDuration } from "./spell-durations.ts";
 import { grantOutcome, grantVariants, grantedByName } from "./spell-grants.ts";
 import { coreOutcome } from "./core-outcomes.ts";
 import { spellRules } from "./spell-rules.ts";
-import { bySpellName } from "./spells.ts";
+import { bySpellName, eldritchLance } from "./spells.ts";
 import type { Degree } from "../domain/dice.ts";
 import type { Op } from "../domain/model.ts";
 
@@ -2515,6 +2515,16 @@ function spellDetails(
           (variant === "Melee attack" ? "d6" : "d4") +
           " persistent fire separately.",
       );
+    case "eldritch lance":
+      return {
+        ...attack(
+          "mental",
+          rank + 1 + "d6",
+          "Make a ranged spell attack against one creature within 30 feet.",
+        ),
+        traits: "attack, cantrip, concentrate, manipulate, mental",
+        source: eldritchLance.source,
+      };
     case "telekinetic projectile":
       return attack(
         variant?.toLowerCase() ?? "bludgeoning",

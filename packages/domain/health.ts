@@ -1,4 +1,5 @@
 import type { State } from "./model.ts";
+import { grantedSkillRank } from "./gm-grants.ts";
 export function active(s: State, label: string) {
   let best: State["effects"][number] | undefined;
   const key = label.toLowerCase();
@@ -75,7 +76,10 @@ export function sickenedBlocker(s: State) {
 
 // Preview the reduced rank on each eligible check until the first one commits.
 export function currentSkillRank(s: State, skill: string) {
-  let base = s.progress?.skills[skill] ?? 0;
+  let base = Math.max(
+    s.progress?.skills[skill] ?? 0,
+    grantedSkillRank(s, skill),
+  );
   for (const e of s.effects)
     if (e.drinkChoice === skill) {
       if (e.label.startsWith("Silvertongue Mutagen")) return 0;

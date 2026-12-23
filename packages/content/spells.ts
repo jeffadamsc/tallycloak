@@ -144,3 +144,16 @@ spellList.push(
 export const bySpellName = new Map(
   spellList.map((x) => [x.label.toLowerCase(), x]),
 );
+
+// Crossover option for GM grants. Keep it out of ordinary class selections.
+export const eldritchLance = {
+  label: "Eldritch Lance",
+  rank: 0,
+  source: "https://app.demiplane.com/nexus/pathfinder2e/spells/eldritch-lance",
+};
+export function grantSpellChoice(name: string) {
+  const key = name.trim().toLowerCase();
+  return key === eldritchLance.label.toLowerCase()
+    ? eldritchLance
+    : bySpellName.get(key);
+}

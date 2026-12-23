@@ -33,6 +33,7 @@ export const panels = [
   "Familiar",
   "Notes",
   "Character details",
+  "GM grant",
   "Choose spells",
   "Add spell",
   "Add item",

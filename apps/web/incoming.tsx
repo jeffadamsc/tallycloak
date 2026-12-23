@@ -94,7 +94,14 @@ import {
   extraReactions,
 } from "../../packages/domain/turn.ts";
 import { modifierText, type Op } from "../../packages/domain/model.ts";
-import { D20, ResultChoice, SpellVariant, useD20, useDice } from "./rolls.tsx";
+import {
+  D20,
+  ResultChoice,
+  RulesLink,
+  SpellVariant,
+  useD20,
+  useDice,
+} from "./rolls.tsx";
 import { Footer, useApp } from "./shared.tsx";
 
 import {
@@ -2092,20 +2099,7 @@ function Resolve({
       <details className="adjust">
         <summary>Adjustments & rules</summary>
         <div>
-          {guide && (
-            <a
-              className="rulesource"
-              target="_blank"
-              rel="noreferrer"
-              href={
-                guide.source ??
-                "https://2e.aonprd.com/Search.aspx?q=" +
-                  encodeURIComponent(name)
-              }
-            >
-              Read {name} on Archives of Nethys ↗
-            </a>
-          )}
+          {guide && <RulesLink name={name} source={guide.source} />}
           {guide && defense !== "None" && <small>{guide.hint}</small>}
           {tags && <small>{tags}</small>}
           <label>

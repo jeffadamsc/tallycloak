@@ -1,5 +1,6 @@
 import { instinctOf, superstition, healFromRage } from "./instinct.ts";
 import { coreFeat } from "../content/core-feats.ts";
+import { grantedFeats } from "./gm-grants.ts";
 import { proficiency } from "./builder.ts";
 import type { State } from "./model.ts";
 import { validSkill } from "./progression.ts";
@@ -49,6 +50,7 @@ export function hasFeat(s: State, name: string) {
     (selected === "Toxic Skin" &&
       s.progress?.heritage === "Poisonhide Tripkee") ||
     !!s.progress?.feats.some((f) => f.label === selected) ||
+    grantedFeats(s).includes(selected) ||
     mythicSelections(s).includes(name)
   );
 }

@@ -106,6 +106,7 @@ import {
 import { retraining } from "./retrain.ts";
 import { strikes, ammoOptions } from "./strikes.ts";
 import { prepareStaff, staffCast } from "./staves.ts";
+import { changeGrant, playSpells, spendGrant } from "./gm-grants.ts";
 import { hasClass } from "./dual.ts";
 import { conditions, conditionTitle, conditionValue } from "../content/play.ts";
 import { minionAction, focusedRejuvenation } from "./minions.ts";
@@ -478,7 +479,7 @@ export function initiative(s: State, skill: string) {
     s.effects.some((e) => e.label.toLowerCase() === "deafened")
   )
     mods.push({ type: "status", value: -2, source: "Deafened" });
-  if (s.progress?.feats.some((f) => f.label === "Incredible Initiative"))
+  if (hasFeat(s, "Incredible Initiative"))
     mods.push({
       source: "Incredible Initiative",
       value: 2,
@@ -524,8 +525,7 @@ export function skillCheck(s: State, key: string) {
       ? "Cha"
       : (skillKey[key] ?? "Int");
   const rank = currentSkillRank(s, key);
-  const improvisation =
-    !rank && p.feats.some((f) => f.label === "Untrained Improvisation");
+  const improvisation = !rank && hasFeat(s, "Untrained Improvisation");
   const n = s.build.level;
   const trained =
     improvisation && !p.origin?.withoutLevel
@@ -1995,6 +1995,11 @@ export function act(previous: State, input: Op[]): Result {
         );
         break;
       }
+      case "gmGrant":
+      case "removeGMGrant":
+      case "useGMGrant":
+        titles.push(changeGrant(s, o, diff));
+        break;
       case "spell": {
         if (
           o.spell.grant ||
@@ -2086,7 +2091,8 @@ export function act(previous: State, input: Op[]): Result {
             "If you cast aloud, select Speak in Travel & hazards to spend all air. Silent casting costs 2 rounds of air at turn end.",
           );
         }
-        const sp = requireValue(s.spells[o.index], "Choose a known spell");
+        const sp = requireValue(playSpells(s)[o.index], "Choose a known spell");
+        if (sp.gm) spendGrant(sp.gm, diff);
         if (sp.label.toLowerCase() === "shield" && active(s, "Shield cooldown"))
           throw Error("Shield is on cooldown.");
         if (sp.spent) throw new Error("This prepared copy is expended.");

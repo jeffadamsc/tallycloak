@@ -1,4 +1,5 @@
 import { gripPenalty, heldItem } from "./grip.ts";
+import { grantedFeats, grantedSkills } from "./gm-grants.ts";
 import { weaponProfile } from "../content/core-weapons.ts";
 import { maneuverGuide, type Maneuver } from "../content/maneuvers.ts";
 import { attached } from "./talismans.ts";
@@ -57,6 +58,7 @@ export const checks = (s: State) => [
     ...saves,
     ...Object.keys(skillKey),
     ...Object.keys(s.progress?.skills ?? s.candidate?.skills ?? {}),
+    ...grantedSkills(s),
     "Flat check",
   ]),
 ];
@@ -302,6 +304,7 @@ export function actionList(s: State) {
     });
   const grants = new Set([
     ...(s.progress?.feats.map((x) => x.label) ?? []),
+    ...grantedFeats(s),
     ...mythicSelections(s),
   ]);
   for (const role of [s.build.role, s.progress?.origin?.dual?.role]) {

@@ -1,4 +1,5 @@
 import { currentMaxHP } from "../domain/health.ts";
+import { playSpells } from "../domain/gm-grants.ts";
 import { z } from "zod";
 import type { Store, View, Preview } from "../storage/store.ts";
 import type { Catalog, Note } from "../content/catalog.ts";
@@ -159,7 +160,7 @@ export async function ask(
   for (const step of output.steps) {
     const { kind, amount, label } = step;
     if (kind === "cast") {
-      const indices = s.spells
+      const indices = playSpells(s)
         .map((sp, i) =>
           sp.label.toLowerCase() === label?.toLowerCase() ? i : -1,
         )

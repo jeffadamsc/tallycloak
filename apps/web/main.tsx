@@ -6,6 +6,7 @@ import { Campaign } from "./campaign.tsx";
 import { Travel } from "./travel.tsx";
 import { Affliction } from "./affliction.tsx";
 import { Rest } from "./rest.tsx";
+import { GrantForm } from "./gm-grants.tsx";
 import { Incoming } from "./incoming.tsx";
 import { DicePanel } from "./rolls.tsx";
 import { UseAction } from "./use-action.tsx";
@@ -181,6 +182,8 @@ function Content({ panel }: { panel: DialogState }) {
       );
     case "Choose spells":
       return <ChooseSpells />;
+    case "GM grant":
+      return <GrantForm label={panel.label} />;
     case "Review current level":
     case "Level up":
     case "Experience":

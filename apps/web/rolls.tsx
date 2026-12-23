@@ -27,6 +27,26 @@ import {
 import { Field, Footer, str, useApp } from "./shared.tsx";
 import { Icon } from "./icons.tsx";
 
+export function RulesLink({ name, source }: { name: string; source?: string }) {
+  return (
+    <a
+      className="rulesource"
+      target="_blank"
+      rel="noreferrer"
+      href={
+        source ??
+        "https://2e.aonprd.com/Search.aspx?q=" + encodeURIComponent(name)
+      }
+    >
+      Read {name} on{" "}
+      {source?.startsWith("https://app.demiplane.com/")
+        ? "Demiplane"
+        : "Archives of Nethys"}{" "}
+      ↗
+    </a>
+  );
+}
+
 export function SpellVariant({
   choices,
   rank,

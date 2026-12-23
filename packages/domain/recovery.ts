@@ -1,4 +1,5 @@
 import { expireAlchemy } from "./alchemy.ts";
+import { grantedFeats, recoverGrants } from "./gm-grants.ts";
 import { focusedRejuvenation } from "./minions.ts";
 import { reduceCurse } from "./oracle.ts";
 import { spellDuration } from "../content/spell-durations.ts";
@@ -22,7 +23,10 @@ export function fullRefocus(s: State) {
   );
 }
 export function fastRecovery(s: State) {
-  return !!s.progress?.feats.some((f) => f.label === "Fast Recovery");
+  return (
+    !!s.progress?.feats.some((f) => f.label === "Fast Recovery") ||
+    grantedFeats(s).includes("Fast Recovery")
+  );
 }
 export function restHealing(s: State) {
   const con = (s.progress ?? s.candidate)?.attributes.Con;
@@ -51,7 +55,10 @@ export function recoverConditions(
   diff: Diff,
   warnings: string[],
 ) {
-  if (night) refreshStamina(s, diff);
+  if (night) {
+    refreshStamina(s, diff);
+    recoverGrants(s, diff);
+  }
   if (s.build.edition !== "Remaster") return;
   const remove = (name: string, reduce?: number) => {
     for (const condition of s.effects.filter(

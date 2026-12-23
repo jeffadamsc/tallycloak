@@ -6,6 +6,8 @@ Each signed-in player owns a private roster. Derive the player from the server s
 
 New accounts start empty. Keep sign-in and roster reads free of automatic character creation. Tests that need a populated sheet can restore a backup from `tests/roster-fixture.ts`.
 
+Keep GM grants in the character snapshot, separate from advancement choices. Use `playSpells(state)` for casting so GM spells share the same indices across the UI and engine. Limited grants refresh on full-night recovery independently of daily preparations.
+
 Keep portraits in owner-scoped storage outside gameplay snapshots. The browser crops the image locally. Uploads and character backups use fixed-size RGBA pixels, and the server encodes the PNG.
 
 Use the web `api` helper for authenticated changes. It sends `X-Tallycloak-Player` so the server can reject stale tabs after an account switch. Keep test servers on temporary or in-memory databases and use simulated Google responses in tests.

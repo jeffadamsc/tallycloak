@@ -18,6 +18,14 @@ The [creation guide](../packages/content/creation-guide.ts) summarizes [ancestri
 
 **Review current level** establishes a starting point for future advancement. For Remaster sheets the [shared validation](../packages/domain/builder.ts) checks modifier and boost limits, class and path choices, rank limits, skill increases for supported classes, and feat counts. [Regression cases](../tests/attributes.test.ts) check invalid combinations and retention of imported choices. Aggregate limits cannot establish which feat slot or prerequisite applied at each past level. Additional training and feats present in an export can raise the allowed totals. Confirm special grants, unknown classes, variants and earlier choices with the GM.
 
+## GM grants
+
+GM grants are player-entered exceptions for one character. The GM decides access, prerequisites, casting attribute and frequency. [Domain checks](../tests/gm-grants.test.ts) cover training, play actions, separate counters, recovery, leveling, undo and private backups. [Desktop and phone cases](../tests/gm-grants.e2e.ts) cover grant management and casting.
+
+The [Eldritch Lance reference](https://app.demiplane.com/nexus/pathfinder2e/spells/eldritch-lance) is available as a crossover grant. The [Starfinder 2e spell entry](https://sessionzerolabs.com/srd/sf2e/spells/eldritch-lance) supplies the attack, range, traits and damage progression. The once-per-long-rest example is a table choice. A normal full night's recovery refreshes limited grants, including during Long-Term Rest. A night that grants no recovery under Curse of Nightmares leaves them spent.
+
+Permanent grants can improve skill checks, add profile traits and enable feat actions and selected benefits such as Quick Jump and Fast Recovery. They do not fill advancement slots, satisfy builder prerequisites or recalculate the baseline. Verify other passive effects, dependent choices and extra resources with the GM. For limited non-spell grants the sheet records each use. Resolve their costs and effects manually. Unlisted spells use the custom casting controls.
+
 ## Spell resolution and remaining exceptions
 
 The [spell rank tests](../tests/spells.e2e.ts) check shared slots, prepared copies, independent casting sources, search and Undo. Remaining casts count each shared slot once and each prepared copy only when both the copy and its resource are available. Check the casting type and unfilled slots in imported data. A signature spell can spend a slot of a different rank using its cast selector.

@@ -242,7 +242,14 @@ export function profileDefaults(s: State): Profile {
   };
 }
 export function sheetProfile(s: State): Profile {
-  return { ...profileDefaults(s), ...s.profile };
+  const details = { ...profileDefaults(s), ...s.profile };
+  const traits = s.gmGrants?.filter((g) => g.type === "Trait" && !g.perRest);
+  if (traits?.length) {
+    const names = new Set(details.traits?.split(/,\s*/));
+    for (const g of traits) names.add(g.label);
+    details.traits = [...names].join(", ");
+  }
+  return details;
 }
 export function nextLanguage(s: State) {
   const known = new Set([

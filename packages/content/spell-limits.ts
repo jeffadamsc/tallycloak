@@ -246,6 +246,7 @@ group(
   "drain life",
   "dreamer's call",
   "duplicate foe",
+  "eldritch lance",
   "electric arc",
   "elemental betrayal",
   "elemental toss",

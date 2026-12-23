@@ -1,4 +1,6 @@
 import { Select } from "./dropdown.tsx";
+import { playSpells, type PlaySpell } from "../../packages/domain/gm-grants.ts";
+import { GrantRow } from "./gm-grants.tsx";
 import { classInfo, casting } from "../../packages/domain/builder.ts";
 import { castingInfo } from "../../packages/domain/play.ts";
 import { penalties } from "../../packages/domain/engine.ts";
@@ -54,7 +56,7 @@ export function CastingStats({
   if (classInfo(s.build.role)?.slots) add();
   if (secondary && classInfo(secondary.role)?.slots)
     add({ source: secondary.role, label: "", rank: 0, cost: null });
-  for (const spell of s.spells) add(spell);
+  for (const spell of playSpells(s)) add(spell);
   const other =
     secondary && !onlyMagic
       ? casting(secondary.role, otherState(s).progress!, s.build.level)
@@ -337,12 +339,18 @@ export function ChooseSpells() {
 type RankGroup = {
   heading: string;
   order: number;
-  entries: { x: Spell; i: number }[];
+  entries: { x: PlaySpell; i: number }[];
 };
 
 function spellRanks(s: State) {
   const groups = new Map<string, RankGroup>();
-  s.spells.forEach((x, i) => {
+  playSpells(s).forEach((x, i) => {
+    if (x.gm) {
+      if (!groups.has("gm"))
+        groups.set("gm", { heading: "GM granted", order: -1, entries: [] });
+      groups.get("gm")!.entries.push({ x, i });
+      return;
+    }
     const focus = x.cost === "Focus Points";
     const cantrip = !x.rank && !x.cost;
     // Pathbuilder numbers each prepared copy separately. Keep the actual
@@ -373,6 +381,11 @@ function spellRanks(s: State) {
 
 function rankStatus(s: State, group: RankGroup) {
   const { x } = group.entries[0];
+  if (x.gm)
+    return {
+      count: "No slot cost",
+      note: "Each spell tracks its own uses. Long Rest restores limited uses.",
+    };
   if (!x.cost)
     return x.rank
       ? {
@@ -461,6 +474,7 @@ export function SpellRanks({
         </strong>
         <small>{status.note}</small>
         {rows.map(({ x, i }) => {
+          if (x.gm) return <GrantRow key={i} grant={x.gm} spellIndex={i} />;
           const spent =
             x.spent ||
             (x.prepared && !s.pools.find((p) => p.label === x.cost)?.current);

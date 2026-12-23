@@ -8,6 +8,11 @@ import {
   skillHelp,
 } from "./build-help.tsx";
 import { CharacterActions } from "./characters.tsx";
+import { GMGrants } from "./gm-grants.tsx";
+import {
+  grantedSkills,
+  grantedSkillRank,
+} from "../../packages/domain/gm-grants.ts";
 import { CastingStats } from "./spells.tsx";
 import { variantList } from "../../packages/domain/variants.ts";
 import { nextTrial } from "../../packages/domain/mythic.ts";
@@ -720,6 +725,7 @@ export function BuildPage() {
           )}
         </div>
       </Card>
+      <GMGrants />
       <Card
         title="Character details"
         icon="scroll"
@@ -808,9 +814,16 @@ export function BuildPage() {
           </small>
           <div className="checks">
             {[
-              ...new Set([...basics, ...Object.keys(visible?.skills ?? {})]),
+              ...new Set([
+                ...basics,
+                ...Object.keys(visible?.skills ?? {}),
+                ...grantedSkills(s),
+              ]),
             ].map((k) => {
-              const rank = visible?.skills[k] ?? 0;
+              const rank = Math.max(
+                visible?.skills[k] ?? 0,
+                grantedSkillRank(s, k),
+              );
               return (
                 <button
                   key={k}

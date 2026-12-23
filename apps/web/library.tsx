@@ -4,6 +4,8 @@ import { RoundTracker } from "./rounds.tsx";
 import { PendingProfile } from "./spells.tsx";
 import { stockByName } from "../../packages/content/gear.ts";
 import { effectiveRank } from "../../packages/domain/spells.ts";
+import { playSpells } from "../../packages/domain/gm-grants.ts";
+import { GrantRow } from "./gm-grants.tsx";
 import { limitText, featCosts } from "../../packages/domain/feat-rules.ts";
 import { Select } from "./dropdown.tsx";
 import { strikes, ammoOptions } from "../../packages/domain/strikes.ts";
@@ -101,7 +103,22 @@ export function ActionLibrary() {
       typeMatches(actionType(a)) &&
       matches(a.name + " " + (a.check ?? "") + " " + actionType(a)),
   );
-  const spells = s.spells
+  const grants =
+    s.gmGrants?.filter(
+      (g) =>
+        g.type !== "Spell" &&
+        (g.perRest ||
+          g.type === "Ability" ||
+          g.type === "Other" ||
+          g.type === "Trait") &&
+        include("Actions") &&
+        typeMatches(
+          g.perRest || g.type !== "Trait" ? "Variable" : "Benefits",
+        ) &&
+        matches("GM granted " + g.type + " " + g.label),
+    ) ?? [];
+  const availableSpells = playSpells(s);
+  const spells = availableSpells
     .map((x, i) => ({
       x,
       i,
@@ -273,7 +290,11 @@ export function ActionLibrary() {
             ))}
           </Select>
           <small>
-            {actions.length + Number(canStrike) + Number(refocus)} listed
+            {actions.length +
+              grants.length +
+              Number(canStrike) +
+              Number(refocus)}{" "}
+            listed
           </small>
         </div>
       )}
@@ -386,6 +407,14 @@ export function ActionLibrary() {
             )}
           </div>
         )}
+        {!!grants.length && (
+          <>
+            <div className="grouphead">GM granted</div>
+            {grants.map((g, i) => (
+              <GrantRow key={i} grant={g} />
+            ))}
+          </>
+        )}
         {special.length > 0 && (
           <>
             <div className="grouphead">Character actions</div>
@@ -449,7 +478,7 @@ export function ActionLibrary() {
             })}
           </>
         )}
-        {filter === "Spells" && !s.spells.length && (
+        {filter === "Spells" && !availableSpells.length && (
           <button className="link" onClick={() => go("Spells")}>
             Choose or add spells
           </button>
@@ -541,6 +570,7 @@ export function ActionLibrary() {
         {!refocus &&
           !canStrike &&
           !actions.length &&
+          !grants.length &&
           !spells.length &&
           !gear.length &&
           !skills.length && (

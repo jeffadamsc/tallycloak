@@ -136,6 +136,7 @@ import {
   ChooseCheck,
   D20,
   Dice,
+  RulesLink,
   SpellVariant,
   useD20,
   useDice,
@@ -160,16 +161,28 @@ import {
   TreatDisease,
 } from "./downtime.tsx";
 
-export function spellStatus(s: State, sp: Spell, rank = sp.rank, amp = false) {
+import {
+  playSpells,
+  grantUses,
+  type PlaySpell,
+} from "../../packages/domain/gm-grants.ts";
+import { GrantNotes } from "./gm-grants.tsx";
+
+export function spellStatus(
+  s: State,
+  sp: PlaySpell,
+  rank = sp.rank,
+  amp = false,
+) {
   const label = amp ? "Focus Points" : castCost(s, sp, rank);
   const pool = s.pools.find((x) => x.label === label);
   const cooldown =
     sp.label.toLowerCase() === "shield" && active(s, "Shield cooldown");
   const reason = cooldown
     ? "Shield on cooldown"
-    : sp.spent
+    : sp.spent && !sp.gm
       ? "Expended"
-      : label && !pool?.current
+      : sp.spent || (label && !pool?.current)
         ? "No uses left"
         : "";
   const copies = sp.prepared
@@ -190,7 +203,9 @@ export function spellStatus(s: State, sp: Spell, rank = sp.rank, amp = false) {
         : pool.current + "/" + pool.max + " left") +
       " · " +
       pool.recovery
-    : "No tracked cost";
+    : sp.gm
+      ? "GM granted · " + grantUses(sp.gm)
+      : "No tracked cost";
   return {
     reason,
     text: [reason || (sp.prepared ? "Prepared" : ""), cost]
@@ -230,7 +245,7 @@ function Cast({ selection }: { selection: string }) {
   const {
       v: { state: s },
     } = useApp(),
-    sp = s.spells[index];
+    sp = playSpells(s)[index];
   const [rank, pick] = useState(initial ? Number(initial) : sp.rank),
     [amp, toggle] = useState(boost === "amp");
   const status = spellStatus(s, sp, rank, amp);
@@ -240,6 +255,7 @@ function Cast({ selection }: { selection: string }) {
       <b>
         {sp.label} · {sp.source} · Rank {effective}
       </b>
+      {sp.gm && <GrantNotes grant={sp.gm} />}
       {!s.progress && s.candidate && (
         <small>
           Spell DC and attack await confirmation. Open Build → Review current
@@ -800,7 +816,7 @@ function Spellstrike({ action }: { action: Activity }) {
       </>
     );
   const melee = strikes(s).filter((a) => !a.ranged);
-  const spells = s.spells.flatMap((spell, index) => {
+  const spells = playSpells(s).flatMap((spell, index) => {
     const rank = effectiveRank(s, spell);
     const guide = spellGuide(spell.label, rank);
     if (
@@ -2626,18 +2642,7 @@ function ResolveForm({
         <summary>Notes, rules & adjustments</summary>
         <div>
           {(rank || action) && (
-            <a
-              className="rulesource"
-              target="_blank"
-              rel="noreferrer"
-              href={
-                guide?.source ??
-                "https://2e.aonprd.com/Search.aspx?q=" +
-                  encodeURIComponent(spell?.label ?? name)
-              }
-            >
-              Read {spell?.label ?? name} on Archives of Nethys ↗
-            </a>
+            <RulesLink name={spell?.label ?? name} source={guide?.source} />
           )}
           {guide && <small>{guide.traits}</small>}
           {canAdjustCost && costPicker}

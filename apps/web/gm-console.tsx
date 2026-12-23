@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react";
 import type { CampaignList } from "../api/campaigns.ts";
 import type { GmSession } from "../api/gm-session.ts";
-import type { GmState } from "../../packages/domain/gm-session.ts";
+import {
+  encounterBytes,
+  maxEncounterBytes,
+  type GmState,
+} from "../../packages/domain/gm-session.ts";
 import {
   beginEncounter,
   mergeThreat,
   prepare,
   updateLibrary,
+  removeNpc,
 } from "../../packages/domain/encounter-plan.ts";
 import { describeThreat } from "../../packages/domain/encounters.ts";
 import { api, useRoster } from "./shared.tsx";
@@ -114,9 +119,21 @@ export function GmConsole({
   const canStart =
     plan.deployable.length > 0 ||
     plan.opposition.some((o) => !o.slot.awaitingSignal);
+  let deployment: GmState | undefined;
+  let problem = "";
+  if (tab === "Encounter" && canStart && !battle?.pending && !battle?.paused) {
+    try {
+      deployment = beginEncounter(state, plan);
+    } catch (e) {
+      problem = (e as Error).message;
+    }
+  }
+  const bytes = encounterBytes(deployment ?? state);
+  const full = bytes > maxEncounterBytes;
   const begin = () =>
+    deployment &&
     save(
-      beginEncounter(state, plan),
+      deployment,
       battle ? "Update reinforcements" : "Start initiative",
       "Combat",
     );
@@ -188,7 +205,7 @@ export function GmConsole({
               ) : (
                 <button
                   className="primary"
-                  disabled={!canStart || !!battle?.pending || battle?.paused}
+                  disabled={!deployment || full}
                   onClick={begin}
                 >
                   {battle ? "Confirm reinforcements" : "Set initiative"}
@@ -196,6 +213,16 @@ export function GmConsole({
               )}
             </div>
           )}
+        {problem && <p role="alert">{problem}</p>}
+        {bytes > maxEncounterBytes * 0.8 && (
+          <p role={full ? "alert" : "status"}>
+            {deployment ? "Estimated deployment" : "Encounter"} ·{" "}
+            {(bytes / 1048576).toFixed(2)} of 3 MiB before seat information.{" "}
+            {full
+              ? "Reduce the deployment or remove unused cards before starting."
+              : "Leave space for rolls and encounter history."}
+          </p>
+        )}
         {tab === "Groups" && (
           <GmGroups
             state={state}
@@ -246,6 +273,23 @@ export function GmConsole({
               templates={state.templates}
               partyLevel={plan.level}
               suggestedLevel={plan.suggestedLevel}
+              remove={(card, template) => {
+                try {
+                  save(
+                    template
+                      ? {
+                          ...state,
+                          templates: state.templates.filter(
+                            (t) => t.id !== card.id,
+                          ),
+                        }
+                      : removeNpc(state, card.id),
+                    "Remove " + card.name,
+                  );
+                } catch (e) {
+                  fail((e as Error).message);
+                }
+              }}
               save={(npcs, templates) =>
                 save(
                   updateLibrary(state, npcs, templates, include),

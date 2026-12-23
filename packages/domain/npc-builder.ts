@@ -7,7 +7,12 @@ import { bombAttack, bombGuide } from "./bombs.ts";
 import { allowedKeys, casting, createHero } from "./builder.ts";
 import { splitFormula } from "./damage.ts";
 import { skillCheck, stats } from "./engine.ts";
-import { hasFeat, limitText } from "./feat-rules.ts";
+import {
+  hasFeat,
+  limitText,
+  rageOption,
+  temporaryGrant,
+} from "./feat-rules.ts";
 import { playSpells } from "./gm-grants.ts";
 import { currentMaxHP } from "./health.ts";
 import { kineticPlan } from "./kineticist.ts";
@@ -113,6 +118,7 @@ function strikeActions(s: State): NpcAction[] {
       strengthDamage: (!a.ranged || a.thrown) && !thief,
       weaponNonlethal: a.nonlethal,
       ammunition: !!a.ammo,
+      ...(a.ammo && a.reload && { reload: a.reload }),
       ...(a.ranged ? { range: a.range } : { reach: a.traits.reach ? 10 : 5 }),
       traits: [
         "attack",
@@ -187,6 +193,9 @@ function abilityActions(s: State): NpcAction[] {
     actions.push({
       name: "Channel Elements · Elemental Blast",
       cost: actionCost(blast.charged),
+      ...blast.attackRoll,
+      impulse: true,
+      traits: "impulse, attack",
       effect: "Requires a free hand. " + blast.detail,
     });
   }
@@ -202,9 +211,18 @@ function abilityActions(s: State): NpcAction[] {
     actions.push({
       name: a.name,
       cost: actionCost(a.cost),
+      ...(a.name === "Hunt Prey" && { hunterEdge: s.progress!.path }),
+      ...(a.name === "Rage" && {
+        rage: {
+          damage: rageOption(s, a.name)?.amount ?? 2,
+          hp: temporaryGrant(s, a.name)?.amount ?? 0,
+        },
+      }),
       ...(a.frequency === 86400 && { uses: 1 }),
       ...(a.traits?.length && { traits: a.traits.join(", ") }),
-      ...(a.timing === "Triggered free" && { trigger: a.hint }),
+      ...((a.timing === "Triggered free" || a.cost === -1) && {
+        trigger: (a.hint || "Check the trigger for " + a.name).slice(0, 500),
+      }),
       effect: [
         a.frequency && limitText(a.frequency),
         a.timing !== "Triggered free" && a.hint,
@@ -233,9 +251,15 @@ function spellActions(s: State, manual: string[]) {
     const caster = castingInfo(s, spell)!;
     const pool = s.pools.find((x) => x.label === spell.cost);
     const split = splitFormula(guide.type, guide.damage);
-    const damage = split?.[0].formula ?? guide.healing ?? guide.damage;
+    const damage =
+      spell.label === "Disintegrate"
+        ? 2 * rank + "d10"
+        : (split?.[0].formula ?? guide.healing ?? guide.damage);
     const damageType = split?.[0].type ?? guide.type;
-    const hint = guide.hint.replace(/ Expand the limits below[^.]*\./g, "");
+    const hint =
+      spell.label === "Disintegrate"
+        ? "Hit followed by a basic Fortitude save. A critical hit worsens the save by one degree. Check destruction separately."
+        : guide.hint.replace(/ Expand the limits below[^.]*\./g, "");
     const area =
       limits.area && !hint.includes(limits.area) ? limits.area : undefined;
     const save =
@@ -247,6 +271,9 @@ function spellActions(s: State, manual: string[]) {
       spell: spell.label,
       rank,
       cost: actionCost(guide.actions),
+      ...(guide.actions === -1 && {
+        trigger: hint.slice(0, 500) || "Check the spell trigger.",
+      }),
       traits: guide.traits,
       dc: caster.dc,
       ...(guide.defense === "AC" &&
@@ -255,15 +282,14 @@ function spellActions(s: State, manual: string[]) {
       ...(limits.feet !== undefined && { range: limits.feet }),
       area: !!limits.area,
       ...(guide.healing && { healing: true }),
-      ...(damage && { damage }),
+      ...(damage && spell.label !== "Glimpse Weakness" && { damage }),
       ...(damageType && { damageType }),
+      ...(split && { secondary: split[1] }),
       ...(spell.prepared
         ? { uses: 1 }
         : pool && { uses: pool.max, pool: pool.label }),
       effect: [
         spell.prepared && "Prepared",
-        split &&
-          "Add " + split[1].formula + " " + split[1].type + " separately.",
         describeLimits({ ...limits, feet: undefined, area }),
         hint,
       ]
@@ -290,7 +316,45 @@ export function createClassNpc(
   const speed = wildSpeeds(p);
   const manual: string[] = [];
   const spells = spellActions(s, manual);
-  const actions = [...strikeActions(s), ...abilityActions(s), ...spells];
+  const strikes = strikeActions(s);
+  const activities = abilityActions(s);
+  for (const a of [...activities, ...spells]) {
+    if (a.name === "Running Reload") {
+      const i = strikes.findIndex((w) => w.reload === 1);
+      if (i >= 0) a.reloadId = "build-" + i;
+    }
+    const ranged =
+      a.name === "Hunted Shot" || /make a ranged Strike/i.test(a.effect);
+    if (
+      !ranged &&
+      a.name !== "Reactive Strike" &&
+      a.name !== "Flurry of Blows" &&
+      !/make a melee Strike/i.test(a.effect)
+    )
+      continue;
+    const strike = strikes.findIndex(
+      (w) =>
+        !!w.range === ranged &&
+        (a.name !== "Hunted Shot" || (w.ammunition && !w.reload)) &&
+        (a.name !== "Flurry of Blows" || w.traits?.includes("unarmed")),
+    );
+    if (strike >= 0 && a.attack === undefined) a.strikeId = "build-" + strike;
+  }
+  // Append reloads so existing action IDs keep their historical uses.
+  const reloads: NpcAction[] = strikes.flatMap((w, i) =>
+    w.reload
+      ? [
+          {
+            name: "Reload · " + w.name,
+            cost: w.reload as 1 | 2 | 3,
+            reloadId: "build-" + i,
+            traits: "manipulate",
+            effect: "Reload the weapon before firing again.",
+          },
+        ]
+      : [],
+  );
+  const actions = [...strikes, ...activities, ...spells, ...reloads];
   manual.push(...actions.splice(maxNpcActions).map((a) => a.name));
   const caster =
     s.spells.length &&

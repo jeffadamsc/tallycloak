@@ -53,6 +53,10 @@ const condition = combatantSchema.pick({
   effects: true,
   spent: true,
   ammo: true,
+  unloaded: true,
+  recharges: true,
+  troop: true,
+  regenerationSuppressed: true,
   significant: true,
   shield: true,
   hardness: true,
@@ -64,6 +68,7 @@ const record = condition.extend({
   id,
   status,
   morale: note,
+  abilityPools: z.array(z.string().max(100)).max(100).optional(),
   abilityKeys: z.array(z.string().max(105)).max(100).optional(),
 });
 const arrival = combatantSchema
@@ -146,19 +151,62 @@ export function recordedUses(
     pools.set(key, queue);
   });
   const spent = abilities.map((a) => pools.get(actionKey(a))?.shift() ?? 0);
+  // If a contributor was removed, move its spent uses onto a remaining
+  // member of the same pool. Never restore uses just because a card changed.
+  if (prior.abilityPools) {
+    const totals = new Map<string, number>();
+    prior.abilityPools.forEach((pool, i) => {
+      if (pool)
+        totals.set(pool, (totals.get(pool) ?? 0) + (prior.spent[i] ?? 0));
+    });
+    for (const [pool, total] of totals) {
+      const first = abilities.findIndex((a) => a.pool === pool);
+      if (first < 0) continue;
+      const used = spent.reduce(
+        (sum, n, i) => sum + (abilities[i].pool === pool ? n : 0),
+        0,
+      );
+      spent[first] = Math.min(1000, spent[first] + Math.max(0, total - used));
+    }
+  }
   return spent.slice(0, spent.findLastIndex(Boolean) + 1);
 }
 
+// Between battles, deadlines are relative to round 1. A card edit may
+// reorder the entries while a weapon or breath is still recharging.
+function rechargeState(
+  prior: z.infer<typeof record>,
+  abilities: Combatant["abilities"],
+) {
+  return prior.recharges?.flatMap(({ ability, round }) => {
+    const key = prior.abilityKeys?.[ability];
+    const index = key
+      ? abilities.findIndex((a) => actionKey(a) === key)
+      : ability;
+    return abilities[index]?.recharge ? [{ ability: index, round }] : [];
+  });
+}
 export function applyHistory(value: Aftermath, fighter: Combatant): Combatant {
   const prior = value.roster.find((r) => r.id === fighter.id);
   if (!prior || fighter.kind !== "npc" || fighter.bond === "Summon")
     return fighter;
+  const maxHp =
+    prior.troop && prior.troop.segments < 4
+      ? Math.max(
+          1,
+          Math.floor((prior.troop.full * (prior.troop.segments - 1)) / 3),
+        )
+      : fighter.maxHp;
   // Keep deployment, visibility and initiative on the new combat card.
   return {
     ...fighter,
     ...condition.parse(prior),
-    hp: Math.min(prior.hp, fighter.maxHp),
+    maxHp,
+    hp: Math.min(prior.hp, maxHp),
     spent: recordedUses(prior, fighter.abilities),
+    ...(prior.recharges && {
+      recharges: rechargeState(prior, fighter.abilities),
+    }),
   };
 }
 
@@ -309,6 +357,7 @@ function capture(
     status,
     morale,
     abilityKeys: fighter.abilities.map(actionKey),
+    abilityPools: fighter.abilities.map((a) => a.pool ?? ""),
   });
   // Review state belongs to one turn. Carry durations, values and sources.
   row.effects = row.effects.filter((e) => e.label.toLowerCase() !== "dead");
@@ -353,7 +402,17 @@ export function finishEncounter(
     if (card && f.bond !== "Summon") {
       const { location, allegiance, status, morale } = choice;
       cards.set(f.id, { ...card, location, allegiance });
-      roster.set(f.id, capture(f, status, morale));
+      const saved = capture(f, status, morale);
+      const elapsed = 10 * (input.exploration + input.recovery);
+      if (elapsed) delete saved.regenerationSuppressed;
+      if (saved.recharges)
+        saved.recharges = saved.recharges.flatMap(({ ability, round }) => {
+          const remaining = round - b.round - elapsed;
+          if (remaining > 0) return [{ ability, round: 1 + remaining }];
+          saved.spent[ability] = 0;
+          return [];
+        });
+      roster.set(f.id, saved);
     }
     return { ...details, ...choice };
   });
@@ -461,9 +520,11 @@ export function saveNpcRecord(
     morale: "",
     hp: card.hp,
     ...prior,
+    ...(prior?.recharges && { recharges: rechargeState(prior, card.actions) }),
     ...changes,
     spent: changes.spent ?? (prior ? recordedUses(prior, card.actions) : []),
     abilityKeys: card.actions.map(actionKey),
+    abilityPools: card.actions.map((a) => a.pool ?? ""),
     id,
   });
   if (saved.hp > card.hp) throw Error("Current HP exceeds maximum HP.");
@@ -487,6 +548,10 @@ export function restoreNpc(state: GmState, id: string): GmState {
     effects: [],
     spent: [],
     ammo: undefined,
+    unloaded: undefined,
+    recharges: undefined,
+    troop: undefined,
+    regenerationSuppressed: undefined,
   });
 }
 

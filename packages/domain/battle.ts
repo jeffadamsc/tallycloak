@@ -10,6 +10,10 @@ const effect = z.object({
   label: id,
   value: count.default(1),
   source: id.optional(),
+  sourceEnd: z.boolean().optional(),
+  temporaryHP: count.optional(),
+  automatic: z.boolean().optional(),
+  side: z.enum(["party", "opposition", "neutral"]).optional(),
   timing: z
     .enum(["manual", "start", "end", "persistent", "save", "sustain"])
     .default("manual"),
@@ -73,6 +77,7 @@ export const combatantSchema = z.object({
   // The sheet is independent. These values are GM-entered or voluntarily shared.
   hp: count.default(1),
   maxHp: count.min(1).default(1),
+  troop: z.object({ full: count.min(1), segments: count.max(4) }).optional(),
   tempHp: count.default(0),
   ac: modifier.default(10),
   fortitude: modifier.default(0),
@@ -92,6 +97,12 @@ export const combatantSchema = z.object({
   // means that the table tracks ammunition elsewhere.
   spent: z.array(count.max(1000)).max(100).default([]),
   ammo: count.optional(),
+  unloaded: z.array(id).max(100).optional(),
+  recharges: z
+    .array(z.object({ ability: count.max(99), round: count }))
+    .max(100)
+    .optional(),
+  hasteAction: z.boolean().optional(),
   shield: count.default(0),
   hardness: count.default(0),
   hazardHardness: count.optional(),
@@ -149,6 +160,18 @@ const pending = z.object({
   rank: count.min(1).max(10).optional(),
   failedCheck: text.optional(),
   reactiveStrike: z.boolean().optional(),
+  blockResponse: z.boolean().optional(),
+  rage: npcActionSchema.shape.rage,
+  rider: npcActionSchema.shape.rider,
+  maneuver: npcActionSchema.shape.maneuver,
+  rechargeSpellstrike: z.boolean().optional(),
+  huntPrey: z.boolean().optional(),
+  melee: z.boolean().optional(),
+  ranged: z.boolean().optional(),
+  acResponse: count.max(2).optional(),
+  recharge: count.optional(),
+  reloadId: id.optional(),
+  offensiveBonus: modifier.optional(),
   cost: count,
   attack: z.boolean(),
   effect: text.optional(),
@@ -189,7 +212,21 @@ const pending = z.object({
         prevented: text.optional(),
         degreeShift: z.union([z.literal(1), z.literal(-1)]).optional(),
         shieldBlock: z.boolean().optional(),
+        acBonus: count.max(4).optional(),
         damage: count,
+        shards: count.max(15).optional(),
+        follow: z
+          .object({
+            face: count.min(1).max(20),
+            bonus: modifier,
+            dc: modifier,
+            degree: z.enum(degrees),
+            rolled: count,
+            kind: z.enum(["Strike", "Fortitude"]),
+          })
+          .optional(),
+        baseRoll: count.optional(),
+        glimpse: z.object({ source: id, value: count }).optional(),
         manualDamage: z.boolean().optional(),
         type: text,
         critical: z.boolean(),
@@ -234,15 +271,17 @@ export const battleSchema = z
   })
   .superRefine((b, ctx) => {
     const ids = new Set(b.fighters.map((f) => f.id));
-    const pcs = new Set(
-      b.fighters.filter((f) => f.kind === "pc").map((f) => f.id),
+    const controllers = new Set(
+      b.fighters
+        .filter((f) => !f.controller && (f.kind === "pc" || f.kind === "npc"))
+        .map((f) => f.id),
     );
     if (
       b.fighters.some((f) =>
         f.controller
           ? !f.bond ||
             f.kind !== "npc" ||
-            !pcs.has(f.controller) ||
+            !controllers.has(f.controller) ||
             b.order.includes(f.id)
           : !!f.bond,
       )
@@ -250,7 +289,7 @@ export const battleSchema = z
       ctx.addIssue({
         code: "custom",
         message:
-          "A minion needs a deployed PC and acts on its controller’s turn.",
+          "A minion needs an independent deployed creature and acts on its controller’s turn.",
       });
     if (
       ids.size !== b.fighters.length ||
@@ -303,6 +342,8 @@ export function adjustCombatant(
   const original = next.fighters[index];
   const changed = combatantSchema.parse({ ...original, ...changes });
   if (changed.hp > changed.maxHp) throw Error("Current HP exceeds maximum HP.");
+  if (changes.tempHp !== undefined && changes.tempHp !== original.tempHp)
+    for (const e of changed.effects) delete e.temporaryHP;
   next.fighters[index] = changed;
   record(next, original.name + " · " + reason.trim());
   return next;

@@ -236,7 +236,7 @@ export const creatureStarters: Record<string, Starter> = {
   },
   "Biting swarm": {
     role: "scout",
-    traits: "Animal, swarm",
+    traits: "Animal, swarm, Swarm Mind",
     hp: "low",
     skills: ["Stealth"],
     immunities: "grabbed, precision, prone, restrained",

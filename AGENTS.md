@@ -14,6 +14,8 @@ Keep campaign challenges and their log private to the GM. Reuse project rules wi
 
 Generate NPCs built with PC rules in memory and save only the editable GM card. Keep shared spell, dice and environment rules in the domain or content packages. Persist rolls and pending decisions before effects resolve. Verify [GM helpers](docs/gm-automation.md) across reloads and keep geometry and ability eligibility under GM control.
 
+For GM card and combat changes, run `node tools/audit-gm-abilities.mjs` and `node tools/probe-gm-combat.mjs`. Keep the [ability audit](docs/gm-ability-audit.md) and GM helpers current when automation changes.
+
 Keep GM grants in the character snapshot, separate from advancement choices. Use `playSpells(state)` for casting so GM spells share the same indices across the UI and engine. Limited grants refresh on full-night recovery independently of daily preparations.
 
 Keep portraits in owner-scoped storage outside gameplay snapshots. The browser crops the image locally. Uploads and character backups use fixed-size RGBA pixels, and the server encodes the PNG.

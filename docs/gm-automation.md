@@ -2,6 +2,8 @@
 
 Open **GM mode → Run encounters**. You can play both sides on one account or add a guest for a paper character. All of these controls are optional. The encounter keeps its own HP, effects, resources and clock. Players review changes to their sheets separately.
 
+**During play**, inspect the preview before confirming. A card marked **GM resolves the effect** records the action and spends its cost. Use the condition and damage controls for the parts described in its text. See the [combat audit](gm-ability-audit.md) for the checks and remaining table decisions.
+
 ## Make a rival
 
 Under **NPCs**, use a role for a quick stat block from level −1 through 24. For a rival with class abilities, select **Build with PC rules**, pick a level from 1 through 20, choose a class, ancestry and available class options, then open **Preview combat card**. Both methods support numbered copies and reusable templates.
@@ -9,8 +11,27 @@ Under **NPCs**, use a role for a quick stat block from level −1 through 24. Fo
 The [class builder](../packages/domain/npc-builder.ts) advances an in-memory character through the player builder’s suggested choices. The result is an editable GM card with defenses, skills, Strikes, class abilities, gear notes and suggested spells. This follows the [GM Core option to build an NPC using PC rules](https://2e.aonprd.com/Rules.aspx?ID=2919). It creates no roster entry.
 
 - Automatic Bonus Progression starts checked. If you turn it off, review permanent items and their bonuses. Proficiency without Level changes the build’s statistics. Set the corresponding XP variant in **Encounter** too.
-- Review feats, equipment and spells before play. The card holds up to 40 actions. The notes list additional choices and slow casts. Create companions separately. Rebuilding by role replaces the class statistics.
+- Review feats, equipment and spells before play. The card holds up to 100 actions. The notes list additional choices and slow casts. Create companions separately. Rebuilding by role replaces the class statistics.
 - Set current HP, spell DC, spell attack modifier and any special Speeds that are missing under **Combat cards and GM rulings**. Enter a reason and apply the ruling.
+
+### Customize a creature
+
+Open **Customize card → Opening turn, attacks and abilities**. Select a preset, then open the new action. Review the suggested modifier, save DC, damage, traits and cost. **Linked Strike** chooses the weapon for an activity. A trigger belongs on a reaction or free action. Set shield HP, Hardness and fast healing under **Combat statistics and skills**.
+
+| Ability | What the console handles | GM decision |
+| --- | --- | --- |
+| [Grab and Knockdown](https://2e.aonprd.com/MonsterAbilities.aspx) | Athletics against Fortitude DC or Reflex DC. Neither check changes the multiple attack penalty. A critical Grab restrains. | Confirm the preceding Strike qualifies. Check size, critical consequences, renewals and Escape. |
+| Breath weapon | Basic Reflex save and a shared damage roll. A one-use action with a recharge die gets a saved return round. | Choose targets and adjust area, defense, damage and recharge to the creature. The example dragon rolls 1d4 rounds. |
+| [Frightful Presence](https://2e.aonprd.com/MonsterAbilities.aspx) | Will saves, degree-specific Frightened and ten rounds of immunity to this source. | Select creatures entering the aura. Review time between encounters. |
+| Engulf | Reflex saves and a private Engulfed marker on failure. | Choose the path and occupants. Apply the required Grabbed, Slowed, air, damage, Escape and rupture rules. |
+| Affliction | A failed exposure creates a private stage with a save DC and interval. At review, enter the new stage and rounds to the next save, or end it. | Choose onset, result, recovery, damage and the effects of the stage. |
+| [Troop](https://2e.aonprd.com/MonsterAbilities.aspx?ID=44) | Add the exact trait `troop` to deploy four segments. Crossing below two-thirds or one-third of starting HP reduces segments and maximum HP. Zero HP disperses the troop. | Use this for the standard thresholds. Mark contiguous positions, affected segments, disabling effects and recovery at the table. |
+
+For other abilities, **Applied condition** adds a private effect on a hit, a failed save or a direct action without a check. Enter a duration, an affliction save DC or a temporary immunity window where appropriate. Immunity applies to further uses from the same creature with that condition label.
+
+### Maintain the library
+
+The console estimates the size of a planned deployment before initiative and warns near the 3 MiB limit. Leave room for the private seat data and combat log. **Remove NPC** also removes the individual’s deployment and campaign record. Clear group and controller links first. A live participant is protected. Removing a template leaves existing individuals intact. Use the latest **Undo** to reverse a removal.
 
 ## Run a turn
 
@@ -23,11 +44,24 @@ The [class builder](../packages/domain/npc-builder.ts) advances an in-memory cha
 | A trained attacker has an opening | Choose a Strike, then **Strike feats and precision**. Confirm feat ownership and weapon eligibility. | [Sneak Attack](https://2e.aonprd.com/Classes.aspx?ID=37) checks off-guard and adds level-based precision dice. [Vicious Swing](https://2e.aonprd.com/Feats.aspx?ID=4775) uses two actions and the weapon die, and counts as two attacks. |
 | A foe triggers a reaction | Confirm timing and reach, then choose **Reactive Strike** on the responding card. Check the melee weapon. | A [Reactive Strike](https://2e.aonprd.com/Actions.aspx?ID=2256) ignores the multiple attack penalty. A critical hit disrupts the triggering manipulate action. Other suspended actions remain in order. |
 
+### Activities and responses
+
+- A generated firearm or crossbow starts loaded. Select **Reload** for that weapon between shots. **Running Reload** reloads the linked weapon. Resolve the movement separately.
+- **Hunt Prey** moves the Ranger’s private mark to the chosen target. A generated Flurry Ranger uses the reduced attack penalty against that prey. Confirm eligibility and apply other edge effects separately.
+- For [Spellstrike](https://2e.aonprd.com/Actions.aspx?ID=755) or [Channel Smite](https://2e.aonprd.com/Feats.aspx?ID=4655), select **Activity weapon** and **Spell to expend**. Both use the Strike result and spend the listed spell on declaration. Spellstrike supports damaging spell attacks without a separate save, counts as two attacks and requires **Recharge Spellstrike** or a qualifying conflux spell. Channel Smite pairs a melee Strike with Heal or Harm and adds damage only against an appropriate target. Resolve separate saves, movement and other riders at the table. **Resolve manually** leaves the spell expenditure to the GM.
+- **Flurry of Blows** and an eligible **Hunted Shot** roll twice against the selected target, applying the multiple attack penalty to each roll and combining hits for resistance. Confirm the target and weapon before declaring. Use separate rolls and an action adjustment when splitting a Flurry.
+- **Rage** grants temporary HP and adds melee damage with an agile reduction. Review instinct choices and the end of Rage. **Courageous Anthem** applies to the allies you select. **Channel Elements · Elemental Blast** uses the suggested ranged impulse attack.
+- Choose **Shield Block** beside the damage or use the response at the **Damage** trigger. Confirm the shield is raised and usable. Both paths apply Hardness and damage the shield. The reaction menu opens an interrupt that can itself be disrupted. **Ash veil** and **Nimble Dodge** recalculate the original eligible attack using the saved die.
+- A creature leaving initiative keeps its place for duration cleanup. On redeployment an absent caster’s remaining duration gets a review on the recipient’s turn. An immediate handoff preserves breath recharge deadlines and regeneration suppression. Check elapsed time and any ongoing effects in **History**.
+
 ### Spell examples
 
 Select a listed spell under **Combat action** to spend its use. Repertoire spells can share a pool. For a cast outside the card use **Spell helper** and track the slot separately. Choose the rank, targets and any required DC. The helper offers 18 spells, with heightening and limits from the [player guides](../packages/content/spell-guides.ts).
 
-- **Heal a mixed group.** Choose [Heal](https://2e.aonprd.com/Spells.aspx?ID=1554), rank 3 and three actions. Select willing living recipients and affected undead in the area. A single roll of 12 restores 12 HP to each living recipient, up to their maximum. An undead creature that fails its basic Fortitude save takes 12 vitality damage before defenses. [Harm](https://2e.aonprd.com/Spells.aspx?ID=1552) reverses the usual recipients. The two-action version adds 8 per rank to healing only. Enter the dice total before this bonus.
+- **Split [Force Barrage](https://2e.aonprd.com/Spells.aspx?ID=1536).** Choose one to three casting actions on the listed spell. Assign every shard. Enter each recipient’s combined amount or leave it blank for independent rolls. Entering just one overall total divides it in proportion to shard counts, with the last recipient taking any remainder. Check target distances independently.
+- **Roll two damage types.** On a new Tempest Oracle’s Thunderstrike, enter electricity damage in **Rolled amount** and the second roll in **Additional sonic formula or total**. The tracker saves both rolls and applies resistance and immunity by type. Keep the suggested formula to roll automatically. Check situational saving throw adjustments and other effects separately.
+- **Follow a sequence.** Select Chain Lightning targets in jump order. A critical success stops the chain. For Disintegrate, the stored Fortitude roll applies on a hit and worsens one degree on a critical hit. [Glimpse Weakness](https://2e.aonprd.com/Spells.aspx?ID=2550) marks the target for the first successful allied Strike. Check the caster and attacker are on the same non-neutral side.
+- **Heal a mixed group.** Choose [Heal](https://2e.aonprd.com/Spells.aspx?ID=1554), rank 3 and three actions. Select willing living recipients and affected undead in the area. A single roll of 12 restores 12 HP to each living recipient, up to their maximum. An undead creature that fails its basic Fortitude save takes 12 vitality damage before defenses. [Harm](https://2e.aonprd.com/Spells.aspx?ID=1552) reverses the usual recipients. The two-action version adds 8 per rank to healing only. Enter the dice total before this bonus. On a listed Heal or Harm, change the action count directly. The original slot or font pays once. Weak and Elite bonuses apply to the damaging result only.
 - **Control the next turn.** [Fear](https://2e.aonprd.com/Spells.aspx?ID=1524), Slow, Haste, Enfeeble, Daze, Dizzying Colors and Void Warp apply their supported conditions after responses. [Frostbite](https://2e.aonprd.com/Spells.aspx?ID=1539) can add temporary bludgeoning weakness. [Soothe](https://2e.aonprd.com/Spells.aspx?ID=1678) also improves saves against mental effects. Check the permitted use of an extra action and decide movement for a fleeing creature.
 - **Deal damage.** Electric Arc, Breathe Fire, Fireball and Lightning Bolt share a damage roll across the chosen targets. Hydraulic Push needs a ruling on movement. Critical hits with [Ignition](https://2e.aonprd.com/Spells.aspx?ID=1565) or [Needle Darts](https://2e.aonprd.com/Spells.aspx?ID=1375) queue persistent damage for turn end. Ignition starts with the ranged dice. Change the formula to d6s when using the melee version in reach. For competing persistent effects with different dice, review the log and keep the stronger one.
 
@@ -39,7 +73,7 @@ Enter comma-separated traits on the card. [Construct](https://2e.aonprd.com/Trai
 
 Set **Fast healing**, **Regeneration** and **Regeneration disabled by** on the combat card. For a troll susceptible to fire and acid, enter `fire, acid`. Damage of a listed type that gets through defenses suppresses regeneration through the end of the creature’s next turn. [Regeneration](https://2e.aonprd.com/MonsterAbilities.aspx?ID=72) and fast healing use separate amounts.
 
-For a companion, mount or familiar, choose its PC under **Deployment → Minion controller**. Its [recovery checks](gm-turn-audit.md#a-dying-companion) appear on that PC’s turn. Set Toughness and Diehard on the relevant creature and Hero Points on the PC. Confirm or decline [Heroic Recovery](gm-turn-audit.md#heroic-recovery) when prompted. A shared pool can save one creature at a time.
+For a companion, mount or familiar, choose a deployed PC or independent NPC under **Deployment → Minion controller**. Its [recovery checks](gm-turn-audit.md#a-dying-companion) appear on its controller’s turn. Set Toughness and Diehard on the relevant creature and Hero Points on the PC. Confirm or decline [Heroic Recovery](gm-turn-audit.md#heroic-recovery) when prompted. A shared pool can save one creature at a time.
 
 ## Water, breath and falls
 

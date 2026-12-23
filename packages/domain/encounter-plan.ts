@@ -30,6 +30,33 @@ export function editSlot(state: GmState, id: string, change: Partial<Slot>) {
   return { ...state, slots };
 }
 
+export function removeNpc(state: GmState, id: string) {
+  const e = state.engagement;
+  if (state.battle?.fighters.some((f) => f.id === id))
+    throw Error("Finish this encounter before removing an active NPC.");
+  if (state.slots.some((s) => s.minion?.controller === id))
+    throw Error("Choose another controller for this NPC’s minions first.");
+  if (
+    e.groups.some((g) => g.members.includes(id) || g.order.ref === id) ||
+    [e.initiator, e.target].includes(id) ||
+    e.signals.some((s) => s.sender === id || s.sent?.heard.includes(id)) ||
+    e.overrides.some((o) => o.id !== id && o.order.ref === id)
+  )
+    throw Error("Remove this NPC from Groups and signals first.");
+  const next = updateLibrary(
+    state,
+    state.npcs.filter((n) => n.id !== id),
+    state.templates,
+    false,
+  );
+  next.engagement = { ...e, overrides: e.overrides.filter((o) => o.id !== id) };
+  next.aftermath = {
+    ...next.aftermath,
+    roster: next.aftermath.roster.filter((r) => r.id !== id),
+  };
+  return next;
+}
+
 export function updateLibrary(
   state: GmState,
   npcs: GmState["npcs"],
@@ -125,16 +152,28 @@ export function prepare(
   ].flatMap((n) => {
     const s = slots.get(n.id);
     if (s?.minion && "actions" in n) {
-      const owner = deployable.find(
-        (p) => p.id === s.minion!.controller && !p.alreadyFighting,
-      );
+      const controller = slots.get(s.minion.controller);
+      const leader =
+        controller &&
+        !controller.minion &&
+        !controller.absent &&
+        !controller.awaitingSignal &&
+        availableNpc(state.aftermath, controller.id) &&
+        state.npcs.some((n) => n.id === controller.id)
+          ? controller
+          : undefined;
+      const owner =
+        leader ??
+        deployable.find(
+          (p) => p.id === s.minion!.controller && !p.alreadyFighting,
+        );
       if (!owner || s.absent) return [];
       return [
         {
           ...n,
           slot: planSlot({
             ...s,
-            side: "party",
+            side: leader?.side ?? "party",
             round: owner.round,
             awaitingSignal: false,
             reserve: false,
@@ -228,6 +267,9 @@ export function buildBattle(state: GmState, plan: Plan) {
             spellDC: n.spellDC,
             spellAttack: n.spellAttack,
             ammo: n.ammo,
+            fastHealing: n.fastHealing,
+            shield: n.shield,
+            hardness: n.hardness,
             regeneration: n.regeneration,
             deactivatedBy: n.deactivatedBy,
             noncombatLevel: n.noncombatLevel,
@@ -244,6 +286,9 @@ export function buildBattle(state: GmState, plan: Plan) {
             skills: n.skills,
             abilities: n.actions,
             maxHp: n.hp,
+            ...(/(?:^|[,;\n])\s*troop\s*(?:$|[,;\n])/i.test(n.traits) && {
+              troop: { full: n.hp, segments: 4 },
+            }),
             hp: n.hp,
             notes: [
               n.traits,
@@ -276,6 +321,16 @@ export function buildBattle(state: GmState, plan: Plan) {
       ),
     );
   }
+  // If the caster did not return, keep a duration review on the
+  // recipient's turn. A departed source cannot Sustain across encounters.
+  const ids = new Set(fighters.map((f) => f.id));
+  for (const f of fighters)
+    f.effects = f.effects.filter((e) => {
+      if (!e.source || ids.has(e.source)) return true;
+      if (e.timing === "sustain") return false;
+      delete e.source;
+      return true;
+    });
   if (!state.battle) {
     const battle = newBattle(fighters);
     const { objective, secret, countdown } = state.scene;
@@ -335,7 +390,16 @@ export function currentThreat(
   autoLevel = false,
 ) {
   const present = b.fighters
-    .filter((f) => !f.out && (b.order.includes(f.id) || f.delayed))
+    .filter(
+      (f) =>
+        !f.out &&
+        (b.order.includes(f.id) ||
+          f.delayed ||
+          (f.controller &&
+            f.side === "opposition" &&
+            (f.bond !== "Summon" || f.acted) &&
+            b.order.includes(f.controller))),
+    )
     .map((f) => ({ ...f, round: 1 }));
   const pcs = present.filter((f) => f.kind === "pc");
   const foes = present

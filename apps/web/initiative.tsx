@@ -515,9 +515,10 @@ function Timing({
     decision: Parameters<typeof resolveEffect>[3],
     amount?: number,
     note?: string,
+    stage?: number,
   ) =>
     run("Review " + e.label, () =>
-      resolveEffect(b, target.id, index, decision, amount, note),
+      resolveEffect(b, target.id, index, decision, amount, note, stage),
     );
   const flat = e.damageDone;
   const remaining = e.timing === "manual" ? e.value : (e.rounds ?? 1);
@@ -606,6 +607,7 @@ function Timing({
               data.has("ended") ? "expire" : "keep",
               num(data, "interval"),
               str(data, "result"),
+              num(data, "stage"),
             );
           }}
         >
@@ -613,6 +615,12 @@ function Timing({
             <Field
               title={"Save result and stage" + (e.dc ? " · DC " + e.dc : "")}
               name="result"
+            />
+            <Num
+              title="New affliction stage"
+              name="stage"
+              min={1}
+              value={e.value}
             />
             <Num
               title="Rounds to next save"

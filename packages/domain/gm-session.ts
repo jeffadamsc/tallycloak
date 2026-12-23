@@ -6,6 +6,12 @@ import { engagementSchema } from "./engagement.ts";
 import { battleSchema, bondSchema } from "./battle.ts";
 import { z } from "zod";
 
+export const maxEncounterBytes = 3 * 1024 * 1024;
+// The server adds private seat bindings. Never expose them to the browser.
+export function encounterBytes(state: GmState) {
+  return new TextEncoder().encode(JSON.stringify(state)).length;
+}
+
 const id = z.string().min(1).max(100);
 const level = z.number().int().min(0).max(20);
 const text = z.string().max(500);

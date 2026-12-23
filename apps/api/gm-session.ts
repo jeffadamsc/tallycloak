@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Store } from "../../packages/storage/store.ts";
 import {
   emptySession,
+  maxEncounterBytes,
   sessionSchema,
   type GmState,
 } from "../../packages/domain/gm-session.ts";
@@ -238,7 +239,7 @@ export function gmSession(
       onUndo(store, op.id, Number(last.revision) + 1);
     }
     const json = JSON.stringify({ ...next, lineup: [...lineup] });
-    if (Buffer.byteLength(json) > 3 * 1024 * 1024)
+    if (Buffer.byteLength(json) > maxEncounterBytes)
       throw new Error(
         "Encounter storage is full. Remove unused templates or old history.",
       );

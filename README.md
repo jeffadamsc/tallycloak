@@ -87,9 +87,9 @@ Players can submit initiative rolls and decisions for GM review. The GM can send
 
 **Challenges** runs independently of initiative. Start a negotiation, research project, chase, infiltration or another campaign activity. Record a result or roll a check, keep discoveries private and review XP when finishing. The GM tracks action costs and character resources separately.
 
-For a companion, create its card in **NPCs**, then choose **Encounter → Deployment → Minion controller**. Pick the bond and enter statistics appropriate to the character. Command it during that character’s turn. For a summon, pay the spell cost first and use **After casting**. Sustain it on later turns.
+For a companion, create its card in **NPCs**, then choose **Encounter → Deployment → Minion controller**. Choose a deployed PC or independent NPC as controller and set the bond. Command the companion during the controller’s turn. For a summon, pay the spell cost first and use **After casting**. Sustain it on later turns.
 
-See the [GM encounter guide](docs/gm-encounters.md) for the gate example. The [GM helpers](docs/gm-automation.md) walk through mixed-target spells, feat and creature rules, companion recovery, breath, falls and mixed-level XP. The [GM rules audit](docs/gm-rules-audit.md) lists the rulebook references and remaining table decisions.
+See the [GM encounter guide](docs/gm-encounters.md) for the gate example. The [GM helpers](docs/gm-automation.md) walk through mixed-target spells, feat and creature rules, companion recovery, breath, falls and mixed-level XP. The [GM rules audit](docs/gm-rules-audit.md) lists the rulebook references and remaining table decisions. See the [ability audit](docs/gm-ability-audit.md) for the card inventory and results of the combat checks.
 
 ## First session
 
@@ -258,6 +258,8 @@ The [core book comparison](docs/core-index.md) lists source counts, name matches
 | `npm run compare -- backup.json pathbuilder.json` | Read two local files and list supported field differences. |
 | `npm run test:ui` | Test the built React bundle against isolated in-memory rosters using jsdom. |
 | `node tools/audit-gm-rules.mjs` | Check generated NPCs, opening actions, party budgets and XP with synthetic encounters. |
+| `node tools/audit-gm-abilities.mjs` | Replay every listed action on the [audited GM cards](docs/gm-ability-audit.md). Add `--list` for a tab-separated ability inventory. |
+| `node tools/probe-gm-combat.mjs` | Compare expected and observed results for specific GM combat decisions. A mismatch prints `review` and fails the check. |
 | `npm run e2e` | Run Chromium at desktop and phone viewport sizes against an in-memory server on port 4182. |
 | `npm run e2e:coverage` | After the full browser run, check all declared tabs and dialogs in both viewports and report mapped UI line coverage. |
 

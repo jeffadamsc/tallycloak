@@ -220,6 +220,9 @@ export function kineticPlan(s: State, o: Use) {
     : "Impulse DC " + stats.dc;
   if (ending || name === channel) detail = "";
   const { Con, Str } = s.progress!.attributes;
+  let attackRoll:
+    | { attack: number; range?: number; damage: string; damageType: string }
+    | undefined;
   if (name === blast) {
     const types = damageTypes(s, element),
       type = o.damageType ?? types[0];
@@ -228,6 +231,13 @@ export function kineticPlan(s: State, o: Use) {
     const long = element === "Air" || element === "Fire";
     const die = long ? (bonus && type === "fire" ? 8 : 6) : 8;
     const add = (o.melee ? Str : 0) + (cost === 2 ? Con : 0);
+    attackRoll = {
+      attack: stats.attack,
+      range: o.melee ? undefined : long ? 60 : 30,
+      damage:
+        1 + Math.floor((level - 1) / 4) + "d" + die + (add ? plus(add) : ""),
+      damageType: type,
+    };
     detail +=
       " · " +
       element +
@@ -263,6 +273,7 @@ export function kineticPlan(s: State, o: Use) {
     ending,
     radius,
     detail,
+    attackRoll,
     attacks,
     element,
     eligible,

@@ -17,7 +17,7 @@ const modifier = z.number().int().min(-100).max(100);
 const distance = z.number().int().min(0).max(5000);
 const dc = z.number().int().min(0).max(120);
 const count = z.number().int().min(0).max(99999);
-export const maxNpcActions = 40;
+export const maxNpcActions = 100;
 const formula = z
   .string()
   .trim()
@@ -43,6 +43,24 @@ export const npcActionSchema = z.object({
   ]),
   effect: text,
   trigger: text.optional(),
+  strikeId: name.optional(),
+  hunterEdge: short.optional(),
+  reload: z.number().int().min(1).max(3).optional(),
+  reloadId: name.optional(),
+  recharge: z.number().int().min(1).max(100).optional(),
+  maneuver: z.enum(["Grab", "Knockdown", "False opening"]).optional(),
+  rider: z
+    .object({
+      label: name.max(90),
+      value: count.min(1),
+      rounds: count.min(1).optional(),
+      immunity: count.min(1).optional(),
+      saveDC: dc.optional(),
+    })
+    .optional(),
+  rage: z.object({ damage: count, hp: count }).optional(),
+  impulse: z.boolean().optional(),
+  offensiveBonus: modifier.optional(),
   attack: modifier.optional(),
   agile: z.boolean().optional(),
   ammunition: z.boolean().optional(),
@@ -58,6 +76,7 @@ export const npcActionSchema = z.object({
   range: distance.optional(),
   damage: formula.optional(),
   damageType: short.optional(),
+  secondary: z.object({ formula, type: name }).optional(),
   dc: dc.optional(),
   fixedDC: z.boolean().optional(),
   save: z.enum(["Fortitude", "Reflex", "Will"]).optional(),
@@ -66,6 +85,121 @@ export const npcActionSchema = z.object({
   pool: name.optional(),
 });
 export type NpcAction = z.infer<typeof npcActionSchema>;
+
+// Keep old cards readable. Validate editable combinations before a new save.
+export function cardIssue(n: Npc) {
+  for (const a of n.actions) {
+    if (a.trigger && a.cost !== "reaction" && a.cost !== 0)
+      return a.name + " · A trigger needs a reaction or a free action.";
+    if (
+      a.strikeId &&
+      !n.actions.some(
+        (w) =>
+          w.id === a.strikeId &&
+          w !== a &&
+          !w.spell &&
+          !w.maneuver &&
+          !w.impulse &&
+          w.attack !== undefined,
+      )
+    )
+      return a.name + " · Choose a linked Strike.";
+    if (a.reloadId && !n.actions.some((w) => w.id === a.reloadId && w.reload))
+      return a.name + " · Choose a weapon to reload.";
+    if (a.recharge && (a.uses !== 1 || a.pool))
+      return a.name + " · Recharge requires one use and no shared pool.";
+  }
+}
+export const creatureActions = [
+  "Grab",
+  "Knockdown",
+  "Breath weapon",
+  "Frightful Presence",
+  "Engulf",
+  "Affliction",
+] as const;
+export function creatureAction(
+  n: Npc,
+  name: (typeof creatureActions)[number],
+  id: string,
+): NpcAction {
+  const stats = npcBenchmarks(n.level);
+  const dc = stats.dc.moderate;
+  const attack =
+    n.skills.find((s) => s.name === "Athletics")?.modifier ??
+    stats.skill.moderate;
+  switch (name) {
+    case "Grab":
+    case "Knockdown":
+      return {
+        id,
+        name,
+        cost: 1,
+        maneuver: name,
+        attack,
+        traits: "attack",
+        rider: {
+          label: name === "Grab" ? "Grabbed" : "Prone",
+          value: 1,
+          ...(name === "Grab" && { rounds: 1 }),
+        },
+        effect:
+          "Confirm the preceding qualifying Strike, reach and size. Roll Athletics without changing the multiple attack penalty. Review critical outcomes.",
+      };
+    case "Breath weapon":
+      return {
+        id,
+        name,
+        cost: 2,
+        save: "Reflex",
+        basic: true,
+        damage: stats.limitedArea,
+        dc,
+        area: true,
+        damageType: "fire",
+        traits: "fire",
+        uses: 1,
+        recharge: 4,
+        effect: "Choose the area and damage type for this creature.",
+      };
+    case "Frightful Presence":
+      return {
+        id,
+        name,
+        cost: 0,
+        save: "Will",
+        dc,
+        area: true,
+        traits: "aura, emotion, fear, mental",
+        rider: { label: "Frightened", value: 2, immunity: 10 },
+        effect:
+          "Choose creatures entering the aura. Check degree-specific fear and immunity duration.",
+      };
+    case "Engulf":
+      return {
+        id,
+        name,
+        cost: 2,
+        save: "Reflex",
+        area: true,
+        dc,
+        rider: { label: "Engulfed", value: 1 },
+        effect:
+          "Confirm the route and eligible creatures. Review critical outcomes, damage, air, actions and Escape DC.",
+      };
+    case "Affliction":
+      return {
+        id,
+        name,
+        cost: 0,
+        save: "Fortitude",
+        dc,
+        rider: { label: "Affliction", value: 1, rounds: 1, saveDC: dc },
+        effect:
+          "Set the exposure, onset and interval. Review stages and apply stage damage separately.",
+      };
+  }
+}
 
 function adjustedLevel(from: number, kind: "weak" | "elite") {
   if (kind === "elite") return from + (from < 1 ? 2 : 1);
@@ -99,6 +233,9 @@ export const npcSchema = z
     climbSpeed: distance.optional(),
     burrowSpeed: distance.optional(),
     ammo: count.optional(),
+    shield: count.optional(),
+    hardness: count.optional(),
+    fastHealing: count.optional(),
     regeneration: count.optional(),
     deactivatedBy: text.optional(),
     diehard: z.boolean().optional(),
@@ -233,6 +370,22 @@ export function createNpc(
     actions: [strike, option, profile.reaction].map((action, index) => ({
       ...action,
       id: role + "-" + index,
+      ...(role === "specialist" &&
+        index === 1 && {
+          maneuver: "False opening",
+          attack: stats.skill.high,
+          rider: { label: "False opening", value: 1, rounds: 1 },
+        }),
+      ...(((role === "guard" && index === 2) ||
+        (["brute", "archer"].includes(role) && index === 1)) && {
+        strikeId: role + "-0",
+      }),
+      ...(role === "caster" &&
+        index === 1 && {
+          spell: "Ember bloom",
+          traits: "arcane, concentrate, fire, manipulate",
+          area: true,
+        }),
     })),
   });
 }
@@ -342,7 +495,13 @@ export function adjustNpc(npc: Npc, kind: "weak" | "elite"): Npc {
   for (const action of next.actions) {
     if (action.attack !== undefined) action.attack += delta;
     if (action.dc !== undefined && !action.fixedDC) action.dc += delta;
-    if (action.damage && !action.healing)
+    if (
+      action.spell === "Heal" ||
+      action.spell === "Harm" ||
+      action.spell === "Force Barrage"
+    )
+      action.offensiveBonus = action.uses ? delta * 2 : delta;
+    if (action.damage && !action.healing && action.spell !== "Glimpse Weakness")
       action.damage = shiftDamage(
         action.damage,
         action.uses ? delta * 2 : delta,

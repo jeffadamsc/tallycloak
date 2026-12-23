@@ -4,6 +4,7 @@ import {
   checkHealing,
   defenses,
   hasTrait,
+  immuneTo,
   keywords,
   type Energy,
 } from "./creature-rules.ts";
@@ -40,7 +41,7 @@ const value = (f: Combatant, label: string) =>
   );
 function set(f: Combatant, label: string, n: number) {
   f.effects = f.effects.filter((e) => !matches(e.label, label));
-  if (n > 0)
+  if (n > 0 && !immuneTo(f, label))
     f.effects.push({ label, value: n, timing: "manual", public: false });
 }
 export function defeat(f: Combatant) {
@@ -171,6 +172,25 @@ export function applyDamageParts(
       record(next, f.name + (f.hp ? " · broken" : " · destroyed"));
     }
     return next;
+  }
+  if (f.troop) {
+    const troop = f.troop;
+    if (!f.hp) {
+      troop.segments = 0;
+      f.out = true;
+      f.actions = 0;
+      f.reaction = false;
+      delete f.ready;
+      record(next, f.name + " · troop dispersed");
+      return next;
+    }
+    while (troop.segments > 2) {
+      const threshold = Math.floor((troop.full * (troop.segments - 2)) / 3);
+      if (f.hp >= threshold) break;
+      troop.segments--;
+      f.maxHp = threshold;
+      record(next, f.name + " · " + troop.segments + " troop segments remain");
+    }
   }
   if (f.bond === "Summon" && !f.hp) {
     defeat(f);

@@ -52,6 +52,7 @@ export function starterNpc(build: string, level: number, id: string) {
       n.actions.push({
         id: "breath",
         name: "Storm breath",
+        recharge: 4,
         cost: 2,
         area: true,
         save: "Reflex",
@@ -95,6 +96,10 @@ export function starterNpc(build: string, level: number, id: string) {
     const spell: NpcAction = {
       ...n.actions[1],
       name: "Example spell",
+      spell: "Example spell",
+      traits: "concentrate, manipulate",
+      range: 60,
+      area: true,
       dc: values.dc.high,
       effect:
         "Example only. Select creatures in a 10-foot burst. Replace with a spell from the chosen tradition.",
@@ -103,6 +108,12 @@ export function starterNpc(build: string, level: number, id: string) {
       profile.role === "caster" || build === "Warpriest"
         ? [strike, spell]
         : [strike];
+    if (build === "Monk")
+      Object.assign(strike, {
+        weaponNonlethal: true,
+        agile: true,
+        traits: "attack, agile, finesse, nonlethal, unarmed",
+      });
     if (build === "Barbarian")
       n.actions.push({
         ...strike,

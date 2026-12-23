@@ -616,7 +616,7 @@ test("History gives double the reviewed award only to participating PCs behind t
   );
 });
 
-test("Restoring an NPC keeps fast healing and deactivation types, clearing temporary suppression and breath checks", () => {
+test("Restoring an NPC keeps fast healing and deactivation types, retaining immediate regeneration suppression and clearing breath checks", () => {
   const { state, mara } = gate();
   const f = state.battle!.fighters.find(
     (candidate) => candidate.id === mara.id,
@@ -640,6 +640,74 @@ test("Restoring an NPC keeps fast healing and deactivation types, clearing tempo
   assert.equal(fresh.fastHealing, 3);
   assert.equal(fresh.regeneration, 10);
   assert.equal(fresh.deactivatedBy, "acid, fire");
-  assert.equal(fresh.regenerationSuppressed, undefined);
+  assert.equal(fresh.regenerationSuppressed, "untilStart");
+  assert.equal(
+    restoreNpc(saved, mara.id).aftermath.roster[0].regenerationSuppressed,
+    undefined,
+  );
   assert.equal(fresh.air, undefined);
+});
+test("Removing a spent ability from a card preserves the remaining shared pool balance", () => {
+  const { state, mara } = gate();
+  const f = state.battle!.fighters.find((p) => p.id === mara.id)!;
+  f.abilities = ["first", "second"].map((id) => ({
+    id,
+    name: id,
+    cost: 1,
+    uses: 3,
+    pool: "Focus",
+    effect: "",
+  }));
+  f.spent = [2, 0];
+  const saved = finishEncounter(state, {
+    outcome: "Escape",
+    overcome: [],
+    xp: 0,
+  });
+  const restored = applyHistory(saved.aftermath, {
+    ...f,
+    abilities: f.abilities.slice(1),
+  });
+  assert.deepEqual(restored.spent, [2]);
+});
+test("Breath recharge survives immediate redeployment, action reordering and elapsed exploration", () => {
+  const { state, mara } = gate();
+  const b = state.battle!;
+  const f = b.fighters.find((p) => p.id === mara.id)!;
+  f.abilities = [
+    { id: "breath", name: "Breath", cost: 2, effect: "", recharge: 4, uses: 1 },
+    { id: "hit", name: "Hit", cost: 1, effect: "" },
+  ];
+  f.spent = [1];
+  f.recharges = [{ ability: 0, round: b.round + 2 }];
+  for (const exploration of [0, 1]) {
+    const saved = sessionSchema.parse(
+      JSON.parse(
+        JSON.stringify(
+          finishEncounter(state, {
+            outcome: "Escape",
+            overcome: [],
+            xp: 0,
+            exploration,
+          }),
+        ),
+      ),
+    );
+    const restored = applyHistory(
+      saved.aftermath,
+      combatant({
+        id: f.id,
+        name: "Mara",
+        kind: "npc",
+        level: 3,
+        maxHp: 45,
+        abilities: f.abilities.toReversed(),
+      }),
+    );
+    assert.equal(restored.spent[1] ?? 0, exploration ? 0 : 1);
+    assert.deepEqual(
+      restored.recharges ?? [],
+      exploration ? [] : [{ ability: 1, round: 3 }],
+    );
+  }
 });

@@ -37,7 +37,12 @@ function Entry({
   const { id, name, level } = entry;
   const slot = plan.slots.get(id) ?? planSlot({ id, absent: !pc });
   const npc = state.npcs.some((n) => n.id === id);
-  const controller = plan.deployable.find(
+  const leaders = plan.opposition.flatMap((n) =>
+    "actions" in n && n.id !== id && !n.slot.minion && !n.slot.awaitingSignal
+      ? [{ name: n.name, id: n.id, round: n.slot.round }]
+      : [],
+  );
+  const controller = [...plan.deployable, ...leaders].find(
     (p) => p.id === slot.minion?.controller,
   );
   const change = (value: Partial<Slot>) =>
@@ -202,6 +207,11 @@ function Entry({
                           defaultValue={slot.minion?.controller ?? ""}
                         >
                           <option value="">Independent participant</option>
+                          {leaders.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} · NPC
+                            </option>
+                          ))}
                           {plan.people
                             .filter((p) => !p.alreadyFighting)
                             .map((p) => (

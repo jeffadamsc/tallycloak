@@ -92,6 +92,8 @@ export function combatSpell(
   };
 }
 export function spellTargetCount(a: CombatAction) {
+  if (a.spell === "Chain Lightning" || a.spell === "Courageous Anthem")
+    return 500;
   if (!a.spell || !a.rank || typeof a.cost !== "number") return;
   return spellLimits(a.spell.toLowerCase(), a.rank, a.cost).targets;
 }
@@ -104,6 +106,28 @@ export function conditionEffects(
   t: Combatant,
 ): BattleEffect[] {
   if (!p.spell || !p.rank || p.failedCheck || r.prevented) return [];
+  if (p.spell === "Courageous Anthem")
+    return [
+      {
+        label: p.spell,
+        value: 1,
+        timing: "start",
+        rounds: 1,
+        source: p.actor,
+        public: false,
+      },
+    ];
+  if (p.spell === "Glimpse Weakness")
+    return [
+      {
+        label: p.spell,
+        value: p.rank + 1,
+        timing: "manual",
+        source: p.actor,
+        public: false,
+      },
+    ];
+  if (p.spell === "Frostbite" && immuneTo(t, "cold")) return [];
   const guide = spellGuide(p.spell, p.rank, p.cost);
   const effects =
     p.spell === "Haste" || p.spell === "Soothe"

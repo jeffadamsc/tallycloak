@@ -24,6 +24,8 @@ import {
   canBlock,
   cardAction,
   checkModifiers,
+  comboOptions,
+  combineStrike,
   combatEffect,
   combatKinds,
   declareAction,
@@ -35,6 +37,7 @@ import {
   perception,
   overrideResult,
   present,
+  pairedStrike,
   previewResult,
   priorAttacks,
   responders,
@@ -70,7 +73,7 @@ function choices(f: Combatant, mode: Mode | undefined, mounted: boolean) {
       if (mode === "Reaction") return a.cost === "reaction";
       if (mode === "Ready") return a.cost === 1 || (a.cost === 0 && !a.trigger);
       if (mode === "Free action") return a.cost === 0;
-      return a.cost !== "reaction" && !a.trigger;
+      return a.cost !== "reaction" && (a.cost > 0 || !a.trigger);
     });
   const defaults: CombatAction[] = [
     { name: "Strike", kind: "Strike", cost: 1, effect: "", reach: 5 },
@@ -222,6 +225,7 @@ function TargetFields({
   mounted: boolean;
   prefix: string;
 }) {
+  const [feet, setFeet] = useState<number>();
   const [cover, setCover] = useState(0);
   const [flank, setFlank] = useState(false);
   const [adjustment, adjust] = useState(0);
@@ -236,7 +240,7 @@ function TargetFields({
   const area = a.kind === "Save" && a.save === "Reflex" && a.area;
   const option: Target = {
     id: t.id,
-    distance,
+    distance: feet ?? distance,
     cover: ac || area ? cover : 0,
     flank: a.kind === "Strike" && !a.range && flank,
     adjustment,
@@ -262,6 +266,30 @@ function TargetFields({
   }
   return (
     <>
+      {!a.area && (spellTargetCount(a) ?? 1) > 1 && (
+        <label>
+          Distance to {t.name} (ft)
+          <input
+            name={prefix + "distance"}
+            type="number"
+            min={0}
+            max={99999}
+            placeholder={String(distance)}
+            onChange={(e) =>
+              setFeet(e.target.value ? +e.target.value : undefined)
+            }
+          />
+        </label>
+      )}
+      {a.spell === "Disintegrate" && (
+        <Num
+          title="Fortitude d20 on hit (blank to roll)"
+          name={prefix + "saveFace"}
+          min={1}
+          max={20}
+          required={false}
+        />
+      )}
       {channel(a.spell) && (
         <b>
           {channelHeals(a, t)
@@ -442,6 +470,44 @@ function extraDamage(data: FormData): ActionInput["extraDamage"] {
     .filter((d) => d.formula || d.type);
 }
 
+function activityReminder(a: CombatAction) {
+  if (a.name === "Hunt Prey")
+    return "Marks one target and replaces your previous mark. Flurry reduces your attack penalty against this prey.";
+  if (a.name === "Recharge Spellstrike")
+    return "Restores Spellstrike on resolution.";
+  if (a.name === "Spellstrike")
+    return a.linkedSpell === undefined
+      ? "Expends Spellstrike. Resolve the attack, spell and spell cost manually."
+      : "One Strike determines both damage rolls. Counts as two attacks and requires a recharge.";
+  if (a.name === "Channel Smite" && a.linkedSpell !== undefined)
+    return "On a hit, add the spell damage only if it harms this target. The spell use is spent even on a miss.";
+  if (a.name === "Ash veil" || a.name === "Nimble Dodge")
+    return "Rechecks the interrupted attack with the AC bonus. Confirm the trigger.";
+  if (a.spell === "Haste")
+    return "Adds a restricted action for a Strike or Stride on later turns.";
+  if (a.reloadId)
+    return "Reloads the weapon. Handle any movement at the table.";
+  if (a.rage)
+    return (
+      "Grants " +
+      a.rage.hp +
+      " temporary HP and adds " +
+      a.rage.damage +
+      " melee damage before agile reduction. Check instinct exceptions."
+    );
+  if (a.spell === "Glimpse Weakness")
+    return "Marks the target for the first allied Strike. Check encounter sides.";
+  if (a.spell === "Courageous Anthem")
+    return "Choose allies. Attack, damage and fear save bonuses last one round.";
+  if (a.kind === "Special" && !a.rider)
+    return "GM resolves the effect. This spends the cost and records the action.";
+  return (
+    "Resolves " +
+    a.kind.toLowerCase() +
+    ". Check eligibility, movement and any additional effects."
+  );
+}
+
 function ActionFields({
   f,
   b,
@@ -467,7 +533,8 @@ function ActionFields({
     save = kind === "Save",
     skill = kind === "Skill",
     heal = kind === "Healing";
-  const area = !!draft.area && (save || heal || kind === "Damage");
+  const area =
+    !!draft.area && (save || heal || kind === "Damage" || kind === "Special");
   const targetLimit = spellTargetCount(draft) ?? 1;
   const multiple = area || targetLimit > 1;
   const special = move && specialMovement.includes(base.name);
@@ -481,7 +548,7 @@ function ActionFields({
   };
   const prior = mode === "Ready" ? f.ready!.attacks : priorAttacks(b, f);
   const selected = multiple
-    ? targets.filter((t) => selection.includes(t.id))
+    ? selection.flatMap((id) => targets.filter((t) => t.id === id))
     : move
       ? []
       : [active];
@@ -489,10 +556,15 @@ function ActionFields({
   const update = (changes: Partial<CombatAction>) =>
     setDraft({ ...draft, ...changes });
   const limited = base.ability !== undefined && base.uses !== undefined;
-  const exhausted = limited && usesSpent(f, base.ability!) >= base.uses!;
+  const exhausted =
+    limited && usesSpent(f, base.ability!, b.round) >= base.uses!;
+  const unloaded = strike && f.unloaded?.includes(a.strikeId ?? a.id ?? "");
+  const block = mode === "Reaction" && a.name === "Shield Block";
+  const invalidBlock = block && (at !== "Damage" || !canBlock(b, f.id));
+  const barrage = a.spell === "Force Barrage" && kind === "Damage";
   const castDC = castCheck(
     f,
-    !!a.spell || !!a.spellDC || kind === "Spell attack",
+    !a.impulse && (!!a.spell || !!a.spellDC || kind === "Spell attack"),
     a.traits,
   );
   const unaffordable = !mode && a.cost !== "reaction" && a.cost > f.actions;
@@ -508,6 +580,10 @@ function ActionFields({
             name: str(data, "name") || base.name,
             damage: str(data, "formula") || undefined,
             damageType: str(data, "type"),
+            secondary:
+              a.secondary && str(data, "secondary")
+                ? { ...a.secondary, formula: str(data, "secondary") }
+                : undefined,
             nonlethal: data.has("nonlethal"),
             ammunition: data.has("ammo"),
             trigger: base.trigger || str(data, "trigger") || undefined,
@@ -515,6 +591,10 @@ function ActionFields({
           targets: selected.map((t) => ({
             id: t.id,
             face: optional(data, prefix(t) + "face"),
+            saveFace: optional(data, prefix(t) + "saveFace"),
+            distance: optional(data, prefix(t) + "distance"),
+            shards: optional(data, prefix(t) + "shards"),
+            amount: optional(data, prefix(t) + "amount"),
             flat: optional(data, prefix(t) + "flat"),
             throughWater: data.has(prefix(t) + "water"),
             concealed: data.has(prefix(t) + "concealed"),
@@ -523,6 +603,13 @@ function ActionFields({
             adjustment: num(data, prefix(t) + "adjustment"),
           })),
           rolled: optional(data, "amount"),
+          recharge: optional(data, "recharge"),
+          second: pairedStrike(a)
+            ? {
+                face: optional(data, "secondFace"),
+                rolled: optional(data, "secondDamage"),
+              }
+            : undefined,
           flat: optional(data, "castFlat"),
           sneakAttack: data.has("sneak"),
           silent: data.has("silent"),
@@ -541,7 +628,75 @@ function ActionFields({
       }}
     >
       {base.trigger && <b>Trigger · {base.trigger}</b>}
-      {base.effect && <small>{base.effect}</small>}
+      {base.effect && base.effect !== base.trigger && (
+        <small>{base.effect}</small>
+      )}
+      {base.ability !== undefined && (
+        <small>
+          {block
+            ? "Shield Block applies Hardness to incoming physical damage. Confirm the shield is raised."
+            : activityReminder(a)}
+        </small>
+      )}
+      {a.rider && (
+        <small>
+          Applies {a.rider.label} {a.rider.value} on a hit or failed save, or
+          directly for an unchecked effect.
+        </small>
+      )}
+      {a.recharge && (
+        <Num
+          name="recharge"
+          title={"Rounds to recharge (blank to roll 1d" + a.recharge + ")"}
+          min={1}
+          max={a.recharge}
+          required={false}
+        />
+      )}
+      {a.spell === "Chain Lightning" && (
+        <small>
+          Select in jump order. Check the distance between jumps. A critical
+          success stops the chain.
+        </small>
+      )}
+      {barrage && (
+        <small>
+          Assign {targetLimit} shards. Enter damage for each recipient or leave
+          blank to roll. A single rolled total is divided in proportion to shard
+          counts.
+        </small>
+      )}
+      {pairedStrike(a) && (
+        <div className="gm-fields">
+          <Num
+            name="secondFace"
+            title="Second Strike d20 (blank to roll)"
+            min={1}
+            max={20}
+            required={false}
+          />
+          <Num
+            name="secondDamage"
+            title="Second Strike damage (blank to roll)"
+            required={false}
+          />
+        </div>
+      )}
+      {f.troop && (
+        <small>
+          Troop · {f.troop.segments} segments · keep the formation contiguous
+          and review affected segments.
+        </small>
+      )}
+      {f.hasteAction && (
+        <small>One action is reserved for a Strike or Stride.</small>
+      )}
+      {unloaded && <b>Reload this weapon before firing again.</b>}
+      {invalidBlock && (
+        <b>
+          Choose the Damage trigger with a usable shield against a physical hit.
+        </b>
+      )}
       {a.traits && <small>{a.traits}</small>}
       {!!f.air?.rounds && (a.spell || a.spellDC || kind === "Spell attack") && (
         <label className="row">
@@ -575,7 +730,7 @@ function ActionFields({
         {base.ability === undefined && !move && !a.spell && (
           <Field name="name" title="Action name" value={base.name} />
         )}
-        {base.ability !== undefined && (
+        {base.ability !== undefined && base.linkedSpell === undefined && (
           <label>
             Resolve as
             <select
@@ -642,7 +797,7 @@ function ActionFields({
             </select>
           </label>
         )}
-        {(save || skill) && (
+        {(save || (skill && !a.maneuver)) && (
           <label>
             Check DC
             <input
@@ -779,7 +934,7 @@ function ActionFields({
           </label>
         )}
         {move && !stand && <Field title="Destination" name="destination" />}
-        {skill && (
+        {skill && !a.maneuver && (
           <label className="row">
             <input
               type="checkbox"
@@ -878,9 +1033,32 @@ function ActionFields({
               </select>
             </label>
           )}
-          {selected.map((t) => (
+          {selected.map((t, i) => (
             <div key={t.id}>
-              {multiple && <b>{t.name}</b>}
+              {multiple && (
+                <b>
+                  {a.spell === "Chain Lightning" && i + 1 + ". "}
+                  {t.name}
+                </b>
+              )}
+              {barrage && (
+                <div className="gm-fields" key={selected.length}>
+                  <Num
+                    title={"Shards for " + t.name}
+                    name={prefix(t) + "shards"}
+                    min={1}
+                    max={targetLimit}
+                    value={
+                      i ? 1 : Math.max(1, targetLimit - selected.length + 1)
+                    }
+                  />
+                  <Num
+                    title={"Shard damage for " + t.name}
+                    name={prefix(t) + "amount"}
+                    required={false}
+                  />
+                </div>
+              )}
               <TargetFields
                 b={b}
                 f={f}
@@ -904,7 +1082,7 @@ function ActionFields({
                 <input name="sneak" type="checkbox" />
                 Sneak Attack · eligible weapon against an off-guard target
               </label>
-              {!mode && !ranged && a.cost === 1 && (
+              {!mode && !ranged && !pairedStrike(a) && a.cost === 1 && (
                 <label className="row">
                   <input name="vicious" type="checkbox" />
                   Vicious Swing · 2 actions, counts as 2 attacks
@@ -920,12 +1098,28 @@ function ActionFields({
           )}
           {kind !== "Special" && (
             <div className="gm-fields">
-              <Field
-                name="formula"
-                title={heal ? "Healing formula" : "Damage formula"}
-                value={a.damage}
-                required={false}
-              />
+              {!barrage && !channel(a.spell) && (
+                <Field
+                  name="formula"
+                  title={heal ? "Healing formula" : "Damage formula"}
+                  value={a.damage}
+                  required={false}
+                />
+              )}
+              {a.spell && a.secondary && !heal && (
+                <Field
+                  name="secondary"
+                  title={"Additional " + a.secondary.type + " formula or total"}
+                  value={a.secondary.formula}
+                  required={false}
+                />
+              )}
+              {channel(a.spell) && (
+                <small>
+                  Roll {a.rank}d8 once. Apply {a.offensiveBonus ?? 0} adjustment
+                  to damage only.
+                </small>
+              )}
               {!heal && (
                 <Field
                   name="type"
@@ -972,7 +1166,7 @@ function ActionFields({
               )}
             </div>
           )}
-          {!heal && kind !== "Special" && (
+          {!heal && !pairedStrike(a) && kind !== "Special" && (
             <ExtraDamage attack={strike || kind === "Spell attack"} />
           )}
         </>
@@ -981,7 +1175,13 @@ function ActionFields({
       <div className="wrap">
         <button
           className="primary"
-          disabled={exhausted || unaffordable || (multiple && !selected.length)}
+          disabled={
+            invalidBlock ||
+            unloaded ||
+            exhausted ||
+            unaffordable ||
+            (multiple && !selected.length)
+          }
         >
           {mode ? "Use response" : "Declare action"}
         </button>
@@ -1000,9 +1200,41 @@ function Composer(props: Acting) {
     Math.min(10, Math.max(1, Math.ceil(f.level / 2))),
   );
   const [count, setCount] = useState(2);
-  const base = spell
-    ? combatSpell(f, spell, rank, count)
-    : (actions[index] ?? actions[0]);
+  const selected = actions[index] ?? actions[0];
+  const [weapon, setWeapon] = useState<number>();
+  const [linkedSpell, setLinkedSpell] = useState<number>();
+  const options = !mode && !spell ? comboOptions(f, selected) : undefined;
+  const strike =
+    options?.weapons.find((w) => w.ability === weapon) ?? options?.weapons[0];
+  const cast = options?.spells.find((s) => s.ability === linkedSpell);
+  const combined =
+    strike && cast
+      ? combineStrike(f, selected, strike.ability!, cast.ability!)
+      : undefined;
+  const variable =
+    !mode &&
+    !spell &&
+    !!selected.rank &&
+    (channel(selected.spell) || selected.spell === "Force Barrage");
+  const base =
+    combined ??
+    (spell
+      ? combatSpell(f, spell, rank, count)
+      : variable
+        ? {
+            ...selected,
+            ...(channel(selected.spell)
+              ? combatSpell(f, selected.spell!, selected.rank!, count)
+              : {}),
+            name: selected.name,
+            cost: count as 1 | 2 | 3,
+            dc: selected.dc,
+            effect:
+              selected.spell === "Force Barrage"
+                ? "Combine shards before applying each recipient’s defenses."
+                : selected.effect,
+          }
+        : selected);
   return (
     <>
       <label>
@@ -1010,16 +1242,28 @@ function Composer(props: Acting) {
         <select
           value={index}
           disabled={!!spell}
-          onChange={(e) => select(+e.target.value)}
+          onChange={(e) => {
+            select(+e.target.value);
+            setWeapon(undefined);
+            setLinkedSpell(undefined);
+            setCount(2);
+          }}
         >
           {actions.map((a, i) => {
             const left =
               a.uses === undefined
                 ? undefined
-                : Math.max(0, a.uses - usesSpent(f, a.ability!));
+                : Math.max(0, a.uses - usesSpent(f, a.ability!, props.b.round));
             return (
               <option key={i} value={i} disabled={left === 0}>
                 {a.name}
+                {a.reload && f.unloaded?.includes(a.strikeId ?? a.id ?? "")
+                  ? " · unloaded"
+                  : ""}
+                {left === 0 &&
+                  a.recharge &&
+                  " · round " +
+                    f.recharges?.find((c) => c.ability === a.ability)?.round}
                 {a.ability !== undefined && a.cost !== "reaction"
                   ? " · " + a.cost + (a.cost === 1 ? " action" : " actions")
                   : ""}
@@ -1094,10 +1338,73 @@ function Composer(props: Acting) {
           )}
         </details>
       )}
+      {options && strike && options.spells.length > 0 && (
+        <>
+          <div className="gm-fields">
+            <label>
+              Activity weapon
+              <select
+                value={strike.ability}
+                onChange={(e) => setWeapon(+e.target.value)}
+              >
+                {options.weapons.map((w) => (
+                  <option key={w.ability} value={w.ability}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Spell to expend
+              <select
+                value={cast?.ability ?? ""}
+                onChange={(e) =>
+                  setLinkedSpell(
+                    e.target.value === "" ? undefined : +e.target.value,
+                  )
+                }
+              >
+                <option value="">Resolve manually</option>
+                {options.spells.map((s) => (
+                  <option
+                    key={s.ability}
+                    value={s.ability}
+                    disabled={
+                      s.uses !== undefined &&
+                      usesSpent(f, s.ability!, props.b.round) >= s.uses
+                    }
+                  >
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <small>
+            Check weapon and spell eligibility. A linked spell uses the Strike
+            result and spends its listed use on declaration. Resolve separate
+            saves and other effects manually.
+          </small>
+        </>
+      )}
+      {variable && (
+        <label>
+          Casting actions
+          <select value={count} onChange={(e) => setCount(+e.target.value)}>
+            {[1, 2, 3].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <ActionFields
         {...props}
         base={base}
-        key={spell ? [spell, rank, count].join("/") : index}
+        key={
+          spell
+            ? [spell, rank, count].join("/")
+            : [index, count, combined?.weapon, combined?.linkedSpell].join("/")
+        }
       />
     </>
   );
@@ -1217,6 +1524,13 @@ function Result({
         {r.degree && " · " + r.degree}
       </b>
       <small>{describeRoll(r)}</small>
+      {r.follow && (
+        <small>
+          {r.follow.kind === "Strike" ? "Second Strike" : "Fortitude on hit"} ·
+          d20 {r.follow.face} + {r.follow.bonus} vs DC {r.follow.dc} ·{" "}
+          {r.follow.degree} · roll {r.follow.rolled}
+        </small>
+      )}
       {f.immunities && <small>Immunities · {f.immunities}</small>}
       {r.healing ? (
         <small>Healing {r.damage}</small>
@@ -1381,7 +1695,9 @@ function Review({ b, run }: Controls) {
         {f.name} · {p.action} · {p.trigger}
       </b>
       {p.destination && <small>Destination · {p.destination}</small>}
-      {p.effect && <small>{p.effect}</small>}
+      {p.effect && p.trigger !== p.effect && <small>{p.effect}</small>}
+      {p.recharge && <small>Recharge in {p.recharge} rounds</small>}
+      {p.blockResponse && <b>Apply Shield Block to the suspended hit</b>}
       {p.failedCheck && <b>{p.failedCheck}</b>}
       {p.rolled !== undefined && (
         <small>
@@ -1413,11 +1729,11 @@ function Review({ b, run }: Controls) {
             )}
             {t.abilities.map(
               (a, i) =>
-                a.trigger &&
+                (a.trigger || (a.cost === "reaction" && a.effect)) &&
                 (a.cost === 0 || (canReact(t) && a.cost === "reaction")) &&
                 usesSpent(t, i) < (a.uses ?? Infinity) && (
                   <small key={i}>
-                    {t.name} · {a.name} · {a.trigger}
+                    {t.name} · {a.name} · {a.trigger || a.effect}
                   </small>
                 ),
             )}

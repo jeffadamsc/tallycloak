@@ -6,15 +6,27 @@ Reviewed 23 December 2026. This audit follows a GM from selecting characters to 
 
 See the [GM helpers](gm-automation.md) for procedures and examples, including the split between automatic effects and table decisions.
 
+The [NPC, creature and combat audit](gm-ability-audit.md) covers 76,954 action entries on 4,446 generated cards. Its [regression tests](../tests/gm-combat.test.ts) exercise the effects of saved choices on HP, turns and available resources. The [GM guide](gm-automation.md) explains what remains under table control.
+
 ## Findings and changes
 
 | Audit finding | What changed | Regression evidence |
 | --- | --- | --- |
-| Ordinary deployment gave companions an independent turn and counted them as opponents. | Choose a PC under **Minion controller** in deployment. The minion uses that PC’s turn and its own pool of actions. Mounted pairs share their attack count. | [Deployment](../tests/encounter-plan.test.ts), [turns](../tests/initiative.test.ts), [attacks](../tests/combat.test.ts) |
+| Ordinary deployment gave companions an independent turn and counted them as opponents. | Choose a PC or independent NPC under **Minion controller** in deployment. The minion uses its controller’s turn and its own pool of actions. Mounted pairs share their attack count. | [Deployment](../tests/encounter-plan.test.ts), [turns](../tests/initiative.test.ts), [attacks](../tests/combat.test.ts) |
 | A hazard could look like a creature with ordinary defenses. Avoidance and repeated encounters needed an XP record. | Enter only listed defenses, Stealth, routine actions, Hardness and Broken Threshold. A GM can mark avoidance or disabling before the first turn. The same hazard identity earns credit once. | [Hazards](../tests/hazards.test.ts), [damage](../tests/battle-damage.test.ts) |
 | An encounter could only value a specialist at their fighting level. | The GM selects a relevant specialty during outcome review. The history preserves both levels and which one determined the award. | [Outcome review](../tests/aftermath.test.ts) |
 | A single damage type lost information needed for defenses. Separate persistent damage applications could advance Dying more than once. | A declared action can carry up to eight extra damage components. Simultaneous persistent damage resolves together for each affected creature. | [Actions](../tests/combat.test.ts), [timing](../tests/initiative.test.ts) |
 | The table needed to handle noncombat objectives without access to a player’s sheet. | **Challenges** keeps independent records, checks and a private log. An encounter can run alongside them. | [All ten subsystems](../tests/gm-challenges.test.ts), [browser cases](../tests/gm-console.e2e.ts) |
+
+### Follow-up on NPC combat
+
+| Previously observed | Current behavior | Evidence |
+| --- | --- | --- |
+| Damage, timing and immunity discrepancies | Shards are allocated per target. A qualifying ally consumes Glimpse Weakness. Both block controls apply Hardness. Spell restrictions, lethal intent, Swarm Mind, immunity riders, departures and offensive channel bonuses are checked. | [Reproductions](../tools/probe-gm-combat.mjs) and [tests](../tests/gm-combat.test.ts) |
+| Generated reactions lacked reminders and long cards lost choices | Reactions carry trigger text for GM review. The card limit now matches the 100 live ability and spending slots. | [Builder](../packages/domain/npc-builder.ts) and [inventory](../tools/audit-gm-abilities.mjs) |
+| Several common actions spent their cost without rolling | Linked Strikes, Spellstrike, Channel Smite, Hunt Prey, two-attack activities, reloading, selected spell sequences, creature maneuvers, conditions and recharge now have dedicated support. | [GM procedures and remaining rulings](gm-automation.md) |
+| Immediate redeployment lost suppression or shared spending | Suppression and recharge deadlines survive a direct handoff. A selected recovery or exploration interval clears it. Removing a contributing action preserves spending on the remaining pool. | [History tests](../tests/aftermath.test.ts) |
+| Large deployments could fail at initiative | The GM gets a size estimate and controls for removing unused cards and templates. | [Console tests](../tests/gm-console.e2e.ts) |
 
 ## People and creatures
 
@@ -26,7 +38,7 @@ See the [GM helpers](gm-automation.md) for procedures and examples, including th
 | A specialist | Set a specialty and its noncombat level. In **Challenges**, select the NPC for suggested skill, Perception DC, Will DC and XP. A level −1 baker could be a level 4 challenge in a baking contest. | Use the specialty only when the party overcomes that challenge. An unrelated brawl uses the combat level. Give one award for a single achievement. See [noncombat XP](https://2e.aonprd.com/Rules.aspx?ID=2919). |
 | Nonhuman creatures | Start with an animal, dragon, construct, undead, ooze, elemental or swarm. Edit traits, senses, attacks, immunities and other defenses. See [trait abilities](https://2e.aonprd.com/Rules.aspx?ID=2918) and [defense values](https://2e.aonprd.com/Rules.aspx?ID=2893). | The console handles common healing, immunities and destruction rules from the listed traits. Check the individual stat block for exceptions. Add relevant tags such as `area` when declaring damage. Use a single swarm card for one swarm. A group of independent fighters has different rules from a creature with the troop trait. |
 | Weak or elite variants | Preview [Weak](https://2e.aonprd.com/Rules.aspx?ID=3265) or [Elite](https://2e.aonprd.com/Rules.aspx?ID=3264) once on a card. Level exceptions, HP bands, modifiers and extra damage for limited attacks use the original level and uses. | Recheck custom text, fixed DCs and unusual abilities. Weak starts at level 1. Elite stops before it would exceed level 24. |
-| Companions, mounts, familiars and summons | Create a card and select the controlling PC and minion type in **Encounter**. A command normally trades one action for two. For a summon, pay the casting cost, activate it, then Sustain on later turns. See [minions](https://2e.aonprd.com/Traits.aspx?ID=653) and [summoned](https://2e.aonprd.com/Traits.aspx?ID=706). | Supply the appropriate card, spell limits, command checks and independent-action eligibility. Resolve the [companion’s own recovery](gm-turn-audit.md#a-dying-companion) during its controller’s turn. Confirm the use of that PC’s Hero Points. The automatic link is for a PC controller. Handle other controllers and unusual bonds by ruling. |
+| Companions, mounts, familiars and summons | Create a card and select the controller and minion type in **Encounter**. A command normally trades one action for two. For a summon, pay the casting cost, activate it, then Sustain on later turns. See [minions](https://2e.aonprd.com/Traits.aspx?ID=653) and [summoned](https://2e.aonprd.com/Traits.aspx?ID=706). | Supply the appropriate card, spell limits, command checks and independent-action eligibility. Resolve the [companion’s own recovery](gm-turn-audit.md#a-dying-companion) during its controller’s turn. Only a PC controller may spend Hero Points. Keep controllers independent and adjudicate unusual bonds. |
 
 ### Creature numbers checked
 
@@ -60,7 +72,7 @@ For levels −1 through 24, the audit compared the [role table](../packages/cont
 
 Run `node tools/audit-gm-rules.mjs` from the repository root. It uses synthetic cards and in-memory encounters. The expanded run checked 806 role and example cards across 26 levels, plus 182 level 20 builds covering every supported class, path and key attribute combination. It rotates through the 22 ancestries for the class builds. It also checked 1,883 permitted Weak and Elite adjustments, 988 pause-and-resume opening actions and 822 quick group plans. Each opening action checks initiative, action cost, a known roll, hidden information, resulting HP and handoff. A further 848 spell cases exercise four rolls at every eligible rank and supported action cost across 18 spell helpers. They compare resumed and uninterrupted results, action and attack costs, and final HP. Focused tests check spell conditions and exceptions. Group probes use parties of one, four and six, at levels 0–20, with both XP tables. Separate probes reconcile exact Moderate awards for one to six characters. These are mechanics checks. They do not estimate a party’s probability of winning.
 
-Run `node --test tests/{npcs,npc-starters,npc-builder,encounters,encounter-plan,engagement,north-gate,initiative,combat,battle-damage,battle-assists,battle-environment,creature-rules,hazards,aftermath,gm-challenges,participation}.test.ts` for focused regressions. [Chromium scenarios](../tests/gm-console.e2e.ts) exercise the actual controls on desktop and phone. The [repository instructions](../AGENTS.md) list the full Node, UI, browser and player checks.
+Run `node --test tests/{gm-combat,npcs,npc-starters,npc-builder,encounters,encounter-plan,engagement,north-gate,initiative,combat,battle-damage,battle-assists,battle-environment,creature-rules,hazards,aftermath,gm-challenges,participation}.test.ts` for focused regressions. [Chromium scenarios](../tests/gm-console.e2e.ts) exercise the actual controls on desktop and phone. The [repository instructions](../AGENTS.md) list the full Node, UI, browser and player checks.
 
 ### Initial verification on 23 December 2026
 

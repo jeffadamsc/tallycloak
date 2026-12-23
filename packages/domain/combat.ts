@@ -13,6 +13,7 @@ import {
   previewDamageParts,
   type Impact,
 } from "./battle-damage.ts";
+import { shardDamage } from "../content/spell-guides.ts";
 import type { Part } from "./damage.ts";
 import { exertAir, loseAir } from "./battle-environment.ts";
 import {
@@ -55,6 +56,8 @@ export const combatKinds = [
 export type CombatAction = NpcAction & {
   kind: (typeof combatKinds)[number];
   ability?: number;
+  weapon?: number;
+  linkedSpell?: number;
   area?: boolean;
   agile?: boolean;
   attackTrait?: boolean;
@@ -69,6 +72,9 @@ export type CombatAction = NpcAction & {
 export type Target = {
   id: string;
   face?: number;
+  saveFace?: number;
+  shards?: number;
+  amount?: number;
   distance?: number;
   cover?: number;
   flank?: boolean;
@@ -83,6 +89,8 @@ export type ActionInput = {
   action: CombatAction;
   targets: Target[];
   flat?: number;
+  recharge?: number;
+  second?: { face?: number; rolled?: number };
   sneakAttack?: boolean;
   silent?: boolean;
   viciousSwing?: boolean;
@@ -104,6 +112,9 @@ type Response = {
   input: ActionInput;
 };
 
+export const pairedStrike = (a: CombatAction) =>
+  a.kind === "Strike" &&
+  (a.name === "Flurry of Blows" || a.name === "Hunted Shot");
 function reactiveStrike(a: CombatAction) {
   return (
     a.cost === "reaction" &&
@@ -118,19 +129,36 @@ export function cardAction(f: Combatant, ability: number): CombatAction {
   if (!entry) throw Error("Choose an available ability.");
   // Some activities, including the generated Guard's reaction, call for
   // another Strike on the same card. Keep the activity's cost and uses.
-  const strike =
-    entry.attack === undefined &&
-    (entry.name === "Reactive Strike" ||
-      /make a (melee|ranged) strike/i.test(entry.effect))
+  const strike = entry.strikeId
+    ? f.abilities.find(
+        (w) =>
+          w.id === entry.strikeId &&
+          w.attack !== undefined &&
+          !w.spell &&
+          !w.maneuver &&
+          !w.impulse,
+      )
+    : entry.attack === undefined &&
+        (entry.name === "Reactive Strike" ||
+          ["guard-2", "brute-1", "archer-1"].includes(entry.id ?? ""))
       ? f.abilities.find(
           (a) =>
             !a.spell &&
+            !a.maneuver &&
+            !a.impulse &&
             a.cost === 1 &&
             a.attack !== undefined &&
-            Boolean(a.range) === /ranged strike/i.test(entry.effect),
+            Boolean(a.range) === (entry.id === "archer-1"),
         )
       : undefined;
   const a = { ...strike, ...entry };
+  if (a.cost === "reaction" && !a.trigger)
+    a.trigger = a.effect || "Check the trigger.";
+  if (a.name === "Ember bloom" && a.id === "caster-1" && !a.spell) {
+    a.spell = a.name;
+    a.traits = "arcane, concentrate, fire, manipulate";
+  }
+  if (a.spell === "Glimpse Weakness") delete a.damage;
   if (
     a.spell &&
     a.rank &&
@@ -141,6 +169,19 @@ export function cardAction(f: Combatant, ability: number): CombatAction {
     return {
       ...combatSpell(f, a.spell, a.rank, a.cost),
       dc: a.dc ?? f.spellDC,
+      offensiveBonus:
+        a.offensiveBonus ??
+        (a.spell === "Harm"
+          ? Number(a.damage?.match(/d8([+-]\d+)$/)?.[1] ?? 0)
+          : 0),
+      damage:
+        a.spell === "Harm"
+          ? (a.damage ?? a.rank + "d8")
+          : a.rank +
+            "d8" +
+            (a.offensiveBonus
+              ? (a.offensiveBonus > 0 ? "+" : "") + a.offensiveBonus
+              : ""),
       ability,
       name: a.name,
       uses: a.uses,
@@ -150,27 +191,97 @@ export function cardAction(f: Combatant, ability: number): CombatAction {
   return {
     ...a,
     ability,
-    kind: a.healing
-      ? "Healing"
-      : a.save
-        ? "Save"
-        : a.attack !== undefined
-          ? a.spell
-            ? "Spell attack"
-            : "Strike"
-          : a.damage
-            ? "Damage"
-            : "Special",
+    kind: a.maneuver
+      ? "Skill"
+      : a.healing
+        ? "Healing"
+        : a.save
+          ? "Save"
+          : a.attack !== undefined
+            ? (a.spell && !strike) || a.impulse
+              ? "Spell attack"
+              : "Strike"
+            : a.damage
+              ? "Damage"
+              : "Special",
     spellDC: !!a.spell,
+    ...(a.strikeId && {
+      traits: [strike?.traits, entry.traits].filter(Boolean).join(", "),
+    }),
     nonlethal: a.weaponNonlethal || keywords(a.traits).includes("nonlethal"),
     area:
       a.area ??
       (!!a.save && /\b(burst|cone|line|emanation|area)\b/i.test(a.effect)),
     ammunition:
-      a.ammunition ?? (!a.spell && !!a.range && a.attack !== undefined),
+      a.ammunition ??
+      (!a.impulse && !a.spell && !!a.range && a.attack !== undefined),
   };
 }
 
+// Only combine spells which use the Strike result. Save-based spells
+// have an independent degree and stay available for a GM ruling.
+export function comboOptions(f: Combatant, activity: CombatAction) {
+  const smite = activity.name === "Channel Smite";
+  if (!smite && activity.name !== "Spellstrike") return;
+  const cards = f.abilities.map((_, i) => cardAction(f, i));
+  const weapons = cards.filter(
+    (w) =>
+      w.kind === "Strike" &&
+      w.cost === 1 &&
+      !w.spell &&
+      !w.strikeId &&
+      !w.uses &&
+      (!smite || !w.range),
+  );
+  const spells = cards.filter(
+    (s) =>
+      s.spell &&
+      s.rank &&
+      (smite
+        ? channel(s.spell)
+        : s.kind === "Spell attack" &&
+          (s.cost === 1 || s.cost === 2) &&
+          s.damage &&
+          s.spell !== "Disintegrate"),
+  );
+  return { weapons, spells };
+}
+export function combineStrike(
+  f: Combatant,
+  activity: CombatAction,
+  weapon: number,
+  linkedSpell: number,
+): CombatAction {
+  const options = comboOptions(f, activity);
+  const strike = options?.weapons.find((w) => w.ability === weapon);
+  const spell = options?.spells.find((s) => s.ability === linkedSpell);
+  if (!strike || !spell) throw Error("Choose an eligible Strike and spell.");
+  const smite = activity.name === "Channel Smite";
+  return {
+    ...strike,
+    id: activity.id,
+    ability: activity.ability,
+    weapon,
+    linkedSpell,
+    strikeId: strike.id,
+    cost: activity.cost,
+    name: activity.name,
+    spellDC: !smite,
+    traits: [
+      strike.traits,
+      smite ? "divine" : "arcane",
+      ...(!smite && keywords(spell.traits).includes("manipulate")
+        ? ["manipulate"]
+        : []),
+    ]
+      .filter(Boolean)
+      .join(", "),
+    effect: (activity.effect + " · " + strike.name + " + " + spell.name).slice(
+      0,
+      500,
+    ),
+  };
+}
 export const isAttack = (a: CombatAction) =>
   a.kind === "Strike" ||
   a.kind === "Spell attack" ||
@@ -283,15 +394,38 @@ export function checkModifiers(
   const rangePenalty = ranged
     ? 2 * Math.max(0, Math.ceil(distance / range!) - 1)
     : 0;
+  const flurry =
+    t.effects.some((e) => e.label === "Hunted prey" && e.source === f.id) &&
+    f.abilities.some((e) => e.hunterEdge === "Flurry");
   const penalty =
     isAttack(a) && !reactiveStrike(a)
-      ? Math.min(2, prior) * (a.agile ? 4 : 5)
+      ? Math.min(2, prior) *
+        (flurry ? (a.agile ? 2 : 3) - Number(f.level >= 17) : a.agile ? 4 : 5)
       : 0;
-  const cover = choice.cover ?? 0;
+  const cover =
+    choice.cover === 1 && a.id === "archer-1" ? 0 : (choice.cover ?? 0);
   if (![0, 1, 2, 4].includes(cover)) throw Error("Choose a level of cover.");
-  const exposed = choice.flank || choice.unseen || offGuard(t);
+  const exposed =
+    choice.flank ||
+    choice.unseen ||
+    offGuard(t) ||
+    (a.kind === "Strike" &&
+      !a.range &&
+      t.effects.some(
+        (e) =>
+          e.label === "False opening" &&
+          (e.source === f.id || (e.side === f.side && f.side !== "neutral")),
+      ));
   const adjustment = number(choice.adjustment ?? 0, -100, 200);
-  let dc = a.dc ?? 0,
+  let dc =
+      a.maneuver === "False opening"
+        ? 10 + t.perception - initiativePenalty(t, "Perception", false)
+        : a.maneuver
+          ? 10 +
+            (a.maneuver === "Grab"
+              ? t.fortitude - statusPenalty(t, "Fortitude")
+              : t.reflex - statusPenalty(t, "Reflex"))
+          : (a.dc ?? 0),
     bonus = adjustment;
   if ((a.kind === "Healing" || channel(a.spell)) && hazard(t))
     throw Error("Healing requires a living creature.");
@@ -303,7 +437,10 @@ export function checkModifiers(
       a.save
     ];
     bonus +=
-      save -
+      save +
+      (keywords(a.traits).includes("fear")
+        ? effect(t, "Courageous Anthem")
+        : 0) -
       statusPenalty(t, a.save) +
       (effect(t, "Soothe") && keywords(a.traits).includes("mental") ? 2 : 0) +
       (a.save === "Reflex" && a.area && cover >= 2 ? cover : 0) -
@@ -311,10 +448,19 @@ export function checkModifiers(
   } else {
     bonus += (a.attack ?? 0) - penalty - rangePenalty;
     if (a.kind === "Skill")
-      bonus -= initiativePenalty(f, a.skill ?? a.name, false);
+      bonus -= initiativePenalty(
+        f,
+        a.maneuver === "False opening"
+          ? "Deception"
+          : a.maneuver
+            ? "Athletics"
+            : (a.skill ?? a.name),
+        false,
+      );
     // Attack-trait skills use MAP. Only attack rolls take Prone's penalty.
     if (a.kind === "Strike" || a.kind === "Spell attack") {
       checkHazardStat(t, "AC");
+      bonus += effect(f, "Courageous Anthem");
       const spell = a.kind === "Spell attack";
       const switchTrait =
         !spell &&
@@ -323,7 +469,13 @@ export function checkModifiers(
       if (effect(f, "prone") || switchTrait || waterPenalty) bonus -= 2;
       bonus -= statusPenalty(
         f,
-        spell ? "spell" : (a.dexterityAttack ?? ranged) ? "Dex" : "Str",
+        a.impulse
+          ? undefined
+          : spell
+            ? "spell"
+            : (a.dexterityAttack ?? ranged)
+              ? "Dex"
+              : "Str",
       );
       dc = t.ac + cover - (exposed ? 2 : 0) - statusPenalty(t, "AC");
     }
@@ -375,10 +527,10 @@ function damageInput(
 ): [Part[], Impact] {
   const options = { ...r, traits: p.traits };
   if (r.prevented) return [[{ type: r.type, amount: 0 }], options];
-  if (!recalculate && (!p.extraDamage || r.manualDamage))
+  if (!recalculate && (!p.extraDamage || r.manualDamage || r.follow))
     return [[{ type: r.type, amount: r.damage }], options] as const;
   const parts = [
-    { type: r.type, amount: p.rolled ?? 0 },
+    { type: r.type, amount: r.baseRoll ?? p.rolled ?? 0 },
     ...(p.extraDamage ?? []),
   ];
   return [
@@ -407,8 +559,53 @@ function scale(p: PendingAction, t: Combatant, r: Result) {
     );
     return;
   }
+  const follow = r.follow;
+  if (follow?.kind === "Fortitude") {
+    const hit = r.degree === "Success" || r.degree === "Critical success";
+    follow.degree = shifted(
+      follow.face,
+      follow.bonus,
+      follow.dc,
+      r.critical ? -1 : 0,
+    );
+    r.damage = hit
+      ? number(
+          Math.floor(
+            follow.rolled * [2, 1, 0.5, 0][degrees.indexOf(follow.degree)],
+          ),
+        )
+      : 0;
+    r.critical = hit && follow.degree === "Critical failure";
+    return;
+  }
   const { lines } = previewDamageParts(t, ...damageInput(p, r, true));
   r.damage = number(lines.reduce((sum, line) => sum + line.scaled, 0));
+  if (follow) {
+    const secondHit =
+      follow.degree === "Success" || follow.degree === "Critical success";
+    const secondCritical = follow.degree === "Critical success";
+    const missed = r.degree !== "Success" && r.degree !== "Critical success";
+    const second = previewDamageParts(
+      t,
+      [
+        { type: r.type, amount: follow.rolled },
+        ...(missed && r.glimpse
+          ? [
+              {
+                type: r.type,
+                amount: r.glimpse.value,
+                kind: "precision" as const,
+              },
+            ]
+          : []),
+      ],
+      { attack: true, factor: secondHit ? (secondCritical ? 2 : 1) : 0 },
+    );
+    r.damage = number(
+      r.damage + second.lines.reduce((sum, l) => sum + l.scaled, 0),
+    );
+    r.critical ||= secondCritical;
+  }
 }
 export function perception(b: Battle, f: Combatant, t: Combatant) {
   const seen = (observer: string, target: string) =>
@@ -447,6 +644,7 @@ function calculate(
     : undefined;
   const r: Result = {
     target: t.id,
+    ...(choice.cover && { acBonus: choice.cover }),
     summary: "",
     damage: 0,
     type: a.damageType || "untyped",
@@ -460,6 +658,12 @@ function calculate(
     healing: a.kind === "Healing" || channelHeals(a, t),
     ...(energy && { energy }),
   };
+  if (energy && !r.healing && p.offensiveBonus)
+    r.baseRoll = Math.max(1, (p.rolled ?? 0) + p.offensiveBonus);
+  if (choice.shards && a.spell === "Force Barrage") {
+    r.shards = choice.shards;
+    r.baseRoll = choice.amount;
+  }
   const tags = keywords(p.traits);
   const immune = tags.find(
     (word) =>
@@ -479,12 +683,26 @@ function calculate(
   const flat = a.area ? 0 : targetingCheck(f, t, seen, choice.concealed);
   const roll = flat ? number(choice.flat ?? die(20), 1, 20) : 0;
   const visibility = flat ? "Targeting " + roll + " vs DC " + flat : "";
-  if (flat && roll < flat) r.prevented = visibility + " · missed";
+  if (
+    a.rider?.immunity &&
+    t.effects.some(
+      (e) => e.source === f.id && e.label === "Immune · " + a.rider!.label,
+    )
+  )
+    r.prevented = "Temporarily immune";
+  else if (flat && roll < flat) r.prevented = visibility + " · missed";
   else if (
     a.spell === "Void Warp" &&
     (hasTrait(t, "undead") || hasTrait(t, "construct") || hazard(t))
   )
     r.prevented = "Void Warp requires a living creature.";
+  else if (
+    !a.area &&
+    tags.includes("mental") &&
+    (hasTrait(t, "Swarm Mind") ||
+      (hasTrait(t, "swarm") && t.abilities.some((w) => w.id === "bites")))
+  )
+    r.prevented = "Immune · Swarm Mind";
   else if (immune) r.prevented = "Immune · " + immune;
   else if (energy && immuneTo(t, "healing"))
     r.prevented = "Not affected by " + a.spell;
@@ -493,7 +711,18 @@ function calculate(
     return r;
   }
   if (r.healing) checkHealing(t, energy);
-  r.summary = visibility;
+  r.summary = [
+    visibility,
+    r.shards &&
+      r.shards +
+        " shard" +
+        (r.shards === 1 ? "" : "s") +
+        " · " +
+        r.baseRoll +
+        " force",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   if (!r.healing && p.scaling !== "flat") {
     const face = number(choice.face ?? die(20), 1, 20);
     r.check = { face, bonus, dc };
@@ -522,7 +751,12 @@ function calculate(
   scale(p, t, r);
   return r;
 }
-export function usesSpent(f: Combatant, i: number) {
+export function usesSpent(f: Combatant, i: number, round?: number) {
+  if (
+    round !== undefined &&
+    f.recharges?.some((c) => c.ability === i && c.round <= round)
+  )
+    return 0;
   const pool = f.abilities[i]?.pool;
   return pool
     ? f.abilities.reduce(
@@ -532,16 +766,31 @@ export function usesSpent(f: Combatant, i: number) {
     : (f.spent[i] ?? 0);
 }
 
+function useAbility(f: Combatant, index: number, round?: number) {
+  const card = f.abilities[index];
+  if (!card?.uses) return;
+  while (f.spent.length <= index) f.spent.push(0);
+  if (card.recharge && !usesSpent(f, index, round)) f.spent[index] = 0;
+  if (usesSpent(f, index) >= card.uses) throw Error("No uses left.");
+  f.spent[index]++;
+}
+
 function spend(
   f: Combatant,
   a: CombatAction,
   mode?: Response["mode"],
   swing = false,
+  round?: number,
 ) {
   const card = a.ability === undefined ? undefined : f.abilities[a.ability];
   if (a.ability !== undefined && !card)
     throw Error("Choose an available ability.");
-  const cost = swing ? 2 : (card?.cost ?? a.cost);
+  const variable =
+    card &&
+    (channel(card.spell) || card.spell === "Force Barrage") &&
+    typeof a.cost === "number" &&
+    a.cost > 0;
+  const cost = swing ? 2 : variable ? a.cost : (card?.cost ?? a.cost);
   if (mode === "Free action" && cost !== 0)
     throw Error("Choose a free action.");
   if (
@@ -554,16 +803,30 @@ function spend(
   if (!mode) {
     if (cost === "reaction" || f.actions < cost)
       throw Error("Not enough actions or a reaction is required.");
+    if (f.hasteAction && cost > 0) {
+      if (
+        cost === 1 &&
+        ((a.kind === "Strike" && !a.strikeId) ||
+          (a.kind === "Move" && a.name === "Stride"))
+      )
+        delete f.hasteAction;
+      else if (cost === f.actions)
+        throw Error("The Haste action requires a Strike or Stride.");
+    }
     f.actions -= cost;
   }
-  if (card?.uses && a.ability !== undefined) {
-    while (f.spent.length <= a.ability) f.spent.push(0);
-    if (usesSpent(f, a.ability) >= card.uses) throw Error("No uses left.");
-    f.spent[a.ability]++;
+  if (a.ability !== undefined) useAbility(f, a.ability, round);
+  if (a.linkedSpell !== undefined) useAbility(f, a.linkedSpell, round);
+  const weapon = a.strikeId ?? card?.id;
+  if (a.kind === "Strike" && a.reload && weapon) {
+    if (f.unloaded?.includes(weapon))
+      throw Error("Reload this weapon before firing again.");
+    (f.unloaded ??= []).push(weapon);
   }
   if (a.ammunition && f.ammo !== undefined) {
-    if (!f.ammo) throw Error("No ammunition left.");
-    f.ammo--;
+    const need = pairedStrike(a) ? 2 : 1;
+    if (f.ammo < need) throw Error("No ammunition left.");
+    f.ammo -= need;
   }
   return mode ? 0 : Number(cost);
 }
@@ -575,8 +838,24 @@ function prepare(
   prior: number,
   mode?: Response["mode"],
 ) {
-  const { targets } = input;
+  let { targets } = input;
   const a = { ...input.action };
+  const spellstrike = a.name === "Spellstrike";
+  if (spellstrike && effect(f, "Spellstrike expended"))
+    throw Error("Recharge Spellstrike before using it again.");
+  const linked =
+    a.linkedSpell !== undefined ? cardAction(f, a.linkedSpell) : undefined;
+  if (linked) {
+    if (a.weapon === undefined || a.ability === undefined || input.viciousSwing)
+      throw Error("Choose a Strike for the activity.");
+    const combo = combineStrike(
+      f,
+      cardAction(f, a.ability),
+      a.weapon,
+      a.linkedSpell!,
+    );
+    if (a.kind !== "Strike") Object.assign(a, combo);
+  }
   const traits = [
     ...new Set([
       ...keywords(a.traits),
@@ -584,15 +863,53 @@ function prepare(
       ...(a.area ? ["area"] : []),
     ]),
   ];
+  if (
+    a.kind === "Strike" &&
+    a.nonlethal === false &&
+    traits.includes("nonlethal")
+  )
+    traits.splice(traits.indexOf("nonlethal"), 1);
+  const physicalAttack =
+    isAttack(a) || traits.includes("attack") || traits.includes("manipulate");
+  const escape =
+    a.kind === "Skill" && /^(escape|force open)$/i.test(a.name.trim());
+  if (
+    a.kind !== "Strike" &&
+    physicalAttack &&
+    (effect(f, "paralyzed") || (effect(f, "restrained") && !escape))
+  )
+    throw Error("This participant cannot attack or manipulate.");
+  if (a.strikeId && a.attack === undefined)
+    throw Error("Choose a valid linked Strike.");
   const submerged = f.environment === "underwater";
   if (
     submerged &&
-    (traits.includes("fire") || a.damageType?.toLowerCase() === "fire")
+    (traits.includes("fire") ||
+      a.damageType?.toLowerCase() === "fire" ||
+      keywords(linked?.traits).includes("fire") ||
+      linked?.damageType?.toLowerCase() === "fire")
   )
     throw Error("Fire actions cannot be used underwater.");
-  const extra = [...(input.extraDamage ?? [])].filter(
+  const components = [...(input.extraDamage ?? [])];
+  if (
+    a.secondary &&
+    a.spell &&
+    a.damage &&
+    a.kind !== "Special" &&
+    a.kind !== "Healing"
+  )
+    components.push(a.secondary);
+  const extra = components.filter(
     (d) => !submerged || (d.type ?? a.damageType)?.toLowerCase() !== "fire",
   );
+  if (linked) {
+    const smite = channel(linked.spell);
+    if (targets.length !== 1) throw Error("Choose a single Strike target.");
+    if (!smite || !channelHeals(linked, target(b, targets[0].id))) {
+      extra.push({ formula: linked.damage!, type: linked.damageType });
+      if (linked.secondary) extra.push(linked.secondary);
+    }
+  }
   if (input.viciousSwing) {
     const dieSize = a.damage?.match(/\d+d(4|6|8|10|12)\b/i)?.[1];
     if (mode || a.kind !== "Strike" || a.range || !dieSize || a.cost !== 1)
@@ -618,8 +935,37 @@ function prepare(
     const count = 1 + [5, 11, 17].filter((level) => level <= f.level).length;
     extra.push({ formula: count + "d6", kind: "precision" });
   }
+  const mark =
+    a.kind === "Strike" && targets.length === 1
+      ? target(b, targets[0].id)
+          .effects.filter(
+            (e) =>
+              e.label === "Glimpse Weakness" &&
+              e.source &&
+              e.source !== f.id &&
+              f.side !== "neutral" &&
+              b.fighters.some((c) => c.id === e.source && c.side === f.side),
+          )
+          .sort((x, y) => y.value - x.value)[0]
+      : undefined;
+  if (mark) extra.push({ formula: String(mark.value), kind: "precision" });
   npcActionSchema.parse(a);
-  const cost = spend(f, a, mode, input.viciousSwing);
+  const pair = pairedStrike(a);
+  if (pair) {
+    if (input.viciousSwing || f.flourishRound === b.round)
+      throw Error("Already used a flourish this round.");
+    f.flourishRound = b.round;
+  }
+  if (a.rage && (effect(f, "Fatigued") || effect(f, "Rage")))
+    throw Error("Cannot Rage while fatigued or raging.");
+  const cost = spend(f, a, mode, input.viciousSwing, b.round);
+  if (spellstrike)
+    f.effects.push({
+      label: "Spellstrike expended",
+      value: 1,
+      public: false,
+      timing: "manual",
+    });
   const attack = isAttack(a);
   const reactive = reactiveStrike(a);
   if (
@@ -640,7 +986,11 @@ function prepare(
     !reactive &&
     (f.id === b.current || f.controller === b.current)
   ) {
-    f.attacks = number(prior + (input.viciousSwing ? 2 : 1), 0, 100);
+    f.attacks = number(
+      prior + (input.viciousSwing || pair || spellstrike ? 2 : 1),
+      0,
+      100,
+    );
     if (f.id === b.current || f.bond === "Mounted companion") {
       for (const other of b.fighters)
         if (
@@ -671,6 +1021,17 @@ function prepare(
     ...(a.spell && { spell: a.spell }),
     ...(a.rank && { rank: a.rank }),
     ...(reactive && { reactiveStrike: true }),
+    ...(a.reloadId && { reloadId: a.reloadId }),
+    ...(a.rage && { rage: a.rage }),
+    ...(a.rider && { rider: a.rider }),
+    ...(a.maneuver && { maneuver: a.maneuver }),
+    ...(a.name === "Hunt Prey" && { huntPrey: true }),
+    ...((a.name === "Recharge Spellstrike" ||
+      (a.spell &&
+        keywords(a.traits).includes("magus") &&
+        a.pool === "Focus Points")) && { rechargeSpellstrike: true }),
+    ...(a.kind === "Strike" && (a.range ? { ranged: true } : { melee: true })),
+    ...(a.offensiveBonus && { offensiveBonus: a.offensiveBonus }),
     cost,
     attack,
     eligible: b.fighters
@@ -688,7 +1049,16 @@ function prepare(
             : "flat",
     results: [],
   };
-  const casting = !!a.spell || !!a.spellDC || a.kind === "Spell attack";
+  if (a.recharge && a.ability !== undefined) {
+    p.recharge = number(input.recharge ?? die(a.recharge), 1, a.recharge);
+    f.recharges = [
+      ...(f.recharges ?? []).filter((c) => c.ability !== a.ability),
+      { ability: a.ability, round: b.round + p.recharge },
+    ];
+    record(b, a.name + " recharges in round " + (b.round + p.recharge));
+  }
+  const casting =
+    !a.impulse && (!!a.spell || !!a.spellDC || a.kind === "Spell attack");
   const castDC = castCheck(f, casting, traits.join(","));
   if (castDC) {
     const roll = number(input.flat ?? die(20), 1, 20);
@@ -746,7 +1116,46 @@ function prepare(
     }
     if (a.kind === "Healing" && !a.damage && !input.rolled)
       throw Error("Enter a healing amount.");
-    if (a.damage || input.rolled !== undefined) {
+    const attackBonus =
+      a.kind === "Strike" || a.kind === "Spell attack"
+        ? effect(f, "Courageous Anthem") +
+          (a.kind === "Strike" && !a.range
+            ? Math.floor(effect(f, "Rage") / (a.agile ? 2 : 1))
+            : 0)
+        : 0;
+    if (a.spell === "Force Barrage" && limit && a.kind === "Damage") {
+      const counts = targets.map((t, i) =>
+        number(t.shards ?? (i ? 1 : limit - targets.length + 1), 1, limit),
+      );
+      if (counts.reduce((s, n) => s + n, 0) !== limit)
+        throw Error("Assign exactly " + limit + " shards.");
+      if (
+        input.rolled !== undefined &&
+        targets.some((t) => t.amount !== undefined)
+      )
+        throw Error("Enter a total or individual shard amounts.");
+      let remaining = input.rolled,
+        left = limit;
+      targets = targets.map((t, i) => {
+        const n = counts[i];
+        const amount = number(
+          t.amount ??
+            (remaining === undefined
+              ? Math.max(
+                  1,
+                  rollDice(shardDamage(n)).total + (a.offensiveBonus ?? 0),
+                )
+              : Math.floor((remaining * n) / left)),
+        );
+        if (remaining !== undefined) remaining -= amount;
+        left -= n;
+        return { ...t, shards: n, amount };
+      });
+      p.rolled = number(targets.reduce((s, t) => s + t.amount!, 0));
+      p.formula = shardDamage(limit);
+    } else if (a.spell === "Glimpse Weakness") {
+      if (!targets.length) throw Error("Choose a target.");
+    } else if (a.damage || input.rolled !== undefined) {
       const penalty =
         a.kind === "Strike" &&
         (a.strengthDamage ?? !a.range) &&
@@ -754,11 +1163,17 @@ function prepare(
           ? effect(f, "enfeebled")
           : 0;
       p.rolled = number(
-        input.rolled ?? Math.max(1, rollDice(a.damage!).total - penalty),
+        (input.rolled ??
+          Math.max(
+            1,
+            rollDice(channel(a.spell) && a.rank ? a.rank + "d8" : a.damage!)
+              .total - penalty,
+          )) + attackBonus,
       );
       p.formula =
         (a.damage || "Manual") +
-        (penalty ? " − " + penalty + " (enfeebled)" : "");
+        (penalty ? " − " + penalty + " (enfeebled)" : "") +
+        (attackBonus ? " + " + attackBonus + " (effects)" : "");
     }
     if (extra.length) {
       if (a.kind === "Healing" || channel(a.spell) || extra.length > 8)
@@ -780,7 +1195,7 @@ function prepare(
     p.results = targets.map((choice) => {
       const t = target(b, choice.id);
       const { seen, unseen } = perception(b, f, t);
-      return calculate(
+      const result = calculate(
         f,
         t,
         { ...choice, unseen, distance: choice.distance ?? input.distance },
@@ -790,7 +1205,56 @@ function prepare(
         !!mountOf(b, choice.id),
         seen,
       );
+      if (
+        !result.prevented &&
+        (pair || (a.spell === "Disintegrate" && a.kind === "Spell attack"))
+      ) {
+        if (!pair) checkHazardStat(t, "Fortitude");
+        const face = number(
+          (pair ? input.second?.face : choice.saveFace) ?? die(20),
+          1,
+          20,
+        );
+        const { bonus, dc } = pair
+          ? checkModifiers(
+              f,
+              t,
+              a,
+              {
+                ...choice,
+                unseen,
+                distance: choice.distance ?? input.distance,
+              },
+              prior + 1,
+            )
+          : {
+              bonus: t.fortitude - statusPenalty(t, "Fortitude"),
+              dc: (a.dc ?? f.spellDC ?? 0) - statusPenalty(f, "spell"),
+            };
+        const rolled = pair
+          ? number(
+              (input.second?.rolled ??
+                Math.max(
+                  1,
+                  rollDice(a.damage!).total -
+                    (a.strengthDamage ? effect(f, "enfeebled") : 0),
+                )) + attackBonus,
+            )
+          : (p.rolled ?? 0);
+        result.follow = {
+          kind: pair ? "Strike" : "Fortitude",
+          face,
+          bonus,
+          dc,
+          rolled,
+          degree: degree(face, bonus, dc),
+        };
+      }
+      if (mark) result.glimpse = { source: mark.source!, value: mark.value };
+      if (result.follow) scale(p, t, result);
+      return result;
     });
+    if (a.spell === "Chain Lightning") stopChain(p);
   }
   if (attack || casting) exertAir(b, f, casting && !input.silent);
   b.pending = p;
@@ -822,6 +1286,14 @@ function prepare(
   return b;
 }
 
+function stopChain(p: PendingAction) {
+  let stopped = false;
+  for (const r of p.results) {
+    if (stopped && !r.prevented) r.prevented = "Chain stopped";
+    if (!stopped && r.prevented === "Chain stopped") delete r.prevented;
+    if (!r.prevented && r.degree === "Critical success") stopped = true;
+  }
+}
 export function declareAction(
   b: Battle,
   input: ActionInput,
@@ -897,6 +1369,11 @@ export function interrupt(
   const f = actor(next, id);
   if ((next.suspended?.length ?? 0) >= 10)
     throw Error("Resolve a response before adding another.");
+  const block = mode === "Reaction" && input.action.name === "Shield Block";
+  if (block && (at !== "Damage" || !canBlock(next, id)))
+    throw Error(
+      "Shield Block is unavailable. Choose the Damage trigger with a raised shield.",
+    );
   takeTrigger(next, p, id, at);
   (next.suspended ??= []).push(p);
   delete next.pending;
@@ -905,7 +1382,28 @@ export function interrupt(
     prior = f.ready?.attacks ?? 0;
     next = useReady(next, id);
   } else if (mode === "Reaction") spendReaction(f);
-  return prepare(next, actor(next, id), input, prior, mode);
+  const prepared = prepare(
+    next,
+    actor(next, id),
+    block
+      ? {
+          action: { ...input.action, kind: "Special", damage: undefined },
+          targets: [],
+        }
+      : input,
+    prior,
+    mode,
+  );
+  if (block) prepared.pending!.blockResponse = true;
+  if (
+    mode === "Reaction" &&
+    ((input.action.id === "caster-2" && p.ranged) ||
+      input.action.name === "Nimble Dodge") &&
+    p.scaling === "attack" &&
+    p.results.some((r) => r.target === id && r.check)
+  )
+    prepared.pending!.acResponse = input.action.id === "caster-2" ? 1 : 2;
+  return prepared;
 }
 
 export function canBlock(b: Battle, id: string) {
@@ -937,6 +1435,10 @@ export function blockAttack(b: Battle, id: string) {
   const result = p.results.find((r) => r.target === id)!;
   spendReaction(f);
   takeTrigger(next, p, id, "Damage");
+  applyBlock(next, f, result);
+  return next;
+}
+function applyBlock(next: Battle, f: Combatant, result: Result) {
   result.block = f.hardness;
   result.shieldBlock = true;
   record(next, f.name + " · Shield Block · Hardness " + f.hardness);
@@ -962,6 +1464,7 @@ export function overrideResult(
     if (change.dc !== undefined) c.dc = number(change.dc, -1000, 1000);
     r.degree = change.degree ?? shifted(c.face, c.bonus, c.dc, r.degreeShift);
     scale(p, f, r);
+    if (p.spell === "Chain Lightning") stopChain(p);
   } else if (change.damage === undefined) throw Error("Choose a change first.");
   if (change.damage !== undefined) {
     r.damage = number(change.damage);
@@ -1019,6 +1522,61 @@ export function resolveAction(b: Battle, disruptReason?: string): Battle {
     }
     record(next, p.action + " resolved");
     const trigger = next.suspended?.at(-1);
+    if (p.blockResponse && trigger) {
+      const result = trigger.results.find((r) => r.target === p.actor);
+      if (result) applyBlock(next, actor(next, p.actor), result);
+    }
+    if (p.acResponse && trigger) {
+      const r = trigger.results.find((r) => r.target === p.actor);
+      if (r?.check) {
+        const bonus = Math.max(0, p.acResponse - (r.acBonus ?? 0));
+        r.acBonus = (r.acBonus ?? 0) + bonus;
+        r.check.dc += bonus;
+        r.degree = shifted(
+          r.check.face,
+          r.check.bonus,
+          r.check.dc,
+          r.degreeShift,
+        );
+        scale(trigger, actor(next, p.actor), r);
+        record(next, p.action + " · AC +" + bonus + " · " + r.degree);
+      }
+    }
+    if (p.rechargeSpellstrike) {
+      const f = actor(next, p.actor);
+      f.effects = f.effects.filter((e) => e.label !== "Spellstrike expended");
+    }
+    if (p.huntPrey && p.results[0] && !p.results[0].prevented) {
+      for (const t of next.fighters)
+        t.effects = t.effects.filter(
+          (e) => e.label !== "Hunted prey" || e.source !== p.actor,
+        );
+      next = addEffect(next, p.results[0].target, {
+        label: "Hunted prey",
+        source: p.actor,
+        value: 1,
+        timing: "manual",
+        public: false,
+      });
+    }
+    if (p.rage) {
+      const f = actor(next, p.actor);
+      const grant = p.rage.hp > f.tempHp;
+      if (grant) f.tempHp = p.rage.hp;
+      next = addEffect(next, f.id, {
+        label: "Rage",
+        ...(grant && { temporaryHP: p.rage.hp }),
+        value: p.rage.damage,
+        source: f.id,
+        timing: "start",
+        rounds: 10,
+        public: false,
+      });
+    }
+    if (p.reloadId) {
+      const f = actor(next, p.actor);
+      f.unloaded = f.unloaded?.filter((id) => id !== p.reloadId);
+    }
     if (trigger && disruptsManipulation(b)) {
       record(next, trigger.action + " disrupted · Reactive Strike");
       next.suspended!.pop();
@@ -1026,7 +1584,79 @@ export function resolveAction(b: Battle, disruptReason?: string): Battle {
     for (const r of p.results) {
       const f = next.fighters.find((t) => t.id === r.target)!;
       if (!f.out) {
-        queueSpellDamage(next, p, r, f);
+        const hit =
+          r.degree === "Success" ||
+          r.degree === "Critical success" ||
+          (r.follow?.kind === "Strike" &&
+            (r.follow.degree === "Success" ||
+              r.follow.degree === "Critical success"));
+        if (r.glimpse && !r.prevented && hit) {
+          const i = f.effects.findIndex(
+            (e) =>
+              e.label === "Glimpse Weakness" &&
+              e.source === r.glimpse!.source &&
+              e.value === r.glimpse!.value,
+          );
+          if (i >= 0) f.effects.splice(i, 1);
+          else if (p.extraDamage) {
+            p.extraDamage.pop();
+            if (!r.manualDamage) scale(p, f, r);
+          }
+        }
+        const source = next.fighters.find((c) => c.id === p.actor)!;
+        if (p.melee)
+          f.effects = f.effects.filter(
+            (e) =>
+              e.label !== "False opening" ||
+              (e.source !== p.actor &&
+                (e.side !== source.side || source.side === "neutral")),
+          );
+        const rider = p.rider;
+        if (rider && !r.prevented) {
+          const success =
+            p.scaling === "flat" ||
+            (p.scaling === "basic" || p.scaling === "save" ? !hit : hit);
+          const label =
+            p.maneuver === "Grab" && r.degree === "Critical success"
+              ? "Restrained"
+              : rider.label;
+          const value =
+            p.action === "Frightful Presence" && r.degree
+              ? [4, 2, 1, 0][degrees.indexOf(r.degree)]
+              : success
+                ? rider.value
+                : 0;
+          if (value && !immuneTo(f, label))
+            next = addEffect(next, f.id, {
+              label,
+              value,
+              ...(p.maneuver === "False opening" && { side: source.side }),
+              ...(p.maneuver === "Grab" && { sourceEnd: true }),
+              source: p.actor,
+              timing:
+                p.maneuver === "Grab"
+                  ? "end"
+                  : rider.saveDC
+                    ? "save"
+                    : rider.rounds
+                      ? "start"
+                      : "manual",
+              rounds: rider.rounds,
+              dc: rider.saveDC,
+              public: false,
+            });
+          if (rider.immunity)
+            next = addEffect(next, f.id, {
+              label: "Immune · " + rider.label,
+              value: 1,
+              timing: "start",
+              source: p.actor,
+              rounds: rider.immunity,
+              automatic: true,
+              public: false,
+            });
+        }
+        queueSpellDamage(next, p, r, next.fighters.find((t) => t.id === f.id)!);
         for (const e of conditionEffects(p, r, f))
           next = addEffect(next, f.id, e);
       }

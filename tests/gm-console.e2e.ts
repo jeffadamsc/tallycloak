@@ -614,3 +614,228 @@ test("GM automation · the GM can track air, preview Cat Fall and resolve a land
     page.getByRole("button", { name: "Hold breath", exact: true }),
   ).toBeEnabled();
 });
+
+for (const role of ["Wizard", "Fighter"])
+  test(
+    role + " preserves split damage or lethal intent across reload",
+    async ({ page }, info) => {
+      const { click } = controls(page);
+      await host(page, "Observe-" + role + "-" + info.project.name);
+      if (role === "Wizard") {
+        await page.getByLabel("Guest name").fill("Lex");
+        await click("Add guest");
+        await expect(page.getByText(/Plan · 2 PCs/)).toBeVisible();
+      }
+      for (const name of role === "Wizard" ? ["Ivy", "Lex"] : ["Ivy"]) {
+        await page.getByText("Deployment for " + name).click();
+        const deployment = page
+          .locator("details")
+          .filter({
+            has: page.getByText("Deployment for " + name, { exact: true }),
+          })
+          .last();
+        await deployment.getByLabel("Starting HP").fill("50");
+        await deployment.getByLabel("Armor Class").fill("20");
+        await deployment
+          .getByRole("button", { name: "Save deployment" })
+          .click();
+        await expect(
+          page.getByRole("button", { name: "Undo · Update " + name }),
+        ).toBeEnabled();
+      }
+      await click("NPCs");
+      await page.getByLabel("Build with PC rules").check();
+      await page
+        .getByRole("combobox", { name: "NPC class", exact: true })
+        .selectOption(role);
+      await click("Create NPC");
+      await expect(page.getByText(/1 opponent\b/)).toBeVisible();
+      await click("Review encounter");
+      await click("Set initiative");
+      for (const [name, total] of [
+        [role, "21"],
+        ["Ivy", "12"],
+        ...(role === "Wizard" ? [["Lex", "11"]] : []),
+      ]) {
+        await page.getByLabel("Initiative total for " + name).fill(total);
+        await click("Save initiative for " + name);
+      }
+      await click("Begin initiative");
+      await click("Take actions");
+      const actions = page.getByRole("combobox", {
+        name: "Combat action",
+        exact: true,
+      });
+      await expect(actions).toBeVisible();
+      await expect(actions).toContainText(
+        role === "Wizard" ? "Force Barrage" : "Fist",
+      );
+      const index = (
+        await actions.locator("option").allTextContents()
+      ).findIndex((text) =>
+        text.startsWith(role === "Wizard" ? "Force Barrage" : "Fist"),
+      );
+      expect(index).toBeGreaterThan(0);
+      await actions.selectOption({ index });
+      if (role === "Wizard") {
+        for (const name of ["Ivy", "Lex"])
+          await page.getByRole("checkbox", { name, exact: true }).check();
+        await expect(page.getByLabel("Shards for Ivy")).toHaveValue("1");
+        await expect(page.getByLabel("Shards for Lex")).toHaveValue("1");
+      } else {
+        await page
+          .getByRole("checkbox", { name: "Nonlethal", exact: true })
+          .uncheck();
+        await page
+          .getByLabel("d20 (blank to roll)", { exact: true })
+          .fill("10");
+      }
+      await page.getByLabel("Rolled amount (optional)").fill("6");
+      await click("Declare action");
+      await expect(
+        page.getByRole("button", { name: "Resolve action", exact: true }),
+      ).toBeEnabled();
+      await reload(page);
+      await click("Run encounters");
+      await expect(
+        page.getByRole("button", { name: "Resolve action", exact: true }),
+      ).toBeEnabled();
+      const results = page
+        .locator(".gm-entry:visible")
+        .filter({ hasText: /HP 50 →/ });
+      if (role === "Wizard") {
+        await expect(results.filter({ hasText: "HP 50 → 47" })).toHaveCount(2);
+      } else {
+        await expect(results).toHaveCount(1);
+        await expect(results).not.toContainText("· nonlethal");
+      }
+      await click("Resolve action");
+      await expect(
+        page.getByRole("button", { name: "Undo · Resolve action" }),
+      ).toBeEnabled();
+      await click("Undo · Resolve action");
+      await expect(
+        page.getByRole("button", { name: "Resolve action", exact: true }),
+      ).toBeEnabled();
+    },
+  );
+test("A GM can add an editable creature ability, deploy an NPC companion and undo removal", async ({
+  page,
+}, info) => {
+  const { click } = controls(page);
+  await host(page, "abilities-" + info.project.name);
+  await click("NPCs");
+  await page.getByLabel("NPC name").fill("Keeper");
+  await click("Customize card");
+  await page.getByText("Opening turn, attacks and abilities").click();
+  await click("Add Grab");
+  await page.getByText("4. Grab", { exact: true }).click();
+  await expect(page.getByLabel("Applied condition").last()).toHaveValue(
+    "Grabbed",
+  );
+  await click("Create NPC");
+  await expect(page.getByText(/1 opponent\b/)).toBeVisible();
+  await page.getByLabel("NPC name").fill("Wolf");
+  await click("Create NPC");
+  await expect(page.getByText(/2 opponents/)).toBeVisible();
+  await click("Review encounter");
+  await page.getByText("Deployment for Wolf").click();
+  const wolf = page
+    .locator("details")
+    .filter({ has: page.getByText("Deployment for Wolf", { exact: true }) })
+    .last();
+  await wolf
+    .getByLabel("Minion controller")
+    .selectOption({ label: "Keeper · NPC" });
+  await wolf.getByRole("button", { name: "Save deployment" }).click();
+  await expect(
+    page.getByRole("button", { name: "Undo · Update Wolf" }),
+  ).toBeEnabled();
+  await click("NPCs");
+  await click("Remove NPC");
+  await click("Confirm removal of Wolf");
+  await expect(page.getByLabel("Saved NPCs")).not.toContainText("Wolf");
+  await click("Undo · Remove Wolf");
+  await expect(page.getByLabel("Saved NPCs")).toContainText("Wolf");
+});
+
+async function casterTurn(
+  page: Page,
+  project: string,
+  role: "Magus" | "Oracle",
+) {
+  const { click } = controls(page);
+  await host(page, role + "-" + project);
+  await click("NPCs");
+  await page.getByLabel("Build with PC rules").check();
+  await page
+    .getByRole("combobox", { name: "NPC class", exact: true })
+    .selectOption(role);
+  if (role === "Oracle")
+    await page.getByLabel("NPC path").selectOption("Tempest");
+  await click("Create NPC");
+  await expect(page.getByText(/1 opponent\b/)).toBeVisible();
+  await click("Review encounter");
+  await click("Set initiative");
+  for (const [name, score] of [
+    [role, "18"],
+    ["Ivy", "14"],
+  ]) {
+    await page.getByLabel("Initiative total for " + name).fill(score);
+    await click("Save initiative for " + name);
+  }
+  await click("Begin initiative");
+  await click("Take actions");
+  const actions = page.getByRole("combobox", {
+    name: "Combat action",
+    exact: true,
+  });
+  return { actions, click };
+}
+test("A Tempest Oracle can enter the sonic roll for Thunderstrike and keep it after reload", async ({
+  page,
+}, info) => {
+  const { actions, click } = await casterTurn(
+    page,
+    info.project.name,
+    "Oracle",
+  );
+  await actions.selectOption({
+    label: "Thunderstrike · Rank 1 · 2 actions · 4 left",
+  });
+  const part = page.getByLabel("Additional sonic formula or total");
+  await expect(part).toHaveValue("1d4");
+  await part.fill("3");
+  await page.getByLabel("d20 (blank to roll)", { exact: true }).fill("1");
+  await page.getByLabel("Rolled amount (optional)").fill("6");
+  await click("Declare action");
+  const sonic = page.getByText(/^3 = 3 sonic\s*$/);
+  await expect(sonic).toBeVisible();
+  await reload(page);
+  await click("Run encounters");
+  await expect(sonic).toBeVisible();
+  await click("Resolve action");
+});
+test("A Magus can link a cantrip and keep the Spellstrike rolls after reload", async ({
+  page,
+}, info) => {
+  const { actions, click } = await casterTurn(page, info.project.name, "Magus");
+  await actions.selectOption({ label: "Spellstrike · 2 actions" });
+  await page.getByLabel("Activity weapon").selectOption({ label: "Longsword" });
+  await page
+    .getByLabel("Spell to expend")
+    .selectOption({ label: "Telekinetic Projectile · Cantrip 3" });
+  await page.getByLabel("d20 (blank to roll)", { exact: true }).fill("10");
+  await page.getByLabel("Rolled amount (optional)").fill("4");
+  await click("Declare action");
+  await expect(
+    page.getByRole("button", { name: "Resolve action", exact: true }),
+  ).toBeEnabled();
+  const roll = page.getByText(/^4d6 = \d+ bludgeoning\s*$/);
+  const saved = await roll.innerText();
+  await reload(page);
+  await click("Run encounters");
+  await expect(roll).toHaveText(saved);
+  await click("Resolve action");
+  await expect(page.getByText(/2 prior attacks/)).toBeVisible();
+});

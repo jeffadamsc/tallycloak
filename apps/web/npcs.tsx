@@ -12,6 +12,9 @@ import {
 import {
   adjustNpc,
   copyNpcs,
+  creatureAction,
+  creatureActions,
+  cardIssue,
   createNpc,
   maxNpcActions,
   npcBenchmarks,
@@ -52,6 +55,9 @@ const optionalStats = {
   spellAttack: "Spell attack",
   spellDC: "Spell DC",
   regeneration: "Regeneration",
+  shield: "Shield HP",
+  hardness: "Shield Hardness",
+  fastHealing: "Fast healing",
 };
 const features = {
   diehard: "Diehard",
@@ -113,18 +119,21 @@ function ActionLine({ action: a }: { action: NpcAction }) {
       {a.range !== undefined && " · Range " + a.range + " ft"}
       {a.damage &&
         " · " + a.damage + " " + (a.healing ? "healing" : (a.damageType ?? ""))}
+      {a.secondary && " + " + a.secondary.formula + " " + a.secondary.type}
       {a.save && " · " + (a.basic ? "Basic " : "") + a.save}
       {a.dc !== undefined && " DC " + a.dc}
       {a.uses && " · " + a.uses + (a.uses === 1 ? " use" : " uses")}
       {a.pool && " · Pool “" + a.pool + "”"}
       {a.traits && " · " + a.traits}
+      {a.recharge && " · Recharge 1d" + a.recharge + " rounds"}
+      {a.rider && " · " + a.rider.label + " " + a.rider.value}
       {a.trigger && (
         <>
           {" "}
           · <b>Trigger</b> {a.trigger}
         </>
       )}{" "}
-      {a.effect}
+      {a.trigger !== a.effect && a.effect}
     </p>
   );
 }
@@ -165,6 +174,9 @@ export function NpcCard({ npc: n }: { npc: Npc }) {
       <p>
         Immunities {n.immunities || "—"} · Weaknesses {n.weaknesses || "—"} ·
         Resistances {n.resistances || "—"}
+        {!!n.fastHealing && " · Fast healing " + n.fastHealing}
+        {!!n.shield &&
+          " · Shield " + n.shield + " HP · Hardness " + (n.hardness ?? 0)}
         {!!n.regeneration && " · Regeneration " + n.regeneration}
         {n.deactivatedBy && " (deactivated by " + n.deactivatedBy + ")"}
       </p>
@@ -212,9 +224,11 @@ type Edit = (patch: Partial<Npc>) => void;
 
 function ActionEditor({
   action: a,
+  weapons,
   change,
 }: {
   action: NpcAction;
+  weapons: NpcAction[];
   change: (patch: Partial<NpcAction>) => void;
 }) {
   return (
@@ -314,6 +328,40 @@ function ActionEditor({
             }
           />
         </label>
+        {a.secondary && (
+          <>
+            <label>
+              Secondary damage
+              <input
+                maxLength={140}
+                value={a.secondary.formula}
+                onChange={(e) =>
+                  change({
+                    secondary: { ...a.secondary!, formula: e.target.value },
+                  })
+                }
+              />
+            </label>
+            <label>
+              Secondary damage type
+              <input
+                maxLength={100}
+                value={a.secondary.type}
+                onChange={(e) =>
+                  change({
+                    secondary: { ...a.secondary!, type: e.target.value },
+                  })
+                }
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => change({ secondary: undefined })}
+            >
+              Remove secondary damage
+            </button>
+          </>
+        )}
       </div>
       <details>
         <summary>Attack traits, spells and shared uses</summary>
@@ -388,6 +436,93 @@ function ActionEditor({
           ))}
         </div>
       </details>
+      <div className="gm-fields">
+        {a.attack === undefined && !a.spell && !a.reloadId && (
+          <label>
+            Linked Strike
+            <select
+              value={a.strikeId ?? ""}
+              onChange={(e) =>
+                change({ strikeId: e.target.value || undefined })
+              }
+            >
+              <option value="">None</option>
+              {weapons.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          Recharge die (rounds)
+          <input
+            type="number"
+            min={1}
+            max={100}
+            value={a.recharge ?? ""}
+            onChange={(e) =>
+              change(
+                e.target.value
+                  ? { recharge: +e.target.value, uses: 1 }
+                  : { recharge: undefined },
+              )
+            }
+          />
+        </label>
+        <label>
+          Applied condition
+          <input
+            maxLength={90}
+            value={a.rider?.label ?? ""}
+            onChange={(e) =>
+              change({
+                rider: e.target.value
+                  ? { value: 1, ...a.rider, label: e.target.value }
+                  : undefined,
+              })
+            }
+          />
+        </label>
+        {a.rider &&
+          (
+            [
+              ["value", "Condition value or stage"],
+              ["rounds", "Rounds until review"],
+              ["saveDC", "Affliction save DC"],
+              ["immunity", "Temporary immunity (rounds)"],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key}>
+              {label}
+              <input
+                type="number"
+                min={1}
+                max={key === "saveDC" ? 120 : 99999}
+                value={a.rider![key] ?? ""}
+                onChange={(e) =>
+                  change({
+                    rider: {
+                      ...a.rider!,
+                      [key]: e.target.value
+                        ? +e.target.value
+                        : key === "value"
+                          ? 1
+                          : undefined,
+                    },
+                  })
+                }
+              />
+            </label>
+          ))}
+      </div>
+      {a.rider && (
+        <small>
+          Apply on a hit or failed save, or directly without a check. Review
+          critical outcomes and stage effects.
+        </small>
+      )}
       <label>
         Trigger
         <input
@@ -609,6 +744,10 @@ function CardFields({ npc: n, edit }: { npc: Npc; edit: Edit }) {
             </summary>
             <ActionEditor
               action={a}
+              weapons={n.actions.filter(
+                (w) =>
+                  w.id && w.attack !== undefined && !w.spell && !w.maneuver,
+              )}
               change={(data) =>
                 edit({ actions: n.actions.with(i, { ...a, ...data }) })
               }
@@ -654,6 +793,29 @@ function CardFields({ npc: n, edit }: { npc: Npc; edit: Edit }) {
         >
           Add action
         </button>
+        <p>
+          Creature abilities · review the suggested numbers, timing and targets
+          against your creature.
+        </p>
+        <div className="wrap">
+          {creatureActions.map((name) => (
+            <button
+              type="button"
+              key={name}
+              disabled={n.actions.length >= maxNpcActions}
+              onClick={() =>
+                edit({
+                  actions: [
+                    ...n.actions,
+                    creatureAction(n, name, crypto.randomUUID()),
+                  ],
+                })
+              }
+            >
+              Add {name}
+            </button>
+          ))}
+        </div>
       </details>
     </>
   );
@@ -764,6 +926,7 @@ type LibraryProps = {
   partyLevel: number;
   suggestedLevel?: number;
   save: (npcs: Npc[], templates: Npc[]) => void;
+  remove: (n: Npc, template: boolean) => void;
 };
 type Editor = { kind: "npc" | "template" | "new"; original: Npc; draft: Npc };
 
@@ -771,12 +934,15 @@ function LibraryList({
   items,
   template,
   open,
+  remove,
 }: {
+  remove: LibraryProps["remove"];
   items: Npc[];
   template: boolean;
   open: (edit: Editor) => void;
 }) {
   const [id, select] = useState("");
+  const [confirm, ask] = useState("");
   const selected = items.find((n) => n.id === id) ?? items.at(-1);
   if (!selected) return null;
   return (
@@ -818,6 +984,26 @@ function LibraryList({
         >
           {template ? "Use template" : "Duplicate"}
         </button>
+        {confirm === selected.id ? (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                remove(selected, template);
+                ask("");
+              }}
+            >
+              Confirm removal of {selected.name}
+            </button>
+            <button type="button" onClick={() => ask("")}>
+              Keep {selected.name}
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={() => ask(selected.id)}>
+            Remove {template ? "template" : "NPC"}
+          </button>
+        )}
       </div>
       <details>
         <summary>{selected.name} · Combat card</summary>
@@ -833,6 +1019,7 @@ export function NpcLibrary({
   partyLevel,
   suggestedLevel,
   save,
+  remove,
 }: LibraryProps) {
   const [role, setRole] = useState<NpcRole>("guard");
   const [build, setBuild] = useState("");
@@ -873,6 +1060,7 @@ export function NpcLibrary({
   const npc = editor?.draft ?? { ...base, ...quick };
   const valid = npcSchema.safeParse(npc);
   const issue = valid.error?.issues[0];
+  const problem = cardIssue(npc);
   const adding = !editor || editor.kind === "new";
   const fits =
     Number.isInteger(quantity) &&
@@ -892,7 +1080,7 @@ export function NpcLibrary({
     setError("");
   }
   function submit(asTemplate: boolean) {
-    if (!valid.success || invalidBuild) return;
+    if (!valid.success || invalidBuild || problem) return;
     const draft = valid.data;
     try {
       if (editor?.kind === "template")
@@ -1091,6 +1279,7 @@ export function NpcLibrary({
           )}
         </>
       )}
+      {problem && <p role="alert">{problem}</p>}
       {issue && (
         <p role="alert">
           {issue.path.join(" › ")} · {issue.message}
@@ -1117,7 +1306,9 @@ export function NpcLibrary({
         <button
           type="button"
           className="primary"
-          disabled={!valid.success || invalidBuild || (adding && !fits)}
+          disabled={
+            !!problem || !valid.success || invalidBuild || (adding && !fits)
+          }
           onClick={() => submit(false)}
         >
           {adding
@@ -1131,7 +1322,12 @@ export function NpcLibrary({
         {editor?.kind !== "template" && (
           <button
             type="button"
-            disabled={!valid.success || invalidBuild || templates.length >= 100}
+            disabled={
+              !!problem ||
+              !valid.success ||
+              invalidBuild ||
+              templates.length >= 100
+            }
             onClick={() => submit(true)}
           >
             Save as template
@@ -1161,8 +1357,13 @@ export function NpcLibrary({
       )}
       {!editor && (
         <>
-          <LibraryList items={npcs} template={false} open={open} />
-          <LibraryList items={templates} template open={open} />
+          <LibraryList
+            remove={remove}
+            items={npcs}
+            template={false}
+            open={open}
+          />
+          <LibraryList remove={remove} items={templates} template open={open} />
         </>
       )}
     </section>

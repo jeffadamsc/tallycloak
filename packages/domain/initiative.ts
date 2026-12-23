@@ -375,7 +375,7 @@ export function readyAction(b: Battle, action: string, trigger: string) {
     !trigger.trim() ||
     action.length > 500 ||
     trigger.length > 500 ||
-    f.actions < 2
+    f.actions - Number(!!f.hasteAction) < 2
   )
     throw Error("Ready requires two actions, an action to take and a trigger.");
   f.ready = {
@@ -419,6 +419,37 @@ function finishSuppression(b: Battle, id: string) {
 }
 function takeNextTurn(b: Battle) {
   const f = nextActor(b);
+  // Keep the initiative point of a defeated source without granting it a turn.
+  const skipped = new Set<string>();
+  for (const slot of battleSlots(b)) {
+    if (slot.id === f?.id) break;
+    if (slot.out && slot.acted < b.round) {
+      skipped.add(slot.id);
+      slot.acted = b.round;
+    }
+  }
+  for (const m of b.fighters)
+    if (
+      m.controller &&
+      (skipped.has(m.controller) || (m.out && m.controller === f?.id))
+    )
+      skipped.add(m.id);
+  if (skipped.size)
+    for (const t of b.fighters)
+      t.effects = t.effects.filter((e) => {
+        if (
+          !e.source ||
+          !skipped.has(e.source) ||
+          (e.timing !== "start" && e.timing !== "sustain" && !e.sourceEnd)
+        )
+          return true;
+        if (e.timing === "start" && e.rounds && --e.rounds > 0) return true;
+        record(
+          b,
+          t.name + " · " + e.label + " ended at the departed source’s turn",
+        );
+        return false;
+      });
   if (!f) {
     b.current = null;
     b.phase = "arrivals";
@@ -444,6 +475,17 @@ function takeNextTurn(b: Battle) {
   delete b.regenerated;
   const owners = turnOwners(b);
   for (const target of b.fighters) {
+    if (owners.has(target.id) && target.recharges) {
+      target.recharges = target.recharges.filter((c) => {
+        if (c.round > b.round) return true;
+        target.spent[c.ability] = 0;
+        record(
+          b,
+          target.name + " · " + target.abilities[c.ability].name + " recharged",
+        );
+        return false;
+      });
+    }
     if (owners.has(target.id) && target.air) {
       delete target.air.saved;
       delete target.air.reviewed;
@@ -459,6 +501,13 @@ function takeNextTurn(b: Battle) {
       target.reaction = false;
       delete target.ready;
     }
+    target.effects = target.effects.filter(
+      (e) =>
+        !e.automatic ||
+        !owners.has(owner(target, e)) ||
+        !e.rounds ||
+        --e.rounds > 0,
+    );
     for (const e of target.effects)
       if (owners.has(owner(target, e))) {
         delete e.reviewed;
@@ -500,6 +549,9 @@ function grantActions(f: Combatant, base: number) {
     f.kind === "complex" ? (f.routineActions ?? 3) : base + Number(!!extra);
   const actions = afterStun(f, full, condition(f, "slowed")?.value);
   f.actions = unable(f) ? 0 : actions;
+  if (f.actions > base && condition(f, "haste") && !condition(f, "quickened"))
+    f.hasteAction = true;
+  else delete f.hasteAction;
   f.reaction = !f.controller && !unable(f);
 }
 
@@ -513,7 +565,8 @@ export function commandMinion(
   const pc = fighter(next, next.current);
   const minion = fighter(next, id);
   if (
-    pc.kind !== "pc" ||
+    hazard(pc) ||
+    !!pc.controller ||
     unable(pc) ||
     pc.delayed ||
     pc.reserve ||
@@ -535,7 +588,8 @@ export function commandMinion(
   if (mode === "independent" && summon)
     throw Error("Sustain the summon to grant its actions.");
   if (mode === "command") {
-    if (!pc.actions) throw Error("Command or Sustain requires one action.");
+    if (pc.actions <= Number(!!pc.hasteAction))
+      throw Error("Command or Sustain requires one action.");
     pc.actions--;
   }
   minion.attacks = minion.bond === "Mounted companion" ? pc.attacks : 0;
@@ -709,7 +763,8 @@ export function returnFromDelay(b: Battle, id: string) {
 // Round durations and Sustain follow the creator. Damage, afflictions and
 // conditions ending on the target's turn follow that target instead.
 function owner(target: Combatant, e: BattleEffect) {
-  return (e.timing === "start" || e.timing === "sustain") && e.source
+  return (e.timing === "start" || e.timing === "sustain" || e.sourceEnd) &&
+    e.source
     ? e.source
     : target.id;
 }
@@ -781,7 +836,7 @@ export function addEffect(b: Battle, id: string, input: BattleEffect) {
       "Keep only the stronger persistent damage of this type. Remove the old effect first to replace it.",
     );
   if (
-    e.timing === "sustain" &&
+    (e.timing === "sustain" || e.sourceEnd) &&
     turnOwners(b).has(owner(f, e)) &&
     b.phase === "act"
   )
@@ -824,7 +879,10 @@ export function removeEffect(b: Battle, id: string, index: number) {
   return adjustCombatant(
     b,
     id,
-    { effects: effects.toSpliced(index, 1) },
+    {
+      effects: effects.toSpliced(index, 1),
+      ...(effects[index].temporaryHP && { tempHp: 0 }),
+    },
     "Ended " + effects[index].label,
   );
 }
@@ -854,7 +912,11 @@ export function sustainEffect(b: Battle, id: string, index: number) {
   const option = sustainOptions(next).find(
     (o) => o.target.id === id && o.index === index,
   );
-  if (!option || option.creator.actions < 1 || unable(option.creator))
+  if (
+    !option ||
+    option.creator.actions <= Number(!!option.creator.hasteAction) ||
+    unable(option.creator)
+  )
     throw Error("Check the creator and remaining actions.");
   const f = option.creator;
   option.effect.reviewed = true;
@@ -884,7 +946,12 @@ export function effectPrompts(b: Battle): EffectPrompt[] {
     const saves: EffectPrompt[] = [];
     let frightened: EffectPrompt | undefined;
     for (const [index, effect] of target.effects.entries()) {
-      if (effect.reviewed || !owners.has(owner(target, effect))) continue;
+      if (
+        effect.automatic ||
+        effect.reviewed ||
+        !owners.has(owner(target, effect))
+      )
+        continue;
       const option = { target, effect, index };
       if (b.phase === "start") {
         if (effect.timing === "start") independent.push(option);
@@ -920,6 +987,7 @@ export function resolveEffect(
   decision: Decision,
   amount?: number,
   note = "",
+  stage?: number,
 ) {
   check(b);
   const next = structuredClone(b);
@@ -982,6 +1050,11 @@ export function resolveEffect(
     if (e.timing === "save" && amount !== undefined) {
       if (!Number.isInteger(amount) || amount < 1 || amount > 99999)
         throw Error("Choose when the next save is due.");
+      if (stage !== undefined) {
+        if (!Number.isInteger(stage) || stage < 1 || stage > 99999)
+          throw Error("Choose a positive stage.");
+        e.value = stage;
+      }
       e.rounds = amount;
     }
   } else {
@@ -997,8 +1070,10 @@ export function resolveEffect(
       item.reviewed = true;
       return !ended && item.value > 0;
     });
-  } else if (ended) target.effects.splice(index, 1);
-  else e.reviewed = true;
+  } else if (ended) {
+    if (e.temporaryHP) target.tempHp = 0;
+    target.effects.splice(index, 1);
+  } else e.reviewed = true;
   record(
     next,
     [

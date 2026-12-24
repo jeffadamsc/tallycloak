@@ -8,6 +8,10 @@ See the [GM helpers](gm-automation.md) for procedures and examples, including th
 
 The [NPC, creature and combat audit](gm-ability-audit.md) covers 76,980 action entries on 4,472 generated cards. Its [regression tests](../tests/gm-combat.test.ts) exercise the effects of saved choices on HP, turns and available resources. The [GM guide](gm-automation.md) explains what remains under table control.
 
+## Optional map boundaries
+
+[Maps](maps.md) use continuous distances and server-checked sight, range and barriers. Search checks use the owner's sheet modifier and the shared degree calculation. A success still needs a GM reveal. The GM decides movement eligibility, action costs, senses and combat consequences. [Map engine cases](../tests/map-play.test.ts) and [campaign access tests](../tests/maps.test.ts) cover those boundaries.
+
 ## Findings and changes
 
 | Audit finding | What changed | Regression evidence |

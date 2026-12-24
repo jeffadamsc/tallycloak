@@ -42,6 +42,10 @@ The larger cards expose 2,410 more choices, including utility magic. All 4,858 r
 - A companion can act on an independent NPC’s turn. Troops have standard segment thresholds. Review stage and interval for afflictions, and mark aura immunity per source.
 - The console estimates deployment size before initiative and offers removal and undo for unused cards and templates. [Aftermath checks](../tests/aftermath.test.ts) cover recharge, suppression and spending when a card changes between encounters.
 
+### Optional maps
+
+A GM can use an NPC card's name for a [map token](maps.md). Placing, moving, spawning or withdrawing that token leaves the card, its abilities and the encounter unchanged. Confirm combat range and area membership at the table.
+
 ### Decisions for the GM
 
 Review trigger eligibility, position, area membership, weapon and class choices, and exceptions on each stat block. The creature examples are starting points. Engulf needs air, escape and damage rulings, and troops need a formation. Utility magic, separate saves for Spellstrike, shared eidolon HP and unusual class resources can require manual tracking. For a Special prompt, use the combat controls to apply the remaining results. A card replay test checks spending and persistence. It cannot establish that every effect matches the rulebook.

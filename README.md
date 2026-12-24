@@ -75,6 +75,12 @@ Select **Backstory** beside your character’s name or open **Build → Edit det
 - **Private backstory** stays on your own sheet. Both areas are omitted from the printed sheet and public display. Full character backups include both, so keep those files private.
 - GMs can write **GM story notes** on any NPC or creature, including a quick creation or a named variant. Read them on the saved card or during that creature’s turn. They stay in the GM’s campaign.
 
+### Optional maps
+
+Open **GM mode → Maps → New map** to paint a scene or choose **Use example** for the Sunken Archive. Save, assign player starts and choose **Start map**. Players open **View map** in Player mode. Each character sees only their line of sight and a shadow of the places they remember. Use **Pause map** to save positions and continue without the board. Campaigns and encounters work with or without a map.
+
+See the [map guide](docs/maps.md) for doors, discoveries, layers and room changes, and the [map tools comparison](docs/map-tools.md) for the design research.
+
 ### Running an encounter
 
 Choose **GM mode → Run encounters**. One account can run both sides with its own selected character. You can also use **Party → Add guest** for a paper character without creating a sheet.

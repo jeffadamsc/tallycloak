@@ -4,6 +4,8 @@ Open **GM mode → Run encounters**. You can play both sides on one account or a
 
 **During play**, inspect the preview before confirming. A card marked **GM resolves the effect** records the action and spends its cost. Use the condition and damage controls for the parts described in its text. See the [combat audit](gm-ability-audit.md) for the checks and remaining table decisions.
 
+Choose **Maps** for an optional [exploration board](maps.md). It keeps live positions, room changes and search rolls separate from combat. Review a successful discovery to reveal it or leave it hidden. The GM decides when a reserve enters each system.
+
 ## Making an exception
 
 Choose **GM ruling** at the top of any console tab. **Story** records a private decision. **Encounter** defaults to the actor or pending target. Set only the values that change. You can move someone, restore a reaction, change actions left or move them before someone else in initiative. Set **Initiative order** to **Swap with** to exchange two places in one save or **Move before** to shift one participant. Changes preserve existing turns and totals. Apply them after collecting rolls. **Return to play** restores a defeated creature at 1 HP or the HP you enter. Other conditions and spent resources remain. Use **Challenge** to correct progress or pass a chase or infiltration obstacle at the current score. An alarm remains in effect until you adjust it.

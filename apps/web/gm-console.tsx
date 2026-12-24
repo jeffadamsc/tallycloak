@@ -16,6 +16,7 @@ import {
 import { describeThreat } from "../../packages/domain/encounters.ts";
 import { api, useRoster } from "./shared.tsx";
 import { PartyPanel, OppositionPanel } from "./encounter-plan.tsx";
+import { GmMaps } from "./maps.tsx";
 import { GmGroups } from "./gm-groups.tsx";
 import { GmInbox } from "./table.tsx";
 import { Publish } from "./participation.tsx";
@@ -31,6 +32,7 @@ const tabs = [
   "Party",
   "NPCs",
   "Groups",
+  "Maps",
   "Encounter",
   "Challenges",
   "Combat",
@@ -223,7 +225,9 @@ export function GmConsole({
           </div>
         )}
         <fieldset className="gm-panel" disabled={busy} key={reset}>
-          {tab !== "Combat" &&
+          {tab === "Maps" && <GmMaps id={id} />}
+          {tab !== "Maps" &&
+            tab !== "Combat" &&
             tab !== "History" &&
             tab !== "Table" &&
             tab !== "Challenges" && (

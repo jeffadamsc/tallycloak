@@ -6,6 +6,8 @@ The [rulebook handoff](rulebook-handoff.md) collects the remaining work across t
 
 The goal is a sheet that tells the player what to roll, explains the modifiers, previews what will change and records the result. **Coverage is partial.** This review follows the [Archives of Nethys rules index](https://2e.aonprd.com/Rules.aspx) by topic, including GM chapters that change a player’s choices, checks, resources or state. Individual feats, items, class features, spells, adventures, errata and supplements still need entry-by-entry verification. There is no defensible percentage for the whole published game.
 
+The [optional map](maps.md) measures point-to-point movement and checks the route against tile barriers. The table decides whether a character can use a special movement type, what it costs and how lighting or unusual senses affect play. Searches use available sheet modifiers. Tokens do not consume sheet actions, change initiative or resolve hazards.
+
 The default rules profile is Remaster. Legacy and Variant imports retain manual totals and have limited automation. Variant options in a guided Remaster build are a separate feature. The last column identifies work the app still leaves to the table. A rule can require a GM decision even when all the arithmetic is automatic.
 
 The [comparison with Player Core, Player Core 2 and GM Core](core-index.md) finds matches for the indexed spells, rituals, feats, backgrounds and class paths in the two player books. The match can be a name, source link and prompt. Check the scope of automation below.

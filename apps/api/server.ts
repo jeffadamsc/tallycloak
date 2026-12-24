@@ -36,6 +36,7 @@ import {
   setupCampaigns,
 } from "./campaigns.ts";
 import { table, onTableChange, setupTable } from "./table.ts";
+import { campaignMap, setupMaps } from "./maps.ts";
 import { participation } from "./participation.ts";
 import { readGmState, gmSession, setupGmSessions } from "./gm-session.ts";
 import { googleSignIn } from "./google.ts";
@@ -65,6 +66,7 @@ const accounts = new Accounts(root, !!publicOrigin);
 setupCampaigns(root);
 setupGmSessions(root);
 setupTable(root);
+setupMaps(root);
 const google = googleSignIn(origin, accounts);
 const catalog = new PlayerCatalog(root.db);
 const packRequest = packStore(root, catalog);
@@ -103,6 +105,8 @@ export async function api(
           "Only the pack manager can change shared content.",
         );
       return packRequest(path, b);
+    case "maps":
+      return campaignMap(store, b);
     case "table":
       return table(store, b);
     case "participation":

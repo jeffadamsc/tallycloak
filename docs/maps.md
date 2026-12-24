@@ -1,0 +1,41 @@
+# Optional campaign maps
+
+Use a map for a single room, a whole adventure or only those scenes where positioning matters. Campaign membership, the encounter console, initiative, sheet actions, the projector and the GM's combat log all work without one. Starting a map requires no active encounter. Starting or ending combat leaves the map alone.
+
+## Try the Sunken Archive
+
+1. In **GM mode**, choose a campaign and open **Maps → New map → Use example**. You can also open **Maps** within **Run encounters**. Save and choose **Start map**. The example gives selected characters starts in the hall. If the party joins later, select a player token and use **Assigned player**.
+2. In **Player mode**, select **View map** next to the chosen character. The first player starts in column 3, row 5. Roll Perception there. The GM can review the result under **Search rolls** and reveal the silver inscription on success. Selecting column 4, row 5 then shows the clue.
+3. Turn on **Center on tile** and move to column 4, row 5. Select the door one tile east and open it. Close it again to see the room behind it in shadow. The warden statue is remembered, but a moving NPC is never drawn from memory.
+4. As GM, change **Room look** to **Illusion broken**. Each look has its own door states and discoveries. Open the door in this look. Move through it to column 6, row 5, step south one row and move east to column 14, row 6. Select the stairs one row north. Both ends are connected.
+5. In the flooded vault, the GM can select the vault sentinel under **Map token** and choose **Spawn**. Players see it only if they can see its position. **Withdraw** returns it to reserve. Return upstairs or pause the map and continue without it.
+
+## Build and reuse a map
+
+- Set dimensions, feet per tile, sight distance and layer names under **Map settings**. Each layer has its own background. Choose from Dungeon, Forest, Tavern, Coast, Desert, Tundra, Volcano, Marsh, Crypt, Palace, Underdark and Meadow. The default surface is walkable.
+- Choose **Floor** to paint materials. **Area** fills a rectangle. With **Wall**, choose **Outline** and drag between opposite room corners. Stamp a door over a wall tile. **Line** connects two points. Use **Erase** to remove a single category or clear a tile. **Undo** and **Redo** retain up to 20 edits while the editor is open. Save before switching screens.
+- Use **Object** to place a prop. Each tile holds one floor and one object. Configure passage and sight independently. Void always stops movement. Water and lava are visual surfaces, so add a suitable object to require a crossing action. **Inspect** edits existing objects and tokens. Each marked secret shows an H for the GM and each visible mystery shows a question mark.
+- Use **Add layer** and **Link** to place stairs, a rope, ladder or portal. Select the departure tile, then choose a landing on the destination layer. Keep a paired link for a return trip. Check other looks on the destination layer for a clear landing.
+- **Copy look** duplicates the current layer's tiles. Keep the rest of the layer intact and change the room that transforms. Choose which look starts active. Switching looks replaces the layer's tiles and objects, preserving token positions. The GM can use **Place here** to move a token out of a newly formed wall.
+- **Spawn** places player starts, NPCs and creatures. Start with an assigned player or leave a spot for a later selection. An NPC card can supply a name. Choose a public name or alias carefully, since an active token's name is visible in sight. Map tokens have their own visibility and positions independent of encounter cards. Mark prospective arrivals as reserves.
+- Save a design for reuse or duplicate it in the library. The GM starts one live copy per campaign. Play changes only the copy. Editing or removing a library entry leaves a running copy alone. Use **Pause map** to keep exploration and positions for later. **End map** asks before discarding the session, including its checks and observations.
+
+The editor supports 4–48 columns and rows, 1–50 feet per tile, 5–500 feet of sight, eight layers with eight looks each, 100 tokens and a 1 MiB design. Tiles are numbered from 1 at the upper left. Use the zoom buttons to inspect a crowded scene. Arrow keys aim at tile centers and Enter or Space selects the point. A click or tap can pick a fractional position.
+
+## Move and investigate
+
+Choose a point and review the distance before **Move here**. The map measures the straight line between positions in feet. For example, 3 tiles east and 4 south at 5 feet per tile is 25 feet. Make another move to turn a corner. The server checks the path against the edges of every crossed tile and checks sight to the destination. A player can select Climb, Leap, Swim, Squeeze or Fly where the GM permits it. The GM adjudicates ability eligibility, costs, speed, terrain penalties, occupied spaces, lighting, senses and consequences. Movement uses a point for each token. The map never spends an action or edits a character sheet.
+
+Select a visible door, chest, lever or link within one tile width of its center. The GM unlocks locked objects. The GM may toggle an object directly or move a token anywhere, including across layers. Player interaction requires line of sight.
+
+**Discovery** can be Public, Mystery or Hidden. A mystery shows the object but withholds its clue. A hidden object stays invisible and inactive. Set the skill, DC and range. Players choose a search skill without needing to target or guess a hidden object. The server rolls once with the owner's current sheet modifier, then tests all matching objects within both sight and range. The GM receives the face and total, and can review the latest 50 rolls. The player gets their own roll without a list of matches, DCs or results. A successful check enables an explicit GM reveal for that look. Revealing makes the object and clue available to anyone with sight. Unlocking is a separate decision.
+
+## Visibility and storage
+
+The player sees their current layer. The server tests sight to tile centers, including the near surface of an opaque obstacle, and separately to each token's exact position. Fog covers unseen tiles. Shadows contain each seat's last observation of static surfaces and objects. Stepping back into sight refreshes those observations. Offscreen changes, moving figures and reserves stay out of memory. A different player can see the same room differently. The public encounter projector never receives a map.
+
+Saved designs, live sessions and observations are separate SQLite records. The server checks campaign ownership, active membership and the currently selected character. Switching characters retires the old seat and its memory. The GM must assign the new selection. Open maps refresh about every 2.5 seconds. Conflicting changes require review before retrying.
+
+## Verification
+
+Run `node --test tests/maps.test.ts tests/map-play.test.ts tests/map-editor.test.ts` and `npm run e2e -- tests/maps.e2e.ts tests/map-editor.e2e.ts`. The browser tests cover phone and desktop, including simultaneous GM and player sessions. For design comparisons, see [map creation and play tools](map-tools.md).

@@ -10,6 +10,7 @@ import { Select } from "./dropdown.tsx";
 import { Icon } from "./icons.tsx";
 import { api, Card, num, str, useRoster } from "./shared.tsx";
 import "./campaigns.css";
+import { GmMaps, PlayerMaps } from "./maps.tsx";
 import { PlayerTable } from "./participation.tsx";
 import { GmConsole } from "./gm-console.tsx";
 
@@ -177,9 +178,20 @@ function Manage({ data, change }: { data: CampaignList; change: Change }) {
   const { busy } = useRoster();
   const [selected, pick] = useState("");
   const [tools, run] = useState(false);
+  const [maps, showMaps] = useState(false);
   const [form, edit] = useState<"new" | "edit">();
   const current =
     data.managed.find((c) => c.id === selected) ?? data.managed[0];
+  if (maps && current)
+    return (
+      <>
+        <button className="link" onClick={() => showMaps(false)}>
+          ← Campaign settings
+        </button>
+        <h2>{current.name}</h2>
+        <GmMaps key={current.id} id={current.id} />
+      </>
+    );
   if (tools && current)
     return (
       <GmConsole key={current.id} campaign={current} exit={() => run(false)} />
@@ -273,6 +285,9 @@ function Manage({ data, change }: { data: CampaignList; change: Change }) {
               ))}
             </Select>
           )}
+          <button disabled={busy} onClick={() => showMaps(true)}>
+            Maps
+          </button>
           <button disabled={busy} onClick={() => run(true)}>
             Run encounters
           </button>
@@ -343,7 +358,10 @@ function PlayerCampaign({
             </div>
           )}
           {selected && (
-            <PlayerTable key={selected.id} id={id} actor={selected.id} />
+            <>
+              <PlayerMaps id={id} actor={selected.id} />
+              <PlayerTable key={selected.id} id={id} actor={selected.id} />
+            </>
           )}
           {choices.length > 0 ? (
             <>

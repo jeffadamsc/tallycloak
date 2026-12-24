@@ -1,0 +1,122 @@
+import { test, expect, reload } from "./browser.ts";
+import { controls } from "./character.ts";
+import { characterBackup } from "./roster-fixture.ts";
+
+test("Map creation and private play stay optional across campaign mode switches", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(100000);
+  await page.context().clearCookies();
+  const headers: Record<string, string> = { Origin: baseURL! };
+  const post = async (path: string, data: object) => {
+    const response = await page.request.post("/v1/" + path, { data, headers });
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  const { user } = await post("register", {
+    username: "Maps-" + info.project.name,
+    password: "isolated map testing",
+  });
+  headers["X-Tallycloak-Player"] = user.id;
+  const { key } = await post("validate", { raw: characterBackup() });
+  const { id: actor } = await post("restore", { key, confirm: true });
+  const {
+    managed: [{ id }],
+  } = await post("campaign", { action: "create", name: "Salt Road", level: 5 });
+  await post("campaign", { action: "play", id });
+  await post("campaign", { action: "choose", id, actor });
+  await page.goto("/#gm");
+  const { click, capture, button } = controls(page);
+  const board = page.getByRole("application", { name: "Map board" });
+  async function at(x: number, y: number) {
+    await board.scrollIntoViewIfNeeded();
+    const box = (await board.boundingBox())!;
+    await board.click({
+      position: { x: (x * box.width) / 16, y: (y * box.height) / 10 },
+    });
+  }
+  await click("Maps");
+  await click("New map");
+  await page
+    .getByRole("combobox", { name: "Background", exact: true })
+    .selectOption("Forest");
+  await at(3.5, 3.5);
+  await click("Undo");
+  await click("Redo");
+  await click("Floor");
+  await click("Paint water");
+  await at(5.5, 5.5);
+  await click("Add layer");
+  await click("Copy look");
+  await click("Use example");
+  await expect(page.getByLabel("Map name")).toHaveValue("The Sunken Archive");
+  await capture("map-creator");
+  await click("Save map");
+  await click("Start map");
+  await expect(page.getByLabel("Assigned player")).not.toHaveValue("");
+  await capture("map-gm");
+  await click("Player mode");
+  await click("View map");
+  await expect(board).toBeVisible();
+  const panel = page.getByRole("region", { name: "Player map" });
+  await expect(panel).not.toContainText(
+    /Silver inscription|Flooded vault|Vault sentinel|False wall/,
+  );
+  await capture("map-player");
+  await click("Roll Perception");
+  await expect(panel).toContainText("Last roll");
+  await click("GM mode");
+  await click("Maps");
+  await click("Reveal Silver inscription");
+  await expect(button("Reveal Silver inscription")).toHaveCount(0);
+  await page
+    .getByLabel("Map token")
+    .selectOption({ label: "Vault sentinel · reserve · Flooded vault" });
+  await click("Spawn");
+  await expect(button("Withdraw")).toBeVisible();
+  await page.getByLabel("View layer").selectOption({ label: "Hall of echoes" });
+  await page.getByLabel("Room look").selectOption({ label: "Illusion broken" });
+  await click("Change look");
+  await expect(page.getByText("Active · Illusion broken")).toBeVisible();
+  await page.getByLabel("Room look").selectOption({ label: "False wall" });
+  await click("Change look");
+  await expect(page.getByText("Active · False wall")).toBeVisible();
+  await click("Player mode");
+  await click("View map");
+  await page.getByLabel("Center on tile").check();
+  await at(3.5, 4.5);
+  await expect(panel).toContainText("The center wall casts no shadow.");
+  await click("Move here");
+  await expect(button("Move here")).toBeDisabled();
+  await at(4.5, 4.5);
+  await click("Open Door");
+  await expect(button("Close Door")).toBeEnabled();
+  await click("Close Door");
+  await expect(button("Open Door")).toBeEnabled();
+  await reload(page);
+  await click("View map");
+  await expect(board).toBeVisible();
+  const offset = () =>
+    board.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  const top = await offset();
+  await at(7.5, 4.5);
+  expect(Math.abs((await offset()) - top)).toBeLessThan(2);
+  await expect(panel).toContainText("Last seen");
+  await expect(panel).toContainText("Warden of the tide");
+  await capture("map-shadow");
+  await click("GM mode");
+  await click("Maps");
+  await click("Pause map");
+  await expect(button("Resume map")).toBeVisible();
+  await click("Resume map");
+  await click("End map");
+  await click("Confirm end");
+  await expect(button("Start map")).toBeVisible();
+  await click("Player mode");
+  await click("View map");
+  await expect(panel).toContainText("No active map");
+  await click("Close map");
+  await click("View encounter");
+  await expect(page.getByText("No encounter running.")).toBeVisible();
+});

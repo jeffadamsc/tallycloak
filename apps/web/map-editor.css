@@ -1,0 +1,91 @@
+.map-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.map-editor .map-editor-head {
+  align-items: end;
+}
+.map-editor-head > label {
+  flex: 1 1 9rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.map-editor label:not(.row) {
+  gap: 0.2rem;
+}
+.map-editor-settings {
+  border-block: 1px solid var(--stroke);
+}
+.map-editor-settings[open] {
+  padding-bottom: 0.75rem;
+}
+.map-editor-settings .map-tools {
+  margin-bottom: 0.65rem;
+}
+.map-editor-settings .map-tools:first-of-type label {
+  flex-basis: 6.5rem;
+}
+.map-editor .map-editor-bar button {
+  gap: 0.4rem;
+}
+.map-editor-bar button[aria-label="Undo"] {
+  margin-left: auto;
+}
+.map-editor-board,
+.map-editor-detail,
+.map-editor .map-panel label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.map-editor-detail {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--stroke);
+  padding-top: 0.75rem;
+}
+.map-editor-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.map-editor-message,
+.map-editor .map-panel > b {
+  color: var(--gold);
+}
+.map-editor .map-panel textarea {
+  min-height: 4rem;
+}
+.map-editor-detail > b {
+  text-transform: capitalize;
+}
+@media (max-width: 600px) {
+  .map-editor-head > button,
+  .map-editor-bar > button {
+    flex: 1 1 auto;
+  }
+  .map-editor-head:first-child > label {
+    flex-basis: 100%;
+  }
+}
+
+.map-editor-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+}
+.map-editor-palette > svg {
+  position: absolute;
+}
+.map-editor .map-editor-palette button {
+  padding: 4px;
+}
+.map-editor-palette button svg {
+  border-radius: 4px;
+}

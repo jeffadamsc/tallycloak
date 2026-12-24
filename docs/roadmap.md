@@ -15,7 +15,9 @@ Each player has a private roster. [Optional campaigns](../README.md#optional-cam
 
 The [encounter tools](gm-encounters.md) cover NPC creation, threat estimates for each wave, group responses to alarms, shared initiative and combat. [North Gate](../tests/north-gate.test.ts) runs with and without an alarm through round three. The [GM rules audit](gm-rules-audit.md) tracks class and creature examples, campaign challenges, hazards, linked turns, damage and remaining manual rulings.
 
+[Optional maps](maps.md) support private exploration, distance measurement, linked layers, searches and GM-controlled room changes. The [tool comparison](map-tools.md) covers additional map-making and play options.
+
 ### Later work
 
-- Consider optional map-assisted range, travel and sight checks and dedicated Troop stat blocks.
+- Consider dedicated Troop stat blocks.
 - Extend the existing isolation tests when changing shared access, cross-device synchronization or campaign ownership.

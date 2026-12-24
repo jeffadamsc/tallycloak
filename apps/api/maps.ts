@@ -1,0 +1,251 @@
+import { createHash, randomUUID } from "node:crypto";
+import { die } from "../../packages/domain/dice.ts";
+import { skillCheck, stats } from "../../packages/domain/engine.ts";
+import type {
+  MapMemory,
+  MapPlan,
+  MapRun,
+  MapView,
+} from "../../packages/domain/maps.ts";
+import { directMap, mapView, playMap } from "../../packages/domain/map-play.ts";
+import type { Store } from "../../packages/storage/store.ts";
+import { AccountError } from "./accounts.ts";
+import { playerSeat } from "./participation.ts";
+import { mapRequest, validateMap } from "./map-schema.ts";
+
+export function setupMaps(store: Store) {
+  store.db.exec(`
+    CREATE TABLE IF NOT EXISTS campaign_maps(
+      id TEXT PRIMARY KEY, campaign TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL, name TEXT NOT NULL, plan TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS map_library ON campaign_maps(campaign);
+    CREATE TABLE IF NOT EXISTS map_sessions(
+      campaign TEXT PRIMARY KEY REFERENCES campaigns(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL, paused INTEGER NOT NULL, run TEXT);
+    CREATE TABLE IF NOT EXISTS map_observations(
+      seat TEXT PRIMARY KEY REFERENCES encounter_seats(id) ON DELETE CASCADE,
+      campaign TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+      nonce TEXT NOT NULL, memory TEXT NOT NULL);
+  `);
+}
+
+export type MapDraft = { map?: string; revision: number; plan?: MapPlan };
+export type MapLibrary = {
+  maps: { id: string; name: string; revision: number }[];
+  party: { id: string; name: string }[];
+  revision: number;
+  paused: boolean;
+  run: MapRun | null;
+};
+export type PlayerMapState = {
+  view: MapView | null;
+  stamp: string;
+  roll?: { die: number; total: number };
+};
+
+function stale(): never {
+  throw new AccountError(409, "Map changed. Refresh before continuing.");
+}
+
+// Ignore retired seats even on a read between a selection change and the next GM update.
+function retire(plan: MapPlan, seats: Set<string>) {
+  for (const token of plan.tokens)
+    if (token.seat && !seats.has(token.seat)) delete token.seat;
+}
+
+export function campaignMap(
+  store: Store,
+  value: unknown,
+): MapLibrary | MapDraft | PlayerMapState {
+  const op = mapRequest.parse(value);
+  const { db, owner } = store;
+  const { id } = op;
+  return store.write(() => {
+    const player =
+      "actor" in op ? playerSeat(store, id, op.actor).id : undefined;
+    if (
+      !player &&
+      !db.prepare("SELECT 1 FROM campaigns WHERE id=? AND gm=?").get(id, owner)
+    )
+      throw new AccountError(403, "Only the GM can manage maps.");
+    const rows = db
+      .prepare(
+        `SELECT s.id,m.actor,m.player FROM encounter_seats s
+      JOIN campaign_members m ON m.id=s.member WHERE m.active=1 AND m.campaign=? ORDER BY m.rowid`,
+      )
+      .all(id);
+    const seats = new Set(rows.map((r) => String(r.id)));
+    const session = db
+      .prepare("SELECT * FROM map_sessions WHERE campaign=?")
+      .get(id);
+    const revision = Number(session?.revision ?? 0);
+    let paused = !!session?.paused;
+    let run: MapRun | null = session?.run
+      ? JSON.parse(String(session.run))
+      : null;
+    if (run) retire(run.plan, seats);
+
+    function observe(active: MapRun, seat: string, write: boolean) {
+      const row = db
+        .prepare(
+          "SELECT memory,nonce FROM map_observations WHERE seat=? AND campaign=?",
+        )
+        .get(seat, id);
+      const memory: MapMemory = row ? JSON.parse(String(row.memory)) : {};
+      const view = mapView(active, seat, memory);
+      // An off-screen change should not even increment a visible revision.
+      // Reopening access invalidates requests from an older tab, even
+      // when a resume or reassignment restores the exact same scene.
+      const renew =
+        seat === player ||
+        op.action === "resume" ||
+        (op.action === "order" &&
+          op.order.action === "assign" &&
+          op.order.seat === seat);
+      const nonce = !row || (write && renew) ? randomUUID() : String(row.nonce);
+      if (write) {
+        const serialized = JSON.stringify(memory);
+        if (renew || serialized !== row?.memory)
+          db.prepare(
+            `INSERT INTO map_observations(seat,campaign,nonce,memory) VALUES(?,?,?,?)
+          ON CONFLICT(seat) DO UPDATE SET nonce=excluded.nonce,memory=excluded.memory`,
+          ).run(seat, id, nonce, serialized);
+      }
+      const stamp = createHash("sha256")
+        .update(JSON.stringify([nonce, seat, view]))
+        .digest("hex");
+      return { view, stamp };
+    }
+    function persist() {
+      db.prepare(
+        `INSERT INTO map_sessions(campaign,revision,paused,run) VALUES(?,?,?,?)
+        ON CONFLICT(campaign) DO UPDATE SET revision=excluded.revision,paused=excluded.paused,run=excluded.run`,
+      ).run(id, revision + 1, +paused, run ? JSON.stringify(run) : null);
+      // Capture what each seat can see at every change, including between polls.
+      if (run && !paused)
+        for (const token of run.plan.tokens)
+          if (token.seat) observe(run, token.seat, true);
+    }
+
+    if ("actor" in op) {
+      if (
+        !player ||
+        !run ||
+        paused ||
+        !run.plan.tokens.some((t) => t.seat === player)
+      ) {
+        if (op.action === "play") stale();
+        return { view: null, stamp: "" };
+      }
+      const current = observe(run, player, false);
+      if (op.action === "view") return current;
+      if (current.stamp !== op.stamp) stale();
+      let roll: PlayerMapState["roll"];
+      playMap(run, player, op.move, (skill) => {
+        const { state } = store.view(op.actor);
+        const modifier = (
+          skill === "Perception"
+            ? stats(state, skill)
+            : skillCheck(state, skill)
+        )?.total;
+        if (modifier == null)
+          throw Error("This sheet has no modifier for that check.");
+        const face = die(20);
+        roll = { die: face, total: face + modifier };
+        return {
+          id: randomUUID(),
+          name: store.characterSummary(op.actor).name,
+          ...roll,
+        };
+      });
+      persist();
+      return { ...observe(run, player, false), roll };
+    }
+
+    const party = rows.map((r) => ({
+      id: String(r.id),
+      name: store.forOwner(String(r.player)).characterSummary(String(r.actor))
+        .name,
+    }));
+    function library(next = revision): MapLibrary {
+      const maps = db
+        .prepare(
+          "SELECT id,name,revision FROM campaign_maps WHERE campaign=? ORDER BY rowid DESC",
+        )
+        .all(id) as MapLibrary["maps"];
+      return { maps, party, revision: next, paused, run };
+    }
+    function load(
+      map: string,
+      expected?: number,
+    ): MapDraft & { plan: MapPlan } {
+      const row = db
+        .prepare(
+          "SELECT plan,revision FROM campaign_maps WHERE campaign=? AND id=?",
+        )
+        .get(id, map);
+      if (!row || (expected !== undefined && expected !== row.revision))
+        stale();
+      const plan: MapPlan = JSON.parse(String(row.plan));
+      retire(plan, seats);
+      return { map, revision: Number(row.revision), plan };
+    }
+    if (op.action === "library") return library();
+    if (op.action === "edit") return load(op.map);
+    if (op.action === "save") {
+      const plan = validateMap(op.plan);
+      if (plan.tokens.some((t) => t.seat && !seats.has(t.seat))) stale();
+      if (op.map) {
+        if (
+          !db
+            .prepare(
+              "UPDATE campaign_maps SET plan=?,name=?,revision=revision+1 WHERE campaign=? AND id=? AND revision=?",
+            )
+            .run(JSON.stringify(plan), plan.name, id, op.map, op.revision)
+            .changes
+        )
+          stale();
+      } else {
+        if (op.revision !== 0) stale();
+        db.prepare(
+          "INSERT INTO campaign_maps(id,campaign,revision,name,plan) VALUES(?,?,1,?,?)",
+        ).run(randomUUID(), id, plan.name, JSON.stringify(plan));
+      }
+      return library();
+    }
+    if (op.action === "delete") {
+      if (
+        !db
+          .prepare(
+            "DELETE FROM campaign_maps WHERE id=? AND campaign=? AND revision=?",
+          )
+          .run(op.map, id, op.revision).changes
+      )
+        stale();
+      return library();
+    }
+    if (op.action === "start") {
+      if (run) stale();
+      run = { plan: load(op.map, op.revision).plan, checks: [] };
+    } else {
+      if (!run || op.revision !== revision) stale();
+      if (op.action === "finish") {
+        paused = false;
+        run = null;
+        db.prepare("DELETE FROM map_observations WHERE campaign=?").run(id);
+      } else if (op.action === "order") {
+        const { order } = op;
+        if (paused) stale();
+        if (order.action === "assign" && order.seat && !seats.has(order.seat))
+          stale();
+        directMap(run, order);
+      } else paused = op.action === "pause";
+    }
+    if (run)
+      for (const t of run.plan.tokens) {
+        if (t.seat) t.name = party.find((p) => p.id === t.seat)!.name;
+      }
+    persist();
+    return library(revision + 1);
+  });
+}

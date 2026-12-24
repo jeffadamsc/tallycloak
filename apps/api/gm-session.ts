@@ -7,6 +7,7 @@ import {
   sessionSchema,
   type GmState,
 } from "../../packages/domain/gm-session.ts";
+import { retainParticipants } from "../../packages/domain/encounter-book.ts";
 import { attendees, setupParticipation } from "./participation.ts";
 import { combatStat } from "../../packages/domain/battle.ts";
 import { importCombatStats } from "../../packages/domain/combat-stats.ts";
@@ -132,6 +133,48 @@ function checkLineup(
   }
   return lineup;
 }
+function currentRosters(state: GmState, actors: Map<string, string>) {
+  const people = new Set([
+    ...actors.keys(),
+    ...state.guests.map((g) => g.id),
+    ...state.npcs.map((n) => n.id),
+  ]);
+  // Old unlabelled drafts may have local labels. Retired opaque seats must
+  // never supply deployment overrides for a newly selected character.
+  return retainParticipants(
+    state,
+    (id) => people.has(id) || (!state.activeEncounter && !seatId.test(id)),
+  );
+}
+
+function checkPlans(previous: GmState, next: GmState) {
+  const saved = next.savedEncounters ?? [];
+  if (
+    [
+      ...next.guests,
+      ...next.npcs,
+      ...next.hazards,
+      ...saved.flatMap((p) => p.hazards),
+    ].some((card) => seatId.test(card.id))
+  )
+    throw new Error("A campaign card cannot use a player seat ID.");
+  if (!previous.battle) return;
+  const others = previous.savedEncounters ?? [];
+  if (
+    previous.activeEncounter !== next.activeEncounter ||
+    (previous.activeEncounter && previous.scene.name !== next.scene.name) ||
+    others.length !== saved.length ||
+    others.some(
+      (plan, i) =>
+        plan.id !== saved[i].id || plan.scene.name !== saved[i].scene.name,
+    )
+  )
+    throw new AccountError(
+      409,
+      "Finish or cancel the current encounter before changing plans.",
+    );
+}
+
 function previous(store: Store, campaign: string) {
   return store.db
     .prepare(
@@ -156,7 +199,8 @@ export function gmSession(
     const actors = new Map<string, string>();
     const party = attendees(store, op.id, actors);
     const prior = load(store, op.id);
-    const { revision, state } = prior;
+    const { revision } = prior;
+    const state = currentRosters(prior.state, actors);
     function participants(state: GmState, lineup: Map<string, string>) {
       const battle = state.battle;
       if (!battle || battle.phase === "initiative") return party;
@@ -246,6 +290,8 @@ export function gmSession(
         reason = "Import combat stats for " + member.name;
       } else {
         next = sessionSchema.parse(op.state);
+        checkPlans(state, next);
+        next = currentRosters(next, actors);
         reason = op.reason;
       }
       lineup = checkLineup(op.id, actors, prior, next);
@@ -268,6 +314,7 @@ export function gmSession(
         )
         .get(op.id, last.revision)!;
       ({ state: next, lineup } = unpack(String(undo.state)));
+      next = currentRosters(next, actors);
     }
     updateTable(
       store,

@@ -1,3 +1,4 @@
+import { CampaignShortcuts } from "./campaign-nav.tsx";
 import { useAccount } from "./accounts.tsx";
 import { Portrait } from "./portrait.tsx";
 import { Select } from "./dropdown.tsx";
@@ -147,7 +148,7 @@ export function CharacterActions() {
   );
 }
 function AccountControls() {
-  const { task, busy, close } = useRoster();
+  const { task, busy } = useRoster();
   const { user, logout, claimable, showClaim } = useAccount();
   return (
     <>
@@ -160,26 +161,7 @@ function AccountControls() {
           Sign out
         </button>
       </div>
-      <div className="account-modes">
-        <button
-          disabled={busy}
-          onClick={() => {
-            close();
-            location.hash = "campaigns";
-          }}
-        >
-          <Icon name="compass" size={17} /> Campaigns
-        </button>
-        <button
-          disabled={busy}
-          onClick={() => {
-            close();
-            location.hash = "gm";
-          }}
-        >
-          <Icon name="fort" size={17} /> GM mode
-        </button>
-      </div>
+      <CampaignShortcuts />
       {claimable && (
         <button disabled={busy} onClick={showClaim}>
           Claim existing roster

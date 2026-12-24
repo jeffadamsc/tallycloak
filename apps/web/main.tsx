@@ -3,6 +3,7 @@ import { Persistent } from "./persistent.tsx";
 import { Stamina } from "./stamina.tsx";
 import { Rituals } from "./rituals.tsx";
 import { Projector } from "./participation.tsx";
+import { CampaignShortcuts, campaignRoute } from "./campaign-nav.tsx";
 import { Campaigns } from "./campaigns.tsx";
 import { Campaign } from "./campaign.tsx";
 import { Travel } from "./travel.tsx";
@@ -151,7 +152,7 @@ function Content({ panel }: { panel: DialogState }) {
       return <Stamina setup={panel.label === "rules"} />;
     case "Rituals":
       return <Rituals />;
-    case "Campaign":
+    case "Activities":
       return <Campaign label={panel.label} />;
     case "Affliction":
       return <Affliction label={panel.label} />;
@@ -277,8 +278,7 @@ function App() {
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
-  const inCampaigns =
-    route === "#gm" || route === "#campaigns" || route.startsWith("#invite=");
+  const inCampaigns = campaignRoute(route);
   const activeKey = "wayfinder-active:" + user.id;
   const [v, setView] = useState<View>(),
     [dir, setDir] = useState<Directory>();
@@ -535,6 +535,9 @@ function App() {
             </button>
           </div>
         </div>
+        <div className="container sheet-campaigns" aria-hidden={!!modal}>
+          <CampaignShortcuts />
+        </div>
       </header>
       <div className="hero">
         <div className="container heroBody">
@@ -562,14 +565,6 @@ function App() {
               >
                 <Icon name="users" size={16} />
                 Characters <Icon name="down" size={14} />
-              </button>
-              <button
-                className="eyebrow"
-                onClick={() => {
-                  location.hash = "campaigns";
-                }}
-              >
-                <Icon name="compass" size={16} /> Campaigns
               </button>
             </div>
             <h1>

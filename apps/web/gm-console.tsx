@@ -16,7 +16,9 @@ import {
 import { describeThreat } from "../../packages/domain/encounters.ts";
 import { api, useRoster } from "./shared.tsx";
 import { PartyPanel, OppositionPanel } from "./encounter-plan.tsx";
-import { GmMaps } from "./maps.tsx";
+import { EncounterBook } from "./encounter-book.tsx";
+import { CombatStaging } from "./combat-staging.tsx";
+import { EncounterRoster } from "./encounter-roster.tsx";
 import { GmGroups } from "./gm-groups.tsx";
 import { GmInbox } from "./table.tsx";
 import { Publish } from "./participation.tsx";
@@ -29,11 +31,11 @@ import "./gm-console.css";
 
 type Campaign = CampaignList["managed"][number];
 const tabs = [
+  "Encounter list",
   "Party",
   "NPCs",
   "Groups",
-  "Maps",
-  "Encounter",
+  "Deployment",
   "Challenges",
   "Combat",
   "Table",
@@ -41,18 +43,12 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number];
 
-export function GmConsole({
-  campaign,
-  exit,
-}: {
-  campaign: Campaign;
-  exit: () => void;
-}) {
+export function GmConsole({ campaign }: { campaign: Campaign }) {
   const { busy, task } = useRoster();
   const [session, update] = useState<GmSession>();
   const [ruling, open] = useState<"Story" | "Challenge" | "Encounter">();
   const [challenge, selectChallenge] = useState("");
-  const [tab, choose] = useState<Tab>("Party");
+  const [tab, choose] = useState<Tab>("Encounter list");
   const [error, fail] = useState("");
   const [attempt, reload] = useState(0);
   const [include, toggle] = useState(true);
@@ -65,7 +61,7 @@ export function GmConsole({
       .then((data) => {
         if (!live) return;
         update(data);
-        choose(data.state.battle ? "Combat" : "Party");
+        choose(data.state.battle ? "Combat" : "Encounter list");
       })
       .catch((e) => {
         if (live) fail(e.message);
@@ -81,7 +77,6 @@ export function GmConsole({
   if (!session)
     return (
       <div className="wrap">
-        <button onClick={exit}>Campaign settings</button>
         {error ? (
           <>
             <span role="alert">{error}</span>
@@ -106,7 +101,7 @@ export function GmConsole({
         update(saved);
         open(undefined);
         if (next) choose(next);
-        if (!saved.state.battle && tab === "Combat") choose("Encounter");
+        if (!saved.state.battle && tab === "Combat") choose("Deployment");
         if ("action" in change && change.action === "undo") remount(reset + 1);
       } catch (e) {
         fail((e as Error).message);
@@ -138,13 +133,18 @@ export function GmConsole({
     plan.opposition.some((o) => !o.slot.awaitingSignal);
   let deployment: GmState | undefined;
   let problem = "";
-  if (tab === "Encounter" && canStart && !battle?.pending && !battle?.paused) {
+  if (tab === "Deployment" && canStart && !battle?.pending && !battle?.paused) {
     try {
       deployment = beginEncounter(state, plan);
     } catch (e) {
       problem = (e as Error).message;
     }
   }
+  const additions =
+    battle &&
+    deployment?.battle?.fighters.filter(
+      (f) => !battle.fighters.some((old) => old.id === f.id),
+    );
   const bytes = encounterBytes(deployment ?? state);
   const full = bytes > maxEncounterBytes;
   const begin = () =>
@@ -154,6 +154,40 @@ export function GmConsole({
       battle ? "Update reinforcements" : "Start initiative",
       "Combat",
     );
+  const commands = (
+    <div className="wrap gm-actions">
+      <small className="grow">
+        {busy ? "Saving…" : "Saved · revision " + revision}
+      </small>
+      <button
+        type="button"
+        className="gm-call"
+        disabled={busy}
+        onClick={() => {
+          fail("");
+          open(
+            tab === "Challenges" && state.challenges.length
+              ? "Challenge"
+              : battle
+                ? "Encounter"
+                : "Story",
+          );
+        }}
+      >
+        GM ruling
+      </button>
+      <button disabled={busy} onClick={refresh}>
+        Reload encounter
+      </button>
+      <button
+        disabled={busy || !undo}
+        title={undo ?? undefined}
+        onClick={() => request({ action: "undo" })}
+      >
+        Undo{undo && " · " + undo}
+      </button>
+    </div>
+  );
   return (
     <RulingContext.Provider value={open}>
       <div className="gm-console">
@@ -168,45 +202,9 @@ export function GmConsole({
             problem={error}
           />
         )}
-        <div className="wrap">
-          <button className="link" onClick={exit}>
-            ← Campaign settings
-          </button>
-          <small className="grow">
-            {busy ? "Saving…" : "Saved · revision " + revision}
-          </small>
-          <button
-            type="button"
-            className="gm-call"
-            disabled={busy}
-            onClick={() => {
-              fail("");
-              open(
-                tab === "Challenges" && state.challenges.length
-                  ? "Challenge"
-                  : battle
-                    ? "Encounter"
-                    : "Story",
-              );
-            }}
-          >
-            GM ruling
-          </button>
-          <button disabled={busy} onClick={refresh}>
-            Reload encounter
-          </button>
-          <button
-            disabled={busy || !undo}
-            title={undo ?? undefined}
-            onClick={() => request({ action: "undo" })}
-          >
-            Undo{undo && " · " + undo}
-          </button>
-        </div>
-        <h2>
-          {campaign.name}
-          {state.scene.name && " · " + state.scene.name}
-        </h2>
+        {tab !== "Encounter list" && state.scene.name && (
+          <h2>{state.scene.name}</h2>
+        )}
         <div className="wrap gm-tabs" role="group" aria-label="GM tools">
           {tabs.map((t) => (
             <button key={t} onClick={() => choose(t)} aria-pressed={tab === t}>
@@ -219,15 +217,35 @@ export function GmConsole({
             </button>
           ))}
         </div>
+        {tab !== "Encounter list" && commands}
         {error && (
           <div className="error" role="alert">
             {error}
           </div>
         )}
         <fieldset className="gm-panel" disabled={busy} key={reset}>
-          {tab === "Maps" && <GmMaps id={id} />}
-          {tab !== "Maps" &&
-            tab !== "Combat" &&
+          {tab === "Encounter list" && (
+            <>
+              <EncounterBook key={revision} {...props} />
+              <EncounterRoster
+                key={state.activeEncounter}
+                {...props}
+                openNpcs={() => choose("NPCs")}
+                openGroups={() => choose("Groups")}
+              />
+            </>
+          )}
+          {(tab === "Encounter list" || (tab === "Combat" && !battle)) && (
+            <CombatStaging
+              state={state}
+              plan={plan}
+              players={players}
+              startingLevel={campaign.level}
+              save={(next, reason) => save(next, reason, "Combat")}
+              openCombat={() => choose("Combat")}
+            />
+          )}
+          {tab !== "Combat" &&
             tab !== "History" &&
             tab !== "Table" &&
             tab !== "Challenges" && (
@@ -250,8 +268,18 @@ export function GmConsole({
                     <small>With reserves · {last.worst ?? "unknown"} XP</small>
                   )}
                 </div>
-                {tab !== "Encounter" ? (
-                  <button onClick={() => choose("Encounter")}>
+                {!!additions?.length && (
+                  <div className="grow">
+                    <b>Joining combat</b>
+                    <p>{additions.map((f) => f.name).join(" · ")}</p>
+                    <small>
+                      Exclude anyone staying out in Party or Deployment before
+                      confirming.
+                    </small>
+                  </div>
+                )}
+                {tab !== "Deployment" ? (
+                  <button onClick={() => choose("Deployment")}>
                     Review encounter
                   </button>
                 ) : (
@@ -281,7 +309,7 @@ export function GmConsole({
               players={players}
               startingLevel={campaign.level}
               save={save}
-              review={(next) => save(next, "Apply engagement", "Encounter")}
+              review={(next) => save(next, "Apply engagement", "Deployment")}
             />
           )}
           {tab === "Table" && <Publish id={id} {...props} />}
@@ -295,16 +323,14 @@ export function GmConsole({
               acceptRoll={(message) => request({ action: "accept", message })}
             />
           )}
-          {tab === "Combat" && (
+          {tab === "Combat" && battle && (
             <>
-              {battle && (
-                <button
-                  disabled={!!battle.pending || battle.paused}
-                  onClick={() => choose("History")}
-                >
-                  Review outcome
-                </button>
-              )}
+              <button
+                disabled={!!battle.pending || battle.paused}
+                onClick={() => choose("History")}
+              >
+                Review outcome
+              </button>
               <BattlePanel
                 {...props}
                 players={players}
@@ -365,7 +391,7 @@ export function GmConsole({
               />
             </>
           )}
-          {tab === "Encounter" && (
+          {tab === "Deployment" && (
             <>
               {merged && (
                 <p>
@@ -390,6 +416,7 @@ export function GmConsole({
             </>
           )}
         </fieldset>
+        {tab === "Encounter list" && commands}
       </div>
     </RulingContext.Provider>
   );

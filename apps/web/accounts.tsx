@@ -7,6 +7,7 @@ import {
 } from "react";
 import type { Session, Player } from "../api/accounts.ts";
 import { api, setPlayer } from "./shared.tsx";
+import { campaignRoute } from "./campaign-nav.tsx";
 import { Icon } from "./icons.tsx";
 import "./accounts.css";
 
@@ -18,7 +19,7 @@ const account = createContext<{
 }>(null!);
 export const useAccount = () => useContext(account);
 const changeKey = "tallycloak-session";
-const inviteKey = "tallycloak-invitation";
+const destinationKey = "tallycloak-invitation";
 
 export function AccountGate({ children }: { children: ReactNode }) {
   const [session, update] = useState<Session>();
@@ -43,13 +44,13 @@ export function AccountGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     const auth = new URLSearchParams(location.search).get("auth");
     if (auth) {
-      // The provider returns to a fixed callback. Restore only this tab's invite.
-      const saved = sessionStorage.getItem(inviteKey);
-      sessionStorage.removeItem(inviteKey);
+      // The provider returns to a fixed callback. Restore only this tab’s campaign destination.
+      const saved = sessionStorage.getItem(destinationKey);
+      sessionStorage.removeItem(destinationKey);
       history.replaceState(
         null,
         "",
-        saved?.startsWith("#invite=") ? "/" + saved : "/",
+        saved && campaignRoute(saved) ? "/" + saved : "/",
       );
     }
     const refresh = () => location.reload();
@@ -224,9 +225,9 @@ export function AccountGate({ children }: { children: ReactNode }) {
               className="button"
               href="/v1/google"
               onClick={() => {
-                if (location.hash.startsWith("#invite="))
-                  sessionStorage.setItem(inviteKey, location.hash);
-                else sessionStorage.removeItem(inviteKey);
+                if (campaignRoute(location.hash))
+                  sessionStorage.setItem(destinationKey, location.hash);
+                else sessionStorage.removeItem(destinationKey);
               }}
             >
               Continue with Google

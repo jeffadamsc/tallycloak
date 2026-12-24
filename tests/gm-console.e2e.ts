@@ -12,7 +12,8 @@ async function host(page: Page, name: string) {
   await page.getByLabel("Campaign name").fill("North Gate");
   await page.getByLabel("Starting level").fill("5");
   await click("Create campaign");
-  await click("Run encounters");
+  await click("Encounters");
+  await click("Party");
   await page.getByLabel("Guest name").fill("Ivy");
   await click("Add guest");
   await expect(
@@ -47,8 +48,8 @@ test("A solo GM can plan, adjust the opposition, undo and resume the saved plan"
   await expect(page.getByText("Round 2 · 1 PC")).toBeVisible();
   await capture("solo-threat");
   await reload(page);
-  await click("Run encounters");
-  await click("Encounter");
+  await click("Encounters");
+  await click("Deployment");
   await expect(page.getByText("Worst overlap 40 XP · Extreme")).toBeVisible();
   await expect(page.getByText("Expected 20 XP · Moderate")).toHaveCount(2);
 });
@@ -78,7 +79,7 @@ test("Glass Foundry keeps an elite duplicate's breath and recharge separate from
   await click("Create NPC");
   await expect(page.getByText(/3 opponents/)).toBeVisible();
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await click("NPCs");
   const saved = page.getByLabel(/Saved NPCs/);
   await expect(saved.locator("option")).toHaveText([
@@ -131,7 +132,7 @@ test("Glass Foundry keeps an elite duplicate's breath and recharge separate from
   await click("Declare action");
   await expect(page.getByText("Recharge in 2 rounds")).toBeVisible();
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await expect(page.getByText("Recharge in 2 rounds")).toBeVisible();
   await expect(page.getByText("Glass Hound 1 · Failure")).toBeVisible();
   await expect(page.getByText("Glass Hound 2 · Success")).toBeVisible();
@@ -166,7 +167,7 @@ test("The North Gate bell changes who can enter initiative and the forecast is s
   await click("Set initiative");
   await click("Pause encounter");
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await expect(
     page.getByText("Saved mid-turn.", { exact: false }),
   ).toBeVisible();
@@ -218,7 +219,7 @@ test("Two sentries roll together and one can Delay without moving its partner", 
     page.getByRole("button", { name: "Start round 2" }),
   ).toBeVisible();
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await click("Start round 2");
   await expect(page.getByText("Partner · Round 2 · 6s")).toBeVisible();
 });
@@ -262,7 +263,7 @@ test("A GM shares initiative in one step and keeps the chosen challenge across t
     await click("Challenges");
     await expect(active).toHaveValue(name);
   }
-  await click("Encounter");
+  await click("Deployment");
   await click("Set initiative");
   await expect(page.getByText(/Perception · Lens detail/)).toHaveCount(2);
   await click("Roll Warden 1");
@@ -323,7 +324,7 @@ test("A declared Strike keeps its roll through pause and reload and can be undon
     page.getByRole("button", { name: "Resume encounter" }),
   ).toBeEnabled();
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await click("Resume encounter");
   await page.getByLabel("Current shield HP").fill("20");
   await page.getByLabel("Shield Hardness", { exact: true }).fill("5");
@@ -332,7 +333,7 @@ test("A declared Strike keeps its roll through pause and reload and can be undon
   await expect(page.getByText(/shield 20 → 12/)).toBeVisible();
   await capture("player-block");
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await expect(page.getByText(/shield 20 → 12/)).toBeVisible();
   await click("Resolve action");
   const order = page.locator(".gm-order");
@@ -368,6 +369,10 @@ test("An anonymous PC keeps their alias on the player display when reinforcement
   await click("Create NPC");
   await expect(page.getByText(/1 opponent\b/)).toBeVisible();
   await click("Review encounter");
+  await expect(page.getByText("Joining combat")).toBeVisible();
+  await expect(
+    page.getByText("Lookout", { exact: true }).first(),
+  ).toBeVisible();
   await click("Confirm reinforcements");
   await expect(page.getByLabel("Initiative total for Ivy")).toHaveValue("21");
   await click("Table");
@@ -427,8 +432,8 @@ test("A named survivor keeps injuries and changed post into the next encounter",
   ).toBeVisible();
   await capture("aftermath");
   await reload(page);
-  await click("Run encounters");
-  await click("Encounter");
+  await click("Encounters");
+  await click("Deployment");
   await click("Include Mara");
   await click("Set initiative");
   await page.getByText("Combat cards and GM rulings").click();
@@ -459,7 +464,7 @@ test("A GM can resolve Influence privately without combat or a player sheet", as
   await expect(page.getByText(/Total 20 vs DC 19/)).toBeVisible();
   await capture("gm-challenges");
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await click("Challenges");
   await expect(page.getByText(/Knows the secret password/)).toBeVisible();
   await click("Undo · Influence · Gate captain");
@@ -667,7 +672,7 @@ test("GM automation · Fear can be saved before resolution and applies its rolle
   await expect(page.getByText(/After · Frightened 3/)).toBeVisible();
   await capture("gm-fear");
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await click("Resolve action");
   await expect(
     page.getByRole("button", { name: "Undo · Resolve action" }),
@@ -855,7 +860,7 @@ for (const role of ["Wizard", "Fighter"])
         page.getByRole("button", { name: "Resolve action", exact: true }),
       ).toBeEnabled();
       await reload(page);
-      await click("Run encounters");
+      await click("Encounters");
       await expect(
         page.getByRole("button", { name: "Resolve action", exact: true }),
       ).toBeEnabled();
@@ -891,7 +896,7 @@ test("GM-only NPC alignment follows the saved card into initiative", async ({
   await click("Create NPC");
   await expect(page.getByLabel("Saved NPCs")).toContainText("Lawful Neutral");
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await click("NPCs");
   await page.getByText("Lockkeeper · Combat card").click();
   await expect(page.getByText(/Apply the same standard/)).toBeVisible();
@@ -999,7 +1004,7 @@ test("A Tempest Oracle can enter the sonic roll for Thunderstrike and keep it af
   const sonic = page.getByText(/^3 = 3 sonic\s*$/);
   await expect(sonic).toBeVisible();
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await expect(sonic).toBeVisible();
   await click("Resolve action");
 });
@@ -1021,7 +1026,7 @@ test("A Magus can link a cantrip and keep the Spellstrike rolls after reload", a
   const roll = page.getByText(/^4d6 = \d+ bludgeoning\s*$/);
   const saved = await roll.innerText();
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await expect(roll).toHaveText(saved);
   await click("Resolve action");
   await expect(page.getByText(/2 prior attacks/)).toBeVisible();
@@ -1063,7 +1068,7 @@ test("Driftbell distinguishes two-player budgets and stores a corrected XP rulin
   await click("Save correction");
   await expect(page.getByText(/40 XP · Ferry rescue/)).toBeVisible();
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await click("History");
   await expect(page.getByText(/Victory · 30 XP per character/)).toBeVisible();
   await expect(page.getByText(/Ivy · 30 XP/)).toBeVisible();
@@ -1096,8 +1101,8 @@ test("Salt Ledger keeps a long routine and omits absent hazard defenses", async 
   await click("Add hazard");
   await expect(page.getByText("Edit hazard · Winch")).toBeVisible();
   await reload(page);
-  await click("Run encounters");
-  await click("Encounter");
+  await click("Encounters");
+  await click("Deployment");
   await page.getByText("Edit hazard · Winch").click();
   await expect(page.getByLabel("Trigger or routine").first()).toHaveValue(
     routine,
@@ -1193,12 +1198,12 @@ test("A GM ruling is private, reversible and works before initiative", async ({
   await click("Save ruling");
   await expect(dialog).toBeHidden();
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await click("GM ruling");
   await expect(dialog.getByText(/ferryman owes/)).toBeVisible();
   await click("Close ruling");
   await click("Undo · GM ruling");
-  await click("Encounter");
+  await click("Deployment");
   await click("Set initiative");
   await click("Review outcome");
   await click("Finish without initiative");
@@ -1261,7 +1266,7 @@ test("The GM can spare a target in the pending preview or replace the whole acti
   await click("Leave at 1 HP");
   await expect(page.getByText(/HP [0-9]+ → 1$/)).toBeVisible();
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await expect(page.getByText(/HP [0-9]+ → 1$/)).toBeVisible();
   await capture("gm-mercy");
   await click("Make a GM ruling");
@@ -1340,11 +1345,109 @@ test("Lantern Court preserves a swap through reload, initiative and the first tu
   await click("Save ruling");
   await expect(dialog).toBeHidden();
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await expect(page.getByLabel("Initiative total for Ivy")).toHaveValue("10");
   await expect(page.getByLabel("Initiative total for Finch")).toHaveValue("26");
   await click("Begin initiative");
   await expect(page.getByText(/Ivy · Round 1/)).toBeVisible();
   await expect(page.getByText("Next · Guard")).toBeVisible();
   await capture("ruling-first-turn");
+});
+test("Named encounters keep independent lineups and let the GM group, check and drag combatants into initiative", async ({
+  page,
+}, info) => {
+  const { click, button, capture } = controls(page);
+  await page.context().clearCookies();
+  await page.goto("/#gm/encounters");
+  await click("Create account");
+  await page.getByLabel("Username").fill("Roster-" + info.project.name);
+  await page.getByLabel("Password").fill("isolated GM account");
+  await click("Create account");
+  await page.getByLabel("Campaign name").fill("The pass");
+  await click("Create campaign");
+  const book = page.getByRole("region", { name: "Campaign encounters" });
+  const roster = page.getByRole("region", { name: "NPCs and creatures" });
+  const combatants = page.getByRole("region", {
+    name: "Combatants",
+    exact: true,
+  });
+  const name = page.getByLabel("Encounter name", { exact: true });
+  const save = async (value: string) => {
+    await name.fill(value);
+    await click("Save encounter");
+    await expect(name).toBeHidden();
+  };
+  await expect(book).toContainText("0 encounters");
+  await click("Create encounter");
+  await save("West bridge");
+  await click("Create or edit NPCs");
+  await page.getByLabel("NPC name").fill("Guard");
+  await page.getByLabel("Quantity").fill("2");
+  await click("Create 2 NPCs");
+  await expect(page.getByText(/Plan · .*2 opponents/)).toBeVisible();
+  await click("Encounter list");
+  const guard = roster.getByRole("article", { name: "Guard 1" });
+  await expect(guard).toContainText("AC ");
+  await expect(guard).toContainText("HP ");
+  await click("Roll Guard 1 · Perception");
+  await expect(roster.getByRole("status")).toContainText(
+    /Guard 1.*Perception.*d20/,
+  );
+  await page.getByLabel("Select Guard 1").check();
+  await page.getByLabel("Select Guard 2").check();
+  await page.getByLabel("Group name").fill("Watch");
+  await click("Group selected");
+  await expect(button("Ungroup Watch")).toBeVisible();
+  await click("Create encounter");
+  await save("East bridge");
+  await expect(roster.getByRole("status")).toHaveCount(0);
+  await expect(book).toContainText("2 encounters");
+  await expect(guard).toHaveCount(0);
+  await page.getByLabel("From NPC library").selectOption({ index: 0 });
+  await click("Add to encounter");
+  await expect(roster.getByRole("article")).toHaveCount(1);
+  await click("Duplicate encounter");
+  await save("Night watch");
+  await expect(book).toContainText("3 encounters");
+  await click("Rename encounter");
+  await save("Third watch");
+  await expect(book).toContainText("Third watch");
+  await click("Delete encounter");
+  await click("Confirm deletion");
+  await expect(book).toContainText("2 encounters");
+  await click("Open West bridge");
+  await expect(button("Ungroup Watch")).toBeVisible();
+  await reload(page);
+  await expect(roster.getByRole("status")).toContainText(
+    /Guard 1.*Perception.*d20/,
+  );
+  await expect(
+    book.getByRole("listitem").filter({ hasText: "West bridge" }),
+  ).toContainText(/Guard 1.*Guard 2/);
+  await capture("encounter-list");
+  await click("Combat");
+  await click("Add Watch group to combat");
+  await expect(combatants).toContainText("Combatants · 2");
+  await click("Encounter list");
+  await expect(combatants).toContainText("Combatants · 2");
+  await click("Clear");
+  if (info.project.name === "desktop") {
+    await button("Add Guard 1 to combat").dragTo(combatants);
+  } else {
+    await click("Add Guard 1 to combat");
+  }
+  await expect(combatants).toContainText("Combatants · 1");
+  await expect(combatants).not.toContainText("Guard 2");
+  await click("Start initiative");
+  await click("Roll NPCs");
+  await expect(page.getByLabel("Initiative total for Guard 1")).not.toHaveValue(
+    "",
+  );
+  await expect(page.getByLabel("Initiative total for Guard 2")).toHaveCount(0);
+  await click("Begin initiative");
+  await expect(button("Take actions")).toBeVisible();
+  await click("Encounter list");
+  await expect(button("Open East bridge")).toBeDisabled();
+  await click("Resume combat");
+  await expect(button("Take actions")).toBeVisible();
 });

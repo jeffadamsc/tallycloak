@@ -25,7 +25,7 @@ test("A GM can spot provisional defenses at the table and review late sharing wi
   await click("Save character");
   await expect(button("Open character")).toBeVisible();
   await click("GM mode");
-  await click("Run encounters");
+  await click("Encounters");
   await click("NPCs");
   await page.getByLabel("NPC name").fill("Sentry");
   await click("Create NPC");
@@ -91,7 +91,7 @@ test("A GM can spot provisional defenses at the table and review late sharing wi
   await expect(action).toContainText("AC 23");
   await expect(action).not.toContainText("HP 1/1");
   await reload(page);
-  await click("Run encounters");
+  await click("Encounters");
   await expect(order).not.toContainText("Unverified");
   await expect(action).toContainText("AC 23");
   await player.click("Stop sharing combat stats");

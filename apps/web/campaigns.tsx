@@ -1,3 +1,4 @@
+import { gmPage, gmPages } from "./campaign-nav.tsx";
 import { AskRules } from "./rules.tsx";
 import { useEffect, useRef, useState } from "react";
 import type {
@@ -16,7 +17,7 @@ import { GmConsole } from "./gm-console.tsx";
 
 type Managed = CampaignList["managed"][number];
 type Joined = CampaignList["joined"][number];
-type Change = (op: CampaignChange, done?: () => void) => void;
+type Change = (op: CampaignChange, done?: (list: CampaignList) => void) => void;
 
 function InviteLink({
   campaign,
@@ -174,146 +175,229 @@ function Members({
   );
 }
 
-function Manage({ data, change }: { data: CampaignList; change: Change }) {
+function Manage({
+  data,
+  change,
+  page,
+}: {
+  data: CampaignList;
+  change: Change;
+  page: NonNullable<ReturnType<typeof gmPage>>;
+}) {
   const { busy } = useRoster();
-  const [selected, pick] = useState("");
-  const [tools, run] = useState(false);
-  const [maps, showMaps] = useState(false);
+  const { user } = useAccount();
   const [form, edit] = useState<"new" | "edit">();
+  const key = "tallycloak-gm:" + user.id;
+  const selected = page.campaign || sessionStorage.getItem(key);
   const current =
-    data.managed.find((c) => c.id === selected) ?? data.managed[0];
-  if (maps && current)
+    data.managed.find((c) => c.id === selected) ??
+    (page.campaign ? undefined : data.managed[0]);
+  useEffect(() => {
+    if (current) sessionStorage.setItem(key, current.id);
+  }, [current, key]);
+  if (page.campaign && !current)
     return (
-      <>
-        <button className="link" onClick={() => showMaps(false)}>
-          ← Campaign settings
-        </button>
-        <h2>{current.name}</h2>
-        <GmMaps key={current.id} id={current.id} />
-      </>
-    );
-  if (tools && current)
-    return (
-      <GmConsole key={current.id} campaign={current} exit={() => run(false)} />
-    );
-  if (form || !current) {
-    const previous = form === "edit" ? current : undefined;
-    return (
-      <Card
-        icon={previous ? "edit" : "fort"}
-        title={previous ? "Edit campaign" : "New campaign"}
-        className="campaign-form"
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const fields = new FormData(e.currentTarget);
-            const settings = {
-              name: str(fields, "name"),
-              level: num(fields, "level"),
-            };
-            change(
-              previous
-                ? { action: "update", id: previous.id, ...settings }
-                : { action: "create", ...settings },
-              () => {
-                if (!previous) pick("");
-                edit(undefined);
-              },
-            );
-          }}
-        >
-          <label>
-            Campaign name
-            <input
-              name="name"
-              maxLength={80}
-              required
-              pattern=".*\S.*"
-              defaultValue={previous?.name}
-            />
-          </label>
-          <label>
-            Starting level
-            <input
-              type="number"
-              required
-              min={0}
-              max={20}
-              name="level"
-              defaultValue={previous?.level ?? 1}
-            />
-          </label>
-          <p>
-            Choose level 0–20. New character selections must match this level.{" "}
-            {previous
-              ? "Existing selections stay in place."
-              : "You can play solo or invite others."}
-          </p>
-          <footer>
-            {current && (
-              <button type="button" onClick={() => edit(undefined)}>
-                Cancel
-              </button>
-            )}
-            <button className="primary" disabled={busy}>
-              {previous ? "Save campaign" : "Create campaign"}
-            </button>
-          </footer>
-        </form>
+      <Card icon="fort" title="Campaign unavailable">
+        <p>
+          This account can only manage campaigns it created. Open Player mode
+          for campaigns you joined.
+        </p>
+        <a className="button" href="#gm">
+          My GM campaigns
+        </a>
       </Card>
     );
-  }
+  const previous = form === "edit" ? current : undefined;
+  const settings = (form || !current) && (
+    <Card
+      icon={previous ? "edit" : "fort"}
+      title={previous ? "Edit campaign" : "New campaign"}
+      className="campaign-form"
+    >
+      {!current && (
+        <p>
+          You haven’t created a campaign on this account. Create one to
+          {page.id === "maps"
+            ? " build a map"
+            : page.id === "encounters"
+              ? " plan encounters"
+              : " manage players, encounters and maps"}
+          . Only the creator can edit a campaign. For games you joined, open{" "}
+          <a href="#campaigns">Player mode</a>.
+        </p>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const fields = new FormData(e.currentTarget);
+          const settings = {
+            name: str(fields, "name"),
+            level: num(fields, "level"),
+          };
+          change(
+            previous
+              ? { action: "update", id: previous.id, ...settings }
+              : { action: "create", ...settings },
+            (list) => {
+              edit(undefined);
+              if (!previous)
+                location.hash = "#gm/" + page.id + "/" + list.managed[0].id;
+            },
+          );
+        }}
+      >
+        <label>
+          Campaign name
+          <input
+            name="name"
+            maxLength={80}
+            required
+            pattern=".*\S.*"
+            defaultValue={previous?.name}
+          />
+        </label>
+        <label>
+          Starting level
+          <input
+            type="number"
+            required
+            min={0}
+            max={20}
+            name="level"
+            defaultValue={previous?.level ?? 1}
+          />
+        </label>
+        <p>
+          Choose level 0–20. New character selections must match this level.{" "}
+          {previous
+            ? "Existing selections stay in place."
+            : "You can play solo or invite others."}
+        </p>
+        <footer>
+          {current && (
+            <button type="button" onClick={() => edit(undefined)}>
+              Cancel
+            </button>
+          )}
+          <button className="primary" disabled={busy}>
+            {previous ? "Save campaign" : "Create campaign"}
+          </button>
+        </footer>
+      </form>
+    </Card>
+  );
   return (
     <>
-      <div className="campaign-title">
-        <div className="grow">
-          <h2>{current.name}</h2>
-          <p>Starting level {current.level}</p>
-        </div>
-        <div className="wrap">
-          {data.managed.length > 1 && (
-            <Select
-              aria-label="Manage campaign"
-              value={current.id}
-              onChange={(e) => pick(e.target.value)}
+      {current && (
+        <div className="campaign-title">
+          <div className="grow">
+            <h2>{current.name}</h2>
+            <p>Starting level {current.level}</p>
+          </div>
+          <div className="wrap campaign-actions">
+            {data.managed.length > 1 && (
+              <label>
+                Manage campaign
+                <Select
+                  aria-label="Manage campaign"
+                  value={current.id}
+                  disabled={busy}
+                  onChange={(e) => {
+                    location.hash = "#gm/" + page.id + "/" + e.target.value;
+                  }}
+                >
+                  {data.managed.map((c) => (
+                    <option value={c.id} key={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
+            <button
+              className="primary"
+              disabled={busy || !!form}
+              onClick={() => edit("edit")}
             >
-              {data.managed.map((c) => (
-                <option value={c.id} key={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          )}
-          <button disabled={busy} onClick={() => showMaps(true)}>
-            Maps
-          </button>
-          <button disabled={busy} onClick={() => run(true)}>
-            Run encounters
-          </button>
-          <button disabled={busy} onClick={() => edit("edit")}>
-            Edit campaign
-          </button>
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() => edit("new")}
-          >
-            <Icon name="plus" size={16} />
-            New campaign
-          </button>
+              <Icon name="edit" size={16} />
+              Edit campaign
+            </button>
+            <button disabled={busy || !!form} onClick={() => edit("new")}>
+              <Icon name="plus" size={16} />
+              New campaign
+            </button>
+          </div>
         </div>
+      )}
+      {current && settings}
+      <div
+        className="campaign-destinations"
+        role="group"
+        aria-label="GM navigation"
+      >
+        {gmPages.map((p) => (
+          <button
+            key={p.id}
+            disabled={busy}
+            aria-pressed={p.id === page.id}
+            onClick={() => {
+              if (p.id !== page.id)
+                location.hash =
+                  "#gm/" + p.id + (current ? "/" + current.id : "");
+            }}
+          >
+            <Icon name={p.icon} size={20} />
+            <span>
+              {p.label}
+              <small aria-hidden="true">{p.hint}</small>
+            </span>
+          </button>
+        ))}
       </div>
-      <div className="campaign-columns">
-        <Members
-          key={current.id}
-          campaign={current}
-          change={change}
-          playing={data.joined.some((c) => c.id === current.id)}
-        />
-        <InviteLink key={current.invite} campaign={current} change={change} />
-      </div>
+      {!current ? (
+        settings
+      ) : page.id === "maps" ? (
+        <GmMaps key={current.id} id={current.id} />
+      ) : page.id === "encounters" ? (
+        <GmConsole key={current.id} campaign={current} />
+      ) : (
+        <div className="campaign-columns">
+          <Members
+            key={current.id}
+            campaign={current}
+            change={change}
+            playing={data.joined.some((c) => c.id === current.id)}
+          />
+          <InviteLink key={current.invite} campaign={current} change={change} />
+        </div>
+      )}
     </>
+  );
+}
+
+function ManagedCampaigns({ data }: { data: CampaignList }) {
+  return (
+    <section className="managed-campaigns">
+      <h2>Campaigns you run</h2>
+      {data.managed.map((c) => (
+        <div className="campaign-member" key={c.id}>
+          <b className="grow">{c.name}</b>
+          <div className="wrap">
+            {gmPages.map((p) => (
+              <a
+                key={p.id}
+                className="button"
+                aria-label={p.label + " for " + c.name}
+                href={"#gm/" + p.id + "/" + c.id}
+              >
+                <Icon name={p.icon} size={16} />
+                {p.label}
+              </a>
+            ))}
+          </div>
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -416,7 +500,7 @@ function PlayerCampaign({
 export function Campaigns({ route, error }: { route: string; error: string }) {
   const { user, logout } = useAccount();
   const { task, busy, close } = useRoster();
-  const gm = route === "#gm";
+  const gm = gmPage(route);
   const invite = route.startsWith("#invite=") ? route.slice(8) : "";
   const [data, show] = useState<CampaignList>();
   const [preview, offer] = useState<CampaignInfo>();
@@ -443,8 +527,9 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
   }, [invite, refresh]);
   const change: Change = (op, done) =>
     task(async () => {
-      show(await api<CampaignList>("campaign", op));
-      done?.();
+      const list = await api<CampaignList>("campaign", op);
+      show(list);
+      done?.(list);
     });
   const exit = () => {
     close();
@@ -493,7 +578,7 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
               </button>
               <button
                 disabled={busy}
-                aria-pressed={gm}
+                aria-pressed={!!gm}
                 onClick={() => {
                   close();
                   location.hash = "gm";
@@ -507,7 +592,6 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
         </div>
       </div>
       <main className="container">
-        {!invite && <AskRules />}
         {(error || failure) && (
           <div role="alert" className="error">
             {error || failure}
@@ -525,7 +609,11 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
                 <p>Starting level {preview.level}</p>
                 {own || already ? (
                   <button
-                    onClick={() => location.replace(own ? "#gm" : "#campaigns")}
+                    onClick={() =>
+                      location.replace(
+                        own ? "#gm/settings/" + preview.id : "#campaigns",
+                      )
+                    }
                   >
                     {own ? "Manage campaign" : "View my campaigns"}
                   </button>
@@ -557,18 +645,22 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
               </Card>
             )
           ) : gm ? (
-            <Manage data={data} change={change} />
-          ) : data.joined.length ? (
-            <div className="campaign-columns">
-              {data.joined.map((c) => (
-                <PlayerCampaign
-                  key={c.id + c.actor + c.level}
-                  campaign={c}
-                  own={data.managed.some((m) => m.id === c.id)}
-                  change={change}
-                />
-              ))}
-            </div>
+            <Manage data={data} change={change} page={gm} />
+          ) : data.joined.length || data.managed.length ? (
+            <>
+              {!!data.managed.length && <ManagedCampaigns data={data} />}
+              {!!data.joined.length && <h2>Campaigns you play in</h2>}
+              <div className="campaign-columns">
+                {data.joined.map((c) => (
+                  <PlayerCampaign
+                    key={c.id + c.actor + c.level}
+                    campaign={c}
+                    own={data.managed.some((m) => m.id === c.id)}
+                    change={change}
+                  />
+                ))}
+              </div>
+            </>
           ) : (
             <Card
               title="No campaigns yet"
@@ -585,6 +677,7 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
               </p>
             </Card>
           ))}
+        {!invite && <AskRules />}
         {(!invite || failure) && (
           <button
             className="link campaign-refresh"

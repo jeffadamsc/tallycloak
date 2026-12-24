@@ -1,0 +1,91 @@
+.encounter-roster .roster-form {
+  flex-direction: row;
+  align-items: end;
+  gap: 10px;
+  margin-block: 12px;
+}
+.encounter-roster .roster-form small {
+  flex: 1 1 230px;
+  padding-block: 4px;
+}
+.encounter-roster .roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(326px, 100%), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.encounter-roster .roster-card {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  background: #131a21;
+  min-width: 0;
+}
+.encounter-roster .roster-card[draggable="true"] {
+  cursor: grab;
+}
+.encounter-roster .roster-card:has(h4 input:checked) {
+  border-color: #af915c;
+}
+.encounter-roster .roster-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 19px/1.2 var(--serif);
+}
+.encounter-roster .roster-card h4 input {
+  margin: 0;
+  cursor: pointer;
+}
+.encounter-roster .roster-stats {
+  padding-block: 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.encounter-roster .roster-group {
+  margin: 12px 0 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+}
+.encounter-roster .roster-group h3,
+.encounter-roster .roster-rolls b {
+  color: var(--gold);
+}
+.encounter-roster .roster-rolls {
+  margin-block: 6px;
+  gap: 6px;
+}
+.encounter-roster .roster-rolls button,
+.encounter-roster .roster-group button {
+  min-height: 36px;
+  max-width: 100%;
+  gap: 5px;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+.encounter-roster .roster-card details > summary {
+  padding: 6px 0;
+  font-size: 13px;
+}
+.encounter-roster .roster-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  align-items: end;
+  gap: 8px;
+  margin-block: 8px;
+}
+.encounter-roster .roster-options label:first-child {
+  grid-column: 1 / -1;
+}
+.encounter-roster .roster-result {
+  position: sticky;
+  top: 8px;
+  z-index: 1;
+  margin-block: 12px;
+  border-left: 3px solid var(--gold);
+  padding: 10px 14px;
+  background: #363023;
+  color: var(--gold);
+  max-height: 22dvh;
+  overflow: auto;
+}

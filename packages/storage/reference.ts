@@ -241,7 +241,7 @@ for (const [name, v] of vehicles) {
     "Vehicle",
     "Vehicles.aspx?ID=" + v.id,
     [
-      "Campaign → Vehicle",
+      "Activities → Vehicle",
       ...skills,
       "AC " + v.ac,
       v.hp + " HP",

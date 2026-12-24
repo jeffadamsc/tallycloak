@@ -13,7 +13,7 @@ async function open(
     dialog
       .getByRole("combobox", { name: "Activity", exact: true })
       .selectOption(x);
-  await click("Campaign");
+  await click("Activities");
   await pick(type);
   await dialog.locator("[name=name]").fill("Bridge");
   for (const [name, value] of Object.entries(values))
@@ -184,7 +184,7 @@ test("Reputation uses standing, leadership updates its level and completed recor
   await pick("Finish");
   await apply();
   await expect(button("Continue Bridge")).toHaveCount(0);
-  await click("Campaign");
+  await click("Activities");
   await pick("Leadership");
   await dialog.getByLabel("Name", { exact: true }).fill("Guild");
   await dialog.getByLabel("Followers").fill("13");
@@ -201,7 +201,7 @@ test("Airship starts from its printed stats and switches between piloting DCs", 
 }) => {
   await openSampleCopy(page);
   const { click, dialog, review, confirm } = controls(page);
-  await click("Campaign");
+  await click("Activities");
   await dialog
     .getByRole("combobox", { name: "Activity", exact: true })
     .selectOption("Vehicle");
@@ -249,7 +249,7 @@ test("Core rules · pilot and pulling speeds stay separate from the vehicle’s 
 }) => {
   await openSampleCopy(page);
   const { click, dialog, review, confirm } = controls(page);
-  await click("Campaign");
+  await click("Activities");
   await dialog
     .getByRole("combobox", { name: "Activity", exact: true })
     .selectOption("Vehicle");

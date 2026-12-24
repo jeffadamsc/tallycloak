@@ -4,7 +4,7 @@ Use a map for a single room, a whole adventure or only those scenes where positi
 
 ## Try the Sunken Archive
 
-1. In **GM mode**, choose a campaign and open **Maps → New map → Use example**. You can also open **Maps** within **Run encounters**. Save and choose **Start map**. The example gives selected characters starts in the hall. If the party joins later, select a player token and use **Assigned player**.
+1. Open **Maps** from the character sheet, first-character screen or any GM campaign. Check the campaign name, then choose **New map → Use example**. Save and choose **Start map**. The example gives selected characters starts in the hall. If the party joins later, select a player token and use **Assigned player**.
 2. In **Player mode**, select **View map** next to the chosen character. The first player starts in column 3, row 5. Roll Perception there. The GM can review the result under **Search rolls** and reveal the silver inscription on success. Selecting column 4, row 5 then shows the clue.
 3. Turn on **Center on tile** and move to column 4, row 5. Select the door one tile east and open it. Close it again to see the room behind it in shadow. The warden statue is remembered, but a moving NPC is never drawn from memory.
 4. As GM, change **Room look** to **Illusion broken**. Each look has its own door states and discoveries. Open the door in this look. Move through it to column 6, row 5, step south one row and move east to column 14, row 6. Select the stairs one row north. Both ends are connected.

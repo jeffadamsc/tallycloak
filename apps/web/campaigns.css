@@ -1,5 +1,4 @@
 .campaign-links,
-.account-modes,
 .campaign-bar,
 .campaign-heading,
 .campaign-title,
@@ -9,15 +8,80 @@
   align-items: center;
   gap: 16px;
 }
-.account-modes {
-  margin-top: 14px;
-  gap: 8px;
-  flex-wrap: wrap;
+.campaign-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
 }
-.account-modes button {
-  flex: 1;
-  padding: 0 8px;
-  white-space: nowrap;
+.campaign-shortcuts button {
+  padding: 0 5px;
+  gap: 6px;
+}
+.campaign-shortcuts svg,
+.campaign-destinations svg,
+.managed-campaigns svg {
+  color: var(--gold);
+}
+.sheet-campaigns {
+  border-top: 1px solid #ffffff17;
+  padding: 6px 0;
+}
+.sheet-campaigns .campaign-shortcuts {
+  margin: 0;
+  display: flex;
+  gap: 4px;
+}
+.sheet-campaigns button {
+  min-height: 36px;
+  background: transparent;
+  border-color: transparent;
+  padding: 0 15px;
+}
+.sheet-campaigns button:first-child {
+  color: var(--gold);
+  background: #3a3226;
+  border-color: #af915c66;
+}
+.campaign-actions {
+  align-items: end;
+}
+.campaign-actions label {
+  min-width: 0;
+}
+.campaign-title h2 {
+  overflow-wrap: anywhere;
+}
+.campaign-destinations {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.campaign-destinations button {
+  text-align: left;
+  padding: 10px 6px;
+  font-size: 16px;
+}
+.campaign-destinations button[aria-pressed="true"] {
+  background: #3a3226;
+  color: var(--gold);
+  border-color: #af915c;
+}
+.campaign-destinations small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.managed-campaigns {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.campaigns main > h2 {
+  margin-bottom: 12px;
+}
+.campaigns main > .rules {
+  margin-top: 20px;
 }
 .campaign-links {
   gap: 0 18px;
@@ -27,7 +91,7 @@
   max-width: 980px;
 }
 .campaign-bar {
-  min-height: 70px;
+  min-height: 58px;
 }
 .campaign-bar small {
   text-align: right;
@@ -39,11 +103,10 @@
   justify-content: space-between;
 }
 .campaign-heading {
-  padding: 30px 0 36px;
-  min-height: 170px;
+  padding: 14px 0 20px;
 }
 .campaign-heading h1 {
-  font: clamp(36px, 5vw, 48px)/1.15 var(--serif);
+  font: clamp(30px, 4vw, 40px)/1.15 var(--serif);
   text-shadow: 0 2px 10px #000;
 }
 .campaign-switch {
@@ -63,7 +126,7 @@
   border-color: #af915c;
 }
 .campaign-title {
-  margin-bottom: 24px;
+  margin-bottom: 16px;
 }
 .campaign-title h2 {
   font-size: 30px;
@@ -124,7 +187,8 @@
     flex-basis: 100%;
   }
   .campaign-heading {
-    padding: 14px 0 22px;
+    padding: 8px 0 12px;
+    gap: 8px;
   }
   .campaign-switch button,
   .campaigns .wrap button {
@@ -132,6 +196,74 @@
   }
 }
 @media (max-width: 600px) {
+  .sheet-campaigns .campaign-shortcuts {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1.2fr 0.8fr;
+    gap: 2px;
+  }
+  .sheet-campaigns button,
+  .campaign-destinations button {
+    font-size: 12px;
+    flex-direction: column;
+    padding: 5px 0;
+    gap: 3px;
+    text-align: center;
+    min-height: 46px;
+  }
+  .campaign-destinations {
+    grid-template-columns: 1.3fr 1fr 0.8fr;
+    gap: 5px;
+    margin-bottom: 12px;
+  }
+  .campaign-destinations small {
+    display: none;
+  }
+  .campaign-heading {
+    justify-content: center;
+  }
+  .campaign-heading .link {
+    background: #10171ce6;
+    padding: 0 8px;
+  }
+  .campaign-heading > div:first-child {
+    display: flex;
+    justify-content: space-between;
+    flex-direction: row-reverse;
+    align-items: center;
+    width: 100%;
+  }
+  .campaigns main.container {
+    padding-top: 14px;
+  }
+  .campaign-title,
+  .campaign-member {
+    gap: 8px;
+  }
+  .campaign-title h2 {
+    font-size: 24px;
+    margin-bottom: 0;
+  }
+  .campaign-actions,
+  .campaign-actions label,
+  .campaign-title select {
+    width: 100%;
+  }
+  .campaign-actions button {
+    flex: 1;
+  }
+  .managed-campaigns .wrap {
+    width: 100%;
+    display: grid;
+    gap: 5px;
+    grid-template-columns: 1.2fr 1fr 0.8fr;
+  }
+  .managed-campaigns .button {
+    padding: 5px 0;
+    font-size: 12px;
+    flex-direction: column;
+    text-align: center;
+    gap: 4px;
+  }
   .campaign-links {
     gap: 0 10px;
   }

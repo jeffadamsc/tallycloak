@@ -43,8 +43,30 @@ const slot = z.object({
 });
 export type Slot = z.infer<typeof slot>;
 export const planSlot = (info: z.input<typeof slot>): Slot => slot.parse(info);
+// Keep the live planner at the top level for existing sessions. Only these
+// fields travel with an inactive plan. Combat, sheets and history never do.
+export const encounterSchema = z.object({
+  latestRosterCheck: z.string().max(1800).optional(),
+  engagement: engagementSchema.default({}),
+  scene: scene.default({}),
+  partyLevel: z.number().int().min(-1).max(20).nullable().default(null),
+  pwl: z.boolean().default(false),
+  target: z
+    .enum(["Trivial", "Low", "Moderate", "Severe", "Extreme"])
+    .default("Moderate"),
+  hazards: z.array(hazardSchema).max(100).default([]),
+  slots: z.array(slot).max(500).default([]),
+});
+export const encounterLimit = 100;
+const savedEncounter = encounterSchema.extend({ id });
 export const sessionSchema = z
   .object({
+    ...encounterSchema.shape,
+    activeEncounter: id.optional(),
+    savedEncounters: z
+      .array(savedEncounter)
+      .max(encounterLimit - 1)
+      .optional(),
     original: z
       .object({
         level: z.number().int().min(-1).max(20),
@@ -66,7 +88,6 @@ export const sessionSchema = z
       })
       .optional(),
     aftermath: aftermathSchema.default({}),
-    engagement: engagementSchema.default({}),
     announcements: z.array(text).max(100).default([]),
     sharedItems: text.default(""),
     encounterAnnouncements: z.array(text).max(100).default([]),
@@ -79,27 +100,33 @@ export const sessionSchema = z
     challenges: projects.default([]),
     rulings: z.array(z.string().max(1800)).max(100).optional(),
     challengeLog: z.array(z.string().max(1200)).max(150).default([]),
-    scene: scene.default({}),
-    partyLevel: z.number().int().min(-1).max(20).nullable().default(null),
-    pwl: z.boolean().default(false),
-    target: z
-      .enum(["Trivial", "Low", "Moderate", "Severe", "Extreme"])
-      .default("Moderate"),
     guests: z.array(pc).max(100).default([]),
-    hazards: z.array(hazardSchema).max(100).default([]),
-    slots: z.array(slot).max(500).default([]),
     npcs: z.array(npcSchema).max(500).default([]),
     templates: z.array(npcSchema).max(100).default([]),
     battle: battleSchema.optional(),
   })
   .superRefine((state, ctx) => {
-    for (const entries of [
-      state.slots,
-      [...state.guests, ...state.npcs, ...state.hazards],
-      state.templates,
-    ])
+    const others = state.savedEncounters ?? [];
+    if (others.length && !state.activeEncounter)
+      ctx.addIssue({ code: "custom", message: "Choose an active encounter." });
+    const ids = new Set(others.map((plan) => plan.id));
+    if (
+      ids.size !== others.length ||
+      (state.activeEncounter && ids.has(state.activeEncounter))
+    )
+      ctx.addIssue({ code: "custom", message: "Duplicate encounter ID." });
+    const shared = [...state.guests, ...state.npcs];
+    function checkIds(entries: { id: string }[]) {
       if (new Set(entries.map((e) => e.id)).size !== entries.length)
         ctx.addIssue({ code: "custom", message: "Duplicate encounter entry." });
+    }
+    checkIds(state.templates);
+    for (const plan of [state, ...others]) {
+      if (state.activeEncounter && !plan.scene.name.trim())
+        ctx.addIssue({ code: "custom", message: "Enter an encounter name." });
+      checkIds(plan.slots);
+      checkIds([...shared, ...plan.hazards]);
+    }
   });
 export type GmState = z.infer<typeof sessionSchema>;
 export type PartyMember = z.infer<typeof pc> & {

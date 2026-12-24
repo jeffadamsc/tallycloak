@@ -59,9 +59,13 @@ The **Continue with Google** link appears only when both values are present. Kee
 
 ## Optional campaigns and GM mode
 
-**Playing solo?** Open a character and play as usual. **Overview → Campaign** tracks that character’s [activities](#campaign-play-and-character-options) without any campaign setup. If you want a named campaign for solo play, create one and choose **Play in this campaign**. You can use your own character immediately with the same account.
+From a character sheet or the first-character screen, choose **Campaigns** to find games you play in and games you run. **GM mode** opens campaign settings. **Encounters** and **Maps** go straight to those tools. Only the account that created a campaign can manage it.
 
-1. Open **Campaigns → GM mode** from a sheet, or choose **GM mode** in Settings or on the first-character screen. Enter a name and a starting level from 0 to 20, then choose **Create campaign**. Any account can run multiple campaigns and play in others.
+If you run several campaigns, use **Manage campaign** to switch. Your tab remembers the last one you opened. Use **Edit campaign** for the name and starting level, **Campaign settings** for players and invitations, and **Back to characters** to return to a sheet.
+
+**Playing solo?** Open a character and play as usual. **Overview → Activities** tracks that character’s [activities](#campaign-play-and-character-options) without any campaign setup. If you want a named campaign for solo play, create one and choose **Play in this campaign**. You can use your own character immediately with the same account.
+
+1. Choose **GM mode**, then **New campaign** if you already run one. Enter a name and a starting level from 0 to 20, then choose **Create campaign**. Any account can run multiple campaigns and play in others.
 2. For group play, choose **Copy link** and share it privately. Everyone needs an account on the same installation. A local `127.0.0.1` link works only on that device. Use a [hosted installation](deploy/README.md) to play across devices.
 3. Open the link, sign in or register, review the campaign and choose **Request to join**. The GM sees your account name, which is your email address for Google sign-in.
 4. In **GM mode**, choose **Refresh** to see requests, then **Add player** or **Decline**. **Replace link** invalidates the previous link and keeps existing players and requests. **Remove player** disconnects that player’s character and leaves their save intact. Rejoining requires approval again.
@@ -77,18 +81,22 @@ Select **Backstory** beside your character’s name or open **Build → Edit det
 
 ### Optional maps
 
-Open **GM mode → Maps → New map** to paint a scene or choose **Use example** for the Sunken Archive. Save, assign player starts and choose **Start map**. Players open **View map** in Player mode. Each character sees only their line of sight and a shadow of the places they remember. Use **Pause map** to save positions and continue without the board. Campaigns and encounters work with or without a map.
+Open **Maps → New map** to paint a scene or choose **Use example** for the Sunken Archive. Save, assign player starts and choose **Start map**. Players open **View map** in Player mode. Each character sees only their line of sight and a shadow of the places they remember. Use **Pause map** to save positions and continue without the board. Campaigns and encounters work with or without a map.
 
 See the [map guide](docs/maps.md) for doors, discoveries, layers and room changes, and the [map tools comparison](docs/map-tools.md) for the design research.
 
 ### Running an encounter
 
-Choose **GM mode → Run encounters**. One account can run both sides with its own selected character. You can also use **Party → Add guest** for a paper character without creating a sheet.
+Choose **Encounters → Create encounter**, enter a name and save. **Encounter list** shows every plan and its participants. Use **Create or edit NPCs** to build a creature, or **Add to encounter** to reuse one. Select cards and choose **Group selected** to share an initiative die. Each creature keeps its own modifier and turn.
+
+When a fight breaks out, drag names or groups into **Combatants** or tap them. Choose **Start initiative**, then **Roll NPCs**. You can reach the same controls from **Combat**. Only the participants you picked join the fight. The full lineup stays available for later.
+
+One account can run both sides with its own selected character. You can also use **Party → Add guest** for a paper character without creating a sheet.
 
 1. Check attendance in **Party**. Choose **Deployment** for a late arrival, a starting position or manually entered HP and AC. Enter missing values before resolving damage. Unshared characters start with placeholder values of 1 HP and AC 10.
 2. Use **NPCs** to create one opponent or numbered copies. Choose a role and level, or ask for a suggestion based on remaining XP. For a class-based rival, choose **Build with PC rules** and preview the suggested build. Save a template for future use. Adjustments to a template leave existing copies alone.
-3. In **Groups**, try **Add North Gate example**. Compare **Silence Bell** with **Raise Bell**. An unsent signal can increase the worst-case estimate. Only a sent signal can bring those reinforcements into combat. Select **Apply participants** to send the result to **Encounter**.
-4. In **Encounter**, check the budget for each wave, add hazards or suggested groups and choose **Set initiative**. During combat, use **Groups** to reconsider signals and travel, then apply the new participants and **Confirm reinforcements**. The current initiative order survives the merge.
+3. In **Groups**, try **Add North Gate example**. Compare **Silence Bell** with **Raise Bell**. An unsent signal can increase the worst-case estimate. Only a sent signal can bring those reinforcements into combat. Select **Apply participants** to send the result to **Deployment**.
+4. In **Deployment**, check the budget for each wave, add hazards or suggested groups and choose **Set initiative**. During combat, use **Groups** to reconsider signals and travel, then apply the new participants and **Confirm reinforcements**. The current initiative order survives the merge.
 5. In **Combat**, roll NPCs, accept physical totals and review turns. Use **Pause encounter** to stop mid-turn. Reopen the campaign to resume. The GM can undo up to 20 saved decisions. If a different tab has saved a newer revision, reload the encounter before making more changes.
 6. Use **Table** to review the player display. NPCs start hidden. Select an anonymous alias or reveal a name and choose public effects. Use **Open player display in a new tab** for a second screen. The GM log stays private.
 7. Choose **Review outcome** and mark the challenges the party overcame. Check XP per character, record treasure and consequences, and update NPCs’ posts and morale. **History** keeps the latest 40 encounters. In a later encounter the same NPCs retain injuries, ongoing effects and spent resources until the GM changes them.
@@ -99,7 +107,7 @@ Players can submit initiative rolls and decisions through **View encounter**. Th
 
 **Challenges** runs independently of initiative. Start a negotiation, research project, chase, infiltration or another campaign activity. Record a result or roll a check, keep discoveries private and review XP when finishing. The GM tracks action costs and character resources separately.
 
-For a companion, create its card in **NPCs**, then choose **Encounter → Deployment → Minion controller**. Choose a deployed PC or independent NPC as controller and set the bond. Command the companion during the controller’s turn. For a summon, pay the spell cost first and use **After casting**. Sustain it on later turns.
+For a companion, create its card in **NPCs**, then choose **Deployment → Minion controller**. Choose a deployed PC or independent NPC as controller and set the bond. Command the companion during the controller’s turn. For a summon, pay the spell cost first and use **After casting**. Sustain it on later turns.
 
 See the [GM encounter guide](docs/gm-encounters.md) for the gate example. The [GM helpers](docs/gm-automation.md) walk through mixed-target spells, feat and creature rules, companion recovery, breath, falls and mixed-level XP. The [GM rules audit](docs/gm-rules-audit.md) lists the rulebook references and remaining table decisions. See the [ability audit](docs/gm-ability-audit.md) for the card inventory and results of the combat checks.
 
@@ -139,7 +147,7 @@ Use the buttons in **Overview → Session tools** or **Time & recovery**. Both a
 
 ## Campaign play and character options
 
-- **Overview → Campaign** starts an activity for a named NPC, chase, research source, infiltration, faction, organization, duel, expedition, vehicle or Victory Point goal. Use **Continue** to resume and review the next roll, cost and change.
+- **Overview → Activities** starts an activity for a named NPC, chase, research source, infiltration, faction, organization, duel, expedition, vehicle or Victory Point goal. Use **Continue** to resume and review the next roll, cost and change.
 - **Overview → Rituals** or **Spells → Rituals** handles learning, casting, assisting and receiving Resurrect. Use the [campaign guide](docs/campaign.md) for participant checks, costs and rulings.
 - **Build → Stamina rules** enables the optional Stamina and Resolve pools. Use **Stamina actions** on Overview for recovery, trained assistance, eligible feats and optional stabilization.
 - **Craft** under Downtime saves unfinished items and confirmed formulas. Select a saved project to continue with the original result and balance. [Crafting details](docs/downtime.md#crafting)
@@ -181,7 +189,7 @@ Choose **Next round** (or **Next turn** with action tracking) once per turn of y
 - Single-shot weapons start loaded. If yours starts empty, choose **Load before firing**. After firing, select **Reload** where the attack buttons were. The [weapon guide](docs/weapons.md) covers action costs, interruptions, barrel counts and magazines.
 - **Spells** shows prepared copies and remaining uses. For a spell such as **Fear**, ask the target for the displayed save against your spell DC and record the result. **Equipment** shows carried items, quantities, charges and refill rules. For a healing potion, roll the healing or enter a total and choose **Apply to me** to update HP with the inventory change.
 - Under **Equipment**, [choose a consumable](docs/consumables.md) to apply a dose, make a Strike, set a snare or affix a talisman. Look under **Actions** for a later trigger. For antidotes, antiplague and elixirs of life, **Apply to me** starts the [timed save bonus](docs/damage-and-reactions.md#elixirs-and-holy-water). Leave it unchecked when administering a dose to someone else.
-- Choose **Incoming effect** and type the name the GM announced. Advancing a round prompts for [recurring saves](docs/spell-coverage.md#follow-up-saves) when a supported effect requires one. The 32 GM Core hazard records include the printed save DC where applicable. Check the trigger and resolve secondary effects separately. **Campaign → Vehicle** also has 23 stat blocks.
+- Choose **Incoming effect** and type the name the GM announced. Advancing a round prompts for [recurring saves](docs/spell-coverage.md#follow-up-saves) when a supported effect requires one. The 32 GM Core hazard records include the printed save DC where applicable. Check the trigger and resolve secondary effects separately. **Activities → Vehicle** also has 23 stat blocks.
 - Listed incoming spells start at their base rank, or rank 1 for a cantrip. Change the rank if heightened. **Fireball** selects your Reflex modifier. Enter the caster’s DC if known, roll and follow the damage prompt. If the GM keeps the DC private, report your total and select the result. **Fear** suggests conditions based on your Will save. For **Weapon attack**, enter the attacker’s total against your AC or select the GM’s result.
 - When **Spell use** appears, choose what happened. For example, change **Heal** to **Undead target** to see the Fortitude save and vitality damage. Use **Custom effect** for an unlisted hazard or spell, **Damage** for an already resolved amount and **Custom action** for a custom cost, resource, check, dice or notes.
 - **Review** shows rolls, costs and changes together. **Edit** returns to the inputs. **Confirm** saves the event, and **Undo** reverses it as a unit. Outgoing target effects are recorded in the log. Keep other creatures’ HP and conditions at the table.

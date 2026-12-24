@@ -4,11 +4,21 @@
 
 The [GM helpers](gm-automation.md) cover class-based NPCs, creature traits, spell and Strike options, companion recovery, environmental damage and individual XP awards.
 
-Open **Campaigns → GM mode → Run encounters**. The [setup guide](../README.md#running-an-encounter) covers the controls. This guide explains the rules and choices behind them.
+Open **Encounters** from the sheet, first-character screen or GM campaign settings. The [setup guide](../README.md#running-an-encounter) covers the controls. This guide explains the rules and choices behind them.
 
 Start with one question a GM can ask about any character at the table. **If the rogue confronts this sentry, who gets involved and how dangerous does the fight become?** The GM should be able to try several answers, pick one, and start initiative with the same people and statistics.
 
 Keep the existing solo sheet and [individual campaign activities](campaign.md) available independently. A GM running a solo campaign can take both sides on one device. A group can play with paper sheets, connected players, or a mix. No map or second login is required.
+
+## Prepare several encounters
+
+Choose **Create encounter**, give it a name and save. The list shows the party and planned NPCs, creatures and hazards for each encounter. Open a row to work on that plan. **Duplicate encounter** copies a lineup, scene, hazards, groups and deployment settings. Both plans refer to the same campaign characters. Editing a library card follows that character across plans. To make independent creatures, create numbered copies in **NPCs**.
+
+**Encounter list** includes the selected roster. Click a save or skill for a private check. Use **More checks** for a physical die, DC or custom modifier. Select multiple cards, name the group and choose **Group selected** to give them a shared initiative die. Reserve the group together, or use **Groups** for routes, signals and conditional arrivals.
+
+For a fight involving just some of the people present, open **Combat** or go to **Turn-based combat** below the roster. Drag an individual or a group to **Combatants**, or use the add buttons. Controlled companions follow their controller. Remove anyone who stays out. **Start initiative** saves the chosen lineup. Roll NPCs, review PC totals and choose **Begin initiative**. **Deployment → Set initiative** uses the entire eligible plan. Check the names under **Joining combat** before confirming reinforcements later.
+
+A campaign runs one battle at a time. Return to **Combat** to resume, or use **History** to cancel initiative before turns begin. Finish the current battle before switching plans. Named plans keep their assignments after review. Old working drafts keep their earlier cleanup behavior until you name them with **Rename encounter**.
 
 ## The North Gate encounter
 

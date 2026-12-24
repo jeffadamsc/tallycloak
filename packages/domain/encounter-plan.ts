@@ -1,4 +1,5 @@
 import { applyHistory, availableNpc } from "./aftermath.ts";
+import { removeParticipants } from "./encounter-book.ts";
 import { hazardCard } from "./hazards.ts";
 import { responses, type Contact, type Response } from "./engagement.ts";
 import { sortInitiative } from "./initiative.ts";
@@ -32,30 +33,12 @@ export function editSlot(state: GmState, id: string, change: Partial<Slot>) {
 }
 
 export function removeNpc(state: GmState, id: string) {
-  const e = state.engagement;
-  if (state.battle?.fighters.some((f) => f.id === id))
-    throw Error("Finish this encounter before removing an active NPC.");
-  if (state.slots.some((s) => s.minion?.controller === id))
-    throw Error("Choose another controller for this NPC’s minions first.");
-  if (
-    e.groups.some((g) => g.members.includes(id) || g.order.ref === id) ||
-    [e.initiator, e.target].includes(id) ||
-    e.signals.some((s) => s.sender === id || s.sent?.heard.includes(id)) ||
-    e.overrides.some((o) => o.id !== id && o.order.ref === id)
-  )
-    throw Error("Remove this NPC from Groups and signals first.");
-  const next = updateLibrary(
+  return updateLibrary(
     state,
     state.npcs.filter((n) => n.id !== id),
     state.templates,
     false,
   );
-  next.engagement = { ...e, overrides: e.overrides.filter((o) => o.id !== id) };
-  next.aftermath = {
-    ...next.aftermath,
-    roster: next.aftermath.roster.filter((r) => r.id !== id),
-  };
-  return next;
 }
 
 export function updateLibrary(
@@ -66,7 +49,9 @@ export function updateLibrary(
 ): GmState {
   const prior = new Map(state.npcs.map((n) => [n.id, n.name]));
   const names = new Map(npcs.map((n) => [n.id, n.name]));
-  const slots = state.slots.filter((s) => !prior.has(s.id) || names.has(s.id));
+  const removed = new Set([...prior.keys()].filter((id) => !names.has(id)));
+  const next = removeParticipants(state, removed);
+  const slots = [...next.slots];
   if (includeNew)
     for (const n of npcs)
       if (!prior.has(n.id)) slots.push(planSlot({ id: n.id }));
@@ -81,7 +66,13 @@ export function updateLibrary(
         : f;
     }),
   };
-  return { ...state, npcs, templates, slots, battle };
+  const aftermath = removed.size
+    ? {
+        ...state.aftermath,
+        roster: state.aftermath.roster.filter((r) => !removed.has(r.id)),
+      }
+    : state.aftermath;
+  return { ...next, npcs, templates, slots, battle, aftermath };
 }
 
 export function applyResponses(

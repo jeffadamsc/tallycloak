@@ -1,3 +1,4 @@
+import { removeGuest } from "../../packages/domain/encounter-book.ts";
 import { HazardEditor } from "./hazards.tsx";
 import { bondSchema } from "../../packages/domain/battle.ts";
 import { availableNpc } from "../../packages/domain/aftermath.ts";
@@ -39,6 +40,7 @@ function Entry({
   removable?: boolean;
 }) {
   const { id, name, level } = entry;
+  const [error, fail] = useState("");
   const slot = plan.slots.get(id) ?? planSlot({ id, absent: !pc });
   const npc = state.npcs.some((n) => n.id === id);
   const leaders = plan.opposition.flatMap((n) =>
@@ -104,22 +106,28 @@ function Entry({
         {removable && (
           <button
             aria-label={"Remove " + name}
-            onClick={() =>
-              save(
-                {
-                  ...state,
-                  slots: state.slots.filter((s) => s.id !== id),
-                  guests: state.guests.filter((s) => s.id !== id),
-                  hazards: state.hazards.filter((s) => s.id !== id),
-                },
-                "Remove " + name,
-              )
-            }
+            onClick={() => {
+              try {
+                save(
+                  pc
+                    ? removeGuest(state, id)
+                    : {
+                        ...state,
+                        slots: state.slots.filter((s) => s.id !== id),
+                        hazards: state.hazards.filter((s) => s.id !== id),
+                      },
+                  "Remove " + name,
+                );
+              } catch (e) {
+                fail((e as Error).message);
+              }
+            }}
           >
             Remove
           </button>
         )}
       </div>
+      {error && <p role="alert">{error}</p>}
       {!slot.absent && (
         <details>
           <summary>Deployment for {name}</summary>
@@ -411,7 +419,20 @@ export function PartyPanel(props: PlannerProps) {
             {(Object.keys(fields) as (keyof typeof fields)[]).map((k) => (
               <label key={k}>
                 {fields[k]}
-                <input name={k} maxLength={500} defaultValue={state.scene[k]} />
+                <input
+                  name={k}
+                  maxLength={500}
+                  defaultValue={state.scene[k]}
+                  required={k === "name" && !!state.activeEncounter}
+                  pattern={
+                    k === "name" && state.activeEncounter
+                      ? ".*\\S.*"
+                      : undefined
+                  }
+                  readOnly={
+                    k === "name" && !!state.activeEncounter && !!state.battle
+                  }
+                />
               </label>
             ))}
             <Num

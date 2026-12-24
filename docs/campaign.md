@@ -2,7 +2,7 @@
 
 ## Campaign activities
 
-From **Overview → Campaign**, name the person, objective, vehicle or journey. **Continue** opens a saved entry. Use the activity menu to switch steps. You can roll the selected skill or record a result the GM has already announced. Review the change before committing it. Finishing an entry removes it from Overview. History and Undo preserve the previous state.
+From **Overview → Activities**, name the person, objective, vehicle or journey. **Continue** opens a saved entry. Use the activity menu to switch steps. You can roll the selected skill or record a result the GM has already announced. Review the change before committing it. Finishing an entry removes it from Overview. History and Undo preserve the previous state.
 
 Keep one sheet responsible for a shared total. Tallycloak stores each record on one character. It does not synchronize party members. The GM supplies hidden DCs, eligible skills, secret results, scene details and consequences. For example, if the party has 2 Chase Points and needs 3, a critical success finishes the obstacle. The next obstacle starts at zero.
 

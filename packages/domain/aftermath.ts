@@ -495,6 +495,7 @@ export function finishEncounter(
     alerts,
     log: b.log.slice(-60).map((line) => line.slice(0, 500)),
   });
+  const reset = resetEngagement(state.engagement);
   const assigned = new Set([
     ...cards.keys(),
     ...state.hazards.map((h) => h.id),
@@ -504,33 +505,42 @@ export function finishEncounter(
     battle: undefined,
     encounterAnnouncements: [],
     original: undefined,
-    scene: {
-      name: "",
-      formation: "",
-      activities: "",
-      terrain: "",
-      effects: "",
-      objective: "",
-      secret: "",
-    },
-    slots: state.slots
-      .filter(
-        (s) =>
-          !assigned.has(s.id) ||
-          (s.minion && s.minion.bond !== "Summon" && cards.has(s.id)),
-      )
-      .map(({ awaitingSignal: _signal, ...slot }) => ({
-        ...slot,
-        round: 1,
-        reserve: false,
-        exclusive: "",
-        reason: "",
-      })),
+    latestRosterCheck: undefined,
+    // A named plan can be run again. Keep its scene and assignment choices,
+    // and clear combat-only alerts after recording them in history.
+    scene: state.activeEncounter
+      ? state.scene
+      : {
+          name: "",
+          formation: "",
+          activities: "",
+          terrain: "",
+          effects: "",
+          objective: "",
+          secret: "",
+        },
+    slots: state.activeEncounter
+      ? state.slots
+      : state.slots
+          .filter(
+            (s) =>
+              !assigned.has(s.id) ||
+              (s.minion && s.minion.bond !== "Summon" && cards.has(s.id)),
+          )
+          .map(({ awaitingSignal: _signal, ...slot }) => ({
+            ...slot,
+            round: 1,
+            reserve: false,
+            exclusive: "",
+            reason: "",
+          })),
     hazards: state.hazards.map((h) =>
       selected.has(h.id) ? { ...h, credited: true } : h,
     ),
     npcs: [...cards.values()],
-    engagement: resetEngagement(state.engagement),
+    engagement: state.activeEncounter
+      ? { ...state.engagement, routes: reset.routes, signals: reset.signals }
+      : reset,
     aftermath: {
       ...state.aftermath,
       elapsedSeconds:

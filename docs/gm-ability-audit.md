@@ -2,6 +2,8 @@
 
 Updated 24 December 2026. The [GM guide](gm-automation.md) explains the current controls. The [baseline](#original-sample-at-c98bf71) below preserves the evidence that led to these changes. Existing customized cards retain their saved actions. Preview a new card to compare generated links, triggers and presets before editing a recurring NPC.
 
+The [roster checks](../tests/encounter-roster.test.ts) cover private skill and saving rolls, condition penalties, manual adjustments and reloads. These rolls leave actions and resources unchanged. [Combat selection](../tests/combat-staging.test.ts) covers selected combatants, group initiative and controller assignments.
+
 ## Current results
 
 The [combat probe](../tools/probe-gm-combat.mjs) checks 16 outcomes. All 14 original discrepancies are covered alongside the two controls. The [combat regressions](../tests/gm-combat.test.ts) also cover interruption, reload, misses, resource costs and later turns.

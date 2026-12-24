@@ -52,7 +52,7 @@ export const panels = [
   "Persistent damage",
   "Repeat save",
   "Travel & hazards",
-  "Campaign",
+  "Activities",
   "Rituals",
   "Stamina",
   "Incoming effect",

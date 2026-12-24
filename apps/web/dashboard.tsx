@@ -640,7 +640,7 @@ export function Dashboard() {
               key={t.name}
               className="link"
               aria-label={"Continue " + t.name}
-              onClick={() => open("Campaign", t.name)}
+              onClick={() => open("Activities", t.name)}
             >
               {t.name} · {describe(t.data)}
             </button>
@@ -658,9 +658,9 @@ export function Dashboard() {
             click={() => open("Familiar")}
           />
           <Button
-            text="Campaign"
+            text="Activities"
             icon="scroll"
-            click={() => open("Campaign")}
+            click={() => open("Activities")}
           />
           <Button text="Notes" icon="edit" click={() => open("Notes")} />
         </div>

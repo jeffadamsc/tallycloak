@@ -49,7 +49,7 @@ test("Influence remembers a social check and permits secret Discover without exp
   await expect(dialog).toContainText("secret Perception");
   await expect(dialog.getByLabel("d20 face")).toHaveCount(0);
   await apply();
-  await click("Campaign");
+  await click("Activities");
   await dialog.getByLabel("Campaign entry").selectOption("Influence scenario");
   await choose("Adjust points");
   await dialog.locator("[name=amount]").fill("-1");
@@ -64,7 +64,7 @@ test("Defending Victory Points and moving to a new chase obstacle persist separa
     page,
     [{ type: "Chase", goal: 1 }],
   );
-  await click("Campaign");
+  await click("Activities");
   await choose("Victory");
   await dialog.locator("[name=name]").fill("Hold the line");
   await dialog.locator("[name=goal]").fill("5");

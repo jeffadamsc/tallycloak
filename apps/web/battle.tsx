@@ -423,7 +423,7 @@ export function BattlePanel({
     return (
       <Card title="No active encounter" icon="compass">
         <p>
-          Choose opponents in Encounter and set initiative to begin. Declaring
+          Choose opponents in Deployment and set initiative to begin. Declaring
           an attack gives no free Strike.
         </p>
       </Card>

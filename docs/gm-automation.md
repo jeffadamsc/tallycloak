@@ -1,14 +1,20 @@
 # Running a fight with the GM helpers
 
-Open **GM mode → Run encounters**. You can play both sides on one account or add a guest for a paper character. All of these controls are optional. The encounter keeps its own HP, effects, resources and clock. Players review changes to their sheets separately.
+Open **Encounters**. You can play both sides on one account or add a guest for a paper character. All of these controls are optional. The encounter keeps its own HP, effects, resources and clock. Players review changes to their sheets separately.
 
 **During play**, inspect the preview before confirming. A card marked **GM resolves the effect** records the action and spends its cost. Use the condition and damage controls for the parts described in its text. See the [combat audit](gm-ability-audit.md) for the checks and remaining table decisions.
 
 Choose **Maps** for an optional [exploration board](maps.md). It keeps live positions, room changes and search rolls separate from combat. Review a successful discovery to reveal it or leave it hidden. The GM decides when a reserve enters each system.
 
+## Check an NPC before combat
+
+Open **Encounter list** and select a plan. NPC cards show level, current HP, AC, Speed and available checks. Click a check to roll now, or use **More checks** to supply a physical d20, adjustment or optional DC. The GM can also choose **Custom check** and enter the modifier. Results use the live combat card when available and otherwise include tracked injuries and conditions. Read the latest result on the roster or review the private log in **History**. A check does not advance a turn, spend actions or update a player sheet.
+
+See [preparing encounters](gm-encounters.md#prepare-several-encounters) for grouping creatures, choosing part of the roster and starting initiative.
+
 ## Making an exception
 
-Choose **GM ruling** at the top of any console tab. **Story** records a private decision. **Encounter** defaults to the actor or pending target. Set only the values that change. You can move someone, restore a reaction, change actions left or move them before someone else in initiative. Set **Initiative order** to **Swap with** to exchange two places in one save or **Move before** to shift one participant. Changes preserve existing turns and totals. Apply them after collecting rolls. **Return to play** restores a defeated creature at 1 HP or the HP you enter. Other conditions and spent resources remain. Use **Challenge** to correct progress or pass a chase or infiltration obstacle at the current score. An alarm remains in effect until you adjust it.
+Choose **GM ruling** in the console controls. **Story** records a private decision. **Encounter** defaults to the actor or pending target. Set only the values that change. You can move someone, restore a reaction, change actions left or move them before someone else in initiative. Set **Initiative order** to **Swap with** to exchange two places in one save or **Move before** to shift one participant. Changes preserve existing turns and totals. Apply them after collecting rolls. **Return to play** restores a defeated creature at 1 HP or the HP you enter. Other conditions and spent resources remain. Use **Challenge** to correct progress or pass a chase or infiltration obstacle at the current score. An alarm remains in effect until you adjust it.
 
 On a pending target, choose **No effect**, **Leave at 1 HP** for a lethal hit, or **Override result** for a custom amount. **Final damage** and **Final healing** replace the target’s automatic effects. Normal HP limits, temporary HP and defeat handling still apply. **Restore result** removes that target’s final amount before resolution. Check the preview and choose **Resolve action**. For a completely different consequence, use **Make a GM ruling** and explicitly replace the whole pending action. Costs already spent remain spent. For a blocked declaration, account for any agreed cost yourself.
 
@@ -46,7 +52,7 @@ Open **NPC alignment** to choose an optional roleplay prompt. Select it again to
 
 The [class builder](../packages/domain/npc-builder.ts) advances an in-memory character through the player builder’s suggested choices. The result is an editable GM card with defenses, skills, Strikes, class abilities, gear notes and suggested spells. This follows the [GM Core option to build an NPC using PC rules](https://2e.aonprd.com/Rules.aspx?ID=2919). It creates no roster entry.
 
-- Automatic Bonus Progression starts checked. If you turn it off, review permanent items and their bonuses. Proficiency without Level changes the build’s statistics. Set the corresponding XP variant in **Encounter** too.
+- Automatic Bonus Progression starts checked. If you turn it off, review permanent items and their bonuses. Proficiency without Level changes the build’s statistics. Set the corresponding XP variant in **Deployment** too.
 - Review feats, equipment and spells before play. The card holds up to 100 actions. The notes list additional choices and slow casts. Create companions separately. Rebuilding by role replaces the class statistics.
 - Set current HP, spell DC, spell attack modifier and any special Speeds that are missing under **Combat cards and GM rulings**. Enter a reason and apply the ruling.
 
@@ -56,9 +62,9 @@ In **NPCs**, clear **Include new NPCs in this encounter** if you are preparing a
 
 1. Pick one of the pair under **Saved NPCs**, then choose **Duplicate**. Rename the copy. Keep the quantity at 1.
 2. For a stronger version, open **Weak, Elite or rebuild → Preview Elite**. Compare the cards, then choose **Apply Elite to draft**. For a custom ability, open **Opening turn, attacks and abilities**, add the ability and expand its new row to check the numbers.
-3. Choose **Create NPC**. Verify all three levels in **Saved NPCs** and check the new encounter budget. To keep the same headcount, exclude one original in **Encounter**.
+3. Choose **Create NPC**. Verify all three levels in **Saved NPCs** and check the new encounter budget. To keep the same headcount, exclude one original in **Deployment**.
 
-Before setting initiative, choose **Encounter → Share initiative** beside the group. Check the listed members, especially when groups overlap. The button sets the roll name on included NPCs with independent turns in one undoable step. Each keeps its modifier and turn. Edit **Deployment → Shared initiative roll** to split off a member or assign a different set. Group membership alone leaves rolls independent.
+Before setting initiative, choose **Deployment → Share initiative** beside the group. Check the listed members, especially when groups overlap. The button sets the roll name on included NPCs with independent turns in one undoable step. Each keeps its modifier and turn. Edit **Deployment → Shared initiative roll** to split off a member or assign a different set. Group membership alone leaves rolls independent.
 
 ### Customize a creature
 

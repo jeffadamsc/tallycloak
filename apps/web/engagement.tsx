@@ -193,7 +193,7 @@ function Groups({ value, people, npcs, save }: Context) {
     <Card title="Groups and templates" icon="users">
       <small>
         Membership can overlap. A personal response replaces group orders.
-        Before setting initiative, use Share initiative in Encounter for groups
+        Before setting initiative, use Share initiative in Deployment for groups
         with at least two included NPCs.
       </small>
       <details key={groups.length}>

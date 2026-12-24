@@ -216,7 +216,7 @@ test("Campaign setup rejects blank names and large adjustments with an actionabl
 }) => {
   await openSampleCopy(page);
   const { click, dialog, confirm, review } = controls(page);
-  await click("Campaign");
+  await click("Activities");
   const pick = dialog.getByRole("combobox", { name: "Activity", exact: true });
   await pick.selectOption("Victory");
   await dialog.locator("[name=goal]").fill("5");
@@ -307,7 +307,7 @@ test("Campaign schema rejects illegal goals if browser validation is unavailable
 }) => {
   await openSampleCopy(page);
   const { dialog, click, confirm, review } = controls(page);
-  await click("Campaign");
+  await click("Activities");
   await dialog.locator("[name=name]").fill("Harbor");
   const goal = dialog.locator("[name=goal]");
   await goal.fill("0");

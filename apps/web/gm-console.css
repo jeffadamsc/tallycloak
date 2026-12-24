@@ -9,9 +9,6 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.gm-console .gm-tabs {
-  gap: 6px;
-}
 .gm-console .gm-tabs button[aria-pressed="true"] {
   background: #3a3226;
   color: var(--gold);
@@ -217,5 +214,79 @@
   .gm-ruling .ruling-save {
     padding: 10px 12px;
     gap: 8px;
+  }
+}
+.encounter-book {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.encounter-book ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  max-height: 360px;
+  overflow: auto;
+}
+.encounter-book li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--stroke);
+  background: var(--card);
+  border-radius: 10px;
+}
+.encounter-book li[aria-current] {
+  border-color: #ad8d57;
+  background: #28251f;
+}
+.encounter-book li b {
+  font-size: 17px;
+}
+.encounter-book li span {
+  font-size: 13px;
+  color: var(--gold);
+}
+.encounter-book .link {
+  padding: 0 4px;
+}
+.gm-console .gm-tabs {
+  gap: 5px;
+}
+.gm-console .gm-tabs button {
+  padding: 0 12px;
+}
+.gm-console .gm-actions > button {
+  min-height: 35px;
+  font-size: 13px;
+}
+@media (max-width: 600px) {
+  .gm-console .gm-tabs {
+    display: grid;
+    grid-template-columns: 1.12fr 1fr 1fr;
+    gap: 4px;
+  }
+  .gm-console .gm-tabs button {
+    padding: 2px;
+    font-size: 13px;
+  }
+  .gm-console .gm-actions {
+    gap: 6px;
+  }
+  .gm-console .gm-actions small {
+    flex-basis: 100%;
+  }
+  .gm-console .gm-actions > button {
+    flex: 1 1 auto;
+  }
+  .gm-console .encounter-book .grow {
+    min-width: 0;
+  }
+  .encounter-book h2 {
+    font-size: 18px;
   }
 }

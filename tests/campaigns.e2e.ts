@@ -50,7 +50,7 @@ test("An optional solo campaign works with one account and leaves the sheet's ow
   await capture("solo-campaign");
   await click("Open character");
   await expect(button("Aster")).toBeVisible();
-  await click("Campaign");
+  await click("Activities");
   await expect(
     dialog.getByRole("combobox", { name: "Activity", exact: true }),
   ).toBeVisible();
@@ -201,7 +201,8 @@ test("A single account can use its own selected character in a shared turn order
   await click("Share combat stats");
   await expect(button("Stop sharing combat stats")).toBeVisible();
   await click("GM mode");
-  await click("Run encounters");
+  await click("Encounters");
+  await click("Party");
   await expect(
     page.getByText("Sharing combat stats", { exact: true }),
   ).toBeVisible();
@@ -259,7 +260,7 @@ test("A stale initiative draft survives a manual GM entry and the public order f
   try {
     await gm.goto("/#gm");
     const host = controls(gm);
-    await host.click("Run encounters");
+    await host.click("Encounters");
     await host.click("NPCs");
     await gm.getByLabel("NPC name").fill("Harbor crab");
     await host.click("Create NPC");
@@ -365,7 +366,7 @@ test("A connected player sends initiative, reviews an offer and receives an undo
     await expect(host.button("Remove player")).toBeVisible();
     await click("Refresh");
     await createCharacter(page, 2);
-    await host.click("Run encounters");
+    await host.click("Encounters");
     await host.click("NPCs");
     await gm.getByLabel("NPC name").fill("Secret sentry");
     await host.click("Create NPC");
@@ -448,7 +449,8 @@ test("Backstory stays editable on the sheet and only the shared hook appears in 
   await notes.click();
   await expect(page.getByText(hook)).toBeVisible();
   await expect(page.locator("body")).not.toContainText(secret);
-  await click("Run encounters");
+  await click("Encounters");
+  await click("Party");
   await notes.click();
   await expect(page.getByText(hook)).toBeVisible();
   await expect(page.locator("body")).not.toContainText(secret);
@@ -466,7 +468,7 @@ test("Table offers appear oldest first and magical healing can follow damage", a
   await click("Play in this campaign");
   await createCharacter(page, 1);
   await click("GM mode");
-  await click("Run encounters");
+  await click("Encounters");
   await click("Table");
   const amount = page.getByLabel("Amount", { exact: true });
   await amount.fill("6");
@@ -520,7 +522,8 @@ test("A lower-level PC can receive a reviewed catch-up XP offer from encounter h
   await click("Play in this campaign");
   await createCharacter(page, 1);
   await click("GM mode");
-  await click("Run encounters");
+  await click("Encounters");
+  await click("Party");
   await page.getByLabel("Party level override").fill("2");
   await click("Set party level");
   await expect(page.getByText(/Plan · 1 PC · Party level 2/)).toBeVisible();
@@ -566,7 +569,7 @@ test("Salt Ledger keeps stale reaction drafts beside Send until acknowledged", a
   try {
     await gm.goto("/#gm");
     const host = controls(gm);
-    await host.click("Run encounters");
+    await host.click("Encounters");
     await host.click("Table");
     await click("View encounter");
     await expect(button("Send decision")).toBeEnabled();
@@ -605,7 +608,7 @@ test("Salt Ledger combines private challenges and attendance awards into one exp
   await click("Play in this campaign");
   await createCharacter(page, 1);
   await click("GM mode");
-  await click("Run encounters");
+  await click("Encounters");
   await click("Challenges");
   await page.getByLabel("NPC name").fill("Secret clerk");
   await page.getByLabel("Goal in points").fill("2");
@@ -614,7 +617,7 @@ test("Salt Ledger combines private challenges and attendance awards into one exp
   await page.getByLabel("Reviewed XP per character").fill("10");
   await click("Finish challenge");
   await expect(page.getByText(/Finish · 10 XP/)).toBeVisible();
-  await click("Encounter");
+  await click("Deployment");
   await click("Set initiative");
   await page.getByLabel("Initiative total for Aster").fill("18");
   await click("Save initiative for Aster");
@@ -651,7 +654,7 @@ test("Salt Ledger combines private challenges and attendance awards into one exp
   await click("Confirm offer");
   await expect(page.getByText(/Safe passage · confirmed/)).toBeVisible();
   await click("GM mode");
-  await click("Run encounters");
+  await click("Encounters");
   await click("Table");
   await page.getByLabel("Offer type").selectOption("xp");
   await expect(page.getByText(/Confirmed 60 XP/)).toBeVisible();
@@ -671,7 +674,7 @@ test("Lantern Court makes sharing visible and lets a GM review an action directl
   await click("Share combat stats");
   await expect(button("Stop sharing combat stats")).toBeVisible();
   await click("GM mode");
-  await click("Run encounters");
+  await click("Encounters");
   await click("Review encounter");
   await click("Set initiative");
   await page.getByLabel("Initiative total for Aster").fill("19");
@@ -692,7 +695,7 @@ test("Lantern Court makes sharing visible and lets a GM review an action directl
     page.getByText(/Catch the lantern · Awaiting GM inbox review/),
   ).toBeVisible();
   await click("GM mode");
-  await click("Run encounters");
+  await click("Encounters");
   await expect(button("Mark reviewed")).toHaveCount(2);
   await capture("inline-review");
   await page
@@ -709,7 +712,7 @@ test("Lantern Court makes sharing visible and lets a GM review an action directl
     page.getByText(/Catch the lantern · Awaiting GM inbox review/),
   ).toBeVisible();
   await click("GM mode");
-  await click("Run encounters");
+  await click("Encounters");
   await click("History");
   await expect(
     page.locator(".gm-entry").filter({ hasText: "Catch the lantern" }),
@@ -719,4 +722,104 @@ test("Lantern Court makes sharing visible and lets a GM review an action directl
   await click("Player mode");
   await click("View encounter");
   await expect(page.getByText(/Catch the lantern · reviewed/)).toBeVisible();
+});
+test("GM shortcuts keep the selected campaign through maps, encounters, settings and browser history", async ({
+  page,
+}, info) => {
+  const { click, button, capture } = controls(page);
+  await page.context().clearCookies();
+  await page.goto("/");
+  await register(page, "Routes-" + info.project.name);
+  await click("Maps");
+  await expect(page.getByText(/Only the creator can edit/)).toBeVisible();
+  await page.getByLabel("Campaign name").fill("Salt Road");
+  await click("Create campaign");
+  await expect(button("New map")).toBeVisible();
+  await click("New campaign");
+  await page.getByLabel("Campaign name").fill("Second game");
+  await click("Create campaign");
+  const switcher = page.getByLabel("Manage campaign");
+  await expect(switcher.locator("option:checked")).toHaveText("Second game");
+  await switcher.selectOption({ label: "Salt Road" });
+  await expect(switcher.locator("option:checked")).toHaveText("Salt Road");
+  await click("Encounters");
+  await expect(button("Create encounter")).toBeVisible();
+  await expect(page).toHaveURL(/#gm\/encounters\//);
+  await reload(page);
+  await expect(switcher.locator("option:checked")).toHaveText("Salt Road");
+  await click("Campaign settings");
+  await expect(page.getByLabel("Invite link")).toBeVisible();
+  await page.goBack();
+  await expect(button("Create encounter")).toBeVisible();
+  await click("Edit campaign");
+  await page.getByLabel("Campaign name").fill("Salt Flats");
+  await click("Save campaign");
+  await expect(switcher.locator("option:checked")).toHaveText("Salt Flats");
+  await click("Player mode");
+  await expect(page.getByText("No campaigns yet")).toHaveCount(0);
+  await capture("managed-campaigns");
+  await page.getByRole("link", { name: "Maps for Salt Flats" }).click();
+  await expect(button("New map")).toBeVisible();
+  await click("Back to characters");
+  await click("Encounters");
+  await expect(switcher.locator("option:checked")).toHaveText("Salt Flats");
+  await page.goto("/#gm/maps/not-owned");
+  await expect(
+    page.getByRole("heading", { name: "Campaign unavailable" }),
+  ).toBeVisible();
+  await expect(button("New map")).toHaveCount(0);
+  await page.getByRole("link", { name: "My GM campaigns" }).click();
+  await expect(switcher.locator("option:checked")).toHaveText("Salt Flats");
+});
+
+test("Character sheet shortcuts open each campaign destination in one step", async ({
+  page,
+}) => {
+  const { click, button, capture } = controls(page);
+  await page.goto("/");
+  await expect(button("Activities")).toBeVisible();
+  await capture("sheet-navigation");
+  for (const [label, hash] of [
+    ["Campaigns", "#campaigns"],
+    ["GM mode", "#gm"],
+    ["Maps", "#gm/maps"],
+    ["Encounters", "#gm/encounters"],
+  ]) {
+    await expect(button(label)).toBeInViewport();
+    await click(label);
+    await expect(page).toHaveURL(new RegExp(hash + "$"));
+    await click("Back to characters");
+  }
+});
+
+test("Google sign-in restores a direct GM destination on this tab", async ({
+  page,
+  baseURL,
+}, info) => {
+  await page.context().clearCookies();
+  await page.route("**/v1/session", async (route) => {
+    const session = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...session, google: true } });
+  });
+  await page.route("**/v1/google", async (route) => {
+    const next = await page.request.post("/v1/register", {
+      headers: { Origin: baseURL! },
+      data: {
+        username: "RouteAuth-" + info.project.name,
+        password: "isolated user account",
+      },
+    });
+    expect(next.ok()).toBe(true);
+    await route.fulfill({
+      status: 303,
+      headers: { location: "/?auth=google" },
+    });
+  });
+  await page.goto("/#gm/maps");
+  await page.getByRole("link", { name: "Continue with Google" }).click();
+  await expect(controls(page).button("Maps")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page).toHaveURL(baseURL + "/#gm/maps");
 });

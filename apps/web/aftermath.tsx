@@ -420,9 +420,11 @@ function Outcome({ state, save }: Props) {
         <textarea name="consequences" maxLength={2000} />
       </label>
       <p>
-        Finishing saves NPC conditions and resources, then clears the scene,
-        encounter-only announcements, active alerts and assignments for NPCs and
-        hazards.
+        Finishing saves NPC conditions and resources, then clears encounter-only
+        announcements and active alerts.{" "}
+        {state.activeEncounter
+          ? "The saved encounter keeps its scene and roster."
+          : "The scene and NPC and hazard assignments will be cleared."}
       </p>
       <button className="primary">Finish encounter</button>
     </form>

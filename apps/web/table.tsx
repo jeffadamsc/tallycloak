@@ -31,6 +31,8 @@ function describe(body: TableItem["body"]) {
       );
     case "damage":
       return body.amount + " damage" + (body.impact ? " · " + body.impact : "");
+    case "heal":
+      return body.amount + " healing" + (body.magical ? " · magical" : "");
     case "condition":
       return (
         (body.value ? body.label + " " + body.value : "Remove " + body.label) +
@@ -44,10 +46,21 @@ function describe(body: TableItem["body"]) {
 }
 
 function isOffer(item: TableItem) {
-  return ["damage", "condition", "xp"].includes(item.body.kind);
+  return ["damage", "heal", "condition", "xp"].includes(item.body.kind);
 }
 function outstanding(item: TableItem) {
   return item.status === "pending" || item.status === "correction";
+}
+
+function awaitingReview(item: TableItem) {
+  return (
+    item.status === "pending" &&
+    !isOffer(item) &&
+    item.body.kind !== "initiative"
+  );
+}
+function playerStatus(item: TableItem) {
+  return awaitingReview(item) ? "Awaiting GM inbox review" : item.status;
 }
 
 // If the response was lost, retry the same draft with its original request key.
@@ -293,6 +306,7 @@ function PlayerDecisions({
   submitted?: TableItem;
 }) {
   const list = useId();
+  const [conflict, setConflict] = useState(false);
   const initiative = useDecisionDraft(id, actor, stamp, synced);
   const decision = useDecisionDraft(id, actor, stamp, synced);
   return (
@@ -317,10 +331,15 @@ function PlayerDecisions({
       )}
       <small>
         Leave the total blank to roll a d20 using your sheet. The GM sees your
-        skill and total. The GM decides when to add you to the order.
+        skill and total. Enter only the net adjustment missing from your sheet.
+        Include all adjustments in a physical total.
       </small>
       <form
-        onChange={initiative.edit}
+        onChange={(e) => {
+          initiative.edit();
+          const data = new FormData(e.currentTarget);
+          setConflict(!!str(data, "total") && !!str(data, "adjustment"));
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
@@ -329,6 +348,9 @@ function PlayerDecisions({
               kind: "initiative",
               skill: str(data, "skill"),
               total: str(data, "total") ? num(data, "total") : undefined,
+              adjustment: str(data, "adjustment")
+                ? num(data, "adjustment")
+                : undefined,
             },
             e.currentTarget,
           );
@@ -356,8 +378,22 @@ function PlayerDecisions({
           max={200}
           required={false}
         />
+        <Num
+          title="Initiative adjustment (sheet roll only)"
+          name="adjustment"
+          min={-100}
+          max={100}
+          required={false}
+        />
+        {conflict && (
+          <small role="alert">
+            Clear the adjustment or the physical total to send initiative.
+          </small>
+        )}
         {initiative.notice}
-        <button disabled={initiative.disabled}>Send initiative</button>
+        <button disabled={initiative.disabled || conflict}>
+          Send initiative
+        </button>
       </form>
       <form
         onChange={decision.edit}
@@ -405,7 +441,9 @@ export function PlayerInbox({
 }: PlayerProps & { stamp: string; recorded?: boolean }) {
   const { mail, controls } = useInbox<PlayerMail>(id, actor);
   const offers =
-    mail?.items.filter((item) => isOffer(item) && outstanding(item)) ?? [];
+    mail?.items
+      .filter((item) => isOffer(item) && outstanding(item))
+      .reverse() ?? [];
   const submitted = mail?.items.find((item) => item.id === mail.submitted);
   const recent =
     mail?.items.filter(
@@ -420,7 +458,10 @@ export function PlayerInbox({
       {mail && (
         <>
           {offers.length > 0 && (
-            <small>Review each offer before it changes your character.</small>
+            <small>
+              Offers appear oldest first. Review each before it changes your
+              character.
+            </small>
           )}
           {offers.map((item) => (
             <SheetOffer key={item.id} id={id} actor={actor} item={item} />
@@ -428,9 +469,15 @@ export function PlayerInbox({
           {recent.length > 0 && (
             <div>
               <b>Recent messages</b>
+              {recent.some(awaitingReview) && (
+                <small>
+                  The GM may already have ruled in chat. Inbox review only
+                  acknowledges your message.
+                </small>
+              )}
               {recent.slice(0, 3).map((item) => (
                 <p key={item.id}>
-                  {describe(item.body)} · {item.status}
+                  {describe(item.body)} · {playerStatus(item)}
                 </p>
               ))}
               {recent.length > 3 && (
@@ -438,7 +485,7 @@ export function PlayerInbox({
                   <summary>Earlier messages</summary>
                   {recent.slice(3).map((item) => (
                     <p key={item.id}>
-                      {describe(item.body)} · {item.status}
+                      {describe(item.body)} · {playerStatus(item)}
                     </p>
                   ))}
                 </details>
@@ -653,7 +700,9 @@ function OfferForm({
                 amount: num(data, "amount"),
                 ...(kind === "xp"
                   ? { reason: str(data, "reason") || undefined }
-                  : { impact: str(data, "impact") || undefined }),
+                  : kind === "heal"
+                    ? { magical: data.has("magical") || undefined }
+                    : { impact: str(data, "impact") || undefined }),
               };
         task(async () => {
           await submit({
@@ -701,6 +750,7 @@ function OfferForm({
             }}
           >
             <option value="damage">Damage</option>
+            <option value="heal">Healing</option>
             <option value="condition">Condition</option>
             <option value="xp">XP</option>
           </select>
@@ -732,7 +782,12 @@ function OfferForm({
                 />
               </label>
             ) : (
-              <Num title="Amount" name="amount" min={1} />
+              <Num
+                key={member.id + kind}
+                title="Amount"
+                name="amount"
+                min={1}
+              />
             )}
             {kind === "xp" && !combined && award !== undefined && (
               <small>
@@ -747,6 +802,12 @@ function OfferForm({
               <button type="button" onClick={() => amount(String(award))}>
                 Use {award} XP from {latest.name || "last encounter"}
               </button>
+            )}
+            {kind === "heal" && (
+              <label key={member.id + version} className="row">
+                <input type="checkbox" name="magical" />
+                Magical healing
+              </label>
             )}
             {kind === "damage" && (
               <label>
@@ -794,7 +855,13 @@ function OfferForm({
       {kind === "damage" && (
         <small>
           Enter final damage after adjustments. The sheet will apply temporary
-          HP.
+          HP. Skip hits the player already applied, including Shield Block.
+        </small>
+      )}
+      {kind === "heal" && (
+        <small>
+          Enter healing before the recipient’s adjustments. The player previews
+          and confirms the HP change.
         </small>
       )}
       <button disabled={busy} className="primary">
@@ -895,20 +962,30 @@ function Pending({
   );
 }
 
-export function GmInbox(props: GmProps) {
+export function GmInbox(props: GmProps & { decisionsOnly?: boolean }) {
   const { id, session } = props;
   const { mail, controls } = useInbox<GmMail>(id, undefined, session.revision);
   const members = new Map(
     session.party.map((member) => [member.id, seatLabel(session, member.id)]),
   );
-  const pending = mail?.items.filter(outstanding) ?? [];
+  const pending =
+    mail?.items
+      .filter(
+        (item) => outstanding(item) && (!props.decisionsOnly || !isOffer(item)),
+      )
+      .reverse() ?? [];
   const recent = mail?.items.filter((item) => !outstanding(item)) ?? [];
   const stale =
     mail &&
     (mail.revision !== session.revision ||
       mail.items.some((item) => !members.has(item.seat)));
+  if (props.decisionsOnly && (!pending.length || stale)) return null;
   return (
-    <Card title="Table inbox" icon="users" action={controls}>
+    <Card
+      title={props.decisionsOnly ? "Player decisions" : "Table inbox"}
+      icon="users"
+      action={controls}
+    >
       {stale ? (
         <p role="alert">
           The encounter or party changed. Reload the encounter to continue.
@@ -917,8 +994,8 @@ export function GmInbox(props: GmProps) {
         mail && (
           <>
             <small>
-              Player decisions are suggestions. Resolve them in combat and mark
-              them reviewed here.
+              Mark each suggestion reviewed after your ruling. Review only
+              acknowledges the message. Oldest first.
             </small>
             {!pending.length && <p>No pending messages.</p>}
             {pending.map((item) => (
@@ -929,30 +1006,35 @@ export function GmInbox(props: GmProps) {
                 name={members.get(item.seat)!}
               />
             ))}
-            {recent.length > 0 && (
-              <details>
-                <summary>Recent messages</summary>
-                {recent.map((item) => (
-                  <p key={item.id}>
-                    {members.get(item.seat)} · {describe(item.body)} ·{" "}
-                    {item.status}
-                  </p>
-                ))}
-              </details>
-            )}
-            <h3>Sheet offers</h3>
-            {session.party.length ? (
+            {!props.decisionsOnly && (
               <>
-                <small>
-                  Only the player can preview and confirm a change to their
-                  sheet.
-                </small>
-                <OfferForm id={id} session={session} items={mail.items} />
+                {recent.length > 0 && (
+                  <details>
+                    <summary>Recent messages</summary>
+                    {recent.map((item) => (
+                      <p key={item.id}>
+                        {members.get(item.seat)} · {describe(item.body)} ·{" "}
+                        {item.status}
+                      </p>
+                    ))}
+                  </details>
+                )}
+                <h3>Sheet offers</h3>
+                {session.party.length ? (
+                  <>
+                    <small>
+                      Only the player can preview and confirm a change to their
+                      sheet.
+                    </small>
+                    <OfferForm id={id} session={session} items={mail.items} />
+                  </>
+                ) : (
+                  <p>
+                    Players can receive offers after choosing a campaign
+                    character.
+                  </p>
+                )}
               </>
-            ) : (
-              <p>
-                Players can receive offers after choosing a campaign character.
-              </p>
             )}
           </>
         )

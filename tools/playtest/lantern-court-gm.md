@@ -1,0 +1,8 @@
+# One night of exceptions
+
+Test whether a GM can make a one-off ruling without leaving the scene. Use the ordinary helpers first when possible. Record the default outcome, your reason, the changed state, interruptions and number of interactions. Keep the original dice. Let the players change the plan.
+
+1. The petition. The child Pip’s older sister Kit is being married by proxy while stranded across the canal. Pip needs a witness. Invite a solution. Use a real shared hook or a convincing promise to waive a normal requirement and save a private ruling. Ask the party what danger feels fun.
+2. The towpath. Run a chase to reach the court before the petitions burn. Let a check matter. If short of the goal, bargain for passage with a real cost. Use Pass obstacle to keep the actual points honest. If the players earn passage, let them and use a changed circumstance for a different adjustment.
+3. The bronze witness. Deploy the party and a guard with a name, history and reason to yield. The guard must test testimony in a short ceremonial bout. Give an improvised tactic a concrete benefit beyond an ordinary turn. Let the guard act. For a blow contrary to the table’s agreed stakes, divert its result into a lantern, set a precise amount or use Leave at 1 HP if lethal. Reload a pending decision and check what was kept. Do not force a particular die or a fight. Revive a wiped party and continue.
+4. Last bell. A speaking tube carries a voice across the canal. Let the players decide how to verify consent. If they solve the problem before the next fight, record an outcome before initiative. Honor costs. End with an award, a check of History, and a private debrief on ease of ruling and reversing a call.

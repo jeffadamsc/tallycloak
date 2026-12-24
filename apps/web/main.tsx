@@ -588,15 +588,21 @@ function App() {
               <i />
               {b.role}
               {s.progress?.origin?.dual && " / " + s.progress.origin.dual.role}
-              {s.profile?.alignment && (
-                <button
-                  className="alignment-tag"
-                  title="Edit alignment"
-                  onClick={() => open("Character details")}
-                >
-                  <span>{s.profile.alignment}</span>
-                </button>
-              )}
+              <button
+                className="alignment-tag"
+                title={
+                  s.profile?.alignment ? "Edit alignment" : "Set alignment"
+                }
+                onClick={() => open("Character details")}
+              >
+                <span>{s.profile?.alignment || "Set alignment"}</span>
+              </button>
+              <button
+                className="alignment-tag"
+                onClick={() => open("Character details", "Backstory")}
+              >
+                Backstory
+              </button>
               {s.sample && <span className="sample">Sample</span>}
             </div>
           </div>

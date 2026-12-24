@@ -7,6 +7,7 @@ import {
   buildBattle,
   applyResponses,
   editSlot,
+  initiativeGroups,
   currentThreat,
   trackDetection,
 } from "../packages/domain/encounter-plan.ts";
@@ -16,6 +17,7 @@ import {
   admitReserve,
   beginInitiative,
   setInitiative,
+  rollInitiative,
 } from "../packages/domain/initiative.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -48,21 +50,77 @@ const response = (id: string, round = 1, reserve = false) => ({
   reason: "Bell",
 });
 const guards = [response("Mara"), response("Partner")];
+test("Sharing initiative for a group avoids unrelated rolls, absent members and minions", () => {
+  const state = applyResponses(gate(), guards);
+  state.engagement.groups.push({
+    id: "g",
+    name: "Watch",
+    members: ["Mara", "Partner", "Guard 1", "Guard 2"],
+    order: {
+      kind: "none",
+      ref: "",
+      delay: 0,
+      perception: "clear",
+      exclusive: "",
+      note: "",
+    },
+  });
+  state.slots.push(
+    planSlot({ id: "Captain", batch: "Watch" }),
+    planSlot({ id: "Guard 1", absent: true }),
+    planSlot({
+      id: "Guard 2",
+      minion: { controller: "Mara", bond: "Companion" },
+    }),
+  );
+  const groups = (s: typeof state) => initiativeGroups(s, prepare(s, party, 5));
+  const [group] = groups(state);
+  assert.equal(group.shared, false);
+  assert.equal(group.batch, "Watch 2");
+  assert.deepEqual(
+    group.members.map((n) => n.name),
+    ["Mara", "Partner"],
+  );
+  const saved = sessionSchema.parse(group.assign());
+  assert.equal(groups(saved)[0].shared, true);
+  assert.deepEqual(saved.slots.slice(2), state.slots.slice(2));
+  assert.equal(state.slots[0].batch, "");
+  assert.deepEqual(groups(editSlot(state, "Partner", { absent: true })), []);
+  const battle = buildBattle(saved, prepare(saved, party, 5));
+  let rolls = 0;
+  const rolled = rollInitiative(battle, "Mara", () => {
+    rolls++;
+    return 16;
+  });
+  assert.equal(rolls, 1);
+  assert.deepEqual(
+    rolled.fighters.filter((f) => f.initiative !== null).map((f) => f.name),
+    ["Mara", "Partner"],
+  );
+  assert.deepEqual(groups({ ...saved, battle: rolled }), []);
+});
+
 test("NPC alignment stays on the GM side even after a name is revealed", () => {
   const state = applyResponses(gate(), guards);
   state.npcs[0].alignment = "Lawful Neutral";
   state.npcs[0].motive = "Protect the bell keeper";
+  state.npcs[0].story = "Secret debt";
   const saved = sessionSchema.parse(JSON.parse(JSON.stringify(state)));
   const battle = buildBattle(saved, prepare(saved, party, 5));
   const mara = battle.fighters.find((f) => f.id === "Mara")!;
   assert.match(mara.notes, /Lawful Neutral/);
   assert.match(mara.notes, /Protect the bell keeper/);
+  assert.equal(saved.npcs[0].story, "Secret debt");
+  assert.doesNotMatch(JSON.stringify(battle), /Secret debt/);
   assert.equal(mara.traits, state.npcs[0].traits);
   mara.visibility = "named";
   battle.order = [mara.id];
   const shown = playerDisplay({ ...saved, battle }, hero.id);
   assert.equal(shown.battle!.order[0].name, "Mara");
-  assert.doesNotMatch(JSON.stringify(shown), /Lawful Neutral|bell keeper/);
+  assert.doesNotMatch(
+    JSON.stringify(shown),
+    /Lawful Neutral|bell keeper|Secret debt/,
+  );
 });
 
 test("Naming a guard in the library preserves the current turn and snapshot", () => {

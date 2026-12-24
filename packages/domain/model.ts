@@ -6,6 +6,7 @@ import { projects, projectSetup, stepSchema } from "./campaign-model.ts";
 import { degrees, rollRange } from "./dice.ts";
 import { timings } from "../content/action-rules.ts";
 import { companion, forms } from "./companions.ts";
+import { characterStory } from "./story.ts";
 import { profile } from "./profile.ts";
 import {
   attribute,
@@ -465,6 +466,7 @@ export const frame = z
     future: levels.optional(),
     candidate: foundation.optional(),
     profile: profile.optional(),
+    story: characterStory.optional(),
     missingAttributes: z.array(attribute).max(6).optional(),
     importedBoosts: z
       .array(
@@ -1076,7 +1078,7 @@ export const operation = z.discriminatedUnion("kind", [
     ]),
   }),
   command("baseline", { build: buildSchema }),
-  command("profile", { data: profile }),
+  command("profile", { data: profile, story: characterStory.optional() }),
   command("notes", { notes: z.string().max(5000) }),
   command("secretSkill", { label }),
   command("check", {
@@ -1085,6 +1087,22 @@ export const operation = z.discriminatedUnion("kind", [
     label,
     face: positive.max(20),
     modifier: signed,
+    adjustment: z
+      .object({
+        base: signed,
+        value: signed
+          .min(-100)
+          .max(100)
+          .refine((n) => n !== 0, "Choose a nonzero modifier"),
+        type: z.enum(["circumstance", "status", "item", "untyped"]),
+        source: z.string().trim().max(100),
+      })
+      .strict()
+      .refine(
+        (x) => x.type !== "untyped" || x.value < 0,
+        "Only penalties can be untyped",
+      )
+      .optional(),
     flat: z.literal(true).optional(),
     mythic: z.boolean().optional(),
     heroReroll: positive.max(20).optional(),

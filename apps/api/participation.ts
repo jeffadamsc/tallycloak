@@ -66,8 +66,13 @@ export function attendees(
       const own = store.forOwner(String(row.player));
       const actor = String(row.actor);
       actors.set(String(row.id), actor);
-      const { name, level } = own.characterSummary(actor);
-      const member = { id: String(row.id), name, level };
+      const { name, level, backstory } = own.characterSummary(actor);
+      const member = {
+        id: String(row.id),
+        name,
+        level,
+        ...(backstory && { backstory }),
+      };
       if (!row.shared) return member;
       const { state } = own.view(actor);
       return {

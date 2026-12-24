@@ -188,6 +188,11 @@ function Opening({ b, run, order }: Controls & { order: Combatant[] }) {
         </button>
         <small>Only unrolled NPCs and complex hazards.</small>
       </div>
+      {b.manualOrder && (
+        <p className="gm-verdict">
+          GM order · The list below sets turn order. Original totals are kept.
+        </p>
+      )}
       {order.map((f, i) => {
         const previous = order[i - 1];
         return (

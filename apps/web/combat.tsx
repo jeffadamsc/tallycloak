@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { RuleInstead } from "./gm-ruling.tsx";
 import {
   castCheck,
   targetingCheck,
@@ -696,6 +697,9 @@ function ActionFields({
       {invalidBlock && (
         <b>
           Choose the Damage trigger with a usable shield against a physical hit.
+          {!f.shield &&
+            canBlock(b, f.id, true) &&
+            " Enter the player’s shield under the target’s result first."}
         </b>
       )}
       {a.traits && <small>{a.traits}</small>}
@@ -1186,6 +1190,7 @@ function ActionFields({
         >
           {mode ? "Use response" : "Declare action"}
         </button>
+        {!mode && <RuleInstead scope="Encounter" />}
         <small>Spend now. Check reactions before applying effects.</small>
       </div>
     </form>
@@ -1512,12 +1517,11 @@ function Result({
   const f = b.fighters.find((f) => f.id === r.target)!;
   const next = after?.fighters.find((t) => t.id === r.target);
   const { lines, final, choices } = previewResult(f, b.pending!, r);
-  if (r.prevented)
-    return (
-      <p>
-        {f.name} · {r.prevented}
-      </p>
+  const replace = (amount: number | null, note: string) =>
+    run("GM ruling for " + f.name, () =>
+      overrideResult(b, f.id, { final: amount }, note),
     );
+  const spared = f.hp + f.tempHp - 1;
   return (
     <div className="gm-entry">
       <b>
@@ -1525,6 +1529,14 @@ function Result({
         {r.degree && " · " + r.degree}
       </b>
       <small>{describeRoll(r)}</small>
+      {r.final !== undefined && (
+        <b className="gm-verdict">
+          GM ruling ·{" "}
+          {r.final
+            ? r.final + (r.healing ? " healing" : " final damage")
+            : "No effect"}
+        </b>
+      )}
       <StatWarning f={f} />
       {r.follow && (
         <small>
@@ -1534,8 +1546,8 @@ function Result({
         </small>
       )}
       {f.immunities && <small>Immunities · {f.immunities}</small>}
-      {r.healing ? (
-        <small>Healing {r.damage}</small>
+      {r.prevented && r.final === undefined ? null : r.healing ? (
+        <small>Healing {r.final ?? r.damage}</small>
       ) : (
         <>
           {lines.map((line) => (
@@ -1555,8 +1567,11 @@ function Result({
           <small>
             {final} damage
             {r.nonlethal && " · nonlethal"}
-            {r.shieldBlock && " · Shield Block " + r.block}
-            {hazard(f) &&
+            {r.shieldBlock &&
+              r.final === undefined &&
+              " · Shield Block " + r.block}
+            {r.final === undefined &&
+              hazard(f) &&
               !!f.hazardHardness &&
               " · Hardness " + f.hazardHardness}
           </small>
@@ -1585,22 +1600,79 @@ function Result({
             f.id !== b.current && <small>Moves before the current turn.</small>}
         </>
       )}
-      {canBlock(b, f.id) && (
+      {canBlock(b, f.id, true) && (
         <form
           className="wrap"
           onSubmit={(e) => {
             e.preventDefault();
-            run("Shield Block", () => blockAttack(b, f.id));
+            const data = new FormData(e.currentTarget);
+            run("Shield Block", () =>
+              blockAttack(
+                b,
+                f.id,
+                f.shield
+                  ? undefined
+                  : {
+                      hp: num(data, "shield"),
+                      hardness: num(data, "hardness"),
+                    },
+              ),
+            );
           }}
         >
+          {!f.shield && (
+            <>
+              <small>
+                For Shield Block, ask {f.name} for current shield HP and
+                Hardness. Check that the raised AC bonus was counted once.
+              </small>
+              <Num title="Current shield HP" name="shield" min={1} />
+              <Num title="Shield Hardness" name="hardness" />
+            </>
+          )}
           <label className="row">
             <input type="checkbox" required />
-            Shield raised and usable · Hardness {f.hardness}
+            Shield raised and usable{!!f.shield && " · Hardness " + f.hardness}
           </label>
           <button>Shield Block</button>
           <a href="https://2e.aonprd.com/Feats.aspx?ID=5212">Check trigger</a>
         </form>
       )}
+      {f.kind === "pc" && r.shieldBlock && (
+        <small>
+          Encounter only. Have {f.name} apply the block once on their sheet.
+          Skip a separate damage offer for this hit.
+        </small>
+      )}
+      <div className="wrap">
+        <button
+          type="button"
+          disabled={r.final === 0}
+          onClick={() => replace(0, "Ignore this result")}
+        >
+          No effect
+        </button>
+        {r.final !== undefined && (
+          <button
+            type="button"
+            onClick={() => replace(null, "Remove final ruling")}
+          >
+            Restore result
+          </button>
+        )}
+        {!r.healing &&
+          !hazard(f) &&
+          f.hp > 0 &&
+          next?.hp === 0 &&
+          final > spared && (
+            <button
+              type="button"
+              onClick={() => replace(spared, "Leave at 1 HP")}
+            >
+              Leave at 1 HP
+            </button>
+          )}
+      </div>
       <details>
         <summary>Override result for {f.name}</summary>
         <form
@@ -1620,55 +1692,70 @@ function Result({
                     | Degree
                     | undefined,
                   damage: optional(data, "amount"),
+                  final: optional(data, "final"),
                 },
-                str(data, "reason"),
+                str(data, "reason") || "GM decision",
               ),
             );
           }}
         >
-          {r.degree && (
-            <label>
-              Change degree
-              <select name="degree" defaultValue="">
-                <option value="">Keep {r.degree}</option>
-                {degrees.map((d) => (
-                  <option key={d}>{d}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {r.check && (
+          <Num
+            title={r.healing ? "Final healing" : "Final damage"}
+            name="final"
+            required={false}
+          />
+          <small>
+            Final amount replaces this target’s effects, including immunities,
+            defenses and secondary effects. Zero cancels the result. Leave blank
+            to use the normal rules below.
+          </small>
+          {!r.prevented && (
             <>
+              {r.degree && (
+                <label>
+                  Change degree
+                  <select name="degree" defaultValue="">
+                    <option value="">Keep {r.degree}</option>
+                    {degrees.map((d) => (
+                      <option key={d}>{d}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {r.check && (
+                <>
+                  <Num
+                    title="Revised check modifier"
+                    min={-1000}
+                    max={1000}
+                    name="bonus"
+                    required={false}
+                  />
+                  <Num
+                    title="Revised DC"
+                    min={-1000}
+                    max={1000}
+                    name="dc"
+                    required={false}
+                  />
+                </>
+              )}
               <Num
-                title="Revised check modifier"
-                min={-1000}
-                max={1000}
-                name="bonus"
-                required={false}
-              />
-              <Num
-                title="Revised DC"
-                min={-1000}
-                max={1000}
-                name="dc"
+                title={
+                  r.healing
+                    ? "Replace healing"
+                    : b.pending?.extraDamage
+                      ? "Replace all damage with one " +
+                        r.type +
+                        " amount before defenses"
+                      : "Replace damage before defenses"
+                }
+                name="amount"
                 required={false}
               />
             </>
           )}
-          <Num
-            title={
-              r.healing
-                ? "Replace healing"
-                : b.pending?.extraDamage
-                  ? "Replace all damage with one " +
-                    r.type +
-                    " amount before defenses"
-                  : "Replace damage before defenses"
-            }
-            name="amount"
-            required={false}
-          />
-          <Field title="Reason for override" name="reason" />
+          <Field title="Reason for override" name="reason" required={false} />
           <button>Apply override</button>
         </form>
       </details>
@@ -1742,6 +1829,7 @@ function Review({ b, run }: Controls) {
           </div>
         ))}
       {!p.failedCheck && <Responses b={b} run={run} />}
+      <RuleInstead scope="Encounter" />
       {problem && (
         <p className="error" role="alert">
           {problem}
@@ -1793,6 +1881,7 @@ export function CombatPanel({
   save: (battle: Battle, reason: string) => void;
 }) {
   const [error, fail] = useState("");
+  useEffect(() => fail(""), [b]);
   const f = b.fighters.find((f) => f.id === (acting ?? b.current));
   if (b.paused || (!b.pending && (b.phase !== "act" || !f || !canAct(b, f))))
     return null;
@@ -1835,9 +1924,11 @@ export function CombatPanel({
         )
       )}
       {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
+        <>
+          <p role="alert" className="error">
+            {error}
+          </p>
+        </>
       )}
     </Card>
   );

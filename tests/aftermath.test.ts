@@ -780,3 +780,28 @@ test("Encounter notices expire on finish or cancellation, campaign messages stay
   battle.phase = "initiative";
   assert.deepEqual(cancelEncounter(state).encounterAnnouncements, []);
 });
+
+test("An explicit review before initiative includes the disabled trap and first contact only", () => {
+  const { state, battle } = gate();
+  battle.phase = "initiative";
+  battle.order = [];
+  battle.seconds = 0;
+  battle.round = 1;
+  battle.fighters[3].hazardResult = "Disabled";
+  const result = finishEncounter(state, {
+    beforeInitiative: true,
+    outcome: "Negotiation",
+    overcome: ["bell"],
+    xp: 8,
+  });
+  assert.equal(result.battle, undefined);
+  const entry = result.aftermath.history[0];
+  assert.equal(entry.seconds, 0);
+  assert.deepEqual(
+    entry.arrivals.map((a) => a.name),
+    ["Ivy", "Mara", "Partner", "Bell trap"],
+  );
+  assert.equal(entry.arrivals[0].award, 8);
+  assert.ok(result.hazards.find((h) => h.id === "bell")?.credited);
+  assert.deepEqual(battle.order, []);
+});

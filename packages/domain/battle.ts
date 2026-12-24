@@ -248,6 +248,8 @@ const pending = z.object({
         baseRoll: count.optional(),
         glimpse: z.object({ source: id, value: count }).optional(),
         manualDamage: z.boolean().optional(),
+        // A replacement is independent of the saved roll and any prevented result.
+        final: count.optional(),
         type: text,
         critical: z.boolean(),
         nonlethal: z.boolean(),
@@ -272,6 +274,7 @@ export const battleSchema = z
     current: id.nullable().default(null),
     fighters: z.array(combatantSchema).min(1).max(500),
     order: z.array(id).max(500).default([]),
+    manualOrder: z.boolean().optional(),
     pending: pending.optional(),
     suspended: z.array(pending).max(10).optional(),
     log: z.array(z.string().max(2000)).max(500).default([]),

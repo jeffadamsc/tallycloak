@@ -65,7 +65,7 @@ export function PlayerTable({ id, actor }: { id: string; actor: string }) {
   const [error, fail] = useState("");
   const { task, busy } = useRoster();
   useEffect(() => {
-    if (!open || busy) return;
+    if (busy) return;
     let current = true;
     let timer: ReturnType<typeof setTimeout>;
     async function load() {
@@ -85,7 +85,7 @@ export function PlayerTable({ id, actor }: { id: string; actor: string }) {
           fail((e as Error).message);
         }
       }
-      if (current) timer = setTimeout(load, 4000);
+      if (current && open) timer = setTimeout(load, 4000);
     }
     void load();
     return () => {
@@ -98,44 +98,42 @@ export function PlayerTable({ id, actor }: { id: string; actor: string }) {
       <button
         onClick={() => {
           setOpen(!open);
-          update(undefined);
           fail("");
         }}
       >
         {open ? "Close table" : "View encounter"}
       </button>
-      {open && (
+      {error && <small role="alert">{error}</small>}
+      {snapshot && (
         <>
-          {error && <small role="alert">{error}</small>}
-          {snapshot && (
+          <p>
+            Share current, maximum and temporary HP, AC, saves, Perception and
+            Speed with the GM. Stopping sharing prevents future updates. Values
+            already copied into an encounter can remain in its history.
+          </p>
+          <button
+            disabled={busy}
+            onClick={() =>
+              task(async () => {
+                update(
+                  await api<Participation>("participation", {
+                    action: "share",
+                    id,
+                    actor,
+                    selection: snapshot.selection,
+                    enabled: !snapshot.shared,
+                  }),
+                );
+              })
+            }
+          >
+            {snapshot.shared
+              ? "Stop sharing combat stats"
+              : "Share combat stats"}
+          </button>
+          {open && (
             <>
               <PublicOrder display={snapshot.display} />
-              <p>
-                Share current, maximum and temporary HP, AC, saves, Perception
-                and Speed with the GM. Stopping sharing prevents future updates.
-                Values already copied into an encounter can remain in its
-                history.
-              </p>
-              <button
-                disabled={busy}
-                onClick={() =>
-                  task(async () => {
-                    update(
-                      await api<Participation>("participation", {
-                        action: "share",
-                        id,
-                        actor,
-                        selection: snapshot.selection,
-                        enabled: !snapshot.shared,
-                      }),
-                    );
-                  })
-                }
-              >
-                {snapshot.shared
-                  ? "Stop sharing combat stats"
-                  : "Share combat stats"}
-              </button>
               <PlayerInbox
                 id={id}
                 actor={actor}

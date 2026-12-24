@@ -27,6 +27,9 @@ console.log(
 const cases = [
   ["What is the DC for Aid?", "Actions.aspx?ID=2292"],
   ["How does Cooperative Nature affect Aid?", "Feats.aspx?ID=4475"],
+  ["Disarm Athletics", "Actions.aspx?ID=2383"],
+  ["Do I need a free hand for Disarm?", "Actions.aspx?ID=2383"],
+  ["Disarm weapon trait", "Traits.aspx?ID=577"],
   ["What are the rules for Hunted Shot?", "Feats.aspx?ID=4861"],
   ["How much rope is in my adventurer’s pack?", 2143],
   ["What if initiative is tied?", 2423],

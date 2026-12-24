@@ -677,6 +677,13 @@ label,
 .formbody > div > button {
   flex-shrink: 0;
 }
+.formbody details > label:has(> textarea) {
+  margin-block: 14px 6px;
+}
+.formbody details > summary + small {
+  display: block;
+  margin-top: 6px;
+}
 label {
   gap: 7px;
   color: #d8dfe5;
@@ -766,6 +773,7 @@ footer {
 }
 .lines {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 summary {
   cursor: pointer;

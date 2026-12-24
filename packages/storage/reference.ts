@@ -112,7 +112,7 @@ const skills: [string, number, string][] = [
   [
     "Athletics",
     36,
-    "Climb, Swim, Grapple, Trip, Shove and Reposition. Check the attack penalty for maneuvers.",
+    "Climb, Swim, Grapple, Trip, Shove and Reposition. With training, Disarm. Check the attack penalty for maneuvers.",
   ],
   [
     "Crafting",

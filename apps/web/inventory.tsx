@@ -1,7 +1,8 @@
 import { TransferRune } from "./rune-transfer.tsx";
 import { ammoOptions, strikes } from "../../packages/domain/strikes.ts";
 import { activeRunes } from "../../packages/domain/market.ts";
-import { GripAction } from "./grip.tsx";
+import { GripAction, gripItemName } from "./grip.tsx";
+import { heldItem } from "../../packages/domain/grip.ts";
 import {
   durability,
   durabilityText,
@@ -188,9 +189,11 @@ export function Inventory() {
             ? x.equipped
             : view === "Invested"
               ? x.invested
-              : view === "Storage" || view === "Companion"
-                ? x.location === view
-                : carried(x))),
+              : view === "On the ground"
+                ? x.grip === "dropped"
+                : view === "Storage" || view === "Companion"
+                  ? x.location === view
+                  : carried(x))),
     );
   const strMod = s.progress?.attributes.Str,
     { threshold, maximum } = carryLimits(s);
@@ -286,11 +289,16 @@ export function Inventory() {
             onChange={(e) => setView(e.target.value)}
           >
             <option value="">All locations</option>
-            {["Carried", "Equipped", "Invested", "Storage", "Companion"].map(
-              (t) => (
-                <option key={t}>{t}</option>
-              ),
-            )}
+            {[
+              "Carried",
+              "Equipped",
+              "Invested",
+              "Storage",
+              "Companion",
+              "On the ground",
+            ].map((t) => (
+              <option key={t}>{t}</option>
+            ))}
           </Select>
         </div>
         {!entries.length && (
@@ -378,6 +386,20 @@ export function Inventory() {
             </button>
             <div className="row">
               {x.grip && <GripAction index={i} />}
+              {heldItem(x) && (
+                <button
+                  aria-label={"Drop " + gripItemName(s, i)}
+                  title="Release this item onto the ground"
+                  onClick={() =>
+                    run([
+                      { kind: "activity", label: "Release", cost: 0 },
+                      { kind: "grip", index: i, action: "Drop" },
+                    ])
+                  }
+                >
+                  Drop
+                </button>
+              )}
               {carried(x) && (
                 <>
                   {(![
@@ -416,7 +438,26 @@ export function Inventory() {
                   )}
                 </>
               )}
-              <button onClick={() => open("Sell item", String(i))}>Sell</button>
+              {x.grip === "dropped" ? (
+                <button
+                  aria-label={"Mark " + gripItemName(s, i) + " lost"}
+                  title="Review removal without payment"
+                  onClick={() =>
+                    run({
+                      kind: "dispose",
+                      index: i,
+                      quantity: 1,
+                      mode: "drop",
+                    })
+                  }
+                >
+                  Mark lost
+                </button>
+              ) : (
+                <button onClick={() => open("Sell item", String(i))}>
+                  Sell
+                </button>
+              )}
               <Action
                 icon="edit"
                 label={"Manage " + x.label}

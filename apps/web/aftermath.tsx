@@ -55,6 +55,8 @@ function Outcome({ state, save }: Props) {
   const [award, setAward] = useState<{ key: string; xp: number | undefined }>();
   const key = JSON.stringify([overcome, specialties]);
   const battle = state.battle!;
+  const [early, setEarly] = useState(false);
+  const beforeInitiative = battle.phase === "initiative";
   if (
     battle.paused ||
     battle.pending ||
@@ -67,9 +69,20 @@ function Outcome({ state, save }: Props) {
         finishing this encounter.
       </p>
     );
-  if (battle.phase === "initiative")
+  if (beforeInitiative && !early)
     return (
       <>
+        <p>
+          Already resolved a hazard or reached an agreement? Record first
+          contact and awards without rolling turns.
+        </p>
+        <button
+          type="button"
+          className="primary"
+          onClick={() => setEarly(true)}
+        >
+          Finish without initiative
+        </button>
         <p>
           Return to the encounter plan and discard initiative rolls. Keep the
           planned participants and scene.
@@ -82,7 +95,12 @@ function Outcome({ state, save }: Props) {
         </button>
       </>
     );
-  const review = reviewEncounter(state, overcome, specialties);
+  const review = reviewEncounter(
+    state,
+    overcome,
+    specialties,
+    beforeInitiative,
+  );
   const onlyHazards =
     overcome.length > 0 &&
     review.arrivals.every(
@@ -103,6 +121,7 @@ function Outcome({ state, save }: Props) {
         const data = new FormData(e.currentTarget);
         save(
           finishEncounter(state, {
+            ...(beforeInitiative && { beforeInitiative: true }),
             outcome: str(data, "outcome") as Resolution["outcome"],
             overcome,
             specialties: specialties.filter((id) => overcome.includes(id)),
@@ -134,6 +153,15 @@ function Outcome({ state, save }: Props) {
           {battle.seconds === 0 && " · No full round completed"}
         </span>
       </div>
+      {beforeInitiative && (
+        <p>
+          Before initiative · Only first contact and resolved simple hazards
+          count.{" "}
+          <button type="button" onClick={() => setEarly(false)}>
+            Back to options
+          </button>
+        </p>
+      )}
       <h3>Actual arrivals</h3>
       <small>
         Mark the challenges the party overcame, including those resolved through
@@ -663,11 +691,15 @@ function History({ state, save }: Props) {
             {entry.seconds}s · Recovery {entry.recovery} min · Exploration{" "}
             {entry.exploration} min
           </p>
-          {entry.seconds === 0 && (
-            <small>
-              No full round completed. Encounter time advances in six-second
-              rounds.
-            </small>
+          {entry.beforeInitiative ? (
+            <small>Before initiative · No turns taken.</small>
+          ) : (
+            entry.seconds === 0 && (
+              <small>
+                No full round completed. Encounter time advances in six-second
+                rounds.
+              </small>
+            )
           )}
           {entry.corrections?.map((correction, i) => (
             <p key={i}>
@@ -784,6 +816,14 @@ export function AftermathPanel(props: Props) {
       <Card title="Encounter history" icon="history">
         <History {...props} />
       </Card>
+      {!!props.state.rulings?.length && (
+        <Card title="GM rulings" icon="scroll">
+          <small>Private · Latest 100 decisions</small>
+          {props.state.rulings.map((v, i) => (
+            <p key={i}>{v}</p>
+          ))}
+        </Card>
+      )}
       <Card title="Recurring NPCs" icon="users">
         <Recurring {...props} />
       </Card>

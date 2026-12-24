@@ -113,6 +113,12 @@ function Members({
                   ? `${m.character.name} · Level ${m.character.level} ${m.character.role}`
                   : "Choosing a character"}
             </small>
+            {m.character?.backstory && (
+              <details>
+                <summary>Backstory from {m.character.name}</summary>
+                <p className="lines">{m.character.backstory}</p>
+              </details>
+            )}
           </div>
           <div className="wrap">
             {!m.active && (
@@ -355,7 +361,7 @@ function PlayerCampaign({
               <small>
                 New selections must be level {level}.
                 {!own &&
-                  " By default the GM sees your character’s name, class and level."}
+                  " The GM sees your character’s name, class, level and anything you write in Backstory for the GM."}
               </small>
             </>
           ) : (

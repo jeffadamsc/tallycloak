@@ -7,7 +7,8 @@ import { client, restoreCharacter } from "./http-fixture.ts";
 import { combatant, newBattle } from "../packages/domain/battle.ts";
 import { prepare, buildBattle } from "../packages/domain/encounter-plan.ts";
 import { playerDisplay } from "../packages/domain/participation.ts";
-import { emptySession } from "../packages/domain/gm-session.ts";
+import { emptySession, planSlot } from "../packages/domain/gm-session.ts";
+import { createNpc } from "../packages/domain/npcs.ts";
 
 process.env.TALLYCLOAK_DB = ":memory:";
 process.env.PORT = "42799";
@@ -140,6 +141,101 @@ test("Only a player's own named public row can acknowledge recorded initiative w
   unchanged();
 });
 
+test("Backstory is live for the selected GM only, with no copy on public or saved battle cards", async () => {
+  const gm = await account("StoryGM"),
+    owner = await account("StoryOwner"),
+    peer = await account("StoryPeer");
+  const { id, invite } = (
+    await gm.send("campaign", { action: "create", name: "Foundry", level: 5 })
+  ).body.managed[0];
+  const roster = async () =>
+    (await gm.send("campaigns")).body.managed[0].members;
+  async function join(p: typeof owner) {
+    const actor = await restoreCharacter(p);
+    await p.send("campaign", { action: "join", invite });
+    const member = (await roster()).find(
+      (m: { active: boolean }) => !m.active,
+    ).id;
+    await gm.send("campaign", { action: "add", id, member });
+    assert.equal(
+      (await p.send("campaign", { action: "choose", id, actor })).status,
+      200,
+    );
+    return actor;
+  }
+  const actor = await join(owner);
+  const other = await join(peer);
+  const read = async () =>
+    (await gm.send("gm-session", { id, action: "read" })).body;
+  const story = {
+    shared: "Rill owes Jory a favor.",
+    private: "Hide my badge.",
+  };
+  const edit = async (shared: string, revision: number) => {
+    const preview = await owner.send("preview", {
+      actor,
+      revision,
+      ops: [{ kind: "profile", data: {}, story: { ...story, shared } }],
+    });
+    assert.equal(preview.status, 200, preview.body.error);
+    return () => owner.send("confirm", { key: preview.body.id, confirm: true });
+  };
+  const publish = await edit(story.shared, 1);
+  assert.equal((await read()).party[0].backstory, undefined);
+  assert.equal((await publish()).status, 200);
+  const initial = await read();
+  assert.equal(initial.party[0].backstory, story.shared);
+  assert.equal(initial.party[1].backstory, undefined);
+  assert.equal((await gm.send("view?id=" + actor)).status, 400);
+  assert.equal(
+    (await peer.send("gm-session", { id, action: "read" })).status,
+    403,
+  );
+  const creature = {
+    ...createNpc("guard", 3, "guard", "Vey"),
+    story: "Vey fears the bell.",
+  };
+  const state = {
+    ...initial.state,
+    npcs: [creature],
+    slots: [planSlot({ id: creature.id })],
+  };
+  const battle = buildBattle(state, prepare(state, initial.party, 5));
+  battle.order = battle.fighters.map((f) => f.id);
+  const saved = await gm.send("gm-session", {
+    action: "save",
+    id,
+    revision: 0,
+    reason: "Deploy",
+    state: { ...state, battle },
+  });
+  assert.equal(saved.status, 200, saved.body.error);
+  assert.equal((await read()).state.npcs[0].story, creature.story);
+  assert.doesNotMatch(JSON.stringify(saved.body), /Hide my badge/);
+  assert.doesNotMatch(JSON.stringify(saved.body.state), /owes Jory/);
+  const publicViews = [
+    (await peer.send("campaigns")).body,
+    (await peer.send("participation", { action: "read", id, actor: other }))
+      .body,
+    (await owner.send("participation", { action: "read", id, actor })).body,
+    (await gm.send("participation", { action: "project", id })).body,
+  ];
+  assert.doesNotMatch(
+    JSON.stringify(publicViews),
+    /owes Jory|Hide my badge|fears the bell/,
+  );
+  const clear = await edit("", 2);
+  assert.equal((await clear()).status, 200);
+  assert.doesNotMatch(
+    JSON.stringify([await read(), await roster()]),
+    /owes Jory|Hide my badge/,
+  );
+  assert.equal(
+    (await owner.send("view?id=" + actor)).body.state.story.private,
+    story.private,
+  );
+});
+
 test("Only an approved player can share their own defenses, and changing selection retires the old seat", async () => {
   const gm = await account("GMActor"),
     player = await account("Actor"),
@@ -151,6 +247,9 @@ test("Only an approved player can share their own defenses, and changing selecti
   } = await gm.send("campaign", { action: "create", name: "Gate", level: 5 });
   const pc = rangerSample();
   pc.profile = { alignment: "Chaotic Good" };
+  const backstory = "Hook for the GM\nBring <Lena> & her dog.";
+  pc.story = { shared: backstory, private: "Hidden promise" };
+  pc.notes = "Personal log";
   const actor = await restoreCharacter(player, characterBackup(pc));
   const actor2 = await restoreCharacter(player);
   const read = { action: "read", id },
@@ -174,7 +273,19 @@ test("Only an approved player can share their own defenses, and changing selecti
   const [{ id: seat, ...rest }] = initial.party;
   assert.notEqual(seat, actor);
   assert.notEqual(seat, member);
-  assert.deepEqual(rest, { name: "Mira Ashfall", level: 5 });
+  assert.deepEqual(rest, { name: "Mira Ashfall", level: 5, backstory });
+  const roster = async () =>
+    (await gm.send("campaigns")).body.managed[0].members;
+  assert.equal((await roster())[0].character.backstory, backstory);
+  assert.doesNotMatch(
+    JSON.stringify([initial, await roster()]),
+    /Hidden promise|Personal log/,
+  );
+  assert.equal((await other.send("gm-session", read)).status, 403);
+  assert.doesNotMatch(
+    JSON.stringify((await other.send("campaigns")).body),
+    /Hook for the GM|Hidden promise/,
+  );
   const selection = (await player.send("participation", view)).body;
   assert.equal(selection.shared, false);
   assert.match(selection.selection, /^[0-9a-f]{64}$/);
@@ -185,7 +296,10 @@ test("Only an approved player can share their own defenses, and changing selecti
   share.selection = selection.selection;
   assert.equal((await player.send("participation", share)).body.shared, true);
   const { party } = await active();
-  assert.doesNotMatch(JSON.stringify(party), /alignment|Chaotic Good/);
+  assert.doesNotMatch(
+    JSON.stringify(party),
+    /alignment|Chaotic Good|Hidden promise|Personal log/,
+  );
   assert.doesNotMatch(
     JSON.stringify((await gm.send("campaigns")).body),
     /alignment|Chaotic Good/,
@@ -224,6 +338,10 @@ test("Only an approved player can share their own defenses, and changing selecti
   const projection = await gm.send("participation", projector);
   assert.equal(projection.status, 200);
   assert.deepEqual(projection.body, playerDisplay(saved.body.state));
+  assert.doesNotMatch(
+    JSON.stringify([projection.body, saved.body.state]),
+    /Hook for the GM|Hidden promise/,
+  );
   const visible = (await player.send("participation", view)).body;
   assert.equal(visible.display.battle.order[0].name, "Mira Ashfall");
   assert.equal(visible.display.battle.order[0].initiativeRecorded, false);
@@ -237,6 +355,11 @@ test("Only an approved player can share their own defenses, and changing selecti
   const replacement = (await active()).party[0];
   assert.notEqual(replacement.id, seat);
   assert.equal(replacement.stats, undefined);
+  assert.equal(replacement.backstory, undefined);
+  assert.doesNotMatch(
+    JSON.stringify(await roster()),
+    /Hook for the GM|Hidden promise/,
+  );
   await player.send("campaign", { action: "choose", id, actor });
   assert.equal((await player.send("participation", share)).status, 409);
   assert.equal((await active()).party[0].stats, undefined);

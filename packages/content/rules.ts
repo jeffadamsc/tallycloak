@@ -31,6 +31,13 @@ export const reminders = [
     "Rules.aspx?ID=2423",
   ],
   [
+    "Disarm",
+    "trained Athletics action attack weapon free hand grasp Reflex DC",
+    "One action with the attack trait. You need trained Athletics, a free hand and a foe at most one size larger. A weapon with the Disarm trait can replace the free hand. Roll Athletics against Reflex DC. Critical success drops the item in the foe’s space. Success weakens the grip until the foe regrips with Interact or lets go. Further Disarm attempts on it get +2 circumstance. Its holder takes −2 circumstance on attacks and checks needing a firm grip. Failure has no effect. Critical failure leaves you off-guard until your next turn starts.",
+    "Player Core",
+    "Actions.aspx?ID=2383",
+  ],
+  [
     "Aid",
     "aid check DC preparation help ally reaction",
     "Prepare to help, then use your reaction when the ally attempts the check. The usual DC is 15, subject to GM adjustment. Success grants the ally +1 circumstance. Critical success grants +2, or +3 at master and +4 at legendary. Critical failure gives −1.",

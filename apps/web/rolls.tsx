@@ -456,6 +456,10 @@ export function useD20(
     setModifier,
     ready,
     missing: base === null,
+    resetModifier() {
+      set(undefined);
+      report(undefined);
+    },
     adjusted: base !== null && Number(modifier) !== base,
     grade,
     reported,

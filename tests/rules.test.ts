@@ -199,3 +199,35 @@ test("conditions and named entries outrank incidental mentions in other rules", 
     "Counteracting",
   );
 });
+
+test("Lantern Court finds the trained Disarm action before the weapon trait", () => {
+  for (const query of [
+    "Disarm",
+    "Disarm Athletics",
+    "Do I need a free hand for Disarm?",
+  ]) {
+    const [action] = library.find(query);
+    assert.ok(
+      action.url.endsWith("Actions.aspx?ID=2383"),
+      query + " returned " + action.url,
+    );
+    for (const phrase of [
+      "trained",
+      "free hand",
+      "Reflex DC",
+      "critical success",
+      "off-guard",
+    ])
+      assert.ok(action.detail.toLowerCase().includes(phrase.toLowerCase()));
+  }
+  for (const question of ["Disarm weapon trait", "Disarm trait"])
+    assert.ok(library.find(question)[0].url.endsWith("Traits.aspx?ID=577"));
+  assert.ok(
+    library
+      .find("Athletics")
+      .some(
+        (x) =>
+          x.url.endsWith("Skills.aspx?ID=36") && x.detail.includes("Disarm"),
+      ),
+  );
+});

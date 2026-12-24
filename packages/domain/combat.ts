@@ -526,6 +526,8 @@ function damageInput(
   recalculate = false,
 ): [Part[], Impact] {
   const options = { ...r, traits: p.traits };
+  if (!recalculate && r.final !== undefined)
+    return [[{ type: r.type, amount: r.final }], { ...options, exact: true }];
   if (r.prevented) return [[{ type: r.type, amount: 0 }], options];
   if (!recalculate && (!p.extraDamage || r.manualDamage || r.follow))
     return [[{ type: r.type, amount: r.damage }], options] as const;
@@ -1406,7 +1408,7 @@ export function interrupt(
   return prepared;
 }
 
-export function canBlock(b: Battle, id: string) {
+export function canBlock(b: Battle, id: string, includeUntrackedPC = false) {
   const p = b.pending;
   const r = p?.results.find((r) => r.target === id);
   const f = b.fighters.find((f) => f.id === id);
@@ -1414,12 +1416,13 @@ export function canBlock(b: Battle, id: string) {
     !b.paused &&
     p?.attack &&
     r &&
+    r.final === undefined &&
     f &&
     !hazard(f) &&
     canReact(f) &&
     (p.at !== "Damage" || p.eligible.includes(id)) &&
     canAct(b, f) &&
-    f.shield &&
+    (f.shield || (includeUntrackedPC && f.kind === "pc")) &&
     previewResult(f, p, r).lines.some(
       (line) =>
         line.amount > 0 &&
@@ -1427,11 +1430,21 @@ export function canBlock(b: Battle, id: string) {
     )
   );
 }
-export function blockAttack(b: Battle, id: string) {
+export function blockAttack(
+  b: Battle,
+  id: string,
+  shield?: { hp: number; hardness: number },
+) {
   const next = structuredClone(b);
   const p = pending(next);
-  if (!canBlock(next, id)) throw Error("Shield Block is unavailable.");
   const f = actor(next, id);
+  if (shield) {
+    if (f.kind !== "pc" || f.shield)
+      throw Error("Only supply a missing player shield here.");
+    f.shield = number(shield.hp, 1);
+    f.hardness = number(shield.hardness);
+  }
+  if (!canBlock(next, id)) throw Error("Shield Block is unavailable.");
   const result = p.results.find((r) => r.target === id)!;
   spendReaction(f);
   takeTrigger(next, p, id, "Damage");
@@ -1447,15 +1460,58 @@ function applyBlock(next: Battle, f: Combatant, result: Result) {
 export function overrideResult(
   b: Battle,
   id: string,
-  change: { degree?: Degree; damage?: number; bonus?: number; dc?: number },
+  change: {
+    degree?: Degree;
+    damage?: number;
+    bonus?: number;
+    dc?: number;
+    final?: number | null;
+  },
   note: string,
 ) {
   const next = structuredClone(b);
   const p = pending(next);
   const r = p.results.find((r) => r.target === id);
   if (!r) throw Error("Choose a result.");
-  if (r.prevented) throw Error("This target was missed or immune.");
   const f = target(next, id);
+  if (change.final !== undefined) {
+    if (
+      change.degree ||
+      change.bonus !== undefined ||
+      change.dc !== undefined ||
+      change.damage !== undefined
+    )
+      throw Error("Choose a final amount or revise the roll, not both.");
+    if (change.final === null) {
+      if (r.final === undefined) throw Error("No final ruling to restore.");
+      delete r.final;
+      record(
+        next,
+        [f.name, p.action, "Restored result", reason(note)].join(" · "),
+      );
+      return next;
+    }
+    r.final = number(change.final);
+    if (r.final) checkHazardStat(f, "HP");
+    record(
+      next,
+      [
+        f.name,
+        "GM ruling",
+        p.action,
+        r.prevented || r.degree,
+        r.final
+          ? r.final + (r.healing ? " healing" : " final damage")
+          : "No effect",
+        reason(note),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+    return next;
+  }
+  if (r.prevented) throw Error("This target was missed or immune.");
+  delete r.final;
   const recalculate = change.bonus !== undefined || change.dc !== undefined;
   if (recalculate || change.degree) {
     const c = r.check;
@@ -1489,6 +1545,7 @@ export function disruptsManipulation(b: Battle) {
     b.pending.results.some(
       (r) =>
         r.target === trigger.actor &&
+        r.final === undefined &&
         r.degree === "Critical success" &&
         !r.prevented,
     )
@@ -1546,7 +1603,12 @@ export function resolveAction(b: Battle, disruptReason?: string): Battle {
       const f = actor(next, p.actor);
       f.effects = f.effects.filter((e) => e.label !== "Spellstrike expended");
     }
-    if (p.huntPrey && p.results[0] && !p.results[0].prevented) {
+    if (
+      p.huntPrey &&
+      p.results[0] &&
+      p.results[0].final === undefined &&
+      !p.results[0].prevented
+    ) {
       for (const t of next.fighters)
         t.effects = t.effects.filter(
           (e) => e.label !== "Hunted prey" || e.source !== p.actor,
@@ -1583,7 +1645,7 @@ export function resolveAction(b: Battle, disruptReason?: string): Battle {
     }
     for (const r of p.results) {
       const f = next.fighters.find((t) => t.id === r.target)!;
-      if (!f.out) {
+      if (!f.out && r.final === undefined) {
         const hit =
           r.degree === "Success" ||
           r.degree === "Critical success" ||
@@ -1663,6 +1725,7 @@ export function resolveAction(b: Battle, disruptReason?: string): Battle {
     }
     for (const r of p.results) {
       if (
+        r.final === undefined &&
         !r.prevented &&
         !r.healing &&
         r.critical &&
@@ -1670,9 +1733,10 @@ export function resolveAction(b: Battle, disruptReason?: string): Battle {
           ((p.scaling === "basic" || p.scaling === "save") && r.damage))
       )
         loseAir(next, next.fighters.find((f) => f.id === r.target)!);
-      if (!r.damage || r.prevented) continue;
+      const amount = r.final ?? (r.prevented ? 0 : r.damage);
+      if (!amount) continue;
       next = r.healing
-        ? healBattle(next, r.target, r.damage, r.energy)
+        ? healBattle(next, r.target, amount, r.energy, r.final !== undefined)
         : applyDamageParts(next, r.target, ...damageInput(p, r));
     }
   }

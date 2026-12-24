@@ -823,6 +823,36 @@ test("Prone stacks with status penalties and MAP on Strike and spell attack roll
   });
 });
 
+test("A player can supply missing shield stats for a pending physical hit", () => {
+  const hit = load(declareAction(fight(), { ...slash, rolled: 6 }));
+  const shield = { hp: 20, hardness: 5 };
+  assert.equal(canBlock(hit, "a"), false);
+  assert.equal(canBlock(hit, "a", true), true);
+  assert.throws(() => blockAttack(hit, "a", { ...shield, hp: 0 }));
+  assert.throws(() => blockAttack(hit, "a", { ...shield, hardness: -1 }));
+  assert.throws(() => blockAttack(hit, "g", shield));
+  assert.throws(() => blockAttack(hit, "b", shield));
+  const miss = declareAction(fight(), {
+    ...slash,
+    targets: [{ id: "a", face: 2 }],
+  });
+  assert.throws(() => blockAttack(miss, "a", shield));
+  const fire = declareAction(fight(), {
+    ...slash,
+    action: { ...strike, damageType: "fire" },
+  });
+  assert.throws(() => blockAttack(fire, "a", shield));
+  const blocked = load(blockAttack(hit, "a", shield));
+  assert.equal(hit.fighters[1].shield, 0);
+  assert.equal(blocked.fighters[1].reaction, false);
+  assert.equal(blocked.fighters[1].shield, 20);
+  assert.equal(blocked.fighters[1].hp, 30);
+  assert.throws(() => blockAttack(blocked, "a", shield));
+  const end = resolveAction(blocked);
+  assert.equal(end.fighters[1].hp, 29);
+  assert.equal(end.fighters[1].shield, 19);
+});
+
 test("A declaration spends the cost and persists a single roll through pause, reaction and resume", () => {
   const b = fight();
   b.fighters[1].shield = 20;
@@ -1414,4 +1444,107 @@ test("Special movement uses the adjudicated allowance and records depth or heigh
       );
     else assert.throws(() => declareAction(done, hover), /whole number/);
   }
+});
+
+test("A GM can replace a prevented hit with exact damage for just this action", () => {
+  const b = fight();
+  Object.assign(b.fighters[1], { resistances: "slashing 20", tempHp: 2 });
+  const hidden = declareAction(b, {
+    ...slash,
+    targets: [{ id: "a", concealed: true, flat: 1, face: 20 }],
+  });
+  assert.match(hidden.pending!.results[0].prevented!, /missed/);
+  const ruled = load(
+    overrideResult(hidden, "a", { final: 6 }, "The bell exposes the guard"),
+  );
+  assert.equal(ruled.fighters[1].hp, 30);
+  assert.equal(ruled.pending!.rolled, 10);
+  assert.equal(resolveAction(hidden).fighters[1].hp, 30);
+  const after = resolveAction(ruled);
+  assert.equal(after.fighters[1].hp, 26);
+  assert.equal(after.fighters[1].tempHp, 0);
+  assert.equal(after.fighters[0].actions, 2);
+  assert.match(after.log.join(" "), /bell exposes/);
+  assert.equal(resolveAction(declareAction(after, slash)).fighters[1].hp, 26);
+  assert.throws(() => overrideResult(hidden, "a", { final: -1 }, "Invalid"));
+  assert.throws(() =>
+    overrideResult(hidden, "a", { final: 4, damage: 2 }, "Ambiguous"),
+  );
+});
+
+test("An exact ruling suppresses additional effects without changing other saves or the shared roll", () => {
+  const b = fight();
+  const area = declareAction(b, {
+    action: {
+      kind: "Save",
+      name: "Heat",
+      cost: 2,
+      dc: 20,
+      save: "Reflex",
+      basic: true,
+      area: true,
+      damage: "2d6",
+      damageType: "fire",
+      effect: "",
+      rider: { label: "Frightened", value: 1 },
+    },
+    targets: [
+      { id: "a", face: 10 },
+      { id: "b", face: 10 },
+    ],
+    rolled: 11,
+  });
+  const ruled = load(overrideResult(area, "a", { final: 0 }, "Refuge"));
+  const after = resolveAction(ruled);
+  assert.equal(after.fighters[1].hp, 30);
+  assert.deepEqual(after.fighters[1].effects, []);
+  assert.equal(after.fighters[2].hp, 19);
+  assert.equal(after.fighters[2].effects[0].label, "Frightened");
+  assert.equal(ruled.pending!.results[0].check!.face, 10);
+  assert.equal(
+    resolveAction(
+      overrideResult(ruled, "a", { degree: "Failure" }, "No refuge"),
+    ).fighters[1].hp,
+    19,
+  );
+});
+
+test("An exact ruling can leave a target standing even with substantial temporary HP", () => {
+  const b = fight();
+  b.fighters[1].tempHp = 50;
+  const pending = declareAction(b, {
+    action: {
+      kind: "Damage",
+      name: "Hammer",
+      damage: "120",
+      cost: 1,
+      effect: "",
+    },
+    targets: [{ id: "a" }],
+  });
+  assert.ok(resolveAction(pending).fighters[1].out);
+  const after = resolveAction(
+    load(overrideResult(pending, "a", { final: 79 }, "Leave at 1 HP")),
+  );
+  assert.equal(after.fighters[1].hp, 1);
+  assert.equal(after.fighters[1].tempHp, 0);
+});
+
+test("A GM can restore one pending result after ruling for another target", () => {
+  const b = declareAction(fight(), {
+    action: {
+      kind: "Damage",
+      name: "Hammer",
+      area: true,
+      damage: "10",
+      effect: "",
+      cost: 1,
+    },
+    targets: [{ id: "a" }, { id: "b" }],
+  });
+  const first = overrideResult(b, "a", { final: 0 }, "Intercept");
+  const both = overrideResult(first, "b", { final: 2 }, "Graze");
+  const restored = overrideResult(load(both), "a", { final: null }, "Restore");
+  assert.deepEqual(restored.pending!.results[0], b.pending!.results[0]);
+  assert.equal(restored.pending!.results[1].final, 2);
 });

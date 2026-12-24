@@ -2212,6 +2212,12 @@ export function act(previous: State, input: Op[]): Result {
             o.data[k] ?? "Use default",
           );
         s.profile = o.data;
+        if (o.story) {
+          diff("Backstory for the GM", s.story?.shared ?? "", o.story.shared);
+          diff("Private backstory", s.story?.private ?? "", o.story.private);
+          if (o.story.shared || o.story.private) s.story = o.story;
+          else delete s.story;
+        }
         titles.push("Updated character details");
         break;
       case "notes":
@@ -2230,6 +2236,16 @@ export function act(previous: State, input: Op[]): Result {
         break;
       }
       case "check": {
+        if (o.adjustment) {
+          if (o.flat || o.assurance || o.mythic)
+            throw Error("This check cannot use a situational adjustment.");
+          const { base, value, type, source } = o.adjustment;
+          diff(
+            source || "Situational adjustment",
+            plus(base) + " · " + plus(value) + " " + type,
+            plus(o.modifier) + (base === o.modifier ? " (doesn’t stack)" : ""),
+          );
+        }
         const omen = o.rollType && active(s, "Ill Omen");
         const opposed =
           omen &&

@@ -158,3 +158,64 @@
 .award-picker[open] > * {
   margin-bottom: 0.5rem;
 }
+
+.gm-console .gm-call,
+.gm-ruling button[aria-pressed="true"] {
+  border-color: #af915c;
+  background: #3a3226;
+  color: var(--gold);
+}
+.gm-ruling {
+  width: min(590px, 94%);
+}
+.gm-ruling fieldset,
+.gm-ruling section {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 16px 22px;
+  display: grid;
+  gap: 12px;
+}
+.gm-ruling legend,
+.gm-console .gm-verdict {
+  color: var(--gold);
+}
+.gm-ruling textarea {
+  min-height: 66px;
+}
+.gm-ruling section {
+  background: #131a21;
+}
+.gm-ruling section p {
+  margin: 0;
+}
+.gm-ruling .ruling-save {
+  position: sticky;
+  bottom: 0;
+  background: #1c232b;
+  z-index: 2;
+  padding: 10px 22px;
+  border-top: 1px solid var(--stroke);
+}
+.gm-ruling .primary {
+  width: 100%;
+}
+.gm-console .gm-ruling .gm-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.gm-ruling {
+  scroll-padding-block: 86px 72px;
+}
+@media (max-width: 600px) {
+  .gm-console .gm-ruling .gm-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gm-ruling fieldset,
+  .gm-ruling .modalhead,
+  .gm-ruling .ruling-save {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+}

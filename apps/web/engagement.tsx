@@ -192,8 +192,9 @@ function Groups({ value, people, npcs, save }: Context) {
   return (
     <Card title="Groups and templates" icon="users">
       <small>
-        Membership can overlap. A personal response replaces group orders. Set
-        shared initiative separately in Encounter.
+        Membership can overlap. A personal response replaces group orders.
+        Before setting initiative, use Share initiative in Encounter for groups
+        with at least two included NPCs.
       </small>
       <details key={groups.length}>
         <summary>Create a group</summary>

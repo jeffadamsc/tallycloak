@@ -67,7 +67,13 @@ The **Continue with Google** link appears only when both values are present. Kee
 4. In **GM mode**, choose **Refresh** to see requests, then **Add player** or **Decline**. **Replace link** invalidates the previous link and keeps existing players and requests. **Remove player** disconnects that player’s character and leaves their save intact. Rejoining requires approval again.
 5. In **Player mode**, choose **Refresh** to check approval. Choose a character from your roster or use **Build at level** to start a new one. Choose **Save character**, then **Open character** to play. Each campaign has its own selection. You can switch characters or clear the selection.
 
-The starting level applies when selecting a character. You can level up normally afterward. **Edit campaign** changes the name or starting level and keeps existing selections. The GM sees the selected character’s name, class and current level. Your sheet, history, portrait and other characters remain private. Campaign membership stays on the server and is separate from character backups.
+The starting level applies when selecting a character. You can level up normally afterward. **Edit campaign** changes the name or starting level and keeps existing selections. The GM sees the selected character’s name, class, current level and any text you put in **Backstory for the GM**. Your sheet, history, portrait and other characters remain private. Campaign membership stays on the server and is separate from character backups.
+
+Select **Backstory** beside your character’s name or open **Build → Edit details → Backstory & play notes**. Write a memory, a question for the campaign or a reminder of how you want to play. Each area takes up to 12,000 characters of plain text. Review and confirm your edits.
+
+- **Backstory for the GM** appears in **Players** and **Party** for every campaign where you select this character. Clearing it or switching characters removes it from those views on refresh. This works independently of combat stat sharing.
+- **Private backstory** stays on your own sheet. Both areas are omitted from the printed sheet and public display. Full character backups include both, so keep those files private.
+- GMs can write **GM story notes** on any NPC or creature, including a quick creation or a named variant. Read them on the saved card or during that creature’s turn. They stay in the GM’s campaign.
 
 ### Running an encounter
 
@@ -81,9 +87,9 @@ Choose **GM mode → Run encounters**. One account can run both sides with its o
 6. Use **Table** to review the player display. NPCs start hidden. Select an anonymous alias or reveal a name and choose public effects. Use **Open player display in a new tab** for a second screen. The GM log stays private.
 7. Choose **Review outcome** and mark the challenges the party overcame. Check XP per character, record treasure and consequences, and update NPCs’ posts and morale. **History** keeps the latest 40 encounters. In a later encounter the same NPCs retain injuries, ongoing effects and spent resources until the GM changes them.
 
-In **Player mode**, select **View encounter** beside the chosen character. **Share combat stats** allows the GM to use current, maximum and temporary HP, defenses, Perception and Speed. Stopping sharing or changing characters ends future updates. Previously recorded encounter values can remain in GM history. Campaign turns and personal-sheet turns advance independently.
+In **Player mode**, choose **Share combat stats** under your selected character to let the GM use current, maximum and temporary HP, defenses, Perception and Speed. You can opt in before opening **View encounter**. Stopping sharing or changing characters ends future updates. Previously recorded encounter values can remain in GM history. Campaign turns and personal-sheet turns advance independently.
 
-Players can submit initiative rolls and decisions for GM review. The GM can send offers for damage, conditions and XP from **Table**. Only the character’s owner can preview and confirm an offer. Undoing a GM decision withdraws related pending offers and flags confirmed changes for the owner to review.
+Players can submit initiative rolls and decisions through **View encounter**. The GM can acknowledge a proposal with **Mark reviewed** in **Combat**, **History** or **Table**. The GM still rules on the outcome and resolves any action costs. For a sheet roll, enter any extra initiative adjustment once. A physical total already includes it. The GM can send offers for damage, healing, conditions and XP from **Table**. Pending offers appear oldest first. Only the character’s owner can preview and confirm an offer. Undoing a GM decision withdraws related pending offers and flags confirmed changes for the owner to review.
 
 **Challenges** runs independently of initiative. Start a negotiation, research project, chase, infiltration or another campaign activity. Record a result or roll a check, keep discoveries private and review XP when finishing. The GM tracks action costs and character resources separately.
 

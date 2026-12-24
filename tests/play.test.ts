@@ -335,3 +335,31 @@ test("Diverse Lore applies only to a trained character's opted-in Esoteric Lore 
   s.progress!.feats = [];
   assert.equal(diverseLore(s, "Recall Knowledge", label), undefined);
 });
+
+test("Lantern Court keeps an adjustment source in check history and excludes it from a shared roll", () => {
+  const check = {
+    kind: "check",
+    label: "Acrobatics",
+    face: 4,
+    modifier: 9,
+    dc: 15,
+    adjustment: {
+      type: "circumstance",
+      value: 2,
+      source: "Hester's rope",
+      base: 7,
+    },
+  } as const;
+  const result = act(rangerSample(), [check]);
+  assert.ok(
+    result.changes.some(
+      (c) => c.field.includes("Hester's rope") && c.after.includes("+9"),
+    ),
+  );
+  assert.match(result.rollSummary!, /\+9 = 13/);
+  assert.doesNotMatch(result.rollSummary!, /rope|Hester/);
+  assert.throws(
+    () => act(rangerSample(), [{ ...check, flat: true }]),
+    /adjustment/i,
+  );
+});

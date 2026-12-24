@@ -173,6 +173,7 @@ test("rebuild preserves the person's story and noncombat specialty while replaci
     orders: "Ring twice",
     surrender: "Under 10 HP",
     notes: "Secret",
+    story: "Grew up above the smithy.\nOwes <Mira> a favor.",
     noncombatLevel: 10,
     specialty: "Diplomacy",
   };

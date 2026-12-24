@@ -185,6 +185,47 @@ test("Player decisions stay private to the seat and GM, preserve rolls and never
   assert.notEqual((await mine()).stamp, stale.stamp);
 });
 
+test("A table initiative adjustment applies only to a sheet roll and stays private", async () => {
+  const { player, target, mine, view, inbox } = await setup();
+  const body = { kind: "initiative", skill: "Perception", adjustment: 21 };
+  const op = {
+    action: "decide",
+    ...target,
+    stamp: (await mine()).stamp,
+    key: crypto.randomUUID(),
+    body,
+  };
+  await table(player, { ...op, body: { ...body, total: 22 } }, 400);
+  const roll = await table(player, op);
+  const bonus = initiative((await view()).state, "Perception")!.total;
+  assert.ok(roll.body.total > bonus + 21 && roll.body.total <= bonus + 41);
+  assert.deepEqual((await inbox()).items[0].body, {
+    kind: "initiative",
+    skill: "Perception",
+    total: roll.body.total,
+    rolled: true,
+  });
+});
+
+test("Healing offers need fresh owner confirmation, respect the HP cap and apply once", async () => {
+  const { offer, preview, confirm, view, inbox } = await setup();
+  const hp = (await view()).state.hp;
+  const hit = await offer({ kind: "damage", amount: 6 });
+  const heal = await offer({ kind: "heal", amount: 24, magical: true });
+  await preview(heal.id, 400);
+  await confirm(hit.id, (await preview(hit.id)).key);
+  const stale = await preview(heal.id);
+  const extra = await offer({ kind: "damage", amount: 1 });
+  await confirm(extra.id, (await preview(extra.id)).key);
+  await confirm(heal.id, stale.key, 409);
+  const plan = await preview(heal.id);
+  assert.equal((await view()).state.hp, hp - 7);
+  const updated = await confirm(heal.id, plan.key);
+  assert.equal(updated.state.hp, hp);
+  assert.deepEqual(await confirm(heal.id, plan.key), updated);
+  assert.equal((await inbox()).items[1].status, "confirmed");
+});
+
 test("An inbox poll cannot refresh the decision stamp attached to an older display", async () => {
   const { player, mine, target, change, inbox } = await setup();
   const display = async () =>
@@ -329,7 +370,9 @@ test("Only the GM can offer allowed operations at the current revision to an act
   } = await gm.send("campaign", { action: "create", name: "Second", level: 5 });
   await table(gm, { ...op, id: second, revision: 0 }, 409);
   for (const body of [
-    { kind: "heal", amount: 12 },
+    { kind: "rest" },
+    { kind: "heal", amount: 0 },
+    { kind: "heal", amount: 12, impact: "critical" },
     { kind: "xp", amount: -12 },
     { kind: "damage", amount: 0 },
     { kind: "condition", label: "x".repeat(200), value: 1 },

@@ -413,6 +413,102 @@ test("A connected player sends initiative, reviews an offer and receives an undo
   }
 });
 
+test("Backstory stays editable on the sheet and only the shared hook appears in GM views", async ({
+  page,
+}, info) => {
+  await page.context().clearCookies();
+  await page.goto("/");
+  const { click, dialog, review, confirm, capture } = controls(page);
+  await register(page, "Story-" + info.project.name);
+  await createCampaign(page, 1);
+  await click("Play in this campaign");
+  await createCharacter(page, 1);
+  await expect(
+    page.getByRole("button", { name: "Share combat stats" }),
+  ).toBeVisible();
+  await click("Open character");
+  const hook = "Find <Lena>.\nAsk the ferryman about her dog.";
+  const secret = "Pretend to be afraid of water.";
+  await click("Backstory");
+  const shared = dialog.getByLabel("Backstory for the GM");
+  const owner = dialog.getByLabel("Private backstory");
+  await shared.fill(hook);
+  await owner.fill(secret);
+  await capture("character-backstory");
+  await review();
+  await confirm();
+  await reload(page);
+  await click("Backstory");
+  await expect(shared).toHaveValue(hook);
+  await expect(owner).toHaveValue(secret);
+  await click("Cancel");
+  await click("Campaigns");
+  await click("GM mode");
+  const notes = page.getByText("Backstory from Aster");
+  await notes.click();
+  await expect(page.getByText(hook)).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(secret);
+  await click("Run encounters");
+  await notes.click();
+  await expect(page.getByText(hook)).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(secret);
+  await capture("gm-backstory");
+});
+
+test("Table offers appear oldest first and magical healing can follow damage", async ({
+  page,
+}, info) => {
+  await page.context().clearCookies();
+  await page.goto("/");
+  const { click, button, capture } = controls(page);
+  await register(page, "Heal-" + info.project.name);
+  await createCampaign(page, 1);
+  await click("Play in this campaign");
+  await createCharacter(page, 1);
+  await click("GM mode");
+  await click("Run encounters");
+  await click("Table");
+  const amount = page.getByLabel("Amount", { exact: true });
+  await amount.fill("6");
+  await click("Send offer");
+  await expect(
+    page.locator(".gm-entry").filter({ hasText: "6 damage" }),
+  ).toBeVisible();
+  await page.getByLabel("Offer type").selectOption("heal");
+  await amount.fill("24");
+  await page.getByLabel("Magical healing").check();
+  await click("Send offer");
+  await expect(
+    page.locator(".gm-entry").filter({ hasText: "24 healing · magical" }),
+  ).toBeVisible();
+  await click("Player mode");
+  await click("View encounter");
+  const offers = page
+    .locator(".notice")
+    .filter({ has: button("Preview offer") });
+  await expect(offers).toHaveText([/6 damage/, /24 healing · magical/]);
+  await capture("ordered-offers");
+  for (const label of ["6 damage", "24 healing · magical"]) {
+    await offers
+      .filter({ hasText: label })
+      .getByRole("button", { name: "Preview offer" })
+      .click();
+    await click("Confirm offer");
+    await expect(offers.filter({ hasText: label })).toHaveCount(0);
+  }
+  const adjustment = page.getByLabel(/Initiative adjustment/);
+  await adjustment.fill("1");
+  const total = page.getByLabel("Physical initiative total");
+  await total.fill("18");
+  await expect(button("Send initiative")).toBeDisabled();
+  await total.clear();
+  await click("Send initiative");
+  await expect(adjustment).toHaveValue("");
+  await expect(
+    page.getByText(/Perception initiative .*rolled/).first(),
+  ).toBeVisible();
+});
+
 test("A lower-level PC can receive a reviewed catch-up XP offer from encounter history", async ({
   page,
 }, info) => {
@@ -559,4 +655,68 @@ test("Salt Ledger combines private challenges and attendance awards into one exp
   await click("Table");
   await page.getByLabel("Offer type").selectOption("xp");
   await expect(page.getByText(/Confirmed 60 XP/)).toBeVisible();
+});
+
+test("Lantern Court makes sharing visible and lets a GM review an action directly during combat", async ({
+  page,
+}, info) => {
+  const { click, button, capture } = controls(page);
+  await page.context().clearCookies();
+  await page.goto("/");
+  await register(page, "Ruling-" + info.project.name);
+  await createCampaign(page, 1);
+  await click("Play in this campaign");
+  await createCharacter(page, 1);
+  await expect(button("Share combat stats")).toBeVisible();
+  await click("Share combat stats");
+  await expect(button("Stop sharing combat stats")).toBeVisible();
+  await click("GM mode");
+  await click("Run encounters");
+  await click("Review encounter");
+  await click("Set initiative");
+  await page.getByLabel("Initiative total for Aster").fill("19");
+  await click("Save initiative for Aster");
+  await click("Begin initiative");
+  await click("Take actions");
+  await click("Player mode");
+  await click("View encounter");
+  await page.getByLabel("Decision details").fill("Hold the towline");
+  await click("Send decision");
+  await expect(
+    page.getByText(/Hold the towline · Awaiting GM inbox review/),
+  ).toBeVisible();
+  await page.getByLabel("Decision type").selectOption("reaction");
+  await page.getByLabel("Decision details").fill("Catch the lantern");
+  await click("Send decision");
+  await expect(
+    page.getByText(/Catch the lantern · Awaiting GM inbox review/),
+  ).toBeVisible();
+  await click("GM mode");
+  await click("Run encounters");
+  await expect(button("Mark reviewed")).toHaveCount(2);
+  await capture("inline-review");
+  await page
+    .locator(".gm-entry")
+    .filter({ hasText: "Hold the towline" })
+    .getByRole("button", { name: "Mark reviewed" })
+    .click();
+  await expect(button("Mark reviewed")).toHaveCount(1);
+  await expect(page.getByText(/3 actions · 0 attacks/)).toBeVisible();
+  await click("Player mode");
+  await click("View encounter");
+  await expect(page.getByText(/Hold the towline · reviewed/)).toBeVisible();
+  await expect(
+    page.getByText(/Catch the lantern · Awaiting GM inbox review/),
+  ).toBeVisible();
+  await click("GM mode");
+  await click("Run encounters");
+  await click("History");
+  await expect(
+    page.locator(".gm-entry").filter({ hasText: "Catch the lantern" }),
+  ).toBeVisible();
+  await click("Mark reviewed");
+  await expect(button("Mark reviewed")).toHaveCount(0);
+  await click("Player mode");
+  await click("View encounter");
+  await expect(page.getByText(/Catch the lantern · reviewed/)).toBeVisible();
 });

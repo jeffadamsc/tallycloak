@@ -8,7 +8,7 @@ import { die } from "../../packages/domain/dice.ts";
 import { Select } from "./dropdown.tsx";
 import { Footer, useApp } from "./shared.tsx";
 
-function itemName(s: State, index: number) {
+export function gripItemName(s: State, index: number) {
   const { label } = s.items[index];
   return s.items.some(
     (item, i) =>
@@ -22,7 +22,7 @@ function itemName(s: State, index: number) {
 
 export function heldChoices(s: State) {
   return s.items.flatMap((item, index) =>
-    heldItem(item) ? [{ item, index, name: itemName(s, index) }] : [],
+    heldItem(item) ? [{ item, index, name: gripItemName(s, index) }] : [],
   );
 }
 
@@ -34,7 +34,7 @@ export function GripAction({ index }: { index: number }) {
   } = useApp();
   const item = s.items[index];
   const action = item.grip === "loose" ? "Regrip" : "Pick up";
-  const name = action + " " + itemName(s, index);
+  const name = action + " " + gripItemName(s, index);
   const remaster = s.build.edition === "Remaster";
   const blocked =
     unavailable(s, 1, "Interact") ||
@@ -88,7 +88,7 @@ export function GrabbedGrip({ index }: { index: number }) {
       }}
     >
       <b>
-        {action} {itemName(s, index)} · Interact · 1 action
+        {action} {gripItemName(s, index)} · Interact · 1 action
       </b>
       {grabbed && (
         <div className="row">
@@ -168,7 +168,7 @@ export function useFirmGrip(enabled: boolean) {
           <option value={-1}>No affected item</option>
           {loose.map(({ i }) => (
             <option key={i} value={i}>
-              {itemName(s, i)}
+              {gripItemName(s, i)}
             </option>
           ))}
         </Select>
@@ -208,7 +208,7 @@ export function KeepHeld({
                   )
                 }
               />
-              Keep {itemName(s, i)}
+              Keep {gripItemName(s, i)}
             </label>
           ),
       )}

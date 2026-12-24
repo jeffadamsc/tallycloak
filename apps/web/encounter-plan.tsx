@@ -12,7 +12,11 @@ import {
   type GmState,
   type Slot,
 } from "../../packages/domain/gm-session.ts";
-import { editSlot, type Plan } from "../../packages/domain/encounter-plan.ts";
+import {
+  editSlot,
+  initiativeGroups,
+  type Plan,
+} from "../../packages/domain/encounter-plan.ts";
 import { Card, Field, Num, str, num } from "./shared.tsx";
 import { EncounterBudget } from "./encounters.tsx";
 
@@ -30,7 +34,7 @@ function Entry({
   pc = false,
   removable = false,
 }: PlannerProps & {
-  entry: { id: string; name: string; level: number };
+  entry: { id: string; name: string; level: number; backstory?: string };
   pc?: boolean;
   removable?: boolean;
 }) {
@@ -52,6 +56,12 @@ function Entry({
       <div className="wrap">
         <div className="grow">
           <b>{name}</b> · Level {level}
+          {pc && entry.backstory && (
+            <details>
+              <summary>Backstory from {name}</summary>
+              <p className="lines">{entry.backstory}</p>
+            </details>
+          )}
           {plan.people.find((p) => p.id === id)?.stats && (
             <small>Sharing combat stats</small>
           )}
@@ -423,6 +433,7 @@ export function PartyPanel(props: PlannerProps) {
 export function OppositionPanel(props: PlannerProps) {
   const { state, plan, save } = props;
   const [role, select] = useState<NpcRole>("guard");
+  const groups = initiativeGroups(state, plan);
   return (
     <>
       <Card title="Opposition and allies" icon="fort">
@@ -430,6 +441,31 @@ export function OppositionPanel(props: PlannerProps) {
           Include individual NPCs or use Groups to preview who responds. Edit
           deployment to postpone arrivals or set reserves.
         </p>
+        {groups.length > 0 && (
+          <>
+            <b>Group initiative</b>
+            <small>
+              Share one d20. Each NPC keeps its modifier and turn. This replaces
+              the listed members’ roll names. Edit deployment to split them up.
+            </small>
+            {groups.map((g) => (
+              <div className="wrap" key={g.id}>
+                <button
+                  disabled={g.shared}
+                  onClick={() =>
+                    save(g.assign(), "Share initiative · " + g.name)
+                  }
+                >
+                  {g.shared ? "Sharing initiative" : "Share initiative"} ·{" "}
+                  {g.name}
+                </button>
+                <small>
+                  Roll “{g.batch}” · {g.members.map((n) => n.name).join(", ")}
+                </small>
+              </div>
+            ))}
+          </>
+        )}
         {state.npcs
           .filter((n) => availableNpc(state.aftermath, n.id))
           .map((n) => (

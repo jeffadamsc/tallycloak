@@ -15,6 +15,13 @@ export const offerSchema = z.discriminatedUnion("kind", [
     .strict(),
   z
     .object({
+      kind: z.literal("heal"),
+      amount,
+      magical: z.literal(true).optional(),
+    })
+    .strict(),
+  z
+    .object({
       kind: z.literal("condition"),
       label,
       value: count,
@@ -35,7 +42,18 @@ const choice = z
     details: z.string().trim().min(1).max(500),
   })
   .strict();
-export const decisionSchema = z.union([roll.partial({ total: true }), choice]);
+export const decisionSchema = z.union([
+  roll
+    .partial({ total: true })
+    .extend({
+      adjustment: z.number().int().min(-100).max(100).optional(),
+    })
+    .refine(
+      (r) => r.total === undefined || r.adjustment === undefined,
+      "A physical total already includes adjustments.",
+    ),
+  choice,
+]);
 export const messageSchema = z.union([
   roll.extend({ rolled: z.boolean() }),
   choice,

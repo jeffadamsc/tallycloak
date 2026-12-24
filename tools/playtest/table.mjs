@@ -77,10 +77,11 @@ function unread(s, all = false) {
 async function screen(s, save = true) {
   const { p, role } = s;
   const snap = await p.evaluate(() => {
-    const modal =
+    const activeRoot = () =>
       document.querySelector("dialog[open]") ||
-      document.querySelector("[role=dialog][aria-modal=true]");
-    const root = modal || document.body;
+      document.querySelector("[role=dialog][aria-modal=true]") ||
+      document.body;
+    const root = activeRoot();
     const list = [],
       out = [];
     function walk(el) {
@@ -156,7 +157,9 @@ async function screen(s, save = true) {
       if (block) out.push("\n");
     }
     walk(root);
-    window.__tableControls = list;
+    // A background control can still be visible to Playwright beneath a dialog.
+    window.__tableControl = (i) =>
+      activeRoot() === root && root.contains(list[i - 1]) ? list[i - 1] : null;
     return out
       .join("")
       .split("\n")
@@ -181,15 +184,17 @@ async function screen(s, save = true) {
 }
 async function control(s, id) {
   const h = (
-    await s.p.evaluateHandle((i) => window.__tableControls?.[i - 1], Number(id))
+    await s.p.evaluateHandle((i) => window.__tableControl?.(i), Number(id))
   ).asElement();
   if (!h || !(await h.isVisible()))
-    throw Error("No such visible control; look again");
+    throw Error(
+      "Screen changed or control unavailable. Check the refreshed numbers below before continuing.",
+    );
   return h;
 }
 function excerpt(s, part = "") {
   const lines = s.text.split("\n");
-  if (/^\d+/.test(part))
+  if (/^\d+$/.test(part))
     return lines.slice(Number(part) - 1, Number(part) + 129).join("\n");
   if (part) {
     const re = new RegExp(part, "i");
@@ -231,6 +236,7 @@ async function chooseOption(h, index, p) {
 }
 async function run(s, line) {
   const { p, role } = s;
+  const seen = s.seen;
   let result = [],
     updated = false,
     looked = false,
@@ -266,6 +272,17 @@ async function run(s, line) {
       continue;
     }
     if (verb === "say") {
+      if (
+        arg &&
+        role !== "dm" &&
+        /^\d+$/.test(scene) &&
+        chat.slice(seen).some((m) => m.role === "dm")
+      ) {
+        result.push(
+          "Message not sent. Read the new GM message and reply if still relevant. Keep any roll you already made.",
+        );
+        break;
+      }
       if (arg) say(role, arg);
       continue;
     }
@@ -405,6 +422,16 @@ async function run(s, line) {
       }
       if (verb === "fill" || verb === "pass") {
         if (
+          !(await h.evaluate((e) =>
+            e.matches("input, textarea, [contenteditable=true]"),
+          ))
+        )
+          throw Error(
+            "Control " +
+              id +
+              " is not a text field. Check the refreshed numbers below.",
+          );
+        if (
           (await h.evaluate((e) => e.type === "password")) !==
           (verb === "pass")
         )
@@ -456,6 +483,7 @@ const server = createServer((sock) => {
           const s = seats[role];
           if (!s || s.lock) return sock.write("Busy or invalid seat\n.\n");
           s.lock = true;
+          const startStep = s.step;
           let res;
           try {
             res = await run(s, rest.join(" ").trim());
@@ -465,7 +493,7 @@ const server = createServer((sock) => {
               step: s.step,
               problem: e.message.slice(0, 300),
             });
-            await screen(s, false).catch(() => {});
+            await screen(s, s.step !== startStep).catch(() => {});
             res = [e.message.slice(0, 380), excerpt(s)];
           } finally {
             s.lock = false;

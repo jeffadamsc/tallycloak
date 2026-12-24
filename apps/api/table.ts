@@ -171,7 +171,7 @@ function send(
         throw new Error(
           "Enter a physical total for a skill missing from your sheet.",
         );
-      total = die(20) + check.total;
+      total = die(20) + check.total + (op.body.adjustment ?? 0);
     }
     // Share only the chosen skill and total, never the sheet calculation.
     body = messageSchema.parse({

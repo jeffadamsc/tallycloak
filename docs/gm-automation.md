@@ -4,15 +4,29 @@ Open **GM mode → Run encounters**. You can play both sides on one account or a
 
 **During play**, inspect the preview before confirming. A card marked **GM resolves the effect** records the action and spends its cost. Use the condition and damage controls for the parts described in its text. See the [combat audit](gm-ability-audit.md) for the checks and remaining table decisions.
 
+## Making an exception
+
+Choose **GM ruling** at the top of any console tab. **Story** records a private decision. **Encounter** defaults to the actor or pending target. Set only the values that change. You can move someone, restore a reaction, change actions left or move them before someone else in initiative. Set **Initiative order** to **Swap with** to exchange two places in one save or **Move before** to shift one participant. Changes preserve existing turns and totals. Apply them after collecting rolls. **Return to play** restores a defeated creature at 1 HP or the HP you enter. Other conditions and spent resources remain. Use **Challenge** to correct progress or pass a chase or infiltration obstacle at the current score. An alarm remains in effect until you adjust it.
+
+On a pending target, choose **No effect**, **Leave at 1 HP** for a lethal hit, or **Override result** for a custom amount. **Final damage** and **Final healing** replace the target’s automatic effects. Normal HP limits, temporary HP and defeat handling still apply. **Restore result** removes that target’s final amount before resolution. Check the preview and choose **Resolve action**. For a completely different consequence, use **Make a GM ruling** and explicitly replace the whole pending action. Costs already spent remain spent. For a blocked declaration, account for any agreed cost yourself.
+
+Use **History** for private rulings and the combat log. Use **Undo** for the most recent console save. If everyone stands down before initiative, select **Review outcome → Finish without initiative**. Check any XP before sending offers. See [scope and limitations](gm-rulings.md).
+
 ## Checking the table during play
 
-Select **NPCs → NPC role → Simple creature** for a single editable melee Strike. Review its traits, abilities and defenses before play. Check sharing before setting initiative. Unverified values are flagged in the initiative list and when targeting a PC. If someone opts in later, choose **Combat → Refresh shared stats → Review shared stats**. Compare the values and use **Import selected stats**. Only the encounter card changes. A changed selection, revoked consent or stale values require another review. Keep injuries and GM rulings separate from the sheet. A player’s decision to stop sharing prevents new imports.
+Select **NPCs → NPC role → Simple creature** for a single editable melee Strike. Review its traits, abilities and defenses before play. Players can opt into **Share combat stats** under their selected character before opening **View encounter**. Check sharing before setting initiative. Unverified values are flagged in the initiative list and when targeting a PC. If someone opts in later, choose **Combat → Refresh shared stats → Review shared stats**. Compare the values and use **Import selected stats**. Only the encounter card changes. A changed selection, revoked consent or stale values require another review. Keep injuries and GM rulings separate from the sheet. A player’s decision to stop sharing prevents new imports.
 
-**Collecting initiative** shows the planned party until play starts. If a player's draft goes stale, **Use updated table** keeps the draft for review. The player must send it again and check for a receipt. A receipt confirms delivery. The GM still adjudicates the decision.
+**Collecting initiative** shows the planned party until play starts. Players can supply a net adjustment to a sheet roll, or enter a physical total that already includes all adjustments. The GM sees the chosen skill and total. Check with the player before adding a situational bonus again. If a player's draft goes stale, **Use updated table** keeps the draft for review. The player must send it again and check for a receipt. A receipt confirms delivery. The GM still adjudicates the decision.
+
+Open **Party → Backstory from** to read a hook written for you by a selected character’s owner. Reload the encounter to refresh it. The owner’s private backstory stays on their sheet. In **NPCs**, write **GM story notes** for a person or creature. Copies inherit these notes. Change the text on an individual card to record a different memory or motive. The saved card and the creature’s current turn show the text only to the GM.
 
 Open **Table → Shared story items** to record who holds a key, clue or pass. Everyone at the table can see the text, even between encounters. This leaves private inventories alone. **Only this encounter** expires an announcement when the GM cancels setup or finishes play. Clear that checkbox for a lasting announcement.
 
+Review pending proposals under **Player decisions** in **Combat** or **History**, or use **Table** for the full inbox. Choose **Mark reviewed** on the relevant player message after ruling. This acknowledges receipt without spending actions or applying anything to a sheet. The player sees **Awaiting GM inbox review** until then.
+
 While collecting initiative, check the status of each proposal under **Table**. If a manual total already exists, review the two totals and either accept the proposal or keep the recorded total. Ending the battle closes pending initiative proposals. A fight resolved in round one can show zero elapsed seconds because the clock counts completed rounds.
+
+For healing, choose **Table → Sheet offers → Healing**. Enter the rolled amount and mark magical healing where applicable. The owner reviews adjustments and HP limits on their sheet. Resolve pending damage and healing oldest first to keep those limits accurate. Check whether the owner already recorded a change before offering it.
 
 **Review outcome** and **History** distinguish HP based on shared stats from GM rulings. PCs with unknown HP, including older histories without verification details, show **HP unverified**. Omitted hazard defenses stay unlisted. A hazard routine accepts 500 characters.
 
@@ -33,6 +47,16 @@ The [class builder](../packages/domain/npc-builder.ts) advances an in-memory cha
 - Automatic Bonus Progression starts checked. If you turn it off, review permanent items and their bonuses. Proficiency without Level changes the build’s statistics. Set the corresponding XP variant in **Encounter** too.
 - Review feats, equipment and spells before play. The card holds up to 100 actions. The notes list additional choices and slow casts. Create companions separately. Rebuilding by role replaces the class statistics.
 - Set current HP, spell DC, spell attack modifier and any special Speeds that are missing under **Combat cards and GM rulings**. Enter a reason and apply the ruling.
+
+### Make a pair and a named variant
+
+In **NPCs**, clear **Include new NPCs in this encounter** if you are preparing a later scene. Choose the role and level, enter the shared name and set **Quantity** to 2. Choose **Create 2 NPCs**. Each numbered individual gets its own card.
+
+1. Pick one of the pair under **Saved NPCs**, then choose **Duplicate**. Rename the copy. Keep the quantity at 1.
+2. For a stronger version, open **Weak, Elite or rebuild → Preview Elite**. Compare the cards, then choose **Apply Elite to draft**. For a custom ability, open **Opening turn, attacks and abilities**, add the ability and expand its new row to check the numbers.
+3. Choose **Create NPC**. Verify all three levels in **Saved NPCs** and check the new encounter budget. To keep the same headcount, exclude one original in **Encounter**.
+
+Before setting initiative, choose **Encounter → Share initiative** beside the group. Check the listed members, especially when groups overlap. The button sets the roll name on included NPCs with independent turns in one undoable step. Each keeps its modifier and turn. Edit **Deployment → Shared initiative roll** to split off a member or assign a different set. Group membership alone leaves rolls independent.
 
 ### Customize a creature
 
@@ -71,7 +95,7 @@ The console estimates the size of a planned deployment before initiative and war
 - For [Spellstrike](https://2e.aonprd.com/Actions.aspx?ID=755) or [Channel Smite](https://2e.aonprd.com/Feats.aspx?ID=4655), select **Activity weapon** and **Spell to expend**. Both use the Strike result and spend the listed spell on declaration. Spellstrike supports damaging spell attacks without a separate save, counts as two attacks and requires **Recharge Spellstrike** or a qualifying conflux spell. Channel Smite pairs a melee Strike with Heal or Harm and adds damage only against an appropriate target. Resolve separate saves, movement and other riders at the table. **Resolve manually** leaves the spell expenditure to the GM.
 - **Flurry of Blows** and an eligible **Hunted Shot** roll twice against the selected target, applying the multiple attack penalty to each roll and combining hits for resistance. Confirm the target and weapon before declaring. Use separate rolls and an action adjustment when splitting a Flurry.
 - **Rage** grants temporary HP and adds melee damage with an agile reduction. Review instinct choices and the end of Rage. **Courageous Anthem** applies to the allies you select. **Channel Elements · Elemental Blast** uses the suggested ranged impulse attack.
-- Choose **Shield Block** beside the damage or use the response at the **Damage** trigger. Confirm the shield is raised and usable. Both paths apply Hardness and damage the shield. The reaction menu opens an interrupt that can itself be disrupted. **Ash veil** and **Nimble Dodge** recalculate the original eligible attack using the saved die.
+- Choose **Shield Block** beside the damage or use the response at the **Damage** trigger. Confirm the shield is raised and usable. Shared stats omit shield details. For a player without a shield on the encounter card, check the AC adjustment once and enter the owner’s current shield HP and Hardness beside the pending physical hit. Both paths apply Hardness and damage the shield. Let the owner record the block once on their own sheet and skip a separate damage offer for the same hit. The reaction menu opens an interrupt that can itself be disrupted. **Ash veil** and **Nimble Dodge** recalculate the original eligible attack using the saved die.
 - A creature leaving initiative keeps its place for duration cleanup. On redeployment an absent caster’s remaining duration gets a review on the recipient’s turn. An immediate handoff preserves breath recharge deadlines and regeneration suppression. Check elapsed time and any ongoing effects in **History**.
 
 ### Spell examples

@@ -183,7 +183,9 @@ export class RulesLibrary {
         const score =
           -Number(rank) +
           (exact ? 11 * name.length : 0) +
-          (exact && tokens.includes(item.kind.toLowerCase()) ? 10 : 0) +
+          // An explicit kind (e.g. "Disarm weapon trait") should outweigh
+          // the reminder boost when two entries share the requested name.
+          (exact && tokens.includes(item.kind.toLowerCase()) ? 24 : 0) +
           5 * titleHits +
           7 * hits +
           (item.kind === "Table reminder" && titleHits ? 12 : 0) +

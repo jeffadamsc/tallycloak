@@ -37,6 +37,7 @@ const decision = z.object({
   allegiance: line.optional(),
 });
 const review = z.object({
+  beforeInitiative: z.boolean().optional(),
   outcome,
   overcome: z.array(id).max(500),
   specialties: z.array(id).max(500).default([]),
@@ -298,9 +299,10 @@ export function reviewEncounter(
   state: GmState,
   overcome: string[],
   specialties: string[] = [],
+  beforeInitiative = false,
 ) {
   const b = activeBattle(state);
-  if (b.phase === "initiative")
+  if ((b.phase === "initiative") !== beforeInitiative)
     throw Error("Confirm initiative or cancel the encounter.");
   const order = new Set(b.order);
   const arrivals = b.fighters.filter(
@@ -309,7 +311,8 @@ export function reviewEncounter(
       f.arrival <= b.round &&
       (f.kind === "simple"
         ? f.acted > 0 && f.out
-        : order.has(f.id) ||
+        : beforeInitiative ||
+          order.has(f.id) ||
           f.delayed ||
           f.acted > 0 ||
           (!!f.controller && f.bond !== "Summon" && order.has(f.controller))),
@@ -418,7 +421,12 @@ export function finishEncounter(
   resolution: Resolution,
 ): GmState {
   const input = review.parse(resolution);
-  const result = reviewEncounter(state, input.overcome, input.specialties);
+  const result = reviewEncounter(
+    state,
+    input.overcome,
+    input.specialties,
+    input.beforeInitiative,
+  );
   const xp = input.xp ?? result.suggested;
   if (xp === undefined) throw Error("Enter a reviewed XP award per character.");
   const b = state.battle!;

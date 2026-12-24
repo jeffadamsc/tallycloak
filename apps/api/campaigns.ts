@@ -65,9 +65,10 @@ export function campaigns(store: Store) {
         id: String(m.id),
         name: String(m.name),
         active: !!m.active,
-        character: m.actor
-          ? store.forOwner(String(m.player)).characterSummary(String(m.actor))
-          : null,
+        character:
+          m.active && m.actor
+            ? store.forOwner(String(m.player)).characterSummary(String(m.actor))
+            : null,
       })),
     })),
     joined: joined.map((c) => ({ ...c, active: !!c.active })),

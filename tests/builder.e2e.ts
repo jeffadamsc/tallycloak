@@ -267,6 +267,11 @@ test("spellbook, resource expansion, character details and reversals", async ({
   await expect(modal.locator('[name="label"]')).toHaveValue(
     "Initiative · Stealth",
   );
+  await modal.getByText("Roll details & adjustments").click();
+  await modal.getByLabel("Total modifier").fill("10");
+  await modal.getByLabel("d20 face").fill("8");
+  await expect(modal).toContainText("Total +10");
+  await expect(modal).toContainText("8 +10 = 18");
   await click("Cancel");
   await click("Spells");
   await click("Remove Force Barrage");
@@ -294,8 +299,7 @@ test("Alignment is optional, editable as text and reversible on the active chara
 }) => {
   const { click, dialog, review, confirm, capture } = controls(page);
   await page.goto("/");
-  await click("Build");
-  await click("Edit details");
+  await click("Set alignment");
   const grid = dialog.getByRole("group", { name: "Alignment matrix" });
   const field = dialog.getByRole("textbox", { name: "Alignment" });
   await expect(grid.getByRole("button")).toHaveCount(9);

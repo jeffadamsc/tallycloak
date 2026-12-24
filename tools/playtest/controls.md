@@ -40,10 +40,20 @@ note TOOL ...            separate a browser or controller problem from the game
 log ...                  record a private play event, choice, roll or consequence
 ```
 
-End a line with `\` to continue a long command on the next line. The client joins the lines with a space. Keep each piece short and reserve `;;` for command breaks.
+For backstory, find the text areas with `look Backstory` or `look GM story notes` and use `fill` with the current field number. Use the player’s private field for personal reminders and the GM field for a hook. Check the destination before filling it. Keep private notes out of `say`, public announcements and shared story items.
 
-After a turn or dialog changes, use `look` and check the new numbers. A click after `look` in the same batch needs the exact label. Use the accessible name if shown. External links are blocked. Use `rules` for citations. If you lose the page, `home` opens the app again and drops unsaved form edits.
+Use `look 80` for a line number or `look 20 damage|initiative` for a filter that starts with digits. End a line with `\` to continue a long command on the next line. The client joins the lines with a space. Keep each piece short and reserve `;;` for command breaks.
+
+End a batch when a dialog opens or closes. If a numbered command targets the previous screen, the controller stops the batch and returns the current controls. Check which actions already succeeded. After a turn or dialog changes, use `look` and check the new numbers. A click after `look` in the same batch needs the exact label. Use the accessible name if shown. External links are blocked. Use `rules` for citations. If you lose the page, `home` opens the app again and drops unsaved form edits.
 
 Registration or a save can still be pending when a command returns. If the button is disabled, use `look` again before retrying. Check for **Sent to the GM** after sending a decision. **Use updated table** refreshes the view and leaves the draft unsent. Use `shot` before a note if the page has changed since your last action.
 
 Record what you expected, what happened, impact, any help and how you recovered. Follow up with a correction if later evidence changes the finding. In each scene, log one decision your character made under pressure and what changed as a result. A decision that breaks a pattern is worth recording too.
+
+### Checks in chat
+
+Use `say` for what you want to try. Sometimes offer a surprising plan grounded in a detail the GM has already described. Wait for the GM to call for a roll. Report the numbers alone with `say`, then use `wait 15` or check `chat` when resuming your seat. Let the GM describe what happened before you react in character. Keep automated verdicts in `log`.
+
+During a numbered scene, a player’s `say` pauses when there is unread GM chat. **Message not sent** means the message stayed out of chat and the rest of that batch stopped. Read the GM line before sending a new reply. Preserve any roll already made.
+
+As GM, invite plans before suggesting any checks. Give a ruling and narrate the result of each roll. Leave room for the character’s response before calling on the next player.

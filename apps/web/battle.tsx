@@ -429,6 +429,9 @@ export function BattlePanel({
       </Card>
     );
   const current = b.fighters.find((f) => f.id === b.current);
+  const story =
+    current?.kind === "npc" &&
+    state.npcs.find((n) => n.id === current.id)?.story;
   const openingPCs = b.fighters.filter(
     (f) => f.kind === "pc" && !f.reserve && f.arrival <= b.round && !f.out,
   ).length;
@@ -491,6 +494,12 @@ export function BattlePanel({
                     describeThreat(threat.expected, threat.limits)}
               </small>
             </>
+          )}
+          {story && (
+            <details key={current?.id}>
+              <summary>GM story notes · {current?.name}</summary>
+              <p className="lines">{story}</p>
+            </details>
           )}
           {b.objective && <small>{b.objective}</small>}
           {b.countdown !== undefined && (

@@ -11,7 +11,7 @@
 
 ## Campaigns
 
-Each player has a private roster. [Optional campaigns](../README.md#optional-campaigns-and-gm-mode) support solo play, invitation links, GM approval and removal, starting levels and player-selected characters. The GM sees each selected character’s name, class and level. Players can share additional combat statistics for the current selection.
+Each player has a private roster. [Optional campaigns](../README.md#optional-campaigns-and-gm-mode) support solo play, invitation links, GM approval and removal, starting levels and player-selected characters. The GM sees each selected character’s name, class, level and any backstory written for the GM. Personal backstory stays private. Players can share additional combat statistics for the current selection. The GM can keep story notes on each NPC or creature.
 
 The [encounter tools](gm-encounters.md) cover NPC creation, threat estimates for each wave, group responses to alarms, shared initiative and combat. [North Gate](../tests/north-gate.test.ts) runs with and without an alarm through round three. The [GM rules audit](gm-rules-audit.md) tracks class and creature examples, campaign challenges, hazards, linked turns, damage and remaining manual rulings.
 

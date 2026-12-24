@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { storyLimit } from "../../packages/domain/story.ts";
 import { AlignmentMatrix } from "./alignment.tsx";
 import { alignmentCues } from "../../packages/content/alignments.ts";
 import {
@@ -150,6 +151,13 @@ export function NpcCard({ npc: n }: { npc: Npc }) {
         <b>{n.name}</b> · Level {n.level} {n.adjustment?.kind} {n.role} ·{" "}
         {n.size} · {n.traits}
       </div>
+      {n.story && (
+        <p className="lines">
+          <b>GM story notes</b>
+          {"\n"}
+          {n.story}
+        </p>
+      )}
       {n.alignment && (
         <p>
           <b>{n.alignment}</b> · {alignmentCues[n.alignment]}
@@ -1034,7 +1042,7 @@ export function NpcLibrary({
   const [pc, setPc] = useState<NpcBuild>();
   const [pick, setPick] = useState("relative:0");
   const [quick, setQuick] = useState<
-    Partial<Pick<Npc, "name" | "goal" | "location" | "alignment">>
+    Partial<Pick<Npc, "name" | "goal" | "location" | "alignment" | "story">>
   >({});
   const [quantity, setQuantity] = useState(1);
   const [editor, setEditor] = useState<Editor>();
@@ -1276,6 +1284,20 @@ export function NpcLibrary({
           onChange={(e) => edit({ goal: e.target.value })}
         />
       </label>
+      <label>
+        GM story notes
+        <textarea
+          rows={4}
+          maxLength={storyLimit}
+          value={npc.story ?? ""}
+          placeholder="Who does this creature trust? What happened the last time the party was here?"
+          onChange={(e) => edit({ story: e.target.value || undefined })}
+        />
+      </label>
+      <small>
+        GM only. Copies and templates inherit these notes. Edit each copy to
+        give it its own history.
+      </small>
       <details>
         <summary>
           NPC alignment · {npc.alignment ?? "Unassigned"} · GM only

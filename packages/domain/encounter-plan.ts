@@ -224,6 +224,46 @@ export function prepare(
 }
 export type Plan = ReturnType<typeof prepare>;
 
+// Share a die only for included NPCs with independent turns. A group name
+// can also be in use by an unrelated deployment or another group.
+export function initiativeGroups(state: GmState, plan: Plan) {
+  if (state.battle) return [];
+  const eligible = plan.opposition.filter(
+    (n) => "actions" in n && !n.slot.minion,
+  );
+  return state.engagement.groups.flatMap((group) => {
+    const ids = new Set(group.members);
+    const members = eligible.filter((n) => ids.has(n.id));
+    if (members.length < 2) return [];
+    const included = new Set(members.map((n) => n.id));
+    const taken = new Set(
+      state.slots.filter((s) => !included.has(s.id)).map((s) => s.batch),
+    );
+    let batch = group.name;
+    for (let i = 2; taken.has(batch); i++) batch = group.name + " " + i;
+    const current = members[0].slot.batch;
+    const shared =
+      !!current &&
+      !taken.has(current) &&
+      members.every((n) => n.slot.batch === current);
+    return [
+      {
+        id: group.id,
+        name: group.name,
+        members,
+        shared,
+        batch: shared ? current : batch,
+        assign: () => ({
+          ...state,
+          slots: state.slots.map((s) =>
+            included.has(s.id) ? { ...s, batch } : s,
+          ),
+        }),
+      },
+    ];
+  });
+}
+
 function deployment(s: Slot) {
   return {
     position: s.position,

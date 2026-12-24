@@ -788,6 +788,24 @@ test("Daily charges refresh only with preparation and restore on undo", async ({
   await expect(page.locator("main")).toContainText("2/5 charges");
 });
 
+test("Healing Hands shows the same rank 2 dice in Overview and when casting", async ({
+  page,
+}) => {
+  const { button, click, dialog } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.progress!.feats.push({
+      label: "Healing Hands",
+      level: 1,
+      kind: "Class feat",
+    });
+    s.spells.push({ label: "Heal", rank: 2, cost: null, source: "Test" });
+  });
+  await click("Filter spells");
+  await expect(button("Cast Heal")).toContainText("2d10+16");
+  await click("Cast Heal");
+  await expect(dialog).toContainText("2d10+16");
+});
+
 test("Buy, equip, prepare and cast from a staff, then expire it on a declared new day", async ({
   page,
 }) => {
@@ -3473,4 +3491,89 @@ test("Companion limits · a witch can remove surplus abilities without losing th
   await confirm();
   await expect(page.locator(".petgrid")).toContainText("Bracken");
   await expect(page.locator(".petgrid")).toContainText("Eidolon · shared HP");
+});
+
+test("Lantern Court adds a situational adjustment once, keeps the die and records the reason", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm, capture } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.effects.push({
+      label: "Coach",
+      value: 1,
+      until: null,
+      adjustment: { amount: 1, type: "circumstance", targets: ["Athletics"] },
+    });
+  });
+  await click("Roll check");
+  await dialog.getByLabel("Roll type").selectOption("Athletics");
+  await dialog.getByText("Roll details & adjustments").click();
+  const total = dialog.getByLabel("Total modifier");
+  await expect(total).toHaveValue("10");
+  await dialog.getByLabel("d20 face").fill("4");
+  await dialog.getByLabel("Situational adjustment").fill("2");
+  await dialog.getByLabel("Adjustment source").fill("Towline");
+  await expect(total).toHaveValue("11");
+  await expect(dialog).toContainText("4 +11 = 15");
+  await expect(dialog).toContainText("Coach +1 (doesn’t stack)");
+  await dialog.getByLabel("Modifier type").selectOption("status");
+  await expect(total).toHaveValue("12");
+  await dialog.getByLabel("Modifier type").selectOption("circumstance");
+  await total.fill("14");
+  await expect(dialog).toContainText("manual total takes precedence");
+  await dialog.getByLabel("Situational adjustment").fill("-1");
+  await expect(total).toHaveValue("9");
+  await dialog.getByLabel("Situational adjustment").fill("2");
+  await capture("adjusted-roll");
+  await review();
+  await expect(dialog).toContainText("Towline");
+  await confirm();
+  await reload(page);
+  await click("History");
+  await expect(page.getByText(/Towline/).first()).toBeVisible();
+});
+
+test("Lantern Court can drop held gear from Inventory without selling it and pick it up again", async ({
+  page,
+}) => {
+  const { click, dialog, confirm, capture, button } = controls(page);
+  await openSampleCopy(page, (s) => {
+    s.items.push({
+      label: "Steel shield",
+      category: "Shields",
+      quantity: 1,
+      equipped: true,
+      bulk: 10,
+    });
+  });
+  await click("Inventory");
+  const entry = page.locator(".gear").filter({ hasText: "Steel shield × 1" });
+  const wallet = page.locator(".balances").getByText(/Total ·/);
+  const before = await wallet.innerText();
+  const bulk = page.locator(".balances").getByText(/Bulk ·/);
+  const carried = await bulk.innerText();
+  await expect(button("Drop Steel shield")).toBeVisible();
+  await click("Drop Steel shield");
+  await expect(dialog).toContainText("On the ground");
+  await confirm();
+  await page.getByLabel("Item status").selectOption("On the ground");
+  await expect(entry).toContainText("On the ground");
+  await expect(bulk).not.toHaveText(carried);
+  await expect(entry.getByRole("button", { name: "Equip" })).toHaveCount(0);
+  await capture("dropped-gear");
+  await click("Pick up Steel shield");
+  await confirm();
+  await expect(entry).toHaveCount(0);
+  await page.getByLabel("Item status").selectOption("");
+  await expect(bulk).toHaveText(carried);
+  await expect(button("Drop Steel shield")).toBeVisible();
+  await click("Undo");
+  await expect(button("Pick up Steel shield")).toBeVisible();
+  await click("Mark Steel shield lost");
+  await expect(dialog).toContainText("Removed 1 × Steel shield");
+  await confirm();
+  await expect(entry).toHaveCount(0);
+  await expect(wallet).toHaveText(before);
+  await click("Undo");
+  await expect(button("Pick up Steel shield")).toBeVisible();
 });

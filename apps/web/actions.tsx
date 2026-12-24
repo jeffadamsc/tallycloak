@@ -1,4 +1,5 @@
 import { AskRules } from "./rules.tsx";
+import { storyLimit } from "../../packages/domain/story.ts";
 import { ProfileAlignment } from "./alignment.tsx";
 import { curseValue } from "../../packages/domain/oracle.ts";
 import { KeepHeld, useFirmGrip } from "./grip.tsx";
@@ -473,6 +474,10 @@ function opFrom(panel: DialogState, f: FormData): Op {
     case "Character details":
       return {
         kind: "profile",
+        story: {
+          shared: String(f.get("sharedStory") ?? ""),
+          private: String(f.get("privateStory") ?? ""),
+        },
         data: Object.fromEntries(
           fields.filter((k) => text(k)).map((k) => [k, text(k)]),
         ),
@@ -646,18 +651,39 @@ function Check({ panel }: { panel: DialogState }) {
     selected === "Fortitude" &&
     !pet &&
     s.items.some((x) => x.equipped && x.grease?.usage === "worn");
-  const info = checkInfo(
-    s,
-    selected,
+  const [rewrite, retry] = useState(false);
+  type Adjustment = NonNullable<Extract<Op, { kind: "check" }>["adjustment"]>;
+  const [amount, setAmount] = useState("");
+  const [type, setType] = useState<Adjustment["type"]>("circumstance");
+  const [source, setSource] = useState("");
+  const existing =
     wornGrease && grapple
       ? [{ source: "Grease", type: "circumstance", value: 2 }]
-      : grip.modifiers,
-  );
+      : grip.modifiers;
+  const baseline = checkInfo(s, selected, existing);
+  const adjustable =
+    !initiativeRoll &&
+    !pet &&
+    !rewrite &&
+    selected !== "Flat check" &&
+    selected !== "Unarmed attack" &&
+    baseline.total !== null;
+  const adjustment =
+    adjustable && Number.isInteger(+amount) && +amount !== 0
+      ? {
+          source: source.trim() || "Situational adjustment",
+          type,
+          value: +amount,
+          base: baseline.total!,
+        }
+      : undefined;
+  const info = adjustment
+    ? checkInfo(s, selected, [...existing, adjustment])
+    : baseline;
   const bonus = strike
     ? strike.bonus - strike.step * Number(parts?.[3])
     : companion?.checks[parts?.[2] ?? ""];
 
-  const [rewrite, retry] = useState(false);
   const mythic = rewriteModifier(s, selected);
   const points =
     v.state.pools.find((x) => x.label === "Mythic Points")?.current ?? 0;
@@ -679,6 +705,8 @@ function Check({ panel }: { panel: DialogState }) {
         const f = new FormData(e.currentTarget);
         const op = roll.op(str(f, "label"));
         if (rewrite) op.mythic = true;
+        if (adjustment && !roll.adjusted && !roll.assured)
+          op.adjustment = adjustment;
         if (strike && s.turn)
           run([{ kind: "minion", actor: "companion", action: "Strike" }, op]);
         else if (
@@ -697,6 +725,9 @@ function Check({ panel }: { panel: DialogState }) {
           value={selected}
           change={(name) => {
             select(name);
+            setAmount("");
+            setType("circumstance");
+            setSource("");
             retry(false);
             roll.changeFace("");
           }}
@@ -733,7 +764,7 @@ function Check({ panel }: { panel: DialogState }) {
         <small>
           Baseline {plus(r.base!)}{" "}
           {r.applied.map((m) => m.source + " " + m.value).join(", ")} · Total{" "}
-          {plus(r.total!)}
+          {roll.modifier === "" ? "—" : plus(+roll.modifier)}
         </small>
       )}
       {mythic !== null && !roll.misfortune && (
@@ -822,10 +853,67 @@ function Check({ panel }: { panel: DialogState }) {
               ? pet.name + " · " + (strike?.label ?? parts?.[2])
               : selected
         }
-        explanation={!initiativeRoll && !pet ? info.explanation : undefined}
+        modifierSource={adjustment ? "With adjustment" : undefined}
+        explanation={
+          !initiativeRoll && !pet && !rewrite ? info.explanation : undefined
+        }
         roll={roll}
         flat={selected === "Flat check"}
-      />
+      >
+        {adjustable && !roll.assured && (
+          <>
+            <div className="pair">
+              <label>
+                Situational adjustment
+                <input
+                  type="number"
+                  min={-100}
+                  max={type === "untyped" ? 0 : 100}
+                  placeholder="±0"
+                  value={amount}
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    roll.resetModifier();
+                  }}
+                />
+              </label>
+              <label>
+                Modifier type
+                <Select
+                  value={type}
+                  onChange={(e) => {
+                    setType(e.target.value as Adjustment["type"]);
+                    roll.resetModifier();
+                  }}
+                >
+                  <option value="circumstance">Circumstance</option>
+                  <option value="item">Item</option>
+                  <option value="status">Status</option>
+                  <option value="untyped">Untyped penalty</option>
+                </Select>
+              </label>
+            </div>
+            {adjustment && !roll.adjusted && (
+              <label>
+                Adjustment source
+                <input
+                  value={source}
+                  maxLength={100}
+                  placeholder="Optional · private history"
+                  onChange={(e) => setSource(e.target.value)}
+                />
+              </label>
+            )}
+            <small>
+              {roll.adjusted
+                ? "Your manual total takes precedence. Restore " +
+                  info.total +
+                  " to use the calculated modifier."
+                : "Enter a bonus or penalty for this roll. Only the strongest bonus and penalty of each type apply. Untyped penalties stack."}
+            </small>
+          </>
+        )}
+      </D20>
       <Footer title="Review" />
     </form>
   );
@@ -1163,6 +1251,42 @@ export function ActionForm({ panel }: { panel: DialogState }) {
             Blank fields use ancestry and class suggestions where available.
             These entries are descriptive. Apply special effects separately.
           </small>
+          <details open={panel.label === "Backstory"}>
+            <summary>Backstory &amp; play notes</summary>
+            <small>
+              Write freely about your past, people you know or how you want to
+              play. Each field holds up to {storyLimit.toLocaleString()}{" "}
+              characters.
+            </small>
+            <label>
+              Backstory for the GM
+              <textarea
+                name="sharedStory"
+                rows={5}
+                maxLength={storyLimit}
+                defaultValue={s.story?.shared}
+                placeholder="My sister vanished during the miners’ strike. I’d like to find out why."
+              />
+            </label>
+            <small>
+              Visible to the GM of every campaign where you select this
+              character. Leave blank to share nothing.
+            </small>
+            <label>
+              Private backstory
+              <textarea
+                name="privateStory"
+                rows={5}
+                maxLength={storyLimit}
+                defaultValue={s.story?.private}
+                placeholder="When I’m nervous, offer a bargain before drawing my sword."
+              />
+            </label>
+            <small>
+              Only you can read this in the app. Your character backup includes
+              both fields.
+            </small>
+          </details>
           <ProfileAlignment initial={s.profile?.alignment} />
           {fields
             .filter((k) => k !== "alignment")

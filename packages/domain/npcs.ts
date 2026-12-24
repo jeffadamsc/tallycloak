@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { storyText } from "./story.ts";
 import { alignments } from "../content/alignments.ts";
 import {
   creatureBenchmarks,
@@ -224,6 +225,7 @@ export const npcSchema = z
     motive: text,
     surrender: text,
     notes: z.string().max(4000),
+    story: storyText.optional(),
     specialty: short,
     noncombatLevel: level.optional(),
     traits: text,
@@ -411,6 +413,7 @@ export function rebuildNpc(npc: Npc, role: NpcRole, level: number): Npc {
     ...next,
     location,
     ...(npc.alignment && { alignment: npc.alignment }),
+    ...(npc.story && { story: npc.story }),
     allegiance,
     orders,
     motive,

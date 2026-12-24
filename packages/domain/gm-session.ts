@@ -77,6 +77,7 @@ export const sessionSchema = z
       .max(150)
       .default([]),
     challenges: projects.default([]),
+    rulings: z.array(z.string().max(1800)).max(100).optional(),
     challengeLog: z.array(z.string().max(1200)).max(150).default([]),
     scene: scene.default({}),
     partyLevel: z.number().int().min(-1).max(20).nullable().default(null),
@@ -103,6 +104,7 @@ export const sessionSchema = z
 export type GmState = z.infer<typeof sessionSchema>;
 export type PartyMember = z.infer<typeof pc> & {
   alreadyFighting?: boolean;
+  backstory?: string;
   stats?: {
     hp: number;
     maxHp: number;

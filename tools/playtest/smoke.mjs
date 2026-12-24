@@ -35,6 +35,7 @@ for (const role of roles) {
   passageCounts.add(count[1]);
 }
 assert.equal(passageCounts.size, 1);
+assert.match(run("dm", "look 123|Create account"), /Create account/);
 for (const role of roles) {
   const chat = run(role, "chat");
   for (const name of roles) assert.ok(chat.includes("Ready " + name));
@@ -56,6 +57,7 @@ for (const stream of ["chat", "issues", "events", "citations"]) {
     roles,
   );
 }
+assert.match(run("dm", "fill 4 Wrong field"), /not a text field/);
 assert.match(run("dm", "opts 1"), /not a select/i);
 assert.match(run("dm", "select 1 0"), /not a select/i);
 assert.match(
@@ -92,8 +94,37 @@ const last = JSON.parse(
     .at(-1),
 );
 assert.equal(last.text, line + "one " + line + "two " + line + "three");
+for (const [query, url] of [
+  ["Disarm Athletics", "Actions.aspx?ID=2383"],
+  ["Disarm weapon trait", "Traits.aspx?ID=577"],
+]) {
+  const first = run("p1", "rules " + query).split("[2]")[0];
+  assert.ok(first.includes(url), first);
+}
+run("dm", "say The bell sounds.");
+const pause = run("p1", "say Before the bell");
+assert.match(pause, /Message not sent/);
+assert.match(pause, /The bell sounds/);
+assert.doesNotMatch(run("dm", "chat"), /Before the bell/);
+run("p1", "say I heard it.");
+assert.match(run("dm", "chat"), /I heard it/);
+
+run("p1", "click 4 Create account");
+run("p1", "fill 1 SmokePlayer;; pass 2;; click 3 Create account");
+let roster = run("p1", "look");
+for (
+  let attempt = 0;
+  attempt < 12 && !roster.includes("Create character");
+  attempt++
+)
+  roster = run("p1", "look");
+assert.match(roster, /Create character/);
+const dialog = run("p1", "click 1 Create character;; fill 1 Wrong screen");
+assert.match(dialog, /Screen changed/);
+assert.match(dialog, /Character name/);
+assert.doesNotMatch(dialog, /Wrong screen/);
 console.log(
-  "Private briefs, scenes, shared chat, categorized notes and citations (" +
+  "Private briefs, scenes, guarded chat and dialog changes, categorized notes and citations (" +
     [...passageCounts][0] +
     " passages) passed for " +
     roles.join(", "),

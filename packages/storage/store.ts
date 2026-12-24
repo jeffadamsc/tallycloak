@@ -216,12 +216,18 @@ export class Store {
       .prepare(
         `SELECT json_extract(snapshot,'$.build.name') AS name,
         json_extract(snapshot,'$.build.level') AS level,
-        json_extract(snapshot,'$.build.role') AS role
+        json_extract(snapshot,'$.build.role') AS role,
+        json_extract(snapshot,'$.story.shared') AS backstory
       FROM actors WHERE id=? AND owner=?`,
       )
       .get(id, this.owner);
     if (!row) throw new Error("Unknown character");
-    return row as { name: string; level: number; role: string };
+    return {
+      name: String(row.name),
+      level: Number(row.level),
+      role: String(row.role),
+      ...(!!row.backstory && { backstory: String(row.backstory) }),
+    };
   }
   history(id: string) {
     return this.db

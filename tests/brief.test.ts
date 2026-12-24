@@ -3,6 +3,77 @@ import { test } from "node:test";
 import { alignments, alignmentCues } from "../packages/content/alignments.ts";
 import { tableBriefs, issueCategory } from "../tools/playtest/brief.ts";
 
+test("each chapter puts the GM's ruling between a player's roll and reaction and invites improvised plans", () => {
+  for (const chapter of [
+    "driftbell",
+    "salt-ledger",
+    "glass-foundry",
+    "last-crossing",
+    "lantern-court",
+  ]) {
+    const briefs = tableBriefs({ CHAPTER: chapter });
+    const gm = briefs.get("dm")!;
+    assert.match(gm, /Ask an open question/);
+    assert.match(gm, /Before calling for a roll/);
+    assert.match(gm, /After each roll.*narrate.*consequence/);
+    assert.match(gm, /pause for the player to react in character/i);
+    assert.match(gm, /unconventional approach/);
+    assert.match(gm, /Mark reviewed/);
+    for (const [seat, brief] of briefs) {
+      if (seat === "dm") continue;
+      assert.match(brief, /intent.*method.*wait for the GM/i);
+      assert.match(brief, /report only the die, modifiers and total/i);
+      assert.match(brief, /Leave success, failure and consequences to the GM/);
+      assert.match(brief, /After the GM narrates.*react in character/);
+      assert.match(brief, /occasionally propose.*unexpected/i);
+      assert.match(brief, /Situational adjustment/);
+      assert.match(brief, /Message not sent/);
+    }
+  }
+});
+
+test("The Last Crossing gives five players their own cues and reserves eight scenes and recovery for the GM", () => {
+  const briefs = tableBriefs({ CHAPTER: "last-crossing" });
+  assert.deepEqual([...briefs.keys()], ["dm", "p1", "p2", "p3", "p4", "p5"]);
+  const gm = briefs.get("dm")!;
+  assert.equal(gm.match(/^## \d\./gm)?.length, 8);
+  assert.match(gm, /revive all five/);
+  for (const [role, brief] of briefs) {
+    if (role === "dm") continue;
+    assert.match(brief, /level 5/);
+    assert.match(brief, /Player count · 5/);
+    assert.match(brief, /Private backstory/);
+    assert.deepEqual(brief.match(/^p\d+ · /gm), [role + " · "]);
+    assert.doesNotMatch(
+      brief,
+      /Brasswing|hidden siding|Sergeant Slate|revive all five|Private GM brief/,
+    );
+  }
+});
+
+test("Glass Foundry seats four and keeps variants, reinforcements and the wipe ruling with the GM", () => {
+  const briefs = tableBriefs({ CHAPTER: "glass-foundry" });
+  assert.deepEqual([...briefs.keys()], ["dm", "p1", "p2", "p3", "p4"]);
+  const gm = briefs.get("dm")!;
+  assert.match(gm, /120 XP/);
+  assert.match(gm, /GM story notes/);
+  assert.match(gm, /Backstory from/);
+  assert.match(gm, /revive all four/i);
+  assert.equal(gm.match(/^## \d\./gm)?.length, 4);
+  for (const [seat, brief] of briefs) {
+    if (seat === "dm") continue;
+    assert.match(brief, /level 4/);
+    assert.match(brief, /Backstory for the GM/);
+    assert.match(brief, /Private backstory/);
+    assert.doesNotMatch(brief, /GM story notes/);
+    assert.match(brief, /Player count · 4/);
+    const cue = brief.split("## Your private role\n\n")[1].split("\n\n")[0];
+    assert.ok(cue.startsWith(seat + " · ") && gm.includes(cue));
+    assert.doesNotMatch(brief, /Private GM|Emberjaw|round two|revive|120 XP/i);
+    assert.equal(brief.match(/^p\d+ · /gm)?.length, 1);
+  }
+});
+
 test("Salt Ledger isolates player cues and gives the GM all assignments and four encounters", () => {
   const briefs = tableBriefs({ CHAPTER: "salt-ledger" });
   assert.deepEqual([...briefs.keys()], ["dm", "p1", "p2", "p3"]);
@@ -58,4 +129,17 @@ test("issue labels separate UX, rules, product bugs and controller problems whil
     ),
     ["UX", "RULE", "BUG", "TOOL", "OTHER"],
   );
+});
+
+test("Lantern Court gives only the GM the override exercises", () => {
+  const table = tableBriefs({ CHAPTER: "lantern-court" });
+  assert.deepEqual([...table.keys()], ["dm", "p1", "p2"]);
+  assert.match(table.get("dm")!, /Leave at 1 HP/);
+  for (const role of ["p1", "p2"]) {
+    assert.match(table.get(role)!, /Lantern Court/);
+    assert.doesNotMatch(
+      table.get(role)!,
+      /Leave at 1 HP|Pass obstacle|private ruling/,
+    );
+  }
 });

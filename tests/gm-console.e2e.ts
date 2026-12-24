@@ -53,6 +53,97 @@ test("A solo GM can plan, adjust the opposition, undo and resume the saved plan"
   await expect(page.getByText("Expected 20 XP · Moderate")).toHaveCount(2);
 });
 
+test("Glass Foundry keeps an elite duplicate's breath and recharge separate from its numbered siblings", async ({
+  page,
+}, info) => {
+  const { click, capture } = controls(page);
+  await host(page, "Foundry-" + info.project.name);
+  await click("NPCs");
+  await page.getByLabel("NPC role").selectOption("Hunting animal");
+  await page.getByLabel("NPC level").selectOption("1");
+  await page.getByLabel("NPC name").fill("Glass Hound");
+  const story = page.getByLabel("GM story notes");
+  await story.fill("Follows the whistle.");
+  await page.getByLabel("Quantity").fill("2");
+  await click("Create 2 NPCs");
+  await click("Duplicate");
+  await page.getByLabel("NPC name").fill("Emberjaw");
+  await expect(story).toHaveValue("Follows the whistle.");
+  await story.fill("Remembers the kiln fire.\nTrusts Vey.");
+  await page.getByText("Weak, Elite or rebuild").click();
+  await click("Preview Elite");
+  await click("Apply Elite to draft");
+  await page.getByText("Opening turn, attacks and abilities").click();
+  await click("Add Breath weapon");
+  await click("Create NPC");
+  await expect(page.getByText(/3 opponents/)).toBeVisible();
+  await reload(page);
+  await click("Run encounters");
+  await click("NPCs");
+  const saved = page.getByLabel(/Saved NPCs/);
+  await expect(saved.locator("option")).toHaveText([
+    /Glass Hound 1 · Level 1/,
+    /Glass Hound 2 · Level 1/,
+    /Emberjaw · Level 2/,
+  ]);
+  const card = page
+    .locator("details")
+    .filter({ has: page.locator("summary", { hasText: "· Combat card" }) });
+  await page.getByText("Emberjaw · Combat card").click();
+  await expect(card).toContainText("Recharge 1d4 rounds");
+  await expect(card).toContainText("Trusts Vey.");
+  await capture("foundry-elite");
+  for (const index of [0, 1]) {
+    await saved.selectOption({ index });
+    await expect(card).toContainText("Jaws");
+    await expect(card).toContainText("Follows the whistle.");
+    await expect(card).not.toContainText("Trusts Vey.");
+    await expect(card).not.toContainText("Breath weapon");
+  }
+  await click("Review encounter");
+  await click("Set initiative");
+  for (const [name, total] of [
+    ["Emberjaw", "27"],
+    ["Glass Hound 1", "16"],
+    ["Glass Hound 2", "15"],
+    ["Ivy", "10"],
+  ]) {
+    await page.getByLabel("Initiative total for " + name).fill(total);
+    await click("Save initiative for " + name);
+  }
+  await click("Begin initiative");
+  await click("Take actions");
+  await page.getByText("GM story notes · Emberjaw").click();
+  await expect(page.getByText(/Trusts Vey/)).toBeVisible();
+  const action = page.getByRole("combobox", {
+    name: "Combat action",
+    exact: true,
+  });
+  await action.selectOption({ label: "Breath weapon · 2 actions · 1 left" });
+  await page.getByLabel("Area effect").check();
+  for (const name of ["Glass Hound 1", "Glass Hound 2"])
+    await page.getByRole("checkbox", { name, exact: true }).check();
+  const saves = page.getByLabel("d20 (blank to roll)", { exact: true });
+  await saves.nth(0).fill("2");
+  await saves.nth(1).fill("10");
+  await page.getByLabel(/Rounds to recharge/).fill("2");
+  await page.getByLabel("Rolled amount (optional)").fill("12");
+  await click("Declare action");
+  await expect(page.getByText("Recharge in 2 rounds")).toBeVisible();
+  await reload(page);
+  await click("Run encounters");
+  await expect(page.getByText("Recharge in 2 rounds")).toBeVisible();
+  await expect(page.getByText("Glass Hound 1 · Failure")).toBeVisible();
+  await expect(page.getByText("Glass Hound 2 · Success")).toBeVisible();
+  await capture("foundry-breath");
+  await click("Resolve action");
+  await expect(page.getByText(/Glass Hound 1 · 8\/20 HP/)).toBeVisible();
+  await expect(page.getByText(/Glass Hound 2 · 14\/20 HP/)).toBeVisible();
+  await expect(
+    action.locator("option").filter({ hasText: /Breath weapon · round 3/ }),
+  ).toBeDisabled();
+});
+
 test("The North Gate bell changes who can enter initiative and the forecast is saved", async ({
   page,
 }, info) => {
@@ -132,6 +223,55 @@ test("Two sentries roll together and one can Delay without moving its partner", 
   await expect(page.getByText("Partner · Round 2 · 6s")).toBeVisible();
 });
 
+test("A GM shares initiative in one step and keeps the chosen challenge across tabs", async ({
+  page,
+}, info) => {
+  const { click, button, capture } = controls(page);
+  await host(page, "Group-" + info.project.name);
+  await click("NPCs");
+  await page.getByLabel("NPC name").fill("Warden");
+  await page.getByLabel("Quantity").fill("2");
+  await click("Create 2 NPCs");
+  await click("Groups");
+  await page.getByText("Create a group", { exact: true }).click();
+  await page.getByLabel("Group name", { exact: true }).fill("Lens detail");
+  for (const name of ["Warden 1", "Warden 2"])
+    await page
+      .getByRole("checkbox", { name: name + " · guard", exact: true })
+      .check();
+  await click("Create group");
+  await click("Review encounter");
+  await click("Share initiative · Lens detail");
+  await expect(button("Sharing initiative · Lens detail")).toBeDisabled();
+  await capture("shared-initiative");
+  await click("Undo · Share initiative · Lens detail");
+  await click("Share initiative · Lens detail");
+  await click("Challenges");
+  const active = page.getByLabel("Active challenge");
+  for (const name of ["Picket", "Lift"]) {
+    if (name === "Lift")
+      await page.getByText("New challenge", { exact: true }).click();
+    await page.getByLabel("NPC name").fill(name);
+    await page.getByLabel("Goal in points").fill("4");
+    await click("Start challenge");
+    await expect(active).toHaveValue(name);
+  }
+  for (const name of ["Lift", "Picket"]) {
+    await active.selectOption(name);
+    await click("Table");
+    await click("Challenges");
+    await expect(active).toHaveValue(name);
+  }
+  await click("Encounter");
+  await click("Set initiative");
+  await expect(page.getByText(/Perception · Lens detail/)).toHaveCount(2);
+  await click("Roll Warden 1");
+  for (const name of ["Warden 1", "Warden 2"])
+    await expect(
+      page.getByLabel("Initiative total for " + name),
+    ).not.toHaveValue("");
+});
+
 test("A declared Strike keeps its roll through pause and reload and can be undone", async ({
   page,
 }, info) => {
@@ -157,7 +297,13 @@ test("A declared Strike keeps its roll through pause and reload and can be undon
     ["Mara", 23],
     ["Ivy", 16],
   ] as const) {
-    await page.getByLabel("Initiative total for " + name).fill(String(score));
+    const total = page.getByLabel("Initiative total for " + name);
+    if (name === "Ivy") {
+      const form = page.locator("form").filter({ has: total });
+      await form.locator("summary").click();
+      await form.getByLabel("Allow reaction before first turn").check();
+    }
+    await total.fill(String(score));
     await click("Save initiative for " + name);
   }
   await click("Begin initiative");
@@ -179,8 +325,21 @@ test("A declared Strike keeps its roll through pause and reload and can be undon
   await reload(page);
   await click("Run encounters");
   await click("Resume encounter");
+  await page.getByLabel("Current shield HP").fill("20");
+  await page.getByLabel("Shield Hardness", { exact: true }).fill("5");
+  await page.getByLabel("Shield raised and usable").check();
+  await click("Shield Block");
+  await expect(page.getByText(/shield 20 → 12/)).toBeVisible();
+  await capture("player-block");
+  await reload(page);
+  await click("Run encounters");
+  await expect(page.getByText(/shield 20 → 12/)).toBeVisible();
   await click("Resolve action");
   const order = page.locator(".gm-order");
+  await expect(order).toContainText("22/30");
+  await page.getByRole("button", { name: /Undo · Resolve/ }).click();
+  await click("Undo · Shield Block");
+  await click("Resolve action");
   await expect(order).toContainText("17/30");
   await page.getByRole("button", { name: /Undo · Resolve/ }).click();
   await expect(order).toContainText("30/30");
@@ -1020,4 +1179,172 @@ test("Salt Ledger flags duplicate guest names with seat labels", async ({
     /Seat 1.*Seat 2/,
   );
   await capture("duplicate-name");
+});
+
+test("A GM ruling is private, reversible and works before initiative", async ({
+  page,
+}, info) => {
+  const { click, dialog, capture } = controls(page);
+  await host(page, "Ruling-" + info.project.name);
+  await click("GM ruling");
+  await dialog
+    .getByLabel("Private ruling")
+    .fill("The ferryman owes them a crossing");
+  await click("Save ruling");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await click("Run encounters");
+  await click("GM ruling");
+  await expect(dialog.getByText(/ferryman owes/)).toBeVisible();
+  await click("Close ruling");
+  await click("Undo · GM ruling");
+  await click("Encounter");
+  await click("Set initiative");
+  await click("Review outcome");
+  await click("Finish without initiative");
+  await capture("before-initiative");
+  await click("Finish encounter");
+  await expect(page.getByText(/Before initiative/).first()).toBeVisible();
+});
+
+test("The GM can spare a target in the pending preview or replace the whole action", async ({
+  page,
+}, info) => {
+  const { click, dialog, capture } = controls(page);
+  await host(page, "Mercy-" + info.project.name);
+  await click("NPCs");
+  await click("Create NPC");
+  await click("Review encounter");
+  await click("Set initiative");
+  for (const [name, total] of [
+    ["Ivy", "21"],
+    ["Guard", "9"],
+  ]) {
+    await page.getByLabel("Initiative total for " + name).fill(total);
+    await click("Save initiative for " + name);
+  }
+  await click("Begin initiative");
+  await click("Take actions");
+  await page.getByLabel("Attack modifier", { exact: true }).fill("30");
+  await page.getByLabel("d20 (blank to roll)", { exact: true }).fill("19");
+  await page.getByLabel("Damage formula", { exact: true }).fill("200");
+  const distance = page.getByLabel("Target distance (ft)", { exact: true });
+  await distance.fill("50");
+  await click("Declare action");
+  await expect(page.getByRole("alert")).toContainText("Beyond reach");
+  await click("Make a GM ruling");
+  await dialog.getByLabel("Move to").fill("Across the gap");
+  await dialog.getByLabel("Actions left").fill("4");
+  await capture("gm-ruling");
+  const visibleSave = () =>
+    dialog.getByRole("button", { name: "Save ruling" }).evaluate((el) => {
+      const bounds = el.getBoundingClientRect();
+      return (
+        bounds.bottom <= el.closest("dialog")!.getBoundingClientRect().bottom
+      );
+    });
+  expect(await visibleSave()).toBeTruthy();
+  await click("Save ruling");
+  await expect(page.getByText(/4 actions · 0 attacks/)).toBeVisible();
+  await expect(
+    page.getByText(/Across the gap · 0 prior attacks/),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(distance).toHaveValue("50");
+  await distance.fill("5");
+  await click("Declare action");
+  await click("No effect");
+  await expect(
+    page.getByText("GM ruling · No effect", { exact: true }),
+  ).toBeVisible();
+  await click("Restore result");
+  await click("Leave at 1 HP");
+  await expect(page.getByText(/HP [0-9]+ → 1$/)).toBeVisible();
+  await reload(page);
+  await click("Run encounters");
+  await expect(page.getByText(/HP [0-9]+ → 1$/)).toBeVisible();
+  await capture("gm-mercy");
+  await click("Make a GM ruling");
+  await expect(
+    dialog.getByRole("button", { name: "Save ruling" }),
+  ).toBeDisabled();
+  await dialog.getByLabel(/Replace .* entirely/).check();
+  await dialog.getByLabel(/Set HP/).fill("5");
+  await click("Save ruling");
+  await expect(page.getByText(/Guard · 5\//).first()).toBeVisible();
+  await click("Undo · GM ruling");
+  await click("Resolve action");
+  await expect(page.getByText(/Guard · 1\//).first()).toBeVisible();
+});
+
+test("A failed chase can advance at a cost in one GM ruling", async ({
+  page,
+}, info) => {
+  const { click, dialog, capture } = controls(page);
+  await host(page, "Bridge-" + info.project.name);
+  await click("Challenges");
+  await page
+    .getByRole("combobox", { name: "Activity", exact: true })
+    .selectOption("Chase");
+  const setup = page
+    .locator("form")
+    .filter({ has: page.getByRole("button", { name: "Start challenge" }) });
+  await setup.locator("[name=name]").fill("Rope bridge");
+  await setup.locator("[name=goal]").fill("4");
+  await click("Start challenge");
+  await click("Make a GM ruling");
+  await dialog.getByLabel("Private ruling").fill("The party abandons its gear");
+  await dialog.getByLabel(/Pass obstacle/).check();
+  await capture("gm-chase");
+  await click("Save ruling");
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByText("Rope bridge · Obstacle 2 · 0 / 4 CP", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Passed obstacle 1 at 0\/4.*abandons its gear/),
+  ).toBeVisible();
+  await click("Undo · GM ruling");
+  await expect(
+    page.getByText("Rope bridge · Obstacle 1 · 0 / 4 CP", { exact: true }),
+  ).toBeVisible();
+});
+
+test("Lantern Court preserves a swap through reload, initiative and the first turn", async ({
+  page,
+}, info) => {
+  const { click, dialog, capture } = controls(page);
+  await host(page, "Swap-" + info.project.name);
+  await page.getByLabel("Guest name").fill("Finch");
+  await click("Add guest");
+  await click("NPCs");
+  await click("Create NPC");
+  await click("Review encounter");
+  await click("Set initiative");
+  for (const [name, total] of [
+    ["Ivy", "10"],
+    ["Guard", "20"],
+    ["Finch", "26"],
+  ]) {
+    await page.getByLabel("Initiative total for " + name).fill(total);
+    await click("Save initiative for " + name);
+  }
+  await click("GM ruling");
+  await dialog
+    .getByRole("combobox", { name: "Participant", exact: true })
+    .selectOption({ label: "Ivy" });
+  await dialog
+    .getByLabel("Initiative order")
+    .selectOption({ label: "Swap with Finch" }, { timeout: 2500 });
+  await capture("swap-initiative");
+  await click("Save ruling");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await click("Run encounters");
+  await expect(page.getByLabel("Initiative total for Ivy")).toHaveValue("10");
+  await expect(page.getByLabel("Initiative total for Finch")).toHaveValue("26");
+  await click("Begin initiative");
+  await expect(page.getByText(/Ivy · Round 1/)).toBeVisible();
+  await expect(page.getByText("Next · Guard")).toBeVisible();
+  await capture("ruling-first-turn");
 });

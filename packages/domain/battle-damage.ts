@@ -18,6 +18,7 @@ export type Impact = {
   nonlethal?: boolean;
   block?: number;
   shieldBlock?: boolean;
+  exact?: boolean;
 };
 export const hazard = (f: Combatant) =>
   f.kind === "simple" || f.kind === "complex";
@@ -99,6 +100,7 @@ export function previewDamageParts(
   parts: Part[],
   options: Impact,
 ) {
+  if (options.exact) return resolveDamage({}, parts, 1);
   return resolveDamage(
     defenses(f),
     parts,
@@ -204,7 +206,7 @@ export function applyDamageParts(
   }
   // Massive damage depends on the blow after defenses. Regeneration only
   // caps the dying value and never prevents an instant death.
-  if (final >= f.maxHp * 2) {
+  if (final >= f.maxHp * 2 && !(options.exact && f.hp > 0)) {
     defeat(f);
     record(next, f.name + " · massive damage");
     return next;
@@ -248,11 +250,12 @@ export function healBattle(
   target: string,
   amount: number,
   energy?: Energy,
+  exact = false,
 ) {
   const next = structuredClone(battle),
     f = participant(next, target);
   if (f.heroicRecovery) throw Error("Resolve Heroic Recovery first.");
-  checkHealing(f, energy);
+  if (!exact) checkHealing(f, energy);
   if (!Number.isInteger(amount) || amount <= 0 || hazard(f) || value(f, "Dead"))
     throw Error("Choose a living target and positive healing.");
   const hp = f.hp;

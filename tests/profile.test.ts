@@ -8,6 +8,33 @@ import {
 } from "../packages/domain/profile.ts";
 import { rangerSample } from "../packages/test-fixtures/ranger.ts";
 import { sample } from "../packages/test-fixtures/sample.ts";
+import { act } from "../packages/domain/engine.ts";
+import { operation } from "../packages/domain/model.ts";
+
+test("Free-form stories survive profile-only changes and clear independently", () => {
+  const original = rangerSample();
+  const story = {
+    shared: "  <Hook>\n& an emoji 🏹  ",
+    private: "Play slowly.\n\n  Ask why.",
+  };
+  const op = { kind: "profile", data: { alignment: "Wandering" } } as const;
+  const s = act(original, [operation.parse({ ...op, story })]).state;
+  assert.deepEqual(s.story, story);
+  assert.deepEqual(
+    act(s, [{ ...op, data: { alignment: "Settled" } }]).state.story,
+    story,
+  );
+  assert.doesNotMatch(JSON.stringify(sheetProfile(s)), /Hook|Play slowly/);
+  const cleared = act(s, [{ ...op, story: { ...story, shared: "" } }]).state;
+  assert.equal(cleared.story?.private, story.private);
+  assert.equal(
+    act(cleared, [{ ...op, story: { shared: "", private: "" } }]).state.story,
+    undefined,
+  );
+  assert.throws(() =>
+    operation.parse({ ...op, story: { ...story, private: "a".repeat(12001) } }),
+  );
+});
 
 test("Languages and deities survive custom ancestry and manual profile overrides", () => {
   const s = rangerSample();

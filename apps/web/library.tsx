@@ -3,6 +3,7 @@ import { carried } from "../../packages/domain/economy.ts";
 import { RoundTracker } from "./rounds.tsx";
 import { PendingProfile } from "./spells.tsx";
 import { stockByName } from "../../packages/content/gear.ts";
+import { casterGuide } from "../../packages/domain/spell-effects.ts";
 import { effectiveRank } from "../../packages/domain/spells.ts";
 import { playSpells } from "../../packages/domain/gm-grants.ts";
 import { GrantRow } from "./gm-grants.tsx";
@@ -25,7 +26,6 @@ import {
   unavailable,
 } from "../../packages/domain/turn.ts";
 import {
-  spellGuide,
   healingDice,
   featureActions,
 } from "../../packages/content/guidance.ts";
@@ -122,7 +122,7 @@ export function ActionLibrary() {
     .map((x, i) => ({
       x,
       i,
-      guide: spellGuide(x.label, effectiveRank(s, x)),
+      guide: casterGuide(s, x.label, effectiveRank(s, x), 2, undefined, x),
     }))
     .filter(
       ({ x, guide }) =>

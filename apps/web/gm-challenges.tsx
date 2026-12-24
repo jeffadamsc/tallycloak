@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RuleInstead } from "./gm-ruling.tsx";
 import { ProjectSetup, moves } from "./campaign.tsx";
 import { degrees, die } from "../../packages/domain/dice.ts";
 import {
@@ -396,6 +397,7 @@ function Challenge({
             individual offers in Table.
           </small>
         )}
+        <RuleInstead scope="Challenge" />
         <button className="primary">
           {action === "Finish" ? "Finish challenge" : "Record result"}
         </button>
@@ -404,9 +406,10 @@ function Challenge({
   );
 }
 
-export function GmChallenges(props: PlannerProps) {
-  const { state, save } = props;
-  const [selected, select] = useState("");
+export function GmChallenges(
+  props: PlannerProps & { selected: string; select: (name: string) => void },
+) {
+  const { state, save, selected, select } = props;
   const [error, fail] = useState("");
   const track =
     state.challenges.find((t) => t.name === selected) ?? state.challenges[0];

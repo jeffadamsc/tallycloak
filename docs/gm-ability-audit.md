@@ -1,6 +1,6 @@
 # GM audit of NPCs, creatures and combat
 
-Updated 23 December 2026. The [GM guide](gm-automation.md) explains the current controls. The [baseline](#original-sample-at-c98bf71) below preserves the evidence that led to these changes. Existing customized cards retain their saved actions. Preview a new card to compare generated links, triggers and presets before editing a recurring NPC.
+Updated 24 December 2026. The [GM guide](gm-automation.md) explains the current controls. The [baseline](#original-sample-at-c98bf71) below preserves the evidence that led to these changes. Existing customized cards retain their saved actions. Preview a new card to compare generated links, triggers and presets before editing a recurring NPC.
 
 ## Current results
 
@@ -8,9 +8,10 @@ The [combat probe](../tools/probe-gm-combat.mjs) checks 16 outcomes. All 14 orig
 
 | Baseline finding | Current handling |
 | --- | --- |
+| Exceptional effects | A [GM ruling](gm-rulings.md) can replace a single target’s effect even on immunity or a miss, restore the saved result, or replace the entire pending action. Spent costs remain. The [tests](../tests/combat.test.ts) check unaffected targets, riders and temporary HP. |
 | Split damage | Force Barrage allocates shards, distance and damage per recipient. Review assignments before rolling. |
 | Damage before its trigger | Glimpse Weakness places a private mark. A successful allied Strike consumes it and includes precision damage. |
-| Shield Block | The damage button and interrupt use the same shield and Hardness checks. The interrupt can itself be disrupted. |
+| Shield Block | The damage button and interrupt use the same shield and Hardness checks. For a PC with no shield on the encounter card, the damage button accepts owner-confirmed shield HP and Hardness before resolving a physical hit. Confirm eligibility and raised AC at the table. The interrupt can itself be disrupted. [Reaction and reload tests](../tests/combat.test.ts) cover the encounter change. The owner records the block separately. |
 | Lethal intent | A changed declaration adjusts the attack and uses the selected lethality for defenses and knockout. |
 | Duration after departure | Skipped initiative positions process expiry. An absent source after redeployment gets a review on the recipient’s turn. |
 | Restrictions on casting | Restrained and Paralyzed restrict attacks and manipulation. Ember bloom checks spell penalties and Stupefied. |

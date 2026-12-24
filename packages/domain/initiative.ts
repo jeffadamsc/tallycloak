@@ -105,7 +105,10 @@ function updateOrder(before: Battle, next: Battle) {
       remaining.delete(id);
     }
   }
-  order.sort((a, b) => (b.initiative ?? -101) - (a.initiative ?? -101));
+  // A GM can explicitly change opening positions independently of the rolls.
+  // Only insert new or rerolled participants into that saved order.
+  if (!before.manualOrder)
+    order.sort((a, b) => (b.initiative ?? -101) - (a.initiative ?? -101));
   for (const f of remaining.values()) order.splice(insertion(order, f), 0, f);
   next.order = order.map((f) => f.id);
   return next;
@@ -233,6 +236,7 @@ export function beginInitiative(b: Battle): Battle {
       f.scheduled = true;
     }
   }
+  delete next.manualOrder;
   record(next, "Initiative confirmed");
   next.phase = "arrivals";
   if (next.order.length) takeNextTurn(next);
@@ -847,16 +851,27 @@ export function addEffect(b: Battle, id: string, input: BattleEffect) {
     { effects: [...f.effects, e] },
     "Added " + e.label + " " + e.value,
   );
+  resolveImmediateCondition(next, id, e.label);
+  return next;
+}
+
+// Apply the consequences to an already cloned battle, including when a GM
+// explicitly waived an immunity for this condition.
+export function resolveImmediateCondition(
+  next: Battle,
+  id: string,
+  label: string,
+) {
   const updated = fighter(next, id);
-  if (e.label === "Doomed" || e.label === "Dying") checkDeath(updated);
+  const name = label.trim().toLowerCase();
+  if (name === "doomed" || name === "dying") checkDeath(updated);
   if (
     (next.current === id || updated.controller === next.current) &&
     next.phase === "act" &&
-    e.label === "Stunned"
+    name === "stunned"
   )
     updated.actions = afterStun(updated, updated.actions);
   applyDefeat(updated);
-  return next;
 }
 function checkRemoval(effects: BattleEffect[], index: number) {
   if (

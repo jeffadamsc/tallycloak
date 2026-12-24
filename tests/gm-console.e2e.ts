@@ -839,3 +839,45 @@ test("A Magus can link a cantrip and keep the Spellstrike rolls after reload", a
   await click("Resolve action");
   await expect(page.getByText(/2 prior attacks/)).toBeVisible();
 });
+
+test("Driftbell distinguishes two-player budgets and stores a corrected XP ruling", async ({
+  page,
+}, info) => {
+  const { click } = controls(page);
+  await host(page, "Drift-" + info.project.name);
+  await page.getByLabel("Guest name").fill("Tamsin");
+  await click("Add guest");
+  await click("NPCs");
+  await page.getByLabel("NPC role").selectOption("Simple creature");
+  await page.getByLabel("NPC level").selectOption("3");
+  await page.getByLabel("NPC name").fill("Salt crab");
+  await click("Create NPC");
+  await click("Review encounter");
+  await click("Set initiative");
+  for (const name of ["Ivy", "Tamsin", "Salt crab"]) {
+    await page
+      .getByLabel("Initiative total for " + name)
+      .fill(name === "Tamsin" ? "16" : "10");
+    await click("Save initiative for " + name);
+  }
+  await click("Begin initiative");
+  await click("Review outcome");
+  await page.getByLabel("Overcome · Salt crab").check();
+  await expect(page.getByText(/share the same budget/)).toBeVisible();
+  await click("Trivial · 0 XP");
+  await expect(
+    page.getByLabel("XP per character", { exact: true }),
+  ).toHaveValue("0");
+  await page.getByLabel("XP per character", { exact: true }).fill("40");
+  await click("Finish encounter");
+  await page.getByText("Correct award", { exact: true }).click();
+  await page.getByLabel("Revised base XP").fill("30");
+  await page.getByLabel("Reason for correction").fill("Ferry rescue");
+  await click("Save correction");
+  await expect(page.getByText(/40 XP · Ferry rescue/)).toBeVisible();
+  await reload(page);
+  await click("Run encounters");
+  await click("History");
+  await expect(page.getByText(/Victory · 30 XP per character/)).toBeVisible();
+  await expect(page.getByText(/Ivy · 30 XP/)).toBeVisible();
+});

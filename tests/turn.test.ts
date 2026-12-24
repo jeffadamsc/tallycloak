@@ -264,6 +264,66 @@ test("Delay pauses reactions and returns to the original budget, Ready preserves
   assert.equal(act(u, [reaction]).state.turn?.ready, undefined);
   assert.equal(act(rangerSample(), [start, ready]).state.turn?.actions, 0);
 });
+test("Hunted Shot keeps both attacks and ammo changes, combining only the two hits’ damage", () => {
+  const s = rangerSample();
+  const shot: Op = {
+    kind: "activity",
+    label: "Hunted Shot",
+    attacks: 2,
+    cost: 1,
+  };
+  const attack = (face: number, modifier: number): Op => ({
+    kind: "check",
+    label: "Shortbow Strike",
+    face,
+    modifier,
+    dc: 14,
+    rollType: "attack",
+    ammo: { strike: 0, index: 2 },
+  });
+  const first: Op = {
+    kind: "dice",
+    label: "Shortbow damage",
+    formula: "1d6",
+    faces: [4],
+    shot: 1,
+  };
+  const second: Op = { ...first, faces: [2], shot: 2 };
+  const result = act(s, [shot, attack(16, 7), first, attack(15, 4), second]);
+  assert.deepEqual(result.warnings, [
+    "Check any additional item effects before confirming.",
+  ]);
+  assert.equal(
+    result.changes.filter((x) => x.field === "Shortbow Strike").length,
+    2,
+  );
+  assert.equal(
+    result.changes.filter((x) => x.field === "Shortbow damage").length,
+    2,
+  );
+  assert.deepEqual(
+    result.changes.filter((x) => x.field === "Arrows").map((x) => x.after),
+    ["39", "38"],
+  );
+  assert.equal(result.state.items[2].quantity, 38);
+  assert.match(result.summary, /Combined damage 6/);
+  assert.match(result.rollSummary!, /Combined damage 4 \+ 2 = 6/);
+  const critical: Op[] = [
+    shot,
+    attack(20, 7),
+    { ...first, multiplier: 2 },
+    { ...first, label: "Shortbow · Deadly", formula: "1d10", faces: [7] },
+  ];
+  assert.match(
+    act(s, [...critical, attack(15, 4), second]).rollSummary!,
+    /Combined damage 15 \+ 2 = 17/,
+  );
+  for (const face of [1, 15])
+    assert.doesNotMatch(
+      act(s, [...critical, attack(face, 4)]).summary,
+      /Combined damage/,
+    );
+});
 test("Haste cannot fund an activity or extra reaction, a second flourish is blocked, stunned allows saves", () => {
   const s = act(rangerSample(), [condition("Haste", 1, 60), start]).state;
   const shot: Op = {

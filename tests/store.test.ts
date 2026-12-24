@@ -2,6 +2,45 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Store } from "../packages/storage/store.ts";
 import { sample } from "../packages/test-fixtures/sample.ts";
+test("A roll can be shared from preview and saved history without including private details or the DC", () => {
+  const db = new Store(":memory:");
+  try {
+    const hero = db.create(
+      { ...sample, build: { ...sample.build, name: "Mara" } },
+      "",
+    );
+    const plan = db.preview(
+      hero.id,
+      1,
+      [
+        { kind: "activity", label: "Aid", cost: -1, detail: "Private note" },
+        { kind: "check", label: "Diplomacy", face: 10, modifier: 4, dc: 15 },
+      ],
+      "ui",
+    );
+    const text = "Mara · Aid · Diplomacy · d20 (10) +4 = 14 · Failure";
+    assert.equal(plan.rollSummary, text);
+    assert.equal(db.execute(plan.id).events.at(-1)?.rollSummary, text);
+    assert.equal(
+      db.restore(db.backup(hero.id)).events.at(-1)?.rollSummary,
+      text,
+    );
+    const check = db.preview(
+      hero.id,
+      2,
+      [{ kind: "check", label: "Diplomacy", face: 10, modifier: -2, dc: null }],
+      "ui",
+    );
+    assert.equal(check.rollSummary, "Mara · Diplomacy · d20 (10) -2 = 8");
+    assert.equal(
+      db.preview(hero.id, 2, [{ kind: "notes", notes: "Private" }], "ui")
+        .rollSummary,
+      undefined,
+    );
+  } finally {
+    db.close();
+  }
+});
 test("two saves, stale plans, retries, undo, redo, fork and replay", () => {
   const db = new Store(":memory:");
   const a = db.create({ ...sample, hp: 15, temp: 3 }, "");

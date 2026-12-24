@@ -55,6 +55,11 @@ function Entry({
           {plan.people.find((p) => p.id === id)?.stats && (
             <small>Sharing combat stats</small>
           )}
+          {pc && state.battle?.fighters.some((f) => f.id === id) && (
+            <small>
+              Review shared changes and edit the active card in Combat.
+            </small>
+          )}
           <small>
             {slot.absent
               ? pc
@@ -238,7 +243,7 @@ function Entry({
               Use the same roll name to share initiative while keeping separate
               turns.{" "}
               {pc
-                ? "Leave defenses blank to track on paper or enter them before the first turn."
+                ? "Entered values override shared defenses on deployment. Missing HP and AC default to unverified 1 HP and AC 10."
                 : "Only one member of an alternative group should enter. Choose who joins in combat."}
             </small>
             {npc && (

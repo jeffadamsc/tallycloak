@@ -110,6 +110,7 @@ import {
 } from "../../packages/domain/model.ts";
 import {
   actionList,
+  actionModifiers,
   diverseLore,
   maneuverWeapons,
   castingInfo,
@@ -1221,6 +1222,7 @@ function ResolveForm({
     !!guide?.strikes;
   const grip = useFirmGrip(!maneuver && validSkill(check));
   const lore = diverseLore(s, name, check);
+  const modifiers = actionModifiers(s, action?.name);
   const [outsideSpecialty, setOutsideSpecialty] = useState(false);
   const diverse = outsideSpecialty && lore;
   const info =
@@ -1237,6 +1239,7 @@ function ResolveForm({
               magic?.attackText ?? "Enter your spell attack modifier.",
           }
         : checkInfo(s, check, [
+            ...modifiers,
             ...(diverse ? [diverse] : []),
             ...contextualDrink(s, name, check),
             ...(bravado(s, name)
@@ -1599,7 +1602,8 @@ function ResolveForm({
   const chooseCheck = (
     <ChooseCheck
       value={check}
-      selectedTotal={diverse ? info.total : undefined}
+      selectedTotal={diverse || modifiers.length ? info.total : undefined}
+      modifiers={modifiers}
       change={(x) => {
         select(x);
         roll.changeFace("");
@@ -2434,6 +2438,13 @@ function ResolveForm({
           )}
           {grip.controls}
           {conditionSpell && recipient.controls}
+          {check && !hiddenCheck && !!modifiers.length && !roll.assured && (
+            <small>
+              {roll.missing
+                ? "Include Cooperative Nature (+4 circumstance) in your total only if it is your highest circumstance bonus."
+                : info.explanation}
+            </small>
+          )}
           {check && !hiddenCheck && (
             <D20
               title={check}

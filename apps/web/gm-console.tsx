@@ -104,6 +104,17 @@ export function GmConsole({
         if ("action" in change && change.action === "undo") remount(reset + 1);
       } catch (e) {
         fail((e as Error).message);
+        if (
+          "action" in change &&
+          change.action === "importStats" &&
+          "seat" in change
+        )
+          update({
+            ...session,
+            party: session.party.map((p) =>
+              p.id === change.seat ? { ...p, stats: undefined } : p,
+            ),
+          });
       }
     });
   const save = (state: GmState, reason: string, next?: Tab) =>
@@ -252,7 +263,14 @@ export function GmConsole({
                 Review outcome
               </button>
             )}
-            <BattlePanel {...props} />
+            <BattlePanel
+              {...props}
+              players={players}
+              refreshStats={() => request({ action: "read" })}
+              importStats={(seat, values) =>
+                request({ action: "importStats", seat, values })
+              }
+            />
           </>
         )}
         {tab === "History" && <AftermathPanel state={state} save={save} />}

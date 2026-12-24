@@ -12,6 +12,7 @@ import { Staff } from "./staves.tsx";
 import { spellList } from "../../packages/content/spells.ts";
 import { useState } from "react";
 import {
+  bundledContents,
   stock,
   stockByName,
   materials,
@@ -176,11 +177,11 @@ export function Inventory() {
     }
   }
   const entries = s.items
-    .map((x, i) => ({ x, i }))
+    .map((x, i) => ({ x, i, contents: bundledContents(x) }))
     .filter(
-      ({ x }) =>
+      ({ x, contents }) =>
         x.quantity > 0 &&
-        matches(x, q) &&
+        matches(x, q, contents) &&
         (!filter || (x.category ?? "Other") === filter) &&
         (!view ||
           (view === "Equipped"
@@ -297,7 +298,7 @@ export function Inventory() {
             No matching gear. Buy from the shop or add a custom item.
           </p>
         )}
-        {entries.map(({ x, i }) => (
+        {entries.map(({ x, i, contents }) => (
           <div className="row entry gear" key={i}>
             <button
               className="plain grow"
@@ -372,6 +373,7 @@ export function Inventory() {
                   · {x.grease.until - s.time}s left
                 </small>
               )}
+              {contents && <small>Includes {contents}</small>}
               {x.notes && <small>{x.notes}</small>}
             </button>
             <div className="row">
@@ -430,10 +432,11 @@ export function Inventory() {
 function matches(
   item: Pick<Item, "label" | "location" | "category" | "notes">,
   q: string,
+  contents?: string,
 ) {
   const normalize = (s: string) => s.toLowerCase().replaceAll(/[’']/g, "");
   const hay = normalize(
-    [item.label, item.category, item.location, item.notes].join(" "),
+    [item.label, item.category, item.location, item.notes, contents].join(" "),
   );
   return normalize(q)
     .split(/\s+/)
@@ -1202,6 +1205,7 @@ function ObjectHP({ item, index }: { item: Item; index: number }) {
   );
 }
 function Manage({ item, index }: { item: Item; index: number }) {
+  const contents = bundledContents(item);
   const { run, v } = useApp(),
     [tracking, track] = useState(!!item.charges),
     [edited, mark] = useState(false),
@@ -1295,6 +1299,13 @@ function Manage({ item, index }: { item: Item; index: number }) {
       }}
     >
       <Field name="label" title="Item" value={item.label} />
+      {contents && (
+        <div className="actionbrief">
+          <b>Pack contents</b>
+          <p>{contents}</p>
+          <small>These supplies are already included in the pack’s Bulk.</small>
+        </div>
+      )}
       <ObjectHP item={item} index={index} />
       <div className="pair">
         <label>

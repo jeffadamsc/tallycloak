@@ -1,4 +1,6 @@
 import { currentMaxHP } from "../domain/health.ts";
+import { assistantModel } from "./model.ts";
+import { lookupRules } from "./rules.ts";
 import { playSpells } from "../domain/gm-grants.ts";
 import { z } from "zod";
 import type { Store, View, Preview } from "../storage/store.ts";
@@ -37,9 +39,7 @@ const tool = z
   .strict();
 export type Answer = { text: string; refs: Note[]; plan?: Preview };
 export type Provider = (message: string, view: View) => Promise<unknown>;
-export function assistantModel(env = process.env) {
-  return (env.TALLYCLOAK_MODEL ?? env.WAYFINDER_MODEL) || null;
-}
+export { assistantModel };
 export const ollama: Provider = async (message, v) => {
   const model = assistantModel();
   if (!model)
@@ -144,12 +144,22 @@ export async function ask(
       ].join("\n"),
     );
   if (output.action === "lookup") {
-    const refs = output.query
-      ? catalog.browse(output.query, "", 0, undefined, "Built-in").items
-      : [];
+    const question = output.query?.trim();
+    const found = question ? (await lookupRules({ question })).refs : [];
+    const refs: Note[] = found.map(({ title, ...source }) => ({
+      ...source,
+      name: title,
+      terms: "",
+      status: source.edition,
+      path: source.url.replace("https://2e.aonprd.com/", ""),
+    }));
+    if (question && !refs.length)
+      refs.push(
+        ...catalog.browse(question, "", 0, undefined, "Built-in").items,
+      );
     return answer(
       refs.length
-        ? "Local Remaster references · Current AC " +
+        ? "Local references · Current AC " +
             (stats(s, "AC").total ?? "unconfirmed")
         : "No matching local reference. Check with your GM.",
       refs,

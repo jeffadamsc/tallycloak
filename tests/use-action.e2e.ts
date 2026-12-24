@@ -22,6 +22,104 @@ async function setup(page: Page, role: string, items: State["items"] = []) {
   return { ...ui, action, check };
 }
 
+test("Aid shows Cooperative Nature in the picker and roll, and the result is copyable after reload", async ({
+  page,
+}) => {
+  const { dialog, review, confirm, click, capture } = await setup(
+    page,
+    "Fighter",
+  );
+  await page.getByLabel("Search actions").fill("Aid");
+  await click("React with Aid");
+  const picker = dialog.getByLabel("Roll type");
+  await expect(picker.locator('option[value="Diplomacy"]')).toHaveText(
+    "Diplomacy +4",
+  );
+  await picker.selectOption("Diplomacy");
+  await expect(dialog.locator(".rollheading")).toContainText(
+    "Diplomacy +4 · DC 15",
+  );
+  await expect(
+    dialog.getByText(/Cooperative Nature \+4 circumstance/).first(),
+  ).toBeVisible();
+  await dialog.getByLabel("d20 face").fill("11");
+  await expect(dialog).toContainText("Ally gains +1 circumstance");
+  await capture("cooperative-aid");
+  await dialog.getByLabel("d20 face").fill("10");
+  await review();
+  await expect(dialog.locator(".diff")).toContainText("14 · Failure");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) =>
+          sessionStorage.setItem("copied", text),
+      },
+    });
+  });
+  const expected = "Play test · Aid · Diplomacy · d20 (10) +4 = 14 · Failure";
+  await click("Copy roll");
+  await expect(dialog).toContainText("Roll copied");
+  expect(await page.evaluate(() => sessionStorage.getItem("copied"))).toBe(
+    expected,
+  );
+  await confirm();
+  await reload(page);
+  await click("History");
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", { value: undefined }),
+  );
+  await click("Copy roll");
+  await expect(page.getByLabel("Roll summary")).toHaveValue(expected);
+});
+
+test("Search inventory finds rope in the adventurer’s pack without creating a rope item", async ({
+  page,
+}) => {
+  const { click, dialog, capture } = controls(page);
+  await openSampleCopy(page);
+  await click("Inventory");
+  await page.getByLabel("Search inventory").fill("rope");
+  await expect(page.locator(".gear")).toHaveCount(1);
+  await click("Manage Adventurer’s pack");
+  await expect(dialog).toContainText("50 feet of rope");
+  await expect(dialog).toContainText("already included");
+  await expect(dialog.getByLabel("Bulk per lot")).toHaveValue("1");
+  await capture("pack-contents");
+});
+
+test("Hunted Shot reviews the combined damage and one reminder while retaining both strikes and arrows", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm, capture } = controls(page);
+  await openSampleCopy(page);
+  await click("Use Hunted Shot");
+  await dialog.getByRole("button", { name: /^Shortbow/ }).click();
+  for (const [index, amount] of ["4", "2"].entries()) {
+    await dialog.getByLabel("Target AC").nth(index).fill("18");
+    await dialog.getByLabel("d20 face").nth(index).fill("10");
+    await dialog
+      .getByText("Enter a physical total or change dice")
+      .nth(index)
+      .click();
+    await dialog.getByLabel("Damage dice").nth(index).fill(amount);
+    await click("Roll");
+  }
+  await review();
+  const diff = dialog.locator(".diff");
+  await expect(diff.getByText("Shortbow Strike")).toHaveCount(2);
+  await expect(diff.getByText("Shortbow damage")).toHaveCount(2);
+  await expect(diff.getByText("Arrows")).toHaveCount(2);
+  await expect(diff).toContainText("4 + 2 → 6");
+  await expect(
+    dialog.getByText("Check any additional item effects before confirming."),
+  ).toHaveCount(1);
+  await capture("hunted-shot-total");
+  await confirm();
+  await expect(page.locator(".strikes")).toContainText("38 arrows");
+  await click("Undo");
+  await expect(page.locator(".strikes")).toContainText("40 arrows");
+});
+
 test("X63 · standalone Defend raises the shield through encounter entry", async ({
   page,
 }) => {

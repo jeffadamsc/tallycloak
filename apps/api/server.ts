@@ -1,3 +1,4 @@
+import { lookupRules } from "../../packages/ai/rules.ts";
 import { act } from "../../packages/domain/engine.ts";
 import { outfit } from "../../packages/domain/starting.ts";
 import { assemble } from "../../packages/domain/planner.ts";
@@ -34,7 +35,7 @@ import {
   invitation,
   setupCampaigns,
 } from "./campaigns.ts";
-import { table, onTableUndo, setupTable } from "./table.ts";
+import { table, onTableChange, setupTable } from "./table.ts";
 import { participation } from "./participation.ts";
 import { readGmState, gmSession, setupGmSessions } from "./gm-session.ts";
 import { googleSignIn } from "./google.ts";
@@ -107,7 +108,7 @@ export async function api(
     case "participation":
       return participation(store, b, readGmState);
     case "gm-session":
-      return gmSession(store, b, onTableUndo);
+      return gmSession(store, b, onTableChange);
     case "campaigns":
       return campaigns(store);
     case "campaign-invite":
@@ -129,6 +130,8 @@ export async function api(
         id.nullable().parse(b.previous),
         b.pixels,
       );
+    case "rules":
+      return lookupRules(b);
     case "catalog":
       if (params.has("page"))
         return catalog.browse(

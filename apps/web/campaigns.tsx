@@ -1,3 +1,4 @@
+import { AskRules } from "./rules.tsx";
 import { useEffect, useRef, useState } from "react";
 import type {
   CampaignChange,
@@ -482,6 +483,7 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
         </div>
       </div>
       <main className="container">
+        {!invite && <AskRules />}
         {(error || failure) && (
           <div role="alert" className="error">
             {error || failure}

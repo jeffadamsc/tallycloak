@@ -24,6 +24,8 @@ Use the web `api` helper for authenticated changes. It sends `X-Tallycloak-Playe
 
 Keep the server bound to loopback. Hosted mode requires an explicit HTTPS `TALLYCLOAK_PUBLIC_ORIGIN` and a trusted local proxy. See `deploy/README.md` for the Cloudflare Tunnel on `lurch` and the read-only release check. Keep the hosted volume, local saves, OAuth secrets and tunnel credentials separate from release files.
 
+Keep rules lookup independent of sheet state and the GM’s private session. The UI, CLI and gameplay agents share `packages/ai/rules.ts`. Keep source snapshots and generated libraries under ignored `.data/`, separate from release files. See [rules lookup](docs/rules-lookup.md) for the offline parser tests and citation benchmark. Use the [gameplay testing guide](docs/gameplay-testing.md) for isolated multi-agent runs and cleanup.
+
 ## Project Structure
 
 Keep React UI in `apps/web`, HTTP handlers in `apps/api`, rules and state transitions in `packages/domain`, and the built-in catalog in `packages/content`. Shared configuration lives at the root. Use `docs/` for audits, `tools/` for build and verification scripts, and `tests/` for automated checks. Keep live rosters, imported backups, build outputs and generated reports out of Git.

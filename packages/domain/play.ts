@@ -63,6 +63,11 @@ export const checks = (s: State) => [
   ]),
 ];
 type Mod = { source: string; value: number; type: string };
+export function actionModifiers(s: State, action?: string): Mod[] {
+  return action === "Aid" && hasFeat(s, "Cooperative Nature")
+    ? [{ source: "Cooperative Nature", type: "circumstance", value: 4 }]
+    : [];
+}
 export function explain(base: string, applied: Mod[], suppressed: Mod[] = []) {
   return [
     base,
@@ -283,7 +288,7 @@ export function actionList(s: State) {
             : name === "Strike"
               ? "Roll against AC with your weapon modifier. Choose Review current level on Build for calculated Strikes."
               : name === "Aid"
-                ? "Prepare to help before an ally’s check. The usual DC is 15. A success grants +1 circumstance."
+                ? "Prepare to help, then roll before your ally. The usual DC is 15. On a success, your ally gains a +1 circumstance bonus."
                 : hint,
       check: related.get(name),
       attack: name === "Escape" || name === "Strike",

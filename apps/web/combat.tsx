@@ -52,6 +52,7 @@ import {
 import { degrees, type Degree } from "../../packages/domain/dice.ts";
 import { canReact } from "../../packages/domain/initiative.ts";
 import { Card, Field, Num, num, str } from "./shared.tsx";
+import { StatWarning } from "./combat-stats.tsx";
 
 type Mode = Parameters<typeof interrupt>[1]["mode"];
 type Controls = {
@@ -352,6 +353,7 @@ function TargetFields({
           .filter(Boolean)
           .join(" · ")}
       </small>
+      <StatWarning f={t} />
       {check && (
         <div className="gm-fields">
           <Num
@@ -1524,6 +1526,7 @@ function Result({
         {r.degree && " · " + r.degree}
       </b>
       <small>{describeRoll(r)}</small>
+      <StatWarning f={f} />
       {r.follow && (
         <small>
           {r.follow.kind === "Strike" ? "Second Strike" : "Fortitude on hit"} ·

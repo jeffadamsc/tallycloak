@@ -113,13 +113,13 @@ function checkCard(npc) {
 
 assert.equal(npcRoles.length, 7);
 assert.equal(classBuilds.length, 17);
-assert.equal(creatureBuilds.length, 7);
+assert.equal(creatureBuilds.length, 8);
 for (let l = -1; l <= 24; l++) {
   for (const role of npcRoles) checkCard(createNpc(role, l, "foe"));
   for (const name of [...classBuilds, ...creatureBuilds])
     checkCard(starterNpc(name, l, "foe"));
 }
-assert.equal(cards, 806);
+assert.equal(cards, 832);
 const basicCards = cards;
 const origins = Object.keys(ancestries);
 for (const role of Object.keys(classes)) {

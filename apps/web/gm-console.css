@@ -40,6 +40,10 @@
 .gm-entry summary {
   font-size: 13px;
 }
+.gm-console .gm-unverified,
+.gm-console .gm-unverified small {
+  color: var(--gold);
+}
 .gm-console details > summary {
   color: var(--gold);
   padding: 8px 0;

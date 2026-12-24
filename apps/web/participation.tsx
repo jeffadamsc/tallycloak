@@ -15,24 +15,33 @@ function PublicOrder({ display }: { display: PlayerDisplay }) {
       {battle ? (
         <>
           <b>
-            Round {battle.round}
+            {battle.round === null
+              ? "Collecting initiative"
+              : "Round " + battle.round}
             {battle.paused ? " · Paused" : ""}
           </b>
           {battle.objective && <p>{battle.objective}</p>}
           {battle.countdown !== undefined && (
             <p>Countdown · {battle.countdown} rounds</p>
           )}
-          {battle.order.map((actor, i) => (
-            <div className="wrap" key={i}>
-              <span>{actor.name}</span>
-              {actor.current && <b>Current turn</b>}
-              {actor.effects.map((e, j) => (
-                <small key={j}>
-                  {e.label} {e.value}
-                </small>
+          {battle.order.length > 0 && (
+            <ol aria-label="Public initiative order">
+              {battle.order.map((actor, i) => (
+                <li key={i} aria-current={actor.current ? "step" : undefined}>
+                  {actor.current ? (
+                    <b>{actor.name} · Current turn</b>
+                  ) : (
+                    actor.name
+                  )}
+                  {actor.effects.map((e, j) => (
+                    <small key={j}>
+                      {e.label} {e.value}
+                    </small>
+                  ))}
+                </li>
               ))}
-            </div>
-          ))}
+            </ol>
+          )}
         </>
       ) : (
         <small>No encounter running.</small>
@@ -121,7 +130,16 @@ export function PlayerTable({ id, actor }: { id: string; actor: string }) {
                   ? "Stop sharing combat stats"
                   : "Share combat stats"}
               </button>
-              <PlayerInbox id={id} actor={actor} stamp={snapshot.stamp} />
+              <PlayerInbox
+                id={id}
+                actor={actor}
+                stamp={snapshot.stamp}
+                recorded={
+                  snapshot.display.battle?.order.find(
+                    (row) => row.initiativeRecorded !== undefined,
+                  )?.initiativeRecorded
+                }
+              />
             </>
           )}
         </>

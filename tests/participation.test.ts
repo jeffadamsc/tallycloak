@@ -68,7 +68,7 @@ test("Public order hides anonymous identities, future waves, GM rolls, DCs, priv
     events: ["The gate is closing."],
     battle: {
       id: battle.id,
-      round: 1,
+      round: null,
       objective: "Open gate",
       countdown: 2,
       paused: false,
@@ -83,7 +83,60 @@ test("Public order hides anonymous identities, future waves, GM rolls, DCs, priv
     },
   });
   battle.current = "ally";
+  assert.equal(playerDisplay(session).battle?.order[1].current, false);
+  battle.phase = "start";
+  assert.equal(playerDisplay(session).battle?.round, 1);
   assert.equal(playerDisplay(session).battle?.order[1].current, true);
+});
+
+test("Only a player's own named public row can acknowledge recorded initiative without disclosing a GM roll", () => {
+  const session = emptySession();
+  const battle = newBattle([
+    combatant({ id: "me", name: "Aster", kind: "pc", level: 1 }),
+    combatant({
+      id: "other",
+      name: "Aster",
+      kind: "pc",
+      level: 1,
+      initiative: 17,
+    }),
+  ]);
+  session.battle = battle;
+  battle.order = ["other", "me"];
+  const visible = () => playerDisplay(session, "me").battle!.order;
+  assert.deepEqual(visible(), [
+    { name: "Aster", current: false, effects: [] },
+    { name: "Aster", current: false, effects: [], initiativeRecorded: false },
+  ]);
+  const [mine] = battle.fighters;
+  mine.initiative = 0;
+  mine.skill = "Secret check";
+  assert.deepEqual(visible()[1], {
+    name: "Aster",
+    current: false,
+    effects: [],
+    initiativeRecorded: true,
+  });
+  assert.deepEqual(playerDisplay(session, "retired"), playerDisplay(session));
+  assert.doesNotMatch(
+    JSON.stringify(playerDisplay(session).battle!.order),
+    /initiative|Secret|17/,
+  );
+  const unchanged = () =>
+    assert.deepEqual(playerDisplay(session, "me"), playerDisplay(session));
+  mine.visibility = "anonymous";
+  unchanged();
+  mine.visibility = "hidden";
+  unchanged();
+  mine.visibility = "named";
+  mine.reserve = true;
+  unchanged();
+  mine.reserve = false;
+  mine.arrival = 2;
+  unchanged();
+  mine.arrival = 1;
+  mine.out = true;
+  unchanged();
 });
 
 test("Only an approved player can share their own defenses, and changing selection retires the old seat", async () => {
@@ -165,6 +218,7 @@ test("Only an approved player can share their own defenses, and changing selecti
   assert.deepEqual(projection.body, playerDisplay(saved.body.state));
   const visible = (await player.send("participation", view)).body;
   assert.equal(visible.display.battle.order[0].name, "Mira Ashfall");
+  assert.equal(visible.display.battle.order[0].initiativeRecorded, false);
   assert.doesNotMatch(JSON.stringify(visible), /unseen|hp|stats/i);
   assert.equal((await player.send("view?id=" + actor)).body.state.hp, hp);
   await player.send("participation", { ...share, enabled: false });

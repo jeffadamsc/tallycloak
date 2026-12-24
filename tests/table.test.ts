@@ -55,6 +55,7 @@ async function setup() {
   ]);
   battle.secret = "ambush";
   battle.log = ["Secret strike 28"];
+  battle.order = [seat];
   const change = async (revision: number, action = "save") => {
     const result = await gm.send("gm-session", {
       action,
@@ -96,6 +97,7 @@ async function setup() {
     choose,
     read,
     seat,
+    battle,
     change,
     target,
     inbox,
@@ -205,6 +207,106 @@ test("An inbox poll cannot refresh the decision stamp attached to an older displ
   assert.equal(current.display.battle, undefined);
   assert.equal(current.stamp, refreshed.stamp);
   assert.equal(current.selection, original.selection);
+});
+
+test("A GM can keep a manually recorded total after a player submits, without changing the order or exposing the roll", async () => {
+  const { gm, id, player, target, change, read, battle, inbox, mine } =
+    await setup();
+  const display = async () =>
+    (await player.send("participation", { action: "read", ...target })).body;
+  const send = async (body: object) =>
+    table(player, {
+      action: "decide",
+      ...target,
+      stamp: (await mine()).stamp,
+      key: crypto.randomUUID(),
+      body,
+    });
+  const first = await send({
+    kind: "initiative",
+    skill: "Perception",
+    total: 16,
+  });
+  assert.equal((await mine()).submitted, first.id);
+  assert.equal((await inbox()).items[0].round, null);
+  const keep = { action: "keep", id, revision: 1, message: first.id };
+  await table(gm, keep, 409);
+  battle.fighters[0].initiative = 16;
+  await change(1);
+  assert.deepEqual((await display()).display.battle.order, [
+    { name: "Mira", current: false, effects: [], initiativeRecorded: true },
+  ]);
+  await table(player, { ...keep, revision: 2 }, 403);
+  await table(gm, keep, 409);
+  assert.equal((await mine()).items[0].status, "pending");
+  await table(gm, { ...keep, revision: 2 });
+  await table(gm, { ...keep, revision: 2 }, 409);
+  assert.equal((await mine()).submitted, undefined);
+  assert.equal((await mine()).items[0].status, "reviewed");
+  const other = await send({ kind: "action", details: "Stride" });
+  await table(gm, { ...keep, revision: 2, message: other.id }, 409);
+  battle.phase = "start";
+  battle.current = battle.order[0];
+  battle.fighters[0].initiative = 27;
+  battle.fighters[0].skill = "Private skill";
+  await change(2);
+  const late = await send({
+    kind: "initiative",
+    skill: "Perception",
+    total: 16,
+  });
+  const before = await read();
+  await table(gm, { ...keep, revision: 3, message: late.id });
+  assert.deepEqual(await read(), before);
+  assert.equal((await mine()).items[0].status, "reviewed");
+  assert.doesNotMatch(
+    JSON.stringify((await display()).display.battle.order),
+    /Private|27/,
+  );
+  assert.equal((await mine()).items[1].status, "pending");
+});
+
+test("Ending an encounter closes only its outstanding initiative proposals and undo restores them", async () => {
+  const { gm, id, player, target, mine, inbox, read, change, offer } =
+    await setup();
+  const decide = async (body: object) =>
+    table(player, {
+      action: "decide",
+      ...target,
+      stamp: (await mine()).stamp,
+      key: crypto.randomUUID(),
+      body,
+    });
+  const proposed = await decide({
+    kind: "initiative",
+    skill: "Perception",
+    total: 16,
+  });
+  await decide({ kind: "reaction", details: "Pass" });
+  await offer({ kind: "xp", amount: 10 });
+  const { state } = await read();
+  delete state.battle;
+  const finish = await gm.send("gm-session", {
+    id,
+    action: "save",
+    revision: 1,
+    reason: "Finish encounter",
+    state,
+  });
+  assert.equal(finish.status, 200, finish.body.error);
+  const statuses = (mail: { items: { status: string }[] }) =>
+    mail.items.map((i) => i.status);
+  assert.deepEqual(statuses(await mine()), ["pending", "pending", "closed"]);
+  assert.deepEqual(statuses(await inbox()), ["pending", "pending", "closed"]);
+  assert.equal((await mine()).submitted, undefined);
+  await table(
+    gm,
+    { id, action: "keep", message: proposed.id, revision: 2 },
+    409,
+  );
+  await change(2, "undo");
+  assert.deepEqual(statuses(await mine()), ["pending", "pending", "pending"]);
+  assert.equal((await mine()).submitted, proposed.id);
 });
 
 test("Only the GM can offer allowed operations at the current revision to an active seat in this campaign", async () => {

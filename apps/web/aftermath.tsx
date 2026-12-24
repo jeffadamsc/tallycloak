@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   cancelEncounter,
   characterAward,
+  correctAward,
   dispositions,
   finishEncounter,
   npcDecision,
@@ -50,7 +51,7 @@ function Select({
 function Outcome({ state, save }: Props) {
   const [overcome, select] = useState<string[]>([]);
   const [specialties, setSpecialties] = useState<string[]>([]);
-  const [award, setAward] = useState<{ key: string; xp: number }>();
+  const [award, setAward] = useState<{ key: string; xp: number | undefined }>();
   const key = JSON.stringify([overcome, specialties]);
   const battle = state.battle!;
   if (
@@ -82,6 +83,11 @@ function Outcome({ state, save }: Props) {
     );
   const review = reviewEncounter(state, overcome, specialties);
   const base = award?.key === key ? award.xp : review.suggested;
+  const awardChoices = [...threats].filter(
+    (t) =>
+      review.cost !== 0 &&
+      budget(review.count + review.extra)[t] === review.cost,
+  );
   const limits = budget(review.count + review.extra);
   return (
     <form
@@ -118,6 +124,7 @@ function Outcome({ state, save }: Props) {
           Level {review.level}
           {review.pwl && " · Proficiency without Level"} · {review.count}{" "}
           {review.count === 1 ? "PC" : "PCs"} · {battle.seconds}s elapsed
+          {battle.seconds === 0 && " · No full round completed"}
         </span>
       </div>
       <h3>Actual arrivals</h3>
@@ -240,6 +247,29 @@ function Outcome({ state, save }: Props) {
               ? "Trivial encounters usually earn no XP. Adjust for story accomplishments if appropriate."
               : "Suggested award · " + review.suggested + " XP per character"}
         </p>
+        {awardChoices.length > 1 && (
+          <>
+            <p>
+              {awardChoices.join(" and ")} share the same budget for this party.
+              Choose the threat based on how dangerous the encounter was.
+              Trivial normally awards 0 XP.
+            </p>
+            <div className="wrap">
+              {awardChoices.map((t) => {
+                const xp = t === "Trivial" ? 0 : budget(4)[t];
+                return (
+                  <button
+                    type="button"
+                    key={t}
+                    onClick={() => setAward({ key, xp })}
+                  >
+                    {t} · {xp} XP
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
         {review.suggested === undefined && (
           <table>
             <thead>
@@ -282,7 +312,16 @@ function Outcome({ state, save }: Props) {
             " The higher-level PC counts as " +
               review.extra +
               " additional PCs for the budget."}{" "}
-          Send offers separately in Table.
+          A budget measures difficulty. For a story accomplishment, consider{" "}
+          <a
+            href="https://2e.aonprd.com/Rules.aspx?ID=2648"
+            target="_blank"
+            rel="noreferrer"
+          >
+            10, 30 or 80 XP
+          </a>{" "}
+          for minor, moderate or major progress. Send offers separately in
+          Table.
         </small>
       </div>
       {review.arrivals
@@ -306,8 +345,13 @@ function Outcome({ state, save }: Props) {
             max={99999}
             required
             key={key}
-            defaultValue={base}
-            onChange={(e) => setAward({ key, xp: Number(e.target.value) })}
+            value={base ?? ""}
+            onChange={(e) =>
+              setAward({
+                key,
+                xp: e.target.value === "" ? undefined : Number(e.target.value),
+              })
+            }
           />
         </label>
         <Num title="Recovery minutes" name="recovery" value={0} />
@@ -592,6 +636,57 @@ function History({ state, save }: Props) {
             {entry.seconds}s · Recovery {entry.recovery} min · Exploration{" "}
             {entry.exploration} min
           </p>
+          {entry.seconds === 0 && (
+            <small>
+              No full round completed. Encounter time advances in six-second
+              rounds.
+            </small>
+          )}
+          {entry.corrections?.map((correction, i) => (
+            <p key={i}>
+              Previous award · {correction.previous} XP · {correction.reason}
+            </p>
+          ))}
+          <details key={entry.xp}>
+            <summary>Correct award</summary>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const data = new FormData(e.currentTarget);
+                save(
+                  correctAward(
+                    state,
+                    entry.id,
+                    num(data, "xp"),
+                    str(data, "reason"),
+                  ),
+                  "Correct XP award",
+                );
+              }}
+            >
+              <p>
+                Updates this record and its offer shortcut. Check pending offers
+                separately. Confirmed changes stay on each player’s sheet.
+              </p>
+              <Num
+                title="Revised base XP"
+                name="xp"
+                value={entry.xp}
+                min={0}
+                max={99999}
+              />
+              <label>
+                Reason for correction
+                <input
+                  name="reason"
+                  required
+                  maxLength={500}
+                  pattern=".*\S.*"
+                />
+              </label>
+              <button>Save correction</button>
+            </form>
+          </details>
           {entry.treasure && <p>Treasure · {entry.treasure}</p>}
           {entry.consequences && <p>{entry.consequences}</p>}
           {entry.alerts.map((alert, i) => (

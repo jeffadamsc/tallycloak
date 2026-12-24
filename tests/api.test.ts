@@ -502,3 +502,16 @@ test("A Disarm preview preserves the item through confirmation, backup and Undo"
   });
   assert.deepEqual(undo.body.state, before.state);
 });
+test("rules questions are independent of sheet selection and reject extra state", async () => {
+  const reply = await request<{ answer: string; refs: unknown[] }>("rules", {
+    question: "initiative tie",
+  });
+  assert.equal(reply.status, 200);
+  assert.match(reply.body.answer, /GM/);
+  assert.ok(reply.body.refs.length);
+  assert.equal(
+    (await request("rules", { question: "Aid", actor: randomUUID() })).status,
+    400,
+  );
+  assert.equal((await request("rules")).status, 403);
+});

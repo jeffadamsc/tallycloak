@@ -5,9 +5,9 @@ Version `notes-1` contains six original, short reference notes. The manifest in 
 | Source | Review decision |
 | --- | --- |
 | [Pathbuilder](https://pathbuilder2e.com/) and [Pathmuncher workflow](https://docs.ddb.mrprimate.co.uk/docs/pathmuncher/getting-started) | Accept user-provided JSON only. Preserve it privately. No remote ID fetch or enumeration. No stable official schema assumed. |
-| [Archives of Nethys](https://2e.aonprd.com/) | Use links for individual checks. No upstream HTML, catalog dumps or artwork ingested. |
+| [Archives of Nethys](https://2e.aonprd.com/) | Links and local reminders ship in the app. The [optional private index](rules-lookup.md) caches public Rules chapter HTML and extracts text locally. No upstream cache, extracted passages, images or generated index ship with the app. |
 | [Foundry PF2e release 8.7.2](https://github.com/foundryvtt/pf2e/releases/tag/pf2e-8.7.2) · [42040d8](https://github.com/foundryvtt/pf2e/commit/42040d8) | Candidate only. No code, packs, art, notices or platform components reused. Pack inventory, exact full revision and per-record permissions remain unverified. |
-| [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling) | Optional local endpoint. No bundled model, external provider credentials or external rule text. |
+| [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling) | Optional local endpoint. No bundled model or external provider credentials. The opt-in rules summary sends selected excerpts to loopback. Only enable a library approved for this use. |
 
 ## Builder and equipment sources
 

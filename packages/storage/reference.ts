@@ -461,7 +461,9 @@ function indexTerms(note: Note): Note {
   }
   return alias ? { ...note, terms: note.terms + " " + alias } : note;
 }
-const builtins = [...records.map(explain), ...playReferences].map(indexTerms);
+export const builtins = [...records.map(explain), ...playReferences].map(
+  indexTerms,
+);
 export class PlayerCatalog extends Catalog {
   constructor(db: DatabaseSync) {
     super(db, builtins);

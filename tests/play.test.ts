@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { act } from "../packages/domain/engine.ts";
 import {
+  actionModifiers,
   actionList,
   checkInfo,
   mitigation,
@@ -101,6 +102,37 @@ test("Live skills explain attribute, proficiency and suppressed modifiers", () =
   assert.equal(checkInfo(s, "Perception").total, 10);
   assert.equal(checkInfo(sample, "Arcana").total, null);
   assert.equal(checkInfo(s, "Flat check").total, 0);
+});
+test("Cooperative Nature competes with other circumstance bonuses only on the helper’s Aid check", () => {
+  const s = assemble(recommend({ role: "Fighter", name: "Mara" }), []);
+  const aid = actionModifiers(s, "Aid");
+  assert.deepEqual(actionModifiers(s, "Make an Impression"), []);
+  assert.deepEqual(actionModifiers(rangerSample(), "Aid"), []);
+  assert.equal(checkInfo(s, "Diplomacy").total, 0);
+  assert.equal(checkInfo(s, "Diplomacy", aid).total, 4);
+  assert.equal(checkInfo(s, "Athletics", aid).total, 11);
+  assert.equal(checkInfo(s, "Flat check", aid).total, 0);
+  for (const amount of [2, 4, 5]) {
+    const boosted = act(s, [
+      {
+        kind: "condition",
+        label: "Teamwork",
+        value: 1,
+        seconds: 60,
+        adjustment: { type: "circumstance", targets: ["Diplomacy"], amount },
+      },
+    ]).state;
+    const info = checkInfo(boosted, "Diplomacy", [
+      ...aid,
+      { source: "Distraction", type: "circumstance", value: -1 },
+      { source: "Heroism", type: "status", value: 2 },
+    ]);
+    assert.equal(info.total, Math.max(4, amount) + 1);
+    assert.match(info.explanation, /Cooperative Nature \+4/);
+    assert.match(info.explanation, /doesn’t stack/);
+    if (amount === 5)
+      assert.match(info.explanation, /Teamwork \+5 circumstance/);
+  }
 });
 test("Basic saves, enemy attacks, class upgrades and typed mitigation are distinguished", () => {
   assert.deepEqual(

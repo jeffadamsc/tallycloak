@@ -388,6 +388,11 @@ stock.push({
 });
 stock.push(...coreEquipment);
 export const stockByName = new Map(stock.map((x) => [x.label, x]));
+// Player Core p. 268. These supplies are part of the pack’s listed Bulk.
+export function bundledContents(item: Pick<Item, "stockId" | "label">) {
+  if (/^adventurer[’']s pack$/i.test((item.stockId ?? item.label).trim()))
+    return "50 feet of rope · 2 weeks of rations · 5 torches · 10 pieces of chalk · flint and steel · backpack · bedroll · soap · waterskin";
+}
 // Older imports predate the stock entry and have no stock ID.
 export function staffEntry(item: Item) {
   if (item.category && !["Other", "Staves"].includes(item.category)) return;

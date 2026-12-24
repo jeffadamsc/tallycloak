@@ -6,6 +6,7 @@ import {
   decisionSchema,
   messageSchema,
   offerSchema,
+  recordedInitiative,
   statusSchema,
   type TableItem,
   type GmItem,
@@ -32,12 +33,26 @@ export function setupTable(store: Store) {
 const activeSeats = `SELECT s.id FROM encounter_seats s JOIN campaign_members m ON m.id=s.member
  WHERE m.campaign=? AND m.active=1`;
 
-// Run inside the GM undo transaction. The owner's history stays independent.
-export function onTableUndo(
+// Run in the GM transaction. Ending a battle retires its proposals without
+// claiming that the GM accepted them. Undo restores only those auto-closed.
+export function onTableChange(
   store: Store,
   campaign: string,
-  revisionBeingUndone: number,
+  before: string | undefined,
+  after: string | undefined,
+  revisionBeingUndone?: number,
 ) {
+  if (before !== after) {
+    const update = store.db.prepare(
+      `UPDATE encounter_messages SET status=?
+       WHERE offer=0 AND status=? AND battle=? AND seat IN (${activeSeats})
+       AND json_extract(body, '$.kind')='initiative'`,
+    );
+    if (before) update.run("closed", "pending", before, campaign);
+    if (after && revisionBeingUndone !== undefined)
+      update.run("pending", "closed", after, campaign);
+  }
+  if (revisionBeingUndone === undefined) return;
   store.db
     .prepare(
       `UPDATE encounter_messages SET
@@ -62,6 +77,12 @@ const request = z.discriminatedUnion("action", [
     body: offerSchema,
   }),
   z.object({ action: z.enum(["review", "withdraw", "resolve"]), id, message }),
+  z.object({
+    action: z.literal("keep"),
+    id,
+    message,
+    revision: z.number().int().nonnegative(),
+  }),
   z.object({ action: z.literal("playerRead"), ...player }),
   z.object({
     action: z.literal("decide"),
@@ -166,7 +187,10 @@ function send(
     body,
     status: "pending",
     battle: state.battle?.id ?? null,
-    round: state.battle?.round ?? null,
+    round:
+      state.battle?.phase === "initiative"
+        ? null
+        : (state.battle?.round ?? null),
   };
   // After an undo the state has a new version, but the next undo crosses
   // the most recent remaining save, not that new version.
@@ -215,23 +239,35 @@ function gm(store: Store, op: Exclude<Request, { actor: string }>) {
   }
   const status = {
     review: "reviewed",
+    keep: "reviewed",
     withdraw: "withdrawn",
     resolve: "resolved",
   }[op.action];
-  if (
-    !db
-      .prepare(
-        `UPDATE encounter_messages SET status=? WHERE id=? AND status=? AND offer=? AND seat IN (${activeSeats})`,
-      )
-      .run(
-        status,
-        op.message,
-        op.action === "resolve" ? "correction" : "pending",
-        +(op.action !== "review"),
-        op.id,
-      ).changes
-  )
-    stale();
+  const item = db
+    .prepare(
+      `UPDATE encounter_messages SET status=? WHERE id=? AND status=? AND offer=? AND seat IN (${activeSeats})
+        RETURNING seat,body,battle`,
+    )
+    .get(
+      status,
+      op.message,
+      op.action === "resolve" ? "correction" : "pending",
+      +(op.action === "resolve" || op.action === "withdraw"),
+      op.id,
+    );
+  if (!item) stale();
+  if (op.action === "keep") {
+    const { revision, state } = readGmState(store, op.id);
+    if (
+      revision !== op.revision ||
+      !recordedInitiative(state.battle, {
+        seat: String(item.seat),
+        body: messageSchema.parse(JSON.parse(String(item.body))),
+        battle: item.battle as string | null,
+      })
+    )
+      stale();
+  }
   return {};
 }
 
@@ -281,11 +317,22 @@ export function table(store: Store, body: unknown) {
       const seat = playerSeat(store, op.id, op.actor);
       if (op.action === "decide") return send(store, seat.id, op);
       const row = store.db
-        .prepare("SELECT revision FROM gm_sessions WHERE campaign=?")
+        .prepare(
+          "SELECT revision,json_extract(state,'$.battle.id') AS battle FROM gm_sessions WHERE campaign=?",
+        )
         .get(op.id);
+      const items = messages(store, "seat=?", seat.id);
+      const submitted = items.find(
+        (item) =>
+          item.battle &&
+          item.battle === row?.battle &&
+          item.status === "pending" &&
+          item.body.kind === "initiative",
+      );
       return {
         stamp: seatStamp(seat.id, Number(row?.revision ?? 0)),
-        items: messages(store, "seat=?", seat.id).map(playerItem),
+        items: items.map(playerItem),
+        submitted: submitted?.id,
       } satisfies PlayerMail;
     }
     const row = offerFor(store, op);

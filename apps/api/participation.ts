@@ -134,7 +134,7 @@ export function participation(
       shared: seat.shared,
       selection,
       stamp: seatStamp(seat.id, revision),
-      display: playerDisplay(state),
+      display: playerDisplay(state, seat.id),
     };
   });
 }

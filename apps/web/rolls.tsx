@@ -7,7 +7,7 @@ import { validSkill } from "../../packages/domain/progression.ts";
 import { Select } from "./dropdown.tsx";
 import { spellModes } from "../../packages/content/spell-guides.ts";
 import type { Timing } from "../../packages/content/action-rules.ts";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   degree,
   degrees,
@@ -26,6 +26,42 @@ import {
 } from "../../packages/domain/turn.ts";
 import { Field, Footer, str, useApp } from "./shared.tsx";
 import { Icon } from "./icons.tsx";
+
+export function CopyRoll({ text }: { text: string }) {
+  const [status, setStatus] = useState<"copied" | "manual">();
+  const fallback = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (status === "manual") fallback.current?.select();
+  }, [status]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("copied");
+    } catch {
+      setStatus("manual");
+    }
+  }
+  return (
+    <div>
+      <button type="button" className="link" onClick={copy}>
+        Copy roll
+      </button>
+      <small role="status">
+        {status === "copied" && "Roll copied."}
+        {status === "manual" && "Copy the selected text to share this roll."}
+      </small>
+      {status === "manual" && (
+        <textarea
+          aria-label="Roll summary"
+          ref={fallback}
+          readOnly
+          value={text}
+          onFocus={(e) => e.currentTarget.select()}
+        />
+      )}
+    </div>
+  );
+}
 
 export function RulesLink({ name, source }: { name: string; source?: string }) {
   return (
@@ -111,7 +147,7 @@ export function useDice(initial = "") {
       fail((e as Error).message);
     }
   }
-  const ops = (label: string, multiplier: Factor = 1): Op[] =>
+  const ops = (label: string, multiplier: Factor = 1, shot?: 1 | 2): Op[] =>
     value
       ? [
           {
@@ -120,6 +156,7 @@ export function useDice(initial = "") {
             formula: value.formula,
             faces: value.faces,
             multiplier,
+            shot,
           },
         ]
       : [];
@@ -690,6 +727,7 @@ export function ResultChoice({
 export function ChooseCheck({
   value,
   selectedTotal,
+  modifiers,
   change,
   optional = false,
   magic = false,
@@ -697,6 +735,7 @@ export function ChooseCheck({
 }: {
   value: string;
   selectedTotal?: number | null;
+  modifiers?: Parameters<typeof checkInfo>[2];
   change: (v: string) => void;
   optional?: boolean;
   magic?: boolean;
@@ -715,7 +754,7 @@ export function ChooseCheck({
           const total =
             name === value && selectedTotal !== undefined
               ? selectedTotal
-              : checkInfo(s, name).total;
+              : checkInfo(s, name, modifiers).total;
           return (
             <option key={name} value={name}>
               {name}

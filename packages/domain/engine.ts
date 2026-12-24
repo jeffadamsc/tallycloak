@@ -652,6 +652,7 @@ export function act(previous: State, input: Op[]): Result {
   const s = structuredClone(previous),
     changes: Result["changes"] = [],
     warnings: string[] = [],
+    rolls: string[] = [],
     titles: string[] = [];
   const diff = (field: string, from: unknown, to: unknown) => {
     if (from !== to)
@@ -661,6 +662,20 @@ export function act(previous: State, input: Op[]): Result {
         after: String(to ?? "—"),
       });
   };
+  let activity: string | undefined;
+  let shots: [number?, number?] | undefined;
+  function combineShots() {
+    if (shots?.[0] === undefined || shots[1] === undefined) return;
+    const total = shots[0] + shots[1];
+    const parts = shots.join(" + ");
+    diff(
+      "Combined damage",
+      parts,
+      total + " before resistances and weaknesses",
+    );
+    titles.push("Combined damage " + total);
+    rolls.push("Combined damage " + parts + " = " + total);
+  }
   function resource(label: string, delta: number) {
     const p = requireValue(
       s.pools.find((p) => p.label === label),
@@ -1425,6 +1440,9 @@ export function act(previous: State, input: Op[]): Result {
         titles.push(kineticAction(s, o, diff));
         break;
       case "activity":
+        combineShots();
+        activity = o.label;
+        shots = activity === "Hunted Shot" ? [] : undefined;
         if (o.label === "Effortless Impulse" && kineticGate(s)) {
           if (
             !o.detail ||
@@ -1484,6 +1502,10 @@ export function act(previous: State, input: Op[]): Result {
         const { total, faces } = rollDice(o.formula, o.faces);
         const factor = o.multiplier ?? 1;
         const outcome = scaleRoll(total, factor);
+        if (shots && o.shot) {
+          const i = o.shot - 1;
+          shots[i] = (shots[i] ?? 0) + outcome;
+        }
         diff(
           o.label,
           o.formula +
@@ -2432,12 +2454,23 @@ export function act(previous: State, input: Op[]): Result {
                     degree(o.face, o.modifier, o.dc),
                     parts[1],
                   ));
+        const roll =
+          (o.assurance ? "Assurance · 10 " : "d20 (" + o.face + ") ") +
+          plus(o.modifier);
         diff(
           o.label,
-          (o.assurance ? "Assurance · 10 " : "d20 (" + o.face + ") ") +
-            plus(o.modifier) +
-            (o.dc === null ? "" : " vs DC " + o.dc),
+          roll + (o.dc === null ? "" : " vs DC " + o.dc),
           total + grade,
+        );
+        // Share only the roll, never the DC, freeform action details or other sheet changes.
+        rolls.push(
+          [
+            activity && !parts.includes(activity) ? activity : "",
+            o.label,
+            roll + " = " + total + grade,
+          ]
+            .filter(Boolean)
+            .join(" · "),
         );
         titles.push(o.label + " " + total + grade);
         break;
@@ -2623,10 +2656,14 @@ export function act(previous: State, input: Op[]): Result {
           ".",
       );
   }
+  combineShots();
   return {
     state: frame.parse({ ...s, items: s.items.filter((x) => x.quantity > 0) }),
     summary: titles.join(" · "),
+    ...(rolls.length && {
+      rollSummary: s.build.name + " · " + rolls.join("\n"),
+    }),
     changes,
-    warnings,
+    warnings: [...new Set(warnings)],
   };
 }

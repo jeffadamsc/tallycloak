@@ -232,6 +232,12 @@ Keep backups private. Export local content separately in **Content packs**. If y
 
 To back up the whole roster, stop the server and copy the entire `.data/` directory, including SQLite sidecar files. To recover, stop the server, move the current directory aside and copy the saved directory back. The default database is `.data/tallycloak.sqlite`. Set `TALLYCLOAK_DB` to use another local database.
 
+## Rules lookup and gameplay testing
+
+Open **Ask about rules** in Reference, Assistant or Campaigns. Results include citations and an edition filter. Use `npm run rules:ask -- "Who wins an initiative tie?"` for the same lookup at the terminal. The [rules library guide](docs/rules-lookup.md) covers the optional private import, agent commands, local model summaries and measured gaps.
+
+The [gameplay testing guide](docs/gameplay-testing.md) describes the Driftbell method, including a configurable table on lurch, the GM and player briefs, browser controls, private issue logs, evidence checks and cleanup. Follow the [GM guide](docs/gm-automation.md#checking-the-table-during-play) for late stat sharing, initiative proposals and corrected XP.
+
 ## Optional assistant
 
 The sheet and local reference search work offline. Source links require a connection. The model is optional. For local natural-language proposals, run Ollama on 127.0.0.1 port 11434 with an installed tool-capable local model. Start Tallycloak with `TALLYCLOAK_MODEL=your-installed-model npm start`. Omit this variable to disable the adapter.

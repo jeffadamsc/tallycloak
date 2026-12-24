@@ -8,14 +8,18 @@ import {
   type GmState,
 } from "../../packages/domain/gm-session.ts";
 import { attendees, setupParticipation } from "./participation.ts";
+import { combatStat } from "../../packages/domain/battle.ts";
+import { importCombatStats } from "../../packages/domain/combat-stats.ts";
 import {
   initiativeProposal,
   messageSchema,
 } from "../../packages/domain/table.ts";
 import { AccountError } from "./accounts.ts";
+import type { onTableChange } from "./table.ts";
 
 const id = z.string().uuid(),
   revision = z.number().int().nonnegative();
+const seatId = /^[0-9a-f]{32}$/;
 const change = z.discriminatedUnion("action", [
   z.object({ action: z.literal("read"), id }),
   z.object({
@@ -26,6 +30,13 @@ const change = z.discriminatedUnion("action", [
     state: z.unknown(),
   }),
   z.object({ action: z.literal("accept"), id, revision, message: id }),
+  z.object({
+    action: z.literal("importStats"),
+    id,
+    revision,
+    seat: z.string().regex(seatId),
+    values: z.record(combatStat, z.number().int()),
+  }),
   z.object({ action: z.literal("undo"), id, revision }),
 ]);
 export type GmSession = {
@@ -49,7 +60,6 @@ export function setupGmSessions(store: Store) {
 
 // Keep a battle-scoped fingerprint for each deployed seat in this snapshot
 // and its bounded undo history. Neither actor IDs nor fingerprints go to the GM.
-const seatId = /^[0-9a-f]{32}$/;
 const stored = sessionSchema.and(
   z.object({
     lineup: z
@@ -132,7 +142,7 @@ function previous(store: Store, campaign: string) {
 export function gmSession(
   store: Store,
   body: unknown,
-  onUndo: (store: Store, id: string, revision: number) => void,
+  updateTable: typeof onTableChange,
 ): GmSession {
   const op = change.parse(body);
   const { db, owner } = store;
@@ -212,6 +222,28 @@ export function gmSession(
           );
         next = { ...state, battle: apply() };
         reason = "Accept initiative for " + member.name;
+      } else if (op.action === "importStats") {
+        // Consent, selection and sheet changes do not bump the GM revision.
+        // Check the exact reviewed values inside the same write transaction.
+        const member = party.find((p) => p.id === op.seat);
+        if (
+          !state.battle ||
+          !member?.stats ||
+          combatStat.options.some(
+            (key) =>
+              op.values[key] !== undefined &&
+              op.values[key] !== member.stats![key],
+          )
+        )
+          throw new AccountError(
+            409,
+            "Shared stats changed or are unavailable. Refresh shared stats and review again.",
+          );
+        next = {
+          ...state,
+          battle: importCombatStats(state.battle, op.seat, op.values),
+        };
+        reason = "Import combat stats for " + member.name;
       } else {
         next = sessionSchema.parse(op.state);
         reason = op.reason;
@@ -236,8 +268,14 @@ export function gmSession(
         )
         .get(op.id, last.revision)!;
       ({ state: next, lineup } = unpack(String(undo.state)));
-      onUndo(store, op.id, Number(last.revision) + 1);
     }
+    updateTable(
+      store,
+      op.id,
+      state.battle?.id,
+      next.battle?.id,
+      op.action === "undo" ? Number(last!.revision) + 1 : undefined,
+    );
     const json = JSON.stringify({ ...next, lineup: [...lineup] });
     if (Buffer.byteLength(json) > maxEncounterBytes)
       throw new Error(

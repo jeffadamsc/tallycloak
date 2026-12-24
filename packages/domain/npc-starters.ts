@@ -38,7 +38,7 @@ export function starterNpc(build: string, level: number, id: string) {
       range,
     });
   }
-  if (profile.traits) {
+  if (profile.traits !== undefined) {
     n.traits = profile.traits;
     n.immunities = profile.immunities ?? "";
     n.senses = profile.senses ?? n.senses;

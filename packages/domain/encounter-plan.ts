@@ -4,6 +4,7 @@ import { responses, type Contact, type Response } from "./engagement.ts";
 import { sortInitiative } from "./initiative.ts";
 import {
   combatant,
+  combatStat,
   newBattle,
   record,
   type Battle,
@@ -235,16 +236,20 @@ function deployment(s: Slot) {
 export function buildBattle(state: GmState, plan: Plan) {
   const fighters: Combatant[] = plan.deployable.map((p) => {
     const s = plan.slots.get(p.id) ?? planSlot({ id: p.id });
+    const values = {
+      ...p.stats,
+      hp: s.hp ?? p.stats?.hp,
+      maxHp: s.hp ?? p.stats?.maxHp,
+      ac: p.ac,
+    };
     return combatant({
       id: p.id,
       level: p.level,
       name: p.name,
       kind: "pc",
       ...deployment(s),
-      ...p.stats,
-      hp: s.hp ?? p.stats?.hp,
-      maxHp: s.hp ?? p.stats?.maxHp,
-      ac: p.ac,
+      ...values,
+      unverified: combatStat.options.filter((key) => values[key] === undefined),
     });
   });
   for (const n of plan.opposition) {

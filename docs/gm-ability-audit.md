@@ -18,6 +18,10 @@ The [combat probe](../tools/probe-gm-combat.mjs) checks 16 outcomes. All 14 orig
 | Swarm Mind | The Biting swarm distinguishes fixed-target mental effects from areas. |
 | Damaging Heal and Harm | The chosen action count uses the listed resource. Weak and Elite modifiers apply to damage without adjusting healing. |
 
+### Driftbell additions
+
+The current census adds 26 **Simple creature** cards to the original comparison, one per supported level. Each has one editable Strike and no role-specific reaction. Across 4,472 cards there are 76,980 entries, 620 distinct ability or spell names, 4,858 reactions with trigger text and zero cards at the action limit. The full inventory contains 2,377 rows. The original sample below remains comparable across revisions.
+
 ### Inventory after the fixes
 
 | Same 4,446 sample cards | Original | Current |

@@ -61,6 +61,13 @@ test("scoped model preview, atomic validation, injection, citations and stale re
     (await prompt({ action: "lookup", query: "gibberish" })).refs.length,
     0,
   );
+  const ruling = await prompt({
+    action: "lookup",
+    query: "Who wins an initiative tie?",
+  });
+  assert.ok(ruling.refs[0]?.url.endsWith("Rules.aspx?ID=2423"));
+  assert.match(ruling.refs[0].detail, /enemy wins/);
+  assert.equal(ruling.plan, undefined);
   assert.equal(catalog.search("frightened", "Activity").length, 0);
   const plan = (await prompt({ action: "preview", steps })).plan!;
   const stale = (await prompt({ action: "preview", steps })).plan!;

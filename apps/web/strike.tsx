@@ -132,7 +132,7 @@ export function useStrike(
   const extra = useDice(attack.criticalDice);
   const deadly = factor === 2 && attack.criticalDice ? extra : undefined;
   const extraLabel = attack.criticalLabel;
-  function ops(index: number, ammo: string): Op[] {
+  function ops(index: number, ammo: string, shot?: 1 | 2): Op[] {
     const check = visibility.failed
       ? visibility.check!
       : roll.op(attack.name.slice(0, 129) + " Strike");
@@ -152,9 +152,9 @@ export function useStrike(
         : []),
       ...(!success || missed || harmless
         ? []
-        : dice.ops(attack.name + " damage", factor)),
+        : dice.ops(attack.name + " damage", factor, shot)),
       ...(!harmless && !missed && dice.value && deadly
-        ? deadly.ops(attack.name + " · " + extraLabel)
+        ? deadly.ops(attack.name + " · " + extraLabel, 1, shot)
         : []),
       ...(!harmless && !missed && roll.grade && attack.scatter
         ? [
@@ -594,8 +594,9 @@ export function StrikeRoll({ label }: { label: string }) {
             attacks:
               reaction || first.pressFailure ? 0 : twice ? 2 : attack.mapCost,
           });
-        ops.push(...first.ops(index, source));
-        if (twice) ops.push(...second.ops(index, source));
+        ops.push(...first.ops(index, source, huntedShot ? 1 : undefined));
+        if (twice)
+          ops.push(...second.ops(index, source, huntedShot ? 2 : undefined));
         run(ops);
       }}
     >

@@ -229,7 +229,9 @@ test("A single account can use its own selected character in a shared turn order
     });
   });
   await click("View encounter");
-  await expect(page.getByText("Current turn", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Aster · Current turn", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("Aster can act", { exact: true })).toBeVisible();
   await expect(button("Send initiative")).toBeDisabled();
   await expect(button("Send decision")).toBeDisabled();
@@ -241,6 +243,103 @@ test("A single account can use its own selected character in a shared turn order
   await expect(button("Share combat stats")).toBeVisible();
   await click("Open character");
   await expect(button("Aster")).toBeVisible();
+});
+
+test("A stale initiative draft survives a manual GM entry and the public order follows GM visibility", async ({
+  page,
+}, info) => {
+  await page.context().clearCookies();
+  await page.goto("/");
+  const { click, button, capture } = controls(page);
+  await register(page, "Order-" + info.project.name);
+  await createCampaign(page, 1);
+  await click("Play in this campaign");
+  await createCharacter(page, 1);
+  const gm = await page.context().newPage();
+  try {
+    await gm.goto("/#gm");
+    const host = controls(gm);
+    await host.click("Run encounters");
+    await host.click("NPCs");
+    await gm.getByLabel("NPC name").fill("Harbor crab");
+    await host.click("Create NPC");
+    await expect(gm.getByText(/1 opponent\b/)).toBeVisible();
+    await host.click("Review encounter");
+    await host.click("Set initiative");
+    await gm.getByLabel("Initiative total for Harbor crab").fill("10");
+    await host.click("Save initiative for Harbor crab");
+    await expect(
+      host.button("Undo · Save initiative for Harbor crab"),
+    ).toBeEnabled();
+    await click("View encounter");
+    await expect(
+      page.getByText("Collecting initiative", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("Round 1", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Harbor crab")).toHaveCount(0);
+    const total = page.getByLabel("Physical initiative total");
+    await total.fill("16");
+    // Save via the GM screen after Submit leaves the player screen. This
+    // exercises a real stale revision, independent of polling intervals.
+    let race = true;
+    await page.route("**/v1/table", async (route) => {
+      if (race && route.request().postDataJSON().action === "decide") {
+        race = false;
+        await gm.getByLabel("Initiative total for Aster").fill("16");
+        await host.click("Save initiative for Aster");
+        await expect(host.button("Begin initiative")).toBeEnabled();
+      }
+      await route.continue();
+    });
+    const conflict = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/v1/table") && response.status() === 409,
+    );
+    await click("Send initiative");
+    await conflict;
+    await expect(button("Use updated table")).toBeVisible();
+    await expect(button("Send initiative")).toBeDisabled();
+    await expect(page.getByText("Your initiative is recorded.")).toBeVisible();
+    await click("Use updated table");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(total).toHaveValue("16");
+    await click("Send initiative");
+    await expect(
+      page.getByText(/You submitted Perception initiative · 16/),
+    ).toBeVisible();
+    await host.click("Table");
+    await expect(
+      gm.getByText(/Recorded initiative · Perception 16/),
+    ).toBeVisible();
+    await expect(host.button("Accept initiative")).toHaveCount(0);
+    await host.click("Keep recorded initiative");
+    await expect(host.button("Keep recorded initiative")).toHaveCount(0);
+    await click("Refresh inbox");
+    await expect(
+      page.getByText(/Perception initiative · 16 .*reviewed/),
+    ).toBeVisible();
+    const visibility = gm.getByLabel("Harbor crab visibility");
+    await visibility.selectOption("named");
+    await visibility
+      .locator("xpath=ancestor::form")
+      .getByRole("button", { name: "Update visibility" })
+      .click();
+    await expect(
+      host.button("Undo · Update visibility for Harbor crab"),
+    ).toBeEnabled();
+    await gm.getByRole("button", { name: /^Combat/ }).click();
+    await host.click("Begin initiative");
+    await expect(page.getByText("Round 1", { exact: true })).toBeVisible({
+      timeout: 10000,
+    });
+    const rows = page
+      .getByRole("list", { name: "Public initiative order" })
+      .getByRole("listitem");
+    await expect(rows).toHaveText(["Aster · Current turn", "Harbor crab"]);
+    await capture("player-turn-order");
+  } finally {
+    await gm.close();
+  }
 });
 
 test("A connected player sends initiative, reviews an offer and receives an undo correction", async ({
@@ -343,7 +442,12 @@ test("A lower-level PC can receive a reviewed catch-up XP offer from encounter h
   await expect(page.getByText(/Aster · 80 XP/)).toBeVisible();
   await click("Table");
   await page.getByLabel("Offer type").selectOption("xp");
+  await page.getByLabel("Amount", { exact: true }).fill("40");
+  await expect(page.getByText(/differs from the recorded award/)).toBeVisible();
   await page.getByRole("button", { name: /Use 80 XP from/ }).click();
+  await expect(page.getByText(/differs from the recorded award/)).toHaveCount(
+    0,
+  );
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("80");
   await capture("gm-catchup");
   await click("Send offer");

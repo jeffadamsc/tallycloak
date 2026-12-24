@@ -42,6 +42,7 @@ export const messageSchema = z.union([
 export const statusSchema = z.enum([
   "pending",
   "reviewed",
+  "closed",
   "withdrawn",
   "dismissed",
   "confirmed",
@@ -58,8 +59,26 @@ export type GmItem = TableItem & {
   battle: string | null;
   round: number | null;
 };
-export type PlayerMail = { stamp: string; items: TableItem[] };
+export type PlayerMail = {
+  stamp: string;
+  items: TableItem[];
+  submitted?: string;
+};
 export type GmMail = { revision: number; items: GmItem[] };
+
+// GM only. Comparing a proposal must never return a private roll to a player.
+export function recordedInitiative(
+  battle: Battle | undefined,
+  item: Pick<GmItem, "battle" | "body" | "seat">,
+) {
+  if (!battle || battle.id !== item.battle || item.body.kind !== "initiative")
+    return;
+  const actor = battle.fighters.find(
+    (f) => f.id === item.seat && f.kind === "pc",
+  );
+  if (actor && actor.initiative !== null)
+    return { skill: actor.skill, total: actor.initiative };
+}
 
 // Keep polling cheap. Only clone and sort the battle when the GM accepts.
 export function initiativeProposal(battle: Battle | undefined, item: GmItem) {

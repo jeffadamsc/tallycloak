@@ -12,7 +12,7 @@ import { cardAction } from "../packages/domain/combat.ts";
 
 test("Every class example and creature family produces an editable card at all 26 levels", () => {
   assert.equal(classBuilds.length, 17);
-  assert.equal(creatureBuilds.length, 7);
+  assert.equal(creatureBuilds.length, 8);
   for (let level = -1; level <= 24; level++) {
     for (const build of [...classBuilds, ...creatureBuilds]) {
       const card = starterNpc(build, level, build);
@@ -62,4 +62,13 @@ test("Creature characteristics and nonhuman attacks reach combat cards", () => {
     actor("Hunting animal").abilities[0].attack,
     npcBenchmarks(5).attack.moderate,
   );
+});
+
+test("A simple creature starts with one editable melee attack and no guard abilities", () => {
+  const n = starterNpc("Simple creature", -1, "crab");
+  assert.equal(n.actions.length, 1);
+  assert.equal(n.actions[0].reach, 5);
+  assert.equal(n.actions[0].name, "Strike");
+  assert.equal(n.traits, "");
+  assert.equal(n.actions[0].attack, npcBenchmarks(-1).attack.moderate);
 });

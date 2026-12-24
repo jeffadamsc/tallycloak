@@ -860,6 +860,7 @@ export const operation = z.discriminatedUnion("kind", [
     label,
     formula: label,
     faces: z.array(positive.max(100)).max(100),
+    shot: z.union([z.literal(1), z.literal(2)]).optional(),
     multiplier: z
       .union([z.literal(0), z.literal(0.5), z.literal(1), z.literal(2)])
       .optional(),
@@ -1115,6 +1116,7 @@ export type Change = { field: string; before: string; after: string };
 export type Result = {
   state: State;
   summary: string;
+  rollSummary?: string;
   changes: Change[];
   warnings: string[];
 };

@@ -99,6 +99,10 @@ const history = review.omit({ changes: true, overcome: true }).extend({
   name: note,
   level: z.number().int().min(-1).max(20),
   pwl: z.boolean(),
+  corrections: z
+    .array(z.object({ previous: count, reason: note.trim().min(1) }))
+    .max(20)
+    .optional(),
   seconds: count,
   xp: count,
   cost: count.optional(),
@@ -248,6 +252,39 @@ export function characterAward(
   base: number,
 ) {
   return level < partyLevel ? 2 * base : base;
+}
+
+// Only change the GM record. Existing offers and private histories stay intact.
+export function correctAward(
+  state: GmState,
+  encounter: string,
+  xp: number,
+  reason: string,
+): GmState {
+  const { aftermath } = state;
+  const index = aftermath.history.findIndex((e) => e.id === encounter);
+  if (index < 0) throw Error("Choose a recorded encounter.");
+  const entry = aftermath.history[index];
+  const corrected = history.parse({
+    ...entry,
+    xp,
+    corrections: [
+      ...(entry.corrections ?? []),
+      { previous: entry.xp, reason },
+    ].slice(-20),
+    arrivals: entry.arrivals.map((a) =>
+      a.kind === "pc"
+        ? { ...a, award: characterAward(a.level, entry.level, xp) }
+        : a,
+    ),
+  });
+  return {
+    ...state,
+    aftermath: {
+      ...aftermath,
+      history: aftermath.history.with(index, corrected),
+    },
+  };
 }
 
 export function reviewEncounter(

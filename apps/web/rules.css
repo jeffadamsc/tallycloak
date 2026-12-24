@@ -1,0 +1,40 @@
+.rules {
+  margin: 0 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  padding: 0.8rem 1rem;
+  overflow-wrap: anywhere;
+}
+.rules summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.rules form {
+  margin-block: 0.8rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.rules .wrap {
+  align-items: end;
+}
+.rules label,
+.rules select {
+  min-width: 0;
+  max-width: 100%;
+}
+.rules small {
+  display: block;
+}
+.rule-source {
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+.rule-source summary {
+  font-weight: 400;
+  font-size: 0.9rem;
+}
+.rule-source a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

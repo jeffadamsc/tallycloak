@@ -3,10 +3,17 @@ import { CombatPanel } from "./combat.tsx";
 import { HazardResolution } from "./hazards.tsx";
 import { BattleEnvironment } from "./battle-environment.tsx";
 import { InitiativePanel } from "./initiative.tsx";
+import {
+  SharedStats,
+  StatWarning,
+  type StatControls,
+} from "./combat-stats.tsx";
+import { statLabels } from "../../packages/domain/combat-stats.ts";
 import { useState } from "react";
 import {
   adjustCombatant,
   record,
+  unverifiedStats,
   type Battle,
   type Combatant,
 } from "../../packages/domain/battle.ts";
@@ -82,15 +89,7 @@ function Detection({ battle, save }: BattleProps) {
 }
 
 const stats = {
-  hp: "Current HP",
-  maxHp: "Maximum HP",
-  tempHp: "Temporary HP",
-  ac: "Armor Class",
-  perception: "Perception",
-  fortitude: "Fortitude",
-  reflex: "Reflex",
-  will: "Will",
-  speed: "Speed",
+  ...statLabels,
   shield: "Shield HP",
   hardness: "Shield Hardness",
   regeneration: "Regeneration",
@@ -137,9 +136,10 @@ function Rulings({ battle, save }: BattleProps) {
       </label>
       <p>
         Override the current card without changing a private character or saved
-        template. Unshared paper characters start at 1 HP and AC 10 until you
-        enter their values.
+        template. Missing stats start with placeholders such as 1 HP, AC 10 and
+        +0 saves.
       </p>
+      <StatWarning f={active} />
       <form
         key={JSON.stringify(active)}
         onSubmit={(e) => {
@@ -167,6 +167,7 @@ function Rulings({ battle, save }: BattleProps) {
             changes.regenerationSuppressed = undefined;
           for (const k of Object.keys(stats) as (keyof typeof stats)[])
             changes[k] = num(f, k);
+          if (f.has("verified")) changes.unverified = [];
           try {
             const next = adjustCombatant(
               battle,
@@ -286,6 +287,12 @@ function Rulings({ battle, save }: BattleProps) {
           <textarea name="notes" maxLength={5000} defaultValue={active.notes} />
         </label>
         <Field title="Reason for ruling" name="reason" />
+        {!!unverifiedStats(active).length && (
+          <label className="row">
+            <input type="checkbox" name="verified" />I verified all remaining
+            stats, including unchanged values
+          </label>
+        )}
         {error && (
           <div role="alert" className="error">
             {error}
@@ -395,7 +402,12 @@ function TurnActions({ battle: b, save }: BattleProps) {
   );
 }
 
-export function BattlePanel({ state, plan, save }: PlannerProps) {
+export function BattlePanel({
+  state,
+  plan,
+  save,
+  ...stats
+}: PlannerProps & StatControls) {
   const { battle: b, scene } = state;
   if (!b)
     return (
@@ -462,6 +474,12 @@ export function BattlePanel({ state, plan, save }: PlannerProps) {
           {b.paused ? "Resume encounter" : "Pause encounter"}
         </button>
       </div>
+      {!b.paused && !b.pending && !deciding && (
+        <div className="notice">
+          <SharedStats battle={b} {...stats} />
+          <Rulings {...common} />
+        </div>
+      )}
       {!deciding && <HazardResolution {...common} />}
       {!b.paused && !b.pending && !deciding && (
         <BattleEnvironment {...common} />
@@ -514,6 +532,7 @@ export function BattlePanel({ state, plan, save }: PlannerProps) {
           <div>
             <b>{current.name}</b> · {current.hp}/{current.maxHp} HP · AC{" "}
             {current.ac} · {current.position}
+            <StatWarning f={current} />
             <small>{current.notes}</small>
           </div>
         )}
@@ -544,12 +563,7 @@ export function BattlePanel({ state, plan, save }: PlannerProps) {
           .map((v, i) => (
             <small key={i}>{v}</small>
           ))}
-        {!b.paused && (
-          <>
-            <Detection {...common} />
-            {!deciding && !b.pending && <Rulings {...common} />}
-          </>
-        )}
+        {!b.paused && <Detection {...common} />}
       </Card>
       {b.paused && <p>Saved mid-turn. Resume when the table is ready.</p>}
       <details className="card">

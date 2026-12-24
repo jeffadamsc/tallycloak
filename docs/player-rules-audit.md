@@ -12,6 +12,12 @@ The [comparison with Player Core, Player Core 2 and GM Core](core-index.md) find
 
 The [itemized review queue](rules-gaps.md) covers the built-in catalog, every supported class level and the shared and feature action lists. See [damage and reactions](damage-and-reactions.md), [saving throws](save-benefits.md), [spell coverage](spell-coverage.md) and [downtime](downtime.md), [feat guidance](feat-coverage.md), [weapon profiles](weapons.md) and [travel and hazards](environment.md) for the detailed rules and test paths.
 
+## Driftbell regression checks
+
+[Cooperative Nature](https://2e.aonprd.com/Feats.aspx?ID=4475) contributes a +4 circumstance bonus to the helper’s [Aid](https://2e.aonprd.com/Actions.aspx?ID=2292) check. The player still chooses a suitable check and confirms preparation and the trigger with the GM. Apply the resulting bonus to the ally’s check separately. **Copy roll** includes the actor, action, die, modifier and total for newly recorded checks. Older entries without that summary keep their original history.
+
+The [browser cases](../tests/use-action.e2e.ts) check the calculation before and after a roll, the Adventurer’s pack supplies without duplicate Bulk, and a [Hunted Shot](https://2e.aonprd.com/Feats.aspx?ID=4861) subtotal that retains both attacks and ammunition changes. The GM reviews resistances and weaknesses. The [rules lookup](rules-lookup.md) provides separate, read-only citations.
+
 ## Character creation and existing sheets
 
 The [creation guide](../packages/content/creation-guide.ts) summarizes [ancestries and heritages](https://2e.aonprd.com/Ancestries.aspx) in original language. The builder draws numeric values from the local rules tables. [Guide checks](../tests/creation-guide.test.ts) cover the built-in names. [Browser tests](../tests/dropdown.e2e.ts) cover comparison, keyboard and touch help, and explanations for fixed boosts. Consult the source entries for rarity, campaign access, conditional effects and exceptions.

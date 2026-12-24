@@ -14,6 +14,7 @@ const metadata = z.object({
   origin: z.enum(["ui", "ai", "import", "system"]),
   kind: z.enum(["create", "edit", "undo", "redo"]),
   summary: z.string().max(3000),
+  rollSummary: z.string().max(5000).optional(),
   recorded: z.string().datetime(),
   changes: z.array(
     z.object({ field: z.string(), before: z.string(), after: z.string() }),
@@ -75,6 +76,7 @@ function event(
     recorded: new Date().toISOString(),
     state: result.state,
     summary: result.summary,
+    rollSummary: result.rollSummary,
     changes: result.changes,
   };
 }
@@ -404,6 +406,7 @@ export class Store {
       expires,
       origin,
       summary: result.summary,
+      ...(result.rollSummary && { rollSummary: result.rollSummary }),
       changes: result.changes,
       warnings: result.warnings,
     };

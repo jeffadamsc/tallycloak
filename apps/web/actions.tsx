@@ -1,3 +1,4 @@
+import { AskRules } from "./rules.tsx";
 import { curseValue } from "../../packages/domain/oracle.ts";
 import { KeepHeld, useFirmGrip } from "./grip.tsx";
 import { validSkill } from "../../packages/domain/progression.ts";
@@ -339,6 +340,7 @@ export function Assistant() {
   if (!dir.model)
     return (
       <>
+        <AskRules />
         <b>Local assistant disabled</b>
         <p>
           Configure TALLYCLOAK_MODEL with a tool-capable Ollama model and
@@ -348,49 +350,52 @@ export function Assistant() {
       </>
     );
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        task(async () => {
-          const r = await api<Answer>("assistant", {
-            actor: v.id,
-            revision: v.revision,
-            message,
-            consent: true,
+    <>
+      <AskRules />
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          task(async () => {
+            const r = await api<Answer>("assistant", {
+              actor: v.id,
+              revision: v.revision,
+              message,
+              consent: true,
+            });
+            reply(r);
+            if (r.plan) review(r.plan);
           });
-          reply(r);
-          if (r.plan) review(r.plan);
-        });
-      }}
-    >
-      <small>
-        {v.state.build.name} · {dir.model}
-      </small>
-      {answer && (
-        <div role="status">
-          <p className="lines">{answer.text}</p>
-          <References notes={answer.refs} />
-        </div>
-      )}
-      <label>
-        Ask about your sheet
-        <textarea
-          placeholder="Take 5 damage"
-          value={message}
-          required
-          onChange={(e) => write(e.target.value)}
-          maxLength={1500}
-        />
-      </label>
-      <small>
-        Send this request and the active sheet’s stats, resources, effects and
-        spell list to local Ollama. Review any proposed changes before applying
-        them.
-      </small>
-      <button disabled={busy} className="primary">
-        {busy ? "Working…" : "Send to model"}
-      </button>
-    </form>
+        }}
+      >
+        <small>
+          {v.state.build.name} · {dir.model}
+        </small>
+        {answer && (
+          <div role="status">
+            <p className="lines">{answer.text}</p>
+            <References notes={answer.refs} />
+          </div>
+        )}
+        <label>
+          Ask about your sheet
+          <textarea
+            placeholder="Take 5 damage"
+            value={message}
+            required
+            onChange={(e) => write(e.target.value)}
+            maxLength={1500}
+          />
+        </label>
+        <small>
+          Send this request and the active sheet’s stats, resources, effects and
+          spell list to local Ollama. Review any proposed changes before
+          applying them.
+        </small>
+        <button disabled={busy} className="primary">
+          {busy ? "Working…" : "Send to model"}
+        </button>
+      </form>
+    </>
   );
 }
 function opFrom(panel: DialogState, f: FormData): Op {

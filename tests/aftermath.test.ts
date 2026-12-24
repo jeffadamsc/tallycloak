@@ -5,6 +5,7 @@ import {
   applyHistory,
   availableNpc,
   cancelEncounter,
+  correctAward,
   finishEncounter,
   recordedUses,
   reviewEncounter,
@@ -710,4 +711,31 @@ test("Breath recharge survives immediate redeployment, action reordering and ela
       exploration ? [] : [{ ability: 1, round: 3 }],
     );
   }
+});
+
+test("Driftbell award corrections preserve the original ruling and individual awards", () => {
+  const { state, battle, mara } = gate();
+  battle.fighters[0].level = 4;
+  const completed = finishEncounter(state, {
+    outcome: "Victory",
+    overcome: [mara.id],
+    xp: 40,
+  });
+  const id = completed.aftermath.history[0].id;
+  const revised = correctAward(completed, id, 30, "Rescue accomplishment");
+  const entry = sessionSchema.parse(revised).aftermath.history[0];
+  assert.equal(entry.xp, 30);
+  assert.equal(entry.arrivals.find((a) => a.kind === "pc")?.award, 60);
+  assert.deepEqual(entry.corrections, [
+    { previous: 40, reason: "Rescue accomplishment" },
+  ]);
+  assert.equal(completed.aftermath.history[0].xp, 40);
+  assert.throws(() => correctAward(completed, id, 30, "  "));
+  assert.throws(() => correctAward(completed, id, -1, "Invalid"));
+  assert.throws(() => correctAward(completed, "missing", 30, "Invalid"));
+  assert.equal(
+    correctAward(revised, id, 0, "Trivial").aftermath.history[0].arrivals[0]
+      .award,
+    0,
+  );
 });

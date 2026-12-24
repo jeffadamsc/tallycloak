@@ -4,6 +4,14 @@ Open **GM mode → Run encounters**. You can play both sides on one account or a
 
 **During play**, inspect the preview before confirming. A card marked **GM resolves the effect** records the action and spends its cost. Use the condition and damage controls for the parts described in its text. See the [combat audit](gm-ability-audit.md) for the checks and remaining table decisions.
 
+## Checking the table during play
+
+Select **NPCs → NPC role → Simple creature** for a single editable melee Strike. Review its traits, abilities and defenses before play. Check sharing before setting initiative. Unverified values are flagged in the initiative list and when targeting a PC. If someone opts in later, choose **Combat → Refresh shared stats → Review shared stats**. Compare the values and use **Import selected stats**. Only the encounter card changes. A changed selection, revoked consent or stale values require another review. Keep injuries and GM rulings separate from the sheet. A player’s decision to stop sharing prevents new imports.
+
+While collecting initiative, check the status of each proposal under **Table**. If a manual total already exists, review the two totals and either accept the proposal or keep the recorded total. Ending the battle closes pending initiative proposals. A fight resolved in round one can show zero elapsed seconds because the clock counts completed rounds.
+
+When two threats have the same budget, choose the appropriate threat in **Review outcome**. Trivial normally gives no XP. A story accomplishment can earn a separate award. **History → Correct award** records the reason and recalculates each participant’s award, including catch-up XP. This updates the offer shortcut. Review existing offers separately. Players still control their sheets.
+
 ## Make a rival
 
 Under **NPCs**, use a role for a quick stat block from level −1 through 24. For a rival with class abilities, select **Build with PC rules**, pick a level from 1 through 20, choose a class, ancestry and available class options, then open **Preview combat card**. Both methods support numbered copies and reusable templates.

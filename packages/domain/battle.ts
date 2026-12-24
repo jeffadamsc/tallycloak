@@ -33,6 +33,18 @@ export const bondSchema = z.enum([
   "Familiar",
   "Summon",
 ]);
+export const combatStat = z.enum([
+  "hp",
+  "maxHp",
+  "tempHp",
+  "ac",
+  "perception",
+  "fortitude",
+  "reflex",
+  "will",
+  "speed",
+]);
+export type CombatStat = z.infer<typeof combatStat>;
 
 export const combatantSchema = z.object({
   id,
@@ -75,6 +87,8 @@ export const combatantSchema = z.object({
   spellAttack: modifier.optional(),
   side: z.enum(["party", "opposition", "neutral"]).default("opposition"),
   // The sheet is independent. These values are GM-entered or voluntarily shared.
+  unverified: z.array(combatStat).max(combatStat.options.length).optional(),
+  legacyStats: z.boolean().optional(),
   hp: count.default(1),
   maxHp: count.min(1).default(1),
   troop: z.object({ full: count.min(1), segments: count.max(4) }).optional(),
@@ -140,6 +154,11 @@ export const combatantSchema = z.object({
   ready: z.object({ action: text, trigger: text, attacks: count }).optional(),
 });
 export type Combatant = z.infer<typeof combatantSchema>;
+// Older cards have no record of which values were supplied. Never guess
+// from the numbers alone (a shared save can really be +0).
+export function unverifiedStats(f: Combatant): CombatStat[] {
+  return f.kind === "pc" ? (f.unverified ?? combatStat.options) : [];
+}
 export function combatant(data: z.input<typeof combatantSchema>): Combatant {
   return combatantSchema.parse({
     ...(data.kind === "pc"
@@ -342,6 +361,17 @@ export function adjustCombatant(
   const original = next.fighters[index];
   const changed = combatantSchema.parse({ ...original, ...changes });
   if (changed.hp > changed.maxHp) throw Error("Current HP exceeds maximum HP.");
+  if (original.kind === "pc" && !changes.unverified)
+    changed.unverified = unverifiedStats(original).filter(
+      (key) => changed[key] === original[key],
+    );
+  // Verifying one field on an older card tells us nothing about the rest.
+  if (
+    original.kind === "pc" &&
+    !original.unverified &&
+    changed.unverified?.length
+  )
+    changed.legacyStats = true;
   if (changes.tempHp !== undefined && changes.tempHp !== original.tempHp)
     for (const e of changed.effects) delete e.temporaryHP;
   next.fighters[index] = changed;

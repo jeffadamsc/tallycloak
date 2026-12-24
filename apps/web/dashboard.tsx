@@ -1,3 +1,4 @@
+import { AskRules } from "./rules.tsx";
 import { ClassResources } from "./class-resources.tsx";
 import { useAdvanceTurn } from "./rounds.tsx";
 import { active } from "../../packages/domain/turn.ts";
@@ -17,6 +18,7 @@ import {
   canHearNoise,
 } from "../../packages/domain/knockout.ts";
 import { RestButtons } from "./rest.tsx";
+import { CopyRoll } from "./rolls.tsx";
 import { Select } from "./dropdown.tsx";
 import { nextDeadline } from "../../packages/domain/afflictions.ts";
 import { conditionTitle, durationText } from "../../packages/content/play.ts";
@@ -708,6 +710,7 @@ export function History({ small = false }: { small?: boolean }) {
                     {c.field} {c.before} → {c.after}
                   </small>
                 ))}
+                {!small && e.rollSummary && <CopyRoll text={e.rollSummary} />}
               </div>
               <time dateTime={e.recorded}>
                 {date.toLocaleTimeString([], {
@@ -838,6 +841,7 @@ export function Collection({ page }: { page: Page }) {
         )
       }
     >
+      {ref && <AskRules />}
       <div className="row search indexsearch">
         <input
           aria-label={"Search " + page}

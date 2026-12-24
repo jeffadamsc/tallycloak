@@ -51,6 +51,7 @@ import {
   useReady,
 } from "../../packages/domain/initiative.ts";
 import { Card, Field, Num, num, str } from "./shared.tsx";
+import { StatWarning } from "./combat-stats.tsx";
 
 type Controls = {
   b: Battle;
@@ -72,9 +73,14 @@ function RollRow({ b, f, run }: Row) {
             "value",
           ) === "roll";
         run((roll ? "Roll " : "Save initiative for ") + f.name, () => {
+          const bonus = str(data, "bonus") ? num(data, "bonus") : undefined;
           const next = setInitiative(b, f.id, {
             skill,
-            bonus: str(data, "bonus") ? num(data, "bonus") : undefined,
+            bonus:
+              f.initiativeBonus === undefined &&
+              bonus === initiativeBonus(f, skill)
+                ? undefined
+                : bonus,
             total: str(data, "total") ? num(data, "total") : null,
             batch: str(data, "batch"),
             reaction: data.has("early"),
@@ -97,6 +103,7 @@ function RollRow({ b, f, run }: Row) {
           Roll d20
         </button>
       </div>
+      <StatWarning f={f} />
       {f.kind === "complex" && (
         <small>
           Resolve the trigger first. Use the hazard’s Stealth modifier for
@@ -138,7 +145,7 @@ function RollRow({ b, f, run }: Row) {
             </datalist>
           </label>
           <Num
-            key={skill}
+            key={JSON.stringify([skill, initiativeBonus(f, skill)])}
             title="Initiative modifier"
             name="bonus"
             min={-100}
@@ -427,6 +434,12 @@ function Counters({ b, run }: Controls) {
           ))}
         </select>
       </label>
+      <StatWarning f={f} />
+      {f.kind === "pc" && (
+        <small>
+          Change maximum HP in the combat card at the top of this tab.
+        </small>
+      )}
       <form
         key={JSON.stringify([
           f.id,
@@ -661,6 +674,7 @@ function Status({ f }: { f: Combatant }) {
         ? "HP not listed"
         : f.hp + "/" + f.maxHp + " HP"}{" "}
       {f.tempHp > 0 && " + " + f.tempHp + " temporary"}
+      <StatWarning f={f} />
       {f.air && !f.out && (
         <small>
           {f.air.rounds

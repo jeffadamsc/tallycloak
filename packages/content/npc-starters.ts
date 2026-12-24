@@ -176,6 +176,16 @@ export const classStarters: Record<string, Starter> = {
 
 const jaws = ["Jaws", "piercing"] as const;
 export const creatureStarters: Record<string, Starter> = {
+  "Simple creature": {
+    role: "scout",
+    traits: "",
+    skills: ["Athletics"],
+    attack: "moderate",
+    damage: "moderate",
+    strike: ["Strike", "bludgeoning"],
+    guidance:
+      "Choose traits, movement and a goal. Edit the single Strike or add other abilities.",
+  },
   "Hunting animal": {
     role: "scout",
     traits: "Animal",

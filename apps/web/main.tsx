@@ -10,7 +10,7 @@ import { Affliction } from "./affliction.tsx";
 import { Rest } from "./rest.tsx";
 import { GrantForm } from "./gm-grants.tsx";
 import { Incoming } from "./incoming.tsx";
-import { DicePanel } from "./rolls.tsx";
+import { CopyRoll, DicePanel } from "./rolls.tsx";
 import { UseAction } from "./use-action.tsx";
 import { stats } from "../../packages/domain/engine.ts";
 import { explain } from "../../packages/domain/play.ts";
@@ -231,6 +231,7 @@ function Review({ plan, back }: { plan: Preview; back?: () => void }) {
           </div>
         ))}
       </div>
+      {plan.rollSummary && <CopyRoll text={plan.rollSummary} />}
       {plan.warnings.map((w, i) => (
         <small key={i}>{w}</small>
       ))}

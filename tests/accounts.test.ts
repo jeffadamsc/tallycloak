@@ -29,6 +29,7 @@ test("Anonymous requests never reach character and pack routes", async () => {
     "import",
     "preview",
     "assistant",
+    "rules",
     "claim",
     "restore",
     "install-pack",

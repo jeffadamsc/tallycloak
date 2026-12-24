@@ -778,6 +778,10 @@ test("Character sheet shortcuts open each campaign destination in one step", asy
   const { click, button, capture } = controls(page);
   await page.goto("/");
   await expect(button("Activities")).toBeVisible();
+  const main = page.getByRole("navigation", { name: "Main" });
+  await expect(main.getByRole("button")).toHaveCount(7);
+  for (const destination of await main.getByRole("button").all())
+    await expect(destination).toBeInViewport({ ratio: 1 });
   await capture("sheet-navigation");
   for (const [label, hash] of [
     ["Campaigns", "#campaigns"],

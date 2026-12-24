@@ -46,6 +46,12 @@ function PublicOrder({ display }: { display: PlayerDisplay }) {
       ) : (
         <small>No encounter running.</small>
       )}
+      {display.sharedItems && (
+        <div>
+          <b>Party items</b>
+          <p>{display.sharedItems}</p>
+        </div>
+      )}
       {events.toReversed().map((event, i) => (
         <p key={i}>{event}</p>
       ))}
@@ -168,11 +174,16 @@ export function Publish({ state, save, id }: PlannerProps & { id: string }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const event = str(new FormData(e.currentTarget), "event");
+            const data = new FormData(e.currentTarget);
+            const event = str(data, "event");
+            const scope =
+              battle && data.has("temporary")
+                ? "encounterAnnouncements"
+                : "announcements";
             save(
               {
                 ...state,
-                announcements: [...state.announcements, event].slice(-100),
+                [scope]: [...state[scope], event].slice(-100),
               },
               "Announce to table",
             );
@@ -184,12 +195,22 @@ export function Publish({ state, save, id }: PlannerProps & { id: string }) {
             <input name="event" required maxLength={500} pattern=".*\S.*" />
           </label>
           <div className="wrap">
+            {battle && (
+              <label className="row">
+                <input name="temporary" type="checkbox" defaultChecked />
+                Only this encounter
+              </label>
+            )}
             <button>Announce to table</button>
-            {state.announcements.length > 0 && (
+            {state.announcements.length + state.encounterAnnouncements.length >
+              0 && (
               <button
                 type="button"
                 onClick={() =>
-                  save({ ...state, announcements: [] }, "Clear announcements")
+                  save(
+                    { ...state, announcements: [], encounterAnnouncements: [] },
+                    "Clear announcements",
+                  )
                 }
               >
                 Clear announcements
@@ -197,6 +218,37 @@ export function Publish({ state, save, id }: PlannerProps & { id: string }) {
             )}
           </div>
         </form>
+        <details>
+          <summary>Shared story items</summary>
+          <form
+            key={state.sharedItems}
+            onSubmit={(e) => {
+              e.preventDefault();
+              save(
+                {
+                  ...state,
+                  sharedItems: str(new FormData(e.currentTarget), "items"),
+                },
+                "Update shared story items",
+              );
+            }}
+          >
+            <label>
+              Items and holders
+              <textarea
+                name="items"
+                maxLength={500}
+                defaultValue={state.sharedItems}
+                placeholder="Brass key with Edda, ledger page with Tavi"
+              />
+            </label>
+            <small>
+              Visible to players across encounters. Clear this field to remove
+              the note. Personal inventories stay unchanged.
+            </small>
+            <button>Save shared items</button>
+          </form>
+        </details>
       </Card>
       {battle && (
         <Card title="Visibility" icon="settings">

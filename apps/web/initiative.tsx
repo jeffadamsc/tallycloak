@@ -51,7 +51,7 @@ import {
   useReady,
 } from "../../packages/domain/initiative.ts";
 import { Card, Field, Num, num, str } from "./shared.tsx";
-import { StatWarning } from "./combat-stats.tsx";
+import { StatWarning, healthText } from "./combat-stats.tsx";
 
 type Controls = {
   b: Battle;
@@ -669,10 +669,7 @@ function Timing({
 function Status({ f }: { f: Combatant }) {
   return (
     <>
-      <b>{f.name}</b> ·{" "}
-      {f.hazardStats && !f.hazardStats.includes("hp")
-        ? "HP not listed"
-        : f.hp + "/" + f.maxHp + " HP"}{" "}
+      <b>{f.name}</b> · {healthText(f)}{" "}
       {f.tempHp > 0 && " + " + f.tempHp + " temporary"}
       <StatWarning f={f} />
       {f.air && !f.out && (

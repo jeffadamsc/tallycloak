@@ -64,6 +64,7 @@ export function importCombatStats(b: Battle, seat: string, values: StatValues) {
     seat,
     {
       ...values,
+      ...(values.hp !== undefined && { hpSource: "shared" as const }),
       unverified: unverifiedStats(f).filter((key) => !keys.includes(key)),
     },
     "Imported shared " + keys.map((key) => statLabels[key]).join(", "),

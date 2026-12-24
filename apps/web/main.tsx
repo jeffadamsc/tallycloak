@@ -588,6 +588,15 @@ function App() {
               <i />
               {b.role}
               {s.progress?.origin?.dual && " / " + s.progress.origin.dual.role}
+              {s.profile?.alignment && (
+                <button
+                  className="alignment-tag"
+                  title="Edit alignment"
+                  onClick={() => open("Character details")}
+                >
+                  <span>{s.profile.alignment}</span>
+                </button>
+              )}
               {s.sample && <span className="sample">Sample</span>}
             </div>
           </div>

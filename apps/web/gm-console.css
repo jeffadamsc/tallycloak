@@ -154,3 +154,7 @@
 .gm-projector .wrap small {
   font-size: 0.7em;
 }
+
+.award-picker[open] > * {
+  margin-bottom: 0.5rem;
+}

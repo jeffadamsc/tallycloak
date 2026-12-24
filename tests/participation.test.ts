@@ -1,4 +1,5 @@
 import { characterBackup } from "./roster-fixture.ts";
+import { rangerSample } from "../packages/test-fixtures/ranger.ts";
 import { sample } from "../packages/test-fixtures/sample.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -148,7 +149,9 @@ test("Only an approved player can share their own defenses, and changing selecti
       managed: [{ id, invite }],
     },
   } = await gm.send("campaign", { action: "create", name: "Gate", level: 5 });
-  const actor = await restoreCharacter(player);
+  const pc = rangerSample();
+  pc.profile = { alignment: "Chaotic Good" };
+  const actor = await restoreCharacter(player, characterBackup(pc));
   const actor2 = await restoreCharacter(player);
   const read = { action: "read", id },
     view = { ...read, actor };
@@ -182,6 +185,11 @@ test("Only an approved player can share their own defenses, and changing selecti
   share.selection = selection.selection;
   assert.equal((await player.send("participation", share)).body.shared, true);
   const { party } = await active();
+  assert.doesNotMatch(JSON.stringify(party), /alignment|Chaotic Good/);
+  assert.doesNotMatch(
+    JSON.stringify((await gm.send("campaigns")).body),
+    /alignment|Chaotic Good/,
+  );
   const allowed = [
     "ac",
     "fortitude",

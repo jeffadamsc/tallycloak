@@ -80,6 +80,8 @@ const arrival = combatantSchema
     side: true,
     arrival: true,
     hp: true,
+    hpSource: true,
+    unverified: true,
     hazardResult: true,
     noncombatLevel: true,
     specialty: true,
@@ -230,7 +232,12 @@ function activeBattle(state: GmState) {
 export function cancelEncounter(state: GmState): GmState {
   if (activeBattle(state).phase !== "initiative")
     throw Error("Combat has started. Review the outcome instead.");
-  return { ...state, battle: undefined, original: undefined };
+  return {
+    ...state,
+    battle: undefined,
+    original: undefined,
+    encounterAnnouncements: [],
+  };
 }
 
 // GM Core pp. 56, 75–76. Return the four-PC award for an exact
@@ -487,6 +494,7 @@ export function finishEncounter(
   return {
     ...state,
     battle: undefined,
+    encounterAnnouncements: [],
     original: undefined,
     scene: {
       name: "",

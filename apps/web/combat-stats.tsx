@@ -11,6 +11,34 @@ import {
 } from "../../packages/domain/combat-stats.ts";
 import type { PartyMember } from "../../packages/domain/gm-session.ts";
 
+// Legacy history entries lack verification metadata. Never present their
+// placeholder numbers as current character data.
+export function healthText(
+  f: Pick<
+    Combatant,
+    "kind" | "hp" | "hpSource" | "unverified" | "hazardStats"
+  > & { maxHp?: number },
+) {
+  if (f.hazardStats && !f.hazardStats.includes("hp")) return "HP not listed";
+  if (f.kind === "pc" && (!f.unverified || f.unverified.includes("hp")))
+    return "HP unverified";
+  const maximum =
+    f.maxHp === undefined
+      ? ""
+      : "/" + (f.unverified?.includes("maxHp") ? "?" : f.maxHp);
+  const source =
+    f.hpSource === "ruling"
+      ? " · GM ruling"
+      : f.hpSource === "shared"
+        ? " · Shared baseline"
+        : "";
+  return f.hp + maximum + " HP" + source;
+}
+export function armorText(f: Combatant) {
+  if (f.hazardStats && !f.hazardStats.includes("ac")) return "AC not listed";
+  return unverifiedStats(f).includes("ac") ? "AC unverified" : "AC " + f.ac;
+}
+
 export function StatWarning({ f }: { f: Combatant }) {
   const unverified = unverifiedStats(f);
   if (!unverified.length) return null;

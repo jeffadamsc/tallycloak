@@ -52,7 +52,7 @@ import {
 import { degrees, type Degree } from "../../packages/domain/dice.ts";
 import { canReact } from "../../packages/domain/initiative.ts";
 import { Card, Field, Num, num, str } from "./shared.tsx";
-import { StatWarning } from "./combat-stats.tsx";
+import { StatWarning, healthText, armorText } from "./combat-stats.tsx";
 
 type Mode = Parameters<typeof interrupt>[1]["mode"];
 type Controls = {
@@ -338,9 +338,8 @@ function TargetFields({
       <small>
         {[
           t.position,
-          (!t.hazardStats || t.hazardStats.includes("hp")) &&
-            "HP " + t.hp + "/" + t.maxHp,
-          (!t.hazardStats || t.hazardStats.includes("ac")) && "AC " + t.ac,
+          healthText(t),
+          armorText(t),
           (!t.hazardStats || t.hazardStats.includes("fortitude")) &&
             "Fort " + t.fortitude,
           (!t.hazardStats || t.hazardStats.includes("reflex")) &&
@@ -1816,7 +1815,7 @@ export function CombatPanel({
         f && (
           <>
             <small>
-              {f.name} · HP {f.hp}/{f.maxHp} · AC {f.ac} · {f.position} ·{" "}
+              {f.name} · {healthText(f)} · {armorText(f)} · {f.position} ·{" "}
               {priorAttacks(b, f)} prior attacks
             </small>
             <Resources b={b} run={run} f={f} />

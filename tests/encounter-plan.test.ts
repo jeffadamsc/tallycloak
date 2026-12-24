@@ -48,6 +48,23 @@ const response = (id: string, round = 1, reserve = false) => ({
   reason: "Bell",
 });
 const guards = [response("Mara"), response("Partner")];
+test("NPC alignment stays on the GM side even after a name is revealed", () => {
+  const state = applyResponses(gate(), guards);
+  state.npcs[0].alignment = "Lawful Neutral";
+  state.npcs[0].motive = "Protect the bell keeper";
+  const saved = sessionSchema.parse(JSON.parse(JSON.stringify(state)));
+  const battle = buildBattle(saved, prepare(saved, party, 5));
+  const mara = battle.fighters.find((f) => f.id === "Mara")!;
+  assert.match(mara.notes, /Lawful Neutral/);
+  assert.match(mara.notes, /Protect the bell keeper/);
+  assert.equal(mara.traits, state.npcs[0].traits);
+  mara.visibility = "named";
+  battle.order = [mara.id];
+  const shown = playerDisplay({ ...saved, battle }, hero.id);
+  assert.equal(shown.battle!.order[0].name, "Mara");
+  assert.doesNotMatch(JSON.stringify(shown), /Lawful Neutral|bell keeper/);
+});
+
 test("Naming a guard in the library preserves the current turn and snapshot", () => {
   const state = applyResponses(gate(), guards);
   const current = beginEncounter(state, prepare(state, party, 5));

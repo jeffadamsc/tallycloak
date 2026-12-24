@@ -249,6 +249,10 @@ export function buildBattle(state: GmState, plan: Plan) {
       kind: "pc",
       ...deployment(s),
       ...values,
+      ...(values.hp !== undefined && {
+        hpSource:
+          s.hp !== undefined ? ("ruling" as const) : ("shared" as const),
+      }),
       unverified: combatStat.options.filter((key) => values[key] === undefined),
     });
   });
@@ -296,6 +300,8 @@ export function buildBattle(state: GmState, plan: Plan) {
             }),
             hp: n.hp,
             notes: [
+              n.alignment && "Alignment · " + n.alignment,
+              n.motive && "Motive · " + n.motive,
               n.traits,
               n.size,
               n.senses,

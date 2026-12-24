@@ -719,6 +719,34 @@ for (const role of ["Wizard", "Fighter"])
       ).toBeEnabled();
     },
   );
+test("GM-only NPC alignment follows the saved card into initiative", async ({
+  page,
+}, info) => {
+  const { click, capture } = controls(page);
+  await host(page, "alignment-" + info.project.name);
+  await click("NPCs");
+  await page.getByLabel("NPC name").fill("Lockkeeper");
+  await page.getByText(/NPC alignment · Unassigned/).click();
+  await click("Lawful Neutral");
+  await capture("alignment-gm");
+  await click("Create NPC");
+  await expect(page.getByLabel("Saved NPCs")).toContainText("Lawful Neutral");
+  await reload(page);
+  await click("Run encounters");
+  await click("NPCs");
+  await page.getByText("Lockkeeper · Combat card").click();
+  await expect(page.getByText(/Apply the same standard/)).toBeVisible();
+  await click("Review encounter");
+  await click("Set initiative");
+  await page.getByText("Combat cards and GM rulings").click();
+  await page
+    .getByLabel("Inspect participant")
+    .selectOption({ label: "Lockkeeper" });
+  await expect(page.getByLabel("Private tactics")).toHaveValue(
+    /Lawful Neutral/,
+  );
+});
+
 test("A GM can add an editable creature ability, deploy an NPC companion and undo removal", async ({
   page,
 }, info) => {
@@ -880,4 +908,116 @@ test("Driftbell distinguishes two-player budgets and stores a corrected XP rulin
   await click("History");
   await expect(page.getByText(/Victory · 30 XP per character/)).toBeVisible();
   await expect(page.getByText(/Ivy · 30 XP/)).toBeVisible();
+});
+
+test("Salt Ledger keeps a long routine and omits absent hazard defenses", async ({
+  page,
+}, info) => {
+  const { click, capture } = controls(page);
+  await host(page, "Winch-" + info.project.name);
+  for (const [index, name] of ["Edda", "Tavi"].entries()) {
+    await page.getByLabel("Guest name").fill(name);
+    await click("Add guest");
+    await expect(
+      page.getByText("Plan · " + (index + 2) + " PCs"),
+    ).toBeVisible();
+  }
+  await click("Review encounter");
+  await page.getByText("Add a hazard", { exact: true }).click();
+  await page.getByLabel("Hazard name").fill("Winch");
+  await page.getByLabel("Hazard level").fill("4");
+  await page.getByLabel("Hazard type").selectOption("complex");
+  const routine =
+    "Lower deck entry releases brake. Stealth +5. Sweep marked lane on trigger and each turn, basic Reflex 16 vs 1d6 bludgeoning. Drop one mark per turn. At third mark book washes out.";
+  const field = page.getByLabel("Trigger or routine");
+  await field.fill(routine);
+  await expect(field).toHaveValue(routine);
+  await expect(page.getByText("321 characters left")).toBeVisible();
+  await capture("hazard-routine");
+  await click("Add hazard");
+  await expect(page.getByText("Edit hazard · Winch")).toBeVisible();
+  await reload(page);
+  await click("Run encounters");
+  await click("Encounter");
+  await page.getByText("Edit hazard · Winch").click();
+  await expect(page.getByLabel("Trigger or routine").first()).toHaveValue(
+    routine,
+  );
+  await click("Set initiative");
+  for (const [name, total] of [
+    ["Ivy", "10"],
+    ["Edda", "18"],
+    ["Tavi", "15"],
+    ["Winch", "20"],
+  ]) {
+    await page.getByLabel("Initiative total for " + name).fill(total);
+    await click("Save initiative for " + name);
+  }
+  await click("Begin initiative");
+  await expect(
+    page.getByText(/Hazard routine.*book washes out/).first(),
+  ).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Winch · 1/1 HP");
+  await expect(page.locator("body")).toContainText("AC not listed");
+  await capture("winch-defenses");
+  await click("Review outcome");
+  await page.getByLabel("Overcome · Winch").check();
+  const xp = page.getByLabel("XP per character", { exact: true });
+  await expect(xp).toHaveValue("0");
+  await click("Use 30 XP from the hazard table");
+  await expect(xp).toHaveValue("30");
+  await capture("hazard-award");
+});
+
+test("Salt Ledger distinguishes initiative from play and preserves unknown HP through History", async ({
+  page,
+}, info) => {
+  const { click, capture } = controls(page);
+  await host(page, "Private-" + info.project.name);
+  await click("Review encounter");
+  await click("Set initiative");
+  await expect(
+    page.getByText("Collecting initiative", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("No PCs present");
+  await expect(page.locator("body")).not.toContainText("Combat · R1");
+  await capture("initiative-collection");
+  await page.getByLabel("Initiative total for Ivy").fill("18");
+  await click("Save initiative for Ivy");
+  await click("Begin initiative");
+  await click("Table");
+  await page.getByText("Shared story items", { exact: true }).click();
+  await page.getByLabel("Items and holders").fill("Edda holds the key");
+  await click("Save shared items");
+  await expect(
+    page.locator("p").filter({ hasText: "Edda holds the key" }),
+  ).toBeVisible();
+  await page.getByLabel("Public announcement").fill("Two drops left");
+  await expect(page.getByLabel("Only this encounter")).toBeChecked();
+  await click("Announce to table");
+  await expect(page.getByText("Two drops left")).toBeVisible();
+  await capture("shared-items");
+  await click("History");
+  await expect(page.getByText("HP unverified", { exact: true })).toBeVisible();
+  await click("Finish encounter");
+  await expect(page.getByText(/Ivy .*HP unverified/)).toBeVisible();
+  await capture("private-hp-history");
+  await click("Table");
+  await expect(page.getByText("Two drops left")).toHaveCount(0);
+  await expect(
+    page.locator("p").filter({ hasText: "Edda holds the key" }),
+  ).toBeVisible();
+});
+
+test("Salt Ledger flags duplicate guest names with seat labels", async ({
+  page,
+}, info) => {
+  const { click, capture } = controls(page);
+  await host(page, "Names-" + info.project.name);
+  await page.getByLabel("Guest name").fill("ivy");
+  await click("Add guest");
+  await expect(page.getByText(/Duplicate character name/)).toContainText(
+    /Seat 1.*Seat 2/,
+  );
+  await capture("duplicate-name");
 });

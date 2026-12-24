@@ -6,6 +6,8 @@ import { InitiativePanel } from "./initiative.tsx";
 import {
   SharedStats,
   StatWarning,
+  healthText,
+  armorText,
   type StatControls,
 } from "./combat-stats.tsx";
 import { statLabels } from "../../packages/domain/combat-stats.ts";
@@ -166,7 +168,7 @@ function Rulings({ battle, save }: BattleProps) {
           if (!num(f, "regeneration"))
             changes.regenerationSuppressed = undefined;
           for (const k of Object.keys(stats) as (keyof typeof stats)[])
-            changes[k] = num(f, k);
+            if (f.has(k)) changes[k] = num(f, k);
           if (f.has("verified")) changes.unverified = [];
           try {
             const next = adjustCombatant(
@@ -200,6 +202,14 @@ function Rulings({ battle, save }: BattleProps) {
             required={false}
           />
           {(Object.keys(stats) as (keyof typeof stats)[]).map((key) => {
+            if (active.hazardStats) {
+              const defense = key === "maxHp" || key === "tempHp" ? "hp" : key;
+              if (
+                ["hp", "ac", "fortitude", "reflex", "will"].includes(defense) &&
+                !active.hazardStats.some((stat) => stat === defense)
+              )
+                return null;
+            }
             const mod = ["fortitude", "reflex", "will", "perception"].includes(
               key,
             );
@@ -419,6 +429,9 @@ export function BattlePanel({
       </Card>
     );
   const current = b.fighters.find((f) => f.id === b.current);
+  const openingPCs = b.fighters.filter(
+    (f) => f.kind === "pc" && !f.reserve && f.arrival <= b.round && !f.out,
+  ).length;
   const threat = currentThreat(
     b,
     plan.level,
@@ -453,18 +466,32 @@ export function BattlePanel({
     <>
       <div className="gm-overview wrap">
         <div className="grow">
-          <b>
-            {b.paused ? "Paused" : (current?.name ?? "First contact")} · Round{" "}
-            {b.round} · {b.seconds}s
-          </b>
-          <small>
-            Active opposition ·{" "}
-            {threat.expected === undefined
-              ? "Check level range"
-              : threat.expected +
-                " XP · " +
-                describeThreat(threat.expected, threat.limits)}
-          </small>
+          {b.phase === "initiative" ? (
+            <>
+              <b>Collecting initiative</b>
+              <small>
+                {b.paused && "Paused · "}
+                {openingPCs} {openingPCs === 1 ? "PC" : "PCs"} at first contact
+                {state.original?.expected !== undefined &&
+                  " · Planned opposition · " + state.original.expected + " XP"}
+              </small>
+            </>
+          ) : (
+            <>
+              <b>
+                {b.paused ? "Paused" : (current?.name ?? "First contact")} ·
+                Round {b.round} · {b.seconds}s
+              </b>
+              <small>
+                Active opposition ·{" "}
+                {threat.expected === undefined
+                  ? "Check level range"
+                  : threat.expected +
+                    " XP · " +
+                    describeThreat(threat.expected, threat.limits)}
+              </small>
+            </>
+          )}
           {b.objective && <small>{b.objective}</small>}
           {b.countdown !== undefined && (
             <small>Countdown · {b.countdown} rounds</small>
@@ -530,8 +557,8 @@ export function BattlePanel({
         )}
         {current && (
           <div>
-            <b>{current.name}</b> · {current.hp}/{current.maxHp} HP · AC{" "}
-            {current.ac} · {current.position}
+            <b>{current.name}</b> · {healthText(current)} · {armorText(current)}{" "}
+            · {current.position}
             <StatWarning f={current} />
             <small>{current.notes}</small>
           </div>

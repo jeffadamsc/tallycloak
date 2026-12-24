@@ -8,13 +8,25 @@ Open **GM mode → Run encounters**. You can play both sides on one account or a
 
 Select **NPCs → NPC role → Simple creature** for a single editable melee Strike. Review its traits, abilities and defenses before play. Check sharing before setting initiative. Unverified values are flagged in the initiative list and when targeting a PC. If someone opts in later, choose **Combat → Refresh shared stats → Review shared stats**. Compare the values and use **Import selected stats**. Only the encounter card changes. A changed selection, revoked consent or stale values require another review. Keep injuries and GM rulings separate from the sheet. A player’s decision to stop sharing prevents new imports.
 
+**Collecting initiative** shows the planned party until play starts. If a player's draft goes stale, **Use updated table** keeps the draft for review. The player must send it again and check for a receipt. A receipt confirms delivery. The GM still adjudicates the decision.
+
+Open **Table → Shared story items** to record who holds a key, clue or pass. Everyone at the table can see the text, even between encounters. This leaves private inventories alone. **Only this encounter** expires an announcement when the GM cancels setup or finishes play. Clear that checkbox for a lasting announcement.
+
 While collecting initiative, check the status of each proposal under **Table**. If a manual total already exists, review the two totals and either accept the proposal or keep the recorded total. Ending the battle closes pending initiative proposals. A fight resolved in round one can show zero elapsed seconds because the clock counts completed rounds.
 
+**Review outcome** and **History** distinguish HP based on shared stats from GM rulings. PCs with unknown HP, including older histories without verification details, show **HP unverified**. Omitted hazard defenses stay unlisted. A hazard routine accepts 500 characters.
+
 When two threats have the same budget, choose the appropriate threat in **Review outcome**. Trivial normally gives no XP. A story accomplishment can earn a separate award. **History → Correct award** records the reason and recalculates each participant’s award, including catch-up XP. This updates the offer shortcut. Review existing offers separately. Players still control their sheets.
+
+For a standalone hazard, compare the hazard XP with the encounter estimate. Where they differ, the hazard button selects that amount for review. Count the obstacle once.
+
+Under **Table**, select a character and choose XP, then **Combine XP awards**. Select encounters they attended and any applicable completed challenges. Older challenges recorded only as log text need a manual amount. Check recent offers for this character and ask about any private credit. Enter the total already accounted for across the selected awards, then choose the remaining amount. For example, 160 earned less 70 credited leaves 90 to offer. The player sees the amount and optional public reason. Challenge names and the worksheet stay private. The owner previews and confirms the offer.
 
 ## Make a rival
 
 Under **NPCs**, use a role for a quick stat block from level −1 through 24. For a rival with class abilities, select **Build with PC rules**, pick a level from 1 through 20, choose a class, ancestry and available class options, then open **Preview combat card**. Both methods support numbered copies and reusable templates.
+
+Open **NPC alignment** to choose an optional roleplay prompt. Select it again to clear it. Add a personal motive and a surrender threshold under **Customize card → Identity, orders and private notes**. The saved card keeps its alignment through copying and rebuilding. When you deploy the NPC, its alignment and motive appear in private tactics. Editing the library leaves the current encounter's tactics intact. Revealing a name keeps these details private. Use what the NPC has witnessed to decide how they respond.
 
 The [class builder](../packages/domain/npc-builder.ts) advances an in-memory character through the player builder’s suggested choices. The result is an editable GM card with defenses, skills, Strikes, class abilities, gear notes and suggested spells. This follows the [GM Core option to build an NPC using PC rules](https://2e.aonprd.com/Rules.aspx?ID=2919). It creates no roster entry.
 

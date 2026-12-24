@@ -348,7 +348,8 @@ export function table(store: Store, body: unknown) {
     const plan = store.preview(
       op.actor,
       store.view(op.actor).revision,
-      [offer],
+      // The public explanation belongs to the message, never to a sheet operation.
+      [offer.kind === "xp" ? { kind: "xp", amount: offer.amount } : offer],
       "ui",
     );
     // Never expose the ordinary /confirm key. A new review supersedes the

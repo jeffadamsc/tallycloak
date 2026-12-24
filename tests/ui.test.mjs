@@ -112,6 +112,7 @@ async function mount() {
       "Review import": () => scope().querySelector(".sheetdiff"),
       "Review pack": () => scope().querySelector('input[type="checkbox"]'),
       "Confirm enable": () => scope().textContent.includes("Enabled"),
+      "Confirm disable": () => scope().textContent.includes("Disabled"),
     }[name];
     if (rendered)
       for (
@@ -1248,8 +1249,10 @@ test("Overview spends a selected number of charges and Hunted Shot spends two ar
   const rolls = [...scope().querySelectorAll("button")].filter(
     (x) => x.textContent.trim() === "Roll d20",
   );
-  rolls[1].click();
+  assert.equal(rolls.length, 1);
+  rolls[0].click();
   await tick();
+  assert.equal(scope().textContent.match(/Pending d20/g)?.length, 2);
   await click("Review");
   await click("Confirm");
   assert.match(d.querySelector(".strikes").textContent, /38 arrows/);

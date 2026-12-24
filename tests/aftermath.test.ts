@@ -1,3 +1,6 @@
+import { adjustCombatant } from "../packages/domain/battle.ts";
+import { importCombatStats } from "../packages/domain/combat-stats.ts";
+import { playerDisplay } from "../packages/domain/participation.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -738,4 +741,42 @@ test("Driftbell award corrections preserve the original ruling and individual aw
       .award,
     0,
   );
+});
+
+test("PC health verification survives review, GM rulings and serialization", () => {
+  const { state, battle } = gate();
+  const hero = battle.fighters[0];
+  hero.unverified = ["hp", "maxHp", "ac"];
+  const outcome = () =>
+    sessionSchema.parse(
+      finishEncounter(state, { outcome: "Victory", overcome: [] }),
+    ).aftermath.history[0].arrivals[0];
+  assert.deepEqual(outcome().unverified, ["hp", "maxHp", "ac"]);
+  state.battle = adjustCombatant(
+    battle,
+    hero.id,
+    { hp: 1, maxHp: 1, unverified: [] },
+    "Confirmed one HP",
+  );
+  assert.equal(outcome().hpSource, "ruling");
+  state.battle = importCombatStats(battle, hero.id, { hp: 16, maxHp: 22 });
+  assert.equal(outcome().hpSource, "shared");
+  assert.deepEqual(outcome().unverified, ["ac"]);
+});
+
+test("Encounter notices expire on finish or cancellation, campaign messages stay", () => {
+  const { state, battle } = gate();
+  state.sharedItems = "Pass with Tavi";
+  state.announcements = ["Key with Edda"];
+  state.encounterAnnouncements = ["Two drops left"];
+  assert.deepEqual(playerDisplay(state).events, [
+    "Key with Edda",
+    "Two drops left",
+  ]);
+  const done = finishEncounter(state, { outcome: "Victory", overcome: [] });
+  assert.deepEqual(playerDisplay(done).events, ["Key with Edda"]);
+  assert.equal(playerDisplay(done).sharedItems, "Pass with Tavi");
+  assert.deepEqual(done.encounterAnnouncements, []);
+  battle.phase = "initiative";
+  assert.deepEqual(cancelEncounter(state).encounterAnnouncements, []);
 });

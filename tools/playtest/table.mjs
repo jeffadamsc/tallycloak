@@ -1,25 +1,28 @@
 import { lookupRules } from "../../packages/ai/rules.ts";
 import { formatReferences } from "../ask-rules.mjs";
+import { issueCategory, tableBriefs } from "./brief.ts";
 import { chromium } from "playwright";
 import { mkdirSync, appendFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { randomBytes } from "node:crypto";
 const stamp = () => new Date().toISOString();
-const root = "/records",
-  url = "http://127.0.0.1:4173/";
-const count = Number(process.env.PLAYERS ?? 2);
-if (!Number.isSafeInteger(count) || count < 1)
-  throw Error("PLAYERS must be a positive integer");
+const root = process.env.TALLYCLOAK_PLAYTEST_DIR ?? "/records";
+const port = Number(process.env.PORT ?? 4173);
+const url = "http://127.0.0.1:" + port + "/";
+const briefs = tableBriefs(process.env);
 const browser = await chromium.launch({ headless: true });
 const chat = [],
-  seats = Object.create(null),
-  roles = ["dm", ...Array.from({ length: count }, (_, i) => "p" + (i + 1))];
+  seats = Object.create(null);
+let scene = "setup";
 let invite = "";
+const names = new Map();
+const players = [...briefs.keys()].filter((r) => r !== "dm");
+let votes;
 function record(file, data) {
   appendFileSync(
     root + "/" + file + ".jsonl",
-    JSON.stringify({ at: stamp(), ...data }).replace(
+    JSON.stringify({ at: stamp(), scene, ...data }).replace(
       /#invite=[\w-]+/g,
       "[private invitation]",
     ) + "\n",
@@ -60,7 +63,10 @@ async function seat(role) {
     lock: false,
   };
 }
-for (const r of roles) seats[r] = await seat(r);
+for (const [role, brief] of briefs) {
+  seats[role] = await seat(role);
+  writeFileSync(root + "/" + role + "/brief.md", brief + "\n");
+}
 function unread(s, all = false) {
   const msgs = chat.slice(all ? 0 : s.seen);
   s.seen = chat.length;
@@ -132,6 +138,7 @@ async function screen(s, save = true) {
             list.length +
             (el.disabled ? "!" : "") +
             "] " +
+            (el.getAttribute("aria-pressed") === "true" ? "(selected) " : "") +
             (name && !val.includes(name) ? name + " " : "") +
             val.replace(/\s+/g, " ").trim() +
             " ",
@@ -205,6 +212,8 @@ function excerpt(s, part = "") {
         s.text.slice(-2100);
 }
 async function chooseOption(h, index, p) {
+  if (!(await h.evaluate((el, i) => !!el.options[i], index)))
+    throw Error("Option unavailable. Use opts to check the current list.");
   const custom = (await h.getAttribute("aria-haspopup")) === "listbox";
   if (!custom) return h.selectOption({ index });
   if ((await h.getAttribute("aria-expanded")) !== "true") await h.click();
@@ -224,11 +233,24 @@ async function run(s, line) {
   const { p, role } = s;
   let result = [],
     updated = false,
+    looked = false,
     show = false,
     part = "";
   for (const cmd of line.split(/\s*;;\s*/)) {
     const [, verb, arg = ""] = cmd.match(/^(\S+)(?:\s+(.+))?$/) || [];
     if (!verb) continue;
+    if (verb === "brief") {
+      result.push(briefs.get(role));
+      continue;
+    }
+    if (verb === "scene" && role === "dm") {
+      if (!/^(setup|[1-9]\d*|review)$/.test(arg))
+        throw Error("Use scene NUMBER, scene setup or scene review");
+      scene = arg;
+      record("events", { role, step: s.step, text: "Begin scene " + scene });
+      result.push("Recording scene " + scene);
+      continue;
+    }
     if (verb === "rules") {
       const legacy = arg.startsWith("--legacy ");
       const reply = await lookupRules({
@@ -247,6 +269,45 @@ async function run(s, line) {
       if (arg) say(role, arg);
       continue;
     }
+    if (verb === "name" && role !== "dm") {
+      const proposed = arg.trim().replace(/\s+/g, " ");
+      if (!proposed) throw Error("Use name CHARACTER");
+      for (const [other, name] of names)
+        if (other !== role && name.toLowerCase() === proposed.toLowerCase())
+          throw Error("Name already in use by " + other + ". Pick another.");
+      names.set(role, proposed);
+      say(role, "Playing " + proposed);
+      continue;
+    }
+    if (verb === "poll" && role === "dm") {
+      if (arg === "cancel") {
+        if (!votes) throw Error("No open poll");
+        votes = undefined;
+        say(role, "Poll cancelled");
+      } else {
+        if (!arg || votes)
+          throw Error("Use poll QUESTION or poll cancel to close an open poll");
+        votes = new Map();
+        say(role, "Final vote · " + arg + " (use vote CHOICE)");
+      }
+      continue;
+    }
+    if (verb === "vote" && role !== "dm") {
+      if (!votes) throw Error("No open poll");
+      if (!arg) throw Error("Use vote CHOICE");
+      if (votes.has(role)) throw Error("You already voted");
+      votes.set(role, arg);
+      result.push("Vote recorded");
+      if (votes.size === players.length) {
+        say(
+          "table",
+          "Final votes · " +
+            players.map((r) => r + " · " + votes.get(r)).join(" / "),
+        );
+        votes = undefined;
+      }
+      continue;
+    }
     if (verb === "chat") {
       result.push(unread(s, true));
       continue;
@@ -261,6 +322,7 @@ async function run(s, line) {
       record(verb === "note" ? "issues" : "events", {
         role,
         step: s.step,
+        ...(verb === "note" && { category: issueCategory(arg) }),
         text: arg,
       });
       result.push("Saved " + verb + " at " + role + "/" + s.step);
@@ -268,6 +330,7 @@ async function run(s, line) {
     }
     if (verb === "look") {
       await screen(s, false);
+      looked = true;
       show = true;
       part = arg;
       continue;
@@ -283,7 +346,8 @@ async function run(s, line) {
     if (verb === "join" && role !== "dm") {
       if (!invite) throw Error("GM has not shared link");
       await p.goto(invite);
-    } else if (verb === "reload") await p.reload();
+    } else if (verb === "home") await p.goto(url);
+    else if (verb === "reload") await p.reload();
     else if (verb === "key") await p.keyboard.press(arg);
     else if (verb === "scroll") await p.mouse.wheel(0, +arg);
     else if (verb === "shot") {
@@ -298,6 +362,13 @@ async function run(s, line) {
           e.placeholder ||
           e.type,
       );
+      if (
+        ["opts", "select"].includes(verb) &&
+        !(await h.evaluate((e) => e instanceof HTMLSelectElement))
+      )
+        throw Error(
+          "Control " + id + " is not a select. Use look to check the number.",
+        );
       if (verb === "opts") {
         const opts = await h.evaluate((e) =>
           [...e.options].map((o, i) => i + " " + o.textContent),
@@ -311,7 +382,27 @@ async function run(s, line) {
         );
         continue;
       }
-      if (verb === "click") await h.click();
+      if (verb === "click") {
+        if (looked && !value)
+          throw Error(
+            "After look in a batch, specify the label with click NUMBER LABEL",
+          );
+        const actual = (label || "").replace(/\s+/g, " ").trim();
+        if (value && actual.toLowerCase() !== value.trim().toLowerCase())
+          throw Error(
+            "Expected " + value + ", found " + actual + ". Use look again.",
+          );
+        if (
+          await h.evaluate((e, base) => {
+            const anchor = e.closest("a[href]");
+            return !!anchor && !anchor.href.startsWith(base);
+          }, url)
+        )
+          throw Error(
+            "External link blocked. Use rules QUESTION for local citations.",
+          );
+        await h.click();
+      }
       if (verb === "fill" || verb === "pass") {
         if (
           (await h.evaluate((e) => e.type === "password")) !==
@@ -353,7 +444,7 @@ async function run(s, line) {
 for (const s of Object.values(seats)) {
   await screen(s);
 }
-createServer((sock) => {
+const server = createServer((sock) => {
   const rl = createInterface({ input: sock });
   let chain = Promise.resolve();
   rl.on(
@@ -383,4 +474,10 @@ createServer((sock) => {
         })
         .catch((e) => sock.write("Error " + String(e) + "\n.\n"))),
   );
-}).listen("/tmp/table.sock", () => console.log("READY " + stamp()));
+}).listen(
+  process.env.TALLYCLOAK_PLAYTEST_DIR
+    ? root + "/table.sock"
+    : "/tmp/table.sock",
+  () => console.log("READY " + stamp()),
+);
+browser.on("disconnected", () => server.close());

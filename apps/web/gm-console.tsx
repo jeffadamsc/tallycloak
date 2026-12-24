@@ -176,7 +176,11 @@ export function GmConsole({
         {tabs.map((t) => (
           <button key={t} onClick={() => choose(t)} aria-pressed={tab === t}>
             {t}
-            {t === "Combat" && battle ? " · R" + battle.round : ""}
+            {t === "Combat" && battle
+              ? battle.phase === "initiative"
+                ? " · Initiative"
+                : " · R" + battle.round
+              : ""}
           </button>
         ))}
       </div>

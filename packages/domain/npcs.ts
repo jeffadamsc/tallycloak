@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { alignments } from "../content/alignments.ts";
 import {
   creatureBenchmarks,
   npcProfiles,
@@ -217,6 +218,7 @@ export const npcSchema = z
       .optional(),
     goal: text,
     location: short,
+    alignment: z.enum(alignments).optional(),
     allegiance: short,
     orders: text,
     motive: text,
@@ -408,6 +410,7 @@ export function rebuildNpc(npc: Npc, role: NpcRole, level: number): Npc {
   return {
     ...next,
     location,
+    ...(npc.alignment && { alignment: npc.alignment }),
     allegiance,
     orders,
     motive,

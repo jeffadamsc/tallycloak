@@ -133,6 +133,10 @@ test("Every GM Core subsystem can run in the GM session independently of player 
   );
   assert.equal(done.challenges.length, 9);
   assert.match(done.challengeLog[0], /30 XP/);
+  assert.deepEqual(
+    done.challengeAwards.map(({ name, xp }) => ({ name, xp })),
+    [{ name: "Research", xp: 30 }],
+  );
   assert.throws(() => advanceChallenge(done, "Research", { action: "Finish" }));
 });
 test("Specialist skill, defenses and XP use non-combat level only for a relevant challenge", () => {

@@ -1,3 +1,4 @@
+import { healthText } from "./combat-stats.tsx";
 import { useState } from "react";
 import {
   cancelEncounter,
@@ -82,6 +83,12 @@ function Outcome({ state, save }: Props) {
       </>
     );
   const review = reviewEncounter(state, overcome, specialties);
+  const onlyHazards =
+    overcome.length > 0 &&
+    review.arrivals.every(
+      (f) =>
+        !overcome.includes(f.id) || f.kind === "simple" || f.kind === "complex",
+    );
   const base = award?.key === key ? award.xp : review.suggested;
   const awardChoices = [...threats].filter(
     (t) =>
@@ -142,9 +149,7 @@ function Outcome({ state, save }: Props) {
                 {f.name} · Round {f.arrival}
               </b>
               {(f.kind === "npc" || f.kind === "pc") && (
-                <span>
-                  {f.hp}/{f.maxHp} HP
-                </span>
+                <span>{healthText(f)}</span>
               )}
               {f.hazardResult && <span>{f.hazardResult}</span>}
               {state.hazards.some((h) => h.id === f.id && h.credited) && (
@@ -247,6 +252,27 @@ function Outcome({ state, save }: Props) {
               ? "Trivial encounters usually earn no XP. Adjust for story accomplishments if appropriate."
               : "Suggested award · " + review.suggested + " XP per character"}
         </p>
+        {onlyHazards &&
+          !!review.cost &&
+          review.cost !== review.suggested &&
+          review.cost <= 99999 && (
+            <div className="notice">
+              <small>
+                The encounter estimate uses the party budget. For standalone
+                hazards, review the{" "}
+                <a href="https://2e.aonprd.com/Rules.aspx?ID=2857">
+                  hazard XP table
+                </a>
+                . Choose one award to avoid double counting.
+              </small>
+              <button
+                type="button"
+                onClick={() => setAward({ key, xp: review.cost })}
+              >
+                Use {review.cost} XP from the hazard table
+              </button>
+            </div>
+          )}
         {awardChoices.length > 1 && (
           <>
             <p>
@@ -367,7 +393,8 @@ function Outcome({ state, save }: Props) {
       </label>
       <p>
         Finishing saves NPC conditions and resources, then clears the scene,
-        active alerts and assignments for NPCs and hazards.
+        encounter-only announcements, active alerts and assignments for NPCs and
+        hazards.
       </p>
       <button className="primary">Finish encounter</button>
     </form>
@@ -707,7 +734,7 @@ function History({ state, save }: Props) {
                 f.location,
                 f.allegiance,
                 f.morale,
-                (f.kind === "npc" || f.kind === "pc") && f.hp + " HP",
+                (f.kind === "npc" || f.kind === "pc") && healthText(f),
                 f.effects,
               ]
                 .filter(Boolean)

@@ -68,6 +68,14 @@ export const sessionSchema = z
     aftermath: aftermathSchema.default({}),
     engagement: engagementSchema.default({}),
     announcements: z.array(text).max(100).default([]),
+    sharedItems: text.default(""),
+    encounterAnnouncements: z.array(text).max(100).default([]),
+    challengeAwards: z
+      .array(
+        z.object({ id, name: text, xp: z.number().int().min(0).max(99999) }),
+      )
+      .max(150)
+      .default([]),
     challenges: projects.default([]),
     challengeLog: z.array(z.string().max(1200)).max(150).default([]),
     scene: scene.default({}),

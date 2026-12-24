@@ -166,6 +166,7 @@ test("rebuild preserves the person's story and noncombat specialty while replaci
     id: base.id,
     name: "Mara",
     location: "Gate",
+    alignment: "Lawful Neutral" as const,
     allegiance: "Watch",
     goal: "Win time",
     motive: "Debt",

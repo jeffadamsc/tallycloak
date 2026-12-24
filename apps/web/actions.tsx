@@ -1,4 +1,5 @@
 import { AskRules } from "./rules.tsx";
+import { ProfileAlignment } from "./alignment.tsx";
 import { curseValue } from "../../packages/domain/oracle.ts";
 import { KeepHeld, useFirmGrip } from "./grip.tsx";
 import { validSkill } from "../../packages/domain/progression.ts";
@@ -1162,18 +1163,23 @@ export function ActionForm({ panel }: { panel: DialogState }) {
             Blank fields use ancestry and class suggestions where available.
             These entries are descriptive. Apply special effects separately.
           </small>
-          {fields.map((k) => (
-            <label key={k}>
-              {titles[k]}
-              <textarea
-                rows={["specials", "formulas", "languages"].includes(k) ? 2 : 1}
-                name={k}
-                placeholder={defaults[k] ?? ""}
-                maxLength={4000}
-                defaultValue={s.profile?.[k] ?? ""}
-              />
-            </label>
-          ))}
+          <ProfileAlignment initial={s.profile?.alignment} />
+          {fields
+            .filter((k) => k !== "alignment")
+            .map((k) => (
+              <label key={k}>
+                {titles[k]}
+                <textarea
+                  rows={
+                    ["specials", "formulas", "languages"].includes(k) ? 2 : 1
+                  }
+                  name={k}
+                  placeholder={defaults[k] ?? ""}
+                  maxLength={4000}
+                  defaultValue={s.profile?.[k] ?? ""}
+                />
+              </label>
+            ))}
         </>
       );
       break;

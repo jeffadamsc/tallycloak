@@ -733,3 +733,20 @@ test("Accepting initiative atomically checks the live seat, consumes the proposa
   assert.equal((await accept(third.id, 2)).status, 409);
   assert.equal((await read()).revision, 2);
 });
+
+test("An optional XP reason is shown to its owner and never becomes a sheet instruction", async () => {
+  const { offer, mine, preview, confirm } = await setup();
+  const { id } = await offer({
+    kind: "xp",
+    amount: 90,
+    reason: "Winch and lock",
+  });
+  assert.deepEqual((await mine()).items[0].body, {
+    kind: "xp",
+    amount: 90,
+    reason: "Winch and lock",
+  });
+  const plan = await preview(id);
+  const next = await confirm(id, plan.key);
+  assert.equal(next.state.xp, 90);
+});

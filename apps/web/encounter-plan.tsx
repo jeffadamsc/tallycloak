@@ -271,6 +271,13 @@ const fields = {
 } as const;
 export function PartyPanel(props: PlannerProps) {
   const { state, plan, save } = props;
+  const seats = new Map<string, string[]>();
+  plan.people.forEach((p, i) => {
+    const key = p.name.trim().toLowerCase();
+    const list = seats.get(key) ?? [];
+    list.push("Seat " + (i + 1) + " (" + p.name + ")");
+    seats.set(key, list);
+  });
   return (
     <>
       <Card title="Attending characters" icon="users">
@@ -278,6 +285,14 @@ export function PartyPanel(props: PlannerProps) {
           Include characters selected by players, add paper characters or run
           one hero solo. Companions act with their controller.
         </p>
+        {[...seats.values()]
+          .filter((group) => group.length > 1)
+          .map((group) => (
+            <p className="notice" role="status" key={group[0]}>
+              Duplicate character name · {group.join(" · ")}. Confirm who is
+              playing each character before starting.
+            </p>
+          ))}
         {plan.people.map((p) =>
           p.alreadyFighting ? (
             <small key={p.id}>

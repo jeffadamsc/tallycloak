@@ -63,6 +63,13 @@ export function advanceChallenge(
   return {
     ...state,
     challenges: projects.parse(challenges),
+    ...(step.action === "Finish" &&
+      xp !== undefined && {
+        challengeAwards: [
+          { id: crypto.randomUUID(), name, xp },
+          ...state.challengeAwards,
+        ].slice(0, 150),
+      }),
     challengeLog: append(state, summary.filter(Boolean).join(" · ")),
   };
 }

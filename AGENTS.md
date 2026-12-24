@@ -26,6 +26,8 @@ Keep the server bound to loopback. Hosted mode requires an explicit HTTPS `TALLY
 
 Keep rules lookup independent of sheet state and the GM’s private session. The UI, CLI and gameplay agents share `packages/ai/rules.ts`. Keep source snapshots and generated libraries under ignored `.data/`, separate from release files. See [rules lookup](docs/rules-lookup.md) for the offline parser tests and citation benchmark. Use the [gameplay testing guide](docs/gameplay-testing.md) for isolated multi-agent runs and cleanup.
 
+Keep alignment optional and descriptive. Preserve custom character text and keep NPC prompts private to the GM. Gameplay agents get assignments from their seat briefs, never from another player's sheet. Record usability, rules, bug and controller observations separately by scene.
+
 ## Project Structure
 
 Keep React UI in `apps/web`, HTTP handlers in `apps/api`, rules and state transitions in `packages/domain`, and the built-in catalog in `packages/content`. Shared configuration lives at the root. Use `docs/` for audits, `tools/` for build and verification scripts, and `tests/` for automated checks. Keep live rosters, imported backups, build outputs and generated reports out of Git.

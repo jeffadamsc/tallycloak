@@ -346,3 +346,34 @@ test("C28 · an eidolon spends shared actions, counts attacks and loses its dama
   await expect(dialog).not.toContainText("Boost Eidolon");
   await expect(dialog).not.toContainText("Multiple attack penalty −5");
 });
+
+test("Salt Ledger protects an unconfirmed d20 from a repeated click", async ({
+  page,
+}) => {
+  const { dialog, click, button, capture } = await setup(page, "Fighter");
+  await click("Roll check");
+  await click("Roll d20");
+  const field = dialog.getByLabel("d20 face");
+  const first = await field.inputValue();
+  expect(Number(first)).toBeGreaterThan(0);
+  await expect(button("Roll d20")).toHaveCount(0);
+  const checkWidths = async () => {
+    for (const input of [dialog.locator('[name="dc"]'), field]) {
+      await expect
+        .poll(async () => (await input.boundingBox())?.width)
+        .toBeGreaterThanOrEqual(76);
+    }
+  };
+  await checkWidths();
+  await capture("pending-face");
+  await click("Replace die");
+  await checkWidths();
+  await expect(field).toHaveValue(first);
+  await capture("pending-die");
+  await click("Keep roll");
+  await expect(field).toHaveValue(first);
+  await click("Replace die");
+  await click("Clear pending roll");
+  await expect(field).toHaveValue("");
+  await expect(button("Roll d20")).toBeEnabled();
+});

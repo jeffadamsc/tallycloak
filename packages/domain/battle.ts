@@ -89,6 +89,7 @@ export const combatantSchema = z.object({
   // The sheet is independent. These values are GM-entered or voluntarily shared.
   unverified: z.array(combatStat).max(combatStat.options.length).optional(),
   legacyStats: z.boolean().optional(),
+  hpSource: z.enum(["ruling", "shared"]).optional(),
   hp: count.default(1),
   maxHp: count.min(1).default(1),
   troop: z.object({ full: count.min(1), segments: count.max(4) }).optional(),
@@ -365,6 +366,14 @@ export function adjustCombatant(
     changed.unverified = unverifiedStats(original).filter(
       (key) => changed[key] === original[key],
     );
+  if (
+    original.kind === "pc" &&
+    changes.hpSource === undefined &&
+    (original.hp !== changed.hp ||
+      (unverifiedStats(original).includes("hp") &&
+        !unverifiedStats(changed).includes("hp")))
+  )
+    changed.hpSource = "ruling";
   // Verifying one field on an older card tells us nothing about the rest.
   if (
     original.kind === "pc" &&

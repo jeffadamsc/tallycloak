@@ -7,7 +7,7 @@ import {
 import { planSlot } from "../../packages/domain/gm-session.ts";
 import type { Battle } from "../../packages/domain/battle.ts";
 import type { PlannerProps } from "./encounter-plan.tsx";
-import { Num, Field, str, num } from "./shared.tsx";
+import { Num, str, num } from "./shared.tsx";
 
 const statistics = {
   detection: "Detection DC",
@@ -21,6 +21,24 @@ const statistics = {
   will: "Hazard Will",
 } as const;
 const keys = Object.keys(statistics) as (keyof typeof statistics)[];
+function Routine({ value = "" }: { value?: string }) {
+  const [length, setLength] = useState(value.length);
+  return (
+    <div>
+      <label>
+        Trigger or routine
+        <textarea
+          name="routine"
+          rows={4}
+          maxLength={500}
+          defaultValue={value}
+          onChange={(e) => setLength(e.target.value.length)}
+        />
+      </label>
+      <small>{500 - length} characters left</small>
+    </div>
+  );
+}
 export function HazardEditor({
   state,
   plan,
@@ -28,6 +46,7 @@ export function HazardEditor({
   hazard: h,
 }: PlannerProps & { hazard?: Hazard }) {
   const [error, fail] = useState("");
+  const [created, resetRoutine] = useState(0);
   const [kind, choose] = useState(h?.kind ?? "simple");
   return (
     <details>
@@ -71,6 +90,7 @@ export function HazardEditor({
           if (!h) {
             e.currentTarget.reset();
             choose("simple");
+            resetRoutine((n) => n + 1);
           }
         }}
       >
@@ -102,12 +122,7 @@ export function HazardEditor({
               <option value="complex">Complex</option>
             </select>
           </label>
-          <Field
-            title="Trigger or routine"
-            name="routine"
-            value={h?.routine}
-            required={false}
-          />
+          <Routine key={created} value={h?.routine} />
           {kind === "complex" && (
             <Num
               title="Actions per routine"

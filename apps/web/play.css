@@ -942,6 +942,18 @@ dialog.threatdialog {
   flex: 1;
   min-width: 0;
 }
+.rollinputs:has(> small[role="status"], > .actionbrief) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rollinputs > label:only-of-type,
+.rollinputs > label:has(+ label + label),
+.rollinputs > .actionbrief {
+  grid-column: 1 / -1;
+}
+.rollinputs > small[role="status"] {
+  align-self: center;
+}
 .rollinputs button,
 .threat .rollbox button {
   padding: 0 12px;

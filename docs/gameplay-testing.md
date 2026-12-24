@@ -2,13 +2,28 @@
 
 Run one private Pathfinder 2e Remaster chapter against the revision under review. Use a GM on `gpt-6.1-terra` and a separate `gpt-6-luna` session for each player. The model sessions control independent Chromium contexts on lurch. The controller provides chat, private notes, and evidence capture. It uses no model credentials. Assign the seats to separate sessions in the orchestrator.
 
+## Choose a chapter and assign roles
+
+The next run uses [The Salt Ledger](../tools/playtest/salt-ledger.md), a fresh party of three level 3 characters in Driftbell. Allow time for four linked encounters and a debrief. Keep [the GM's preparation](../tools/playtest/salt-ledger-gm.md) away from players. The original [low tide chapter](../tools/playtest/BRIEF.md) remains available with `CHAPTER=driftbell` and two level 1 characters.
+
+| Seat | Default roleplay cue | Decision to watch |
+| --- | --- | --- |
+| `p1` | Lawful Good | What happens when keeping a promise endangers someone? |
+| `p2` | Chaotic Neutral | What would make this character accept a binding deal? |
+| `p3` | Neutral Good | Who gets help first when there is too little time? |
+
+Set `ALIGNMENTS` to one comma-separated name per player in seat order. Use the [nine choices](../packages/content/alignments.ts) from the UI. Omit this variable for the defaults. With no environment settings the controller still runs the two-player Driftbell table. If you change the party size, review all budgets and the available roles before play.
+
+The GM receives the assigned cues from the controller. No private character profile is shared by the app. Have players use `name CHARACTER` before building their sheets. It announces the name in chat and checks for collisions across seats. The GM should use the assignments to create meaningful dilemmas, then base NPC reactions on observed behavior. The GM records each recurring NPC's own alignment, motive and terms for surrender. Alignment has no mechanical effect.
+
 ## Prepare the table
 
 Use a fresh private directory on lurch. Copy only the build inputs in [the deployment guide](../deploy/README.md) and both `tools/playtest` and `tools/ask-rules.mjs` to its `app` subdirectory. Include any changes being tested and record the commit, patch, browser bundle hash, UTC start time, browser version, viewport, models and player count. Never mount a checkout with saves, secrets or backups. From the scratch directory, build with Node 24 and run in a container with no external network. The browser image should match Playwright in the lockfile. Build the [private rules library](rules-lookup.md) locally first. Place only the approved `library.jsonl` in the scratch directory outside the app. Record its SHA-256 and verify every seat can run `rules initiative ties` with the same nonzero passage count. No model server or network is required inside the container.
 
 ```sh
 umask 077
-export PLAYERS=2
+export CHAPTER=salt-ledger PLAYERS=3
+export ALIGNMENTS="Lawful Good,Chaotic Neutral,Neutral Good"
 mkdir records
 export TABLE="tally-play-$(date +%s)"
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
@@ -18,23 +33,36 @@ docker run -d --rm --init --name "$TABLE" --network none --shm-size=1g \
   --user "$(id -u):$(id -g)" -w /work \
   -v "$PWD/app:/work" -v "$PWD/records:/records" \
   -v "$PWD/library.jsonl:/library.jsonl:ro" -e TALLYCLOAK_RULES_FILE=/library.jsonl \
-  -e HOME=/tmp -e TALLYCLOAK_DB=:memory: -e PLAYERS \
+  -e HOME=/tmp -e TALLYCLOAK_DB=:memory: -e CHAPTER -e PLAYERS -e ALIGNMENTS \
   mcr.microsoft.com/playwright:v1.66.0-noble \
   sh -ec 'node apps/api/server.ts & sleep 2; exec node tools/playtest/table.mjs'
 docker logs "$TABLE"
 ```
 
-Wait for READY. For a separate dry run, use `docker exec "$TABLE" node tools/playtest/smoke.mjs` on a fresh table. This checks the login screen, rules access, shared chat and isolation of notes for every seat. Stop that container and start a fresh one with an empty records directory before actual play. The GM uses `docker exec -i "$TABLE" node tools/playtest/player.mjs dm`. Players substitute `p1`, `p2` and so on. Use one persistent client per role. Give each session only its assigned client, brief, rulebook and own images. These trusted local clients share a private Unix socket. Do not expose Docker or the socket publicly.
+Wait for READY. For a separate dry run, use `docker exec "$TABLE" node tools/playtest/smoke.mjs` on a fresh table. This checks private briefs, scene permissions, the login screen, equal rules passage counts, shared chat, separate observations, guarded clicks, recovery, name collisions, polls and continued input. Stop that container and start a fresh one with an empty records directory before actual play. The GM uses `docker exec -i "$TABLE" node tools/playtest/player.mjs dm`. Players substitute `p1`, `p2` and so on. Use one persistent client per role. Give each session only its assigned client, brief, rulebook and own images. These trusted local clients share a private Unix socket. Do not expose Docker or the socket publicly. For a disposable local controller check, set `TALLYCLOAK_PLAYTEST_DIR` to a fresh private directory for the socket and evidence in every process. Use the same loopback `PORT` on the test server and controller and an in-memory database. The container defaults stay unchanged.
 
-## Give agents the same starting information
+## Start the game
 
-Start with the [Driftbell brief](../tools/playtest/BRIEF.md) or write another short hook with a level and party size. Give each participant their own searchable reference, including the Player Core and GM Core rules chapters. Keep book files private. Check a specific source before declaring a rule violation. Agents should use the [browser controls](../tools/playtest/controls.md) and their own screenshots. No API calls, fixture characters, rules-engine inspection or reading another seat’s records.
+Each seat starts with `brief` to get the shared hook and its own instructions. Give each participant their own searchable reference, including the Player Core and GM Core rules chapters. Keep book files private. Check a specific source before declaring a rule violation. Agents should use the [browser controls](../tools/playtest/controls.md) and their own screenshots. No API calls, fixture characters, rules-engine inspection or reading another seat’s records.
 
-1. The GM privately writes two short scenes with stakes, an NPC, a small creature encounter appropriate for the party, an alternative to combat and a conclusion. Keep future discoveries and private rolls out of chat.
+1. The GM privately prepares the selected chapter. Keep future discoveries, private rolls and alignment cues out of chat. Use `scene 1`, `scene 2` and so on before each encounter and `scene review` before debriefs. The controller tags every evidence stream with the current scene, beginning with `setup`.
 2. Everyone registers using a unique throwaway username and `pass`. Players introduce their concepts, coordinate different strengths, build from scratch and review their gear. The GM creates the campaign, clicks Copy link and sends `invite`. Each player follows with `join`, requests membership, waits for GM approval and saves a character. The GM checks the selections before narrating.
-3. Resolve decisions through table chat and the UI. Exercise a skill check with consequences, initiative, shared turns, resources and a recorded outcome. Let actual rolls change the story. Check the owner’s consent before using shared stats. Vary the timing of that choice across runs. Compare private and public views without revealing hidden information. Separate the GM clock from individual sheet actions.
-4. Each agent uses `log` for gameplay and `note` for private observations. Record expected and actual behavior, screen step, impact, recovery and whether the coordinator helped. Separate uncertain rule interpretations from confirmed failures. Use screenshots to check ambiguous layout. Repeat suspected controller problems with ordinary pointer or keyboard actions in a second disposable session.
-5. The GM records the ruling, explains awards and sends offers. Each owner previews and confirms their own changes. Open History on both sides and expand the GM combat log. Save a short private debrief from every participant.
+3. Resolve decisions through table chat and the UI. Name each encounter before deploying. Check the shared item holders after handoffs. Let the helper finish Aid before the lead roll. For a split decision, use `poll QUESTION` and have every player submit one final `vote CHOICE`. Choices appear together when everyone has voted. The GM can cancel an incomplete poll. Leave browser delays off the story clock. Exercise a skill check with consequences, initiative, shared turns, resources and a recorded outcome. Let actual rolls change the story. Check the owner’s consent before using shared stats. Vary the timing of that choice across runs. Compare private and public views without revealing hidden information. Separate the GM clock from individual sheet actions.
+4. Each agent uses `log` for gameplay and `note UX`, `note RULE`, `note BUG` or `note TOOL` for private observations. Plain notes are retained under `OTHER`. Record expected and actual behavior, screen step, impact, recovery and whether the coordinator helped. Separate uncertain rule interpretations from confirmed failures. Use screenshots to check ambiguous layout. Repeat suspected controller problems with ordinary pointer or keyboard actions in a second disposable session.
+5. The GM records the ruling, explains awards and sends offers. Each owner checks their own mode and previews and confirms their own changes. Subtract any XP already credited for these events. Open History on both sides and expand the GM combat log. Save a short private debrief from every participant.
+
+## Review The Salt Ledger
+
+Keep the following checklist with the coordinator until the first attempt is over. Use each seat's saved `brief.md` and private event log to compare one consequential choice with its assigned cue. Record exceptions without grading players on obedience. Identify the observable action that changed an NPC's response. Check the GM card after reload and verify that the public order omits private motives and alignments.
+
+| Scene | Evidence to compare |
+| --- | --- |
+| Pay window | Who led, Aid timing, the logged checks, witness trust and the cost of delay. |
+| Chain ferry | Visibility, signals, initiative submissions, individual turns, ammunition and HP. Compare the public order before and after any reveal. |
+| Rising cage | Hazard trigger, detection, routine, saves, disable attempts, countdown and any recovery time. Check whether the saved outcome agrees with the fiction. |
+| Upper lock | Compare the reserve's actual arrival with earlier signals, available routes and injuries. Check a pending action across reload, surrender terms, offer totals and owner confirmations. |
+
+Group the review by scene and category. For each finding include severity, seat and step, first attempt, any assisted retry, rule source where relevant, and a disposition such as reproduced, unresolved or corrected. Mark skipped branches explicitly. Keep controller failures separate from product defects.
 
 ## Recheck the Driftbell findings
 

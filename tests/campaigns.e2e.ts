@@ -455,3 +455,108 @@ test("A lower-level PC can receive a reviewed catch-up XP offer from encounter h
   await click("View encounter");
   await expect(page.getByText(/80 XP/).first()).toBeVisible();
 });
+
+test("Salt Ledger keeps stale reaction drafts beside Send until acknowledged", async ({
+  page,
+}, info) => {
+  await page.context().clearCookies();
+  await page.goto("/");
+  const { click, button, capture } = controls(page);
+  await register(page, "Draft-" + info.project.name);
+  await createCampaign(page, 1);
+  await click("Play in this campaign");
+  await createCharacter(page, 1);
+  const gm = await page.context().newPage();
+  try {
+    await gm.goto("/#gm");
+    const host = controls(gm);
+    await host.click("Run encounters");
+    await host.click("Table");
+    await click("View encounter");
+    await expect(button("Send decision")).toBeEnabled();
+    await page.getByLabel("Decision type").selectOption("reaction");
+    const details = page.getByLabel("Decision details");
+    await details.fill("Aid at the winch");
+    await gm.getByLabel("Public announcement").fill("One drop left");
+    await host.click("Announce to table");
+    const form = details.locator("xpath=ancestor::form");
+    await expect(form.getByRole("alert")).toContainText("table changed", {
+      timeout: 10000,
+    });
+    await expect(button("Send decision")).toBeDisabled();
+    await click("Use updated table");
+    await expect(details).toHaveValue("Aid at the winch");
+    await expect(form).toContainText("Unsent");
+    await capture("decision-retry");
+    await click("Review and send again");
+    await expect(form.getByRole("status")).toContainText("Sent to the GM");
+    await expect(details).toHaveValue("");
+    await host.click("Refresh inbox");
+    await expect(gm.getByText(/Reaction · Aid at the winch/)).toHaveCount(1);
+  } finally {
+    await gm.close();
+  }
+});
+
+test("Salt Ledger combines private challenges and attendance awards into one explained offer", async ({
+  page,
+}, info) => {
+  await page.context().clearCookies();
+  await page.goto("/");
+  const { click, capture } = controls(page);
+  await register(page, "Awards-" + info.project.name);
+  await createCampaign(page, 1);
+  await click("Play in this campaign");
+  await createCharacter(page, 1);
+  await click("GM mode");
+  await click("Run encounters");
+  await click("Challenges");
+  await page.getByLabel("NPC name").fill("Secret clerk");
+  await page.getByLabel("Goal in points").fill("2");
+  await click("Start challenge");
+  await page.getByLabel("Challenge action").selectOption("Finish");
+  await page.getByLabel("Reviewed XP per character").fill("10");
+  await click("Finish challenge");
+  await expect(page.getByText(/Finish · 10 XP/)).toBeVisible();
+  await click("Encounter");
+  await click("Set initiative");
+  await page.getByLabel("Initiative total for Aster").fill("18");
+  await click("Save initiative for Aster");
+  await click("Begin initiative");
+  await click("Review outcome");
+  await page.getByLabel("XP per character", { exact: true }).fill("60");
+  await click("Finish encounter");
+  await expect(page.getByText(/Aster · 60 XP/)).toBeVisible();
+  await click("Table");
+  await page.getByLabel("Offer type").selectOption("xp");
+  await page.getByText("Combine XP awards").click();
+  await page.getByLabel(/Secret clerk.*10 XP/).check();
+  await page.getByLabel(/Encounter.*60 XP/).check();
+  await page.getByLabel("XP already accounted for").fill("10");
+  await page.getByLabel("XP already accounted for").fill("-1");
+  await expect(
+    page.getByRole("button", { name: /Use remaining/ }),
+  ).toBeDisabled();
+  await page.getByLabel("XP already accounted for").fill("0");
+  await click("Use remaining 70 XP");
+  await page.getByLabel("XP already accounted for").fill("10");
+  await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("");
+  await click("Use remaining 60 XP");
+  await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("60");
+  await page.getByLabel("Reason visible to player").fill("Safe passage");
+  await capture("combined-awards");
+  await click("Send offer");
+  await expect(page.getByText(/60 XP · Safe passage/).first()).toBeVisible();
+  await click("Player mode");
+  await click("View encounter");
+  await expect(page.getByText(/60 XP · Safe passage/)).toBeVisible();
+  await expect(page.getByText(/Secret clerk/)).toHaveCount(0);
+  await click("Preview offer");
+  await click("Confirm offer");
+  await expect(page.getByText(/Safe passage · confirmed/)).toBeVisible();
+  await click("GM mode");
+  await click("Run encounters");
+  await click("Table");
+  await page.getByLabel("Offer type").selectOption("xp");
+  await expect(page.getByText(/Confirmed 60 XP/)).toBeVisible();
+});

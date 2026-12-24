@@ -48,7 +48,7 @@ test("A GM can spot provisional defenses at the table and review late sharing wi
   await click("Begin initiative");
   await click("Take actions");
   const order = page.locator(".gm-order");
-  await expect(order).toContainText("1/1 HP");
+  await expect(order).toContainText("HP unverified");
   await expect(order).toContainText(/Unverified.*AC/);
   const action = button("Declare action").locator("xpath=ancestor::form");
   await expect(action).toContainText(/Unverified.*AC/);
@@ -79,7 +79,7 @@ test("A GM can spot provisional defenses at the table and review late sharing wi
   await expect(player.button("Share combat stats")).toBeVisible();
   await click("Import selected stats for Cedar");
   await expect(page.getByRole("alert")).toContainText("Shared stats changed");
-  await expect(order).toContainText("1/1 HP");
+  await expect(order).toContainText("HP unverified");
   await expect(page.getByText(/Review shared stats for Cedar/)).toHaveCount(0);
   await player.click("Share combat stats");
   await expect(player.button("Stop sharing combat stats")).toBeVisible();

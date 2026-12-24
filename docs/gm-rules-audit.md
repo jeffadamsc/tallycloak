@@ -1,6 +1,6 @@
 # GM rules audit for Pathfinder 2e Remaster
 
-Reviewed 23 December 2026. This audit follows a GM from selecting characters to settling the outcome. It covers the encounter and creature rules in GM Core, turn and action rules in Player Core, and the Weak and Elite adjustments in Monster Core. The scope is the shared campaign console. The [player audit](player-rules-audit.md) covers individual sheets.
+Reviewed 24 December 2026. This audit follows a GM from selecting characters to settling the outcome. It covers the encounter and creature rules in GM Core, turn and action rules in Player Core, and the Weak and Elite adjustments in Monster Core. The scope is the shared campaign console. The [player audit](player-rules-audit.md) covers individual sheets.
 
 **To try it**, open **GM mode → Run encounters**. For a solo example, add a level 5 guest in **Party**, enter their AC and HP in **Deployment**, then create a level 3 guard in **NPCs**. The guard costs 20 XP, which fills this character’s Moderate budget. A second guard raises the fight to Extreme. For a party of four at the same level, those two guards together cost 40 XP and fit a Trivial budget. The math follows [GM Core encounter design](https://2e.aonprd.com/Rules.aspx?ID=2715). A solo character’s chance of surviving an unlucky critical hit still depends on the character and the circumstances.
 
@@ -12,6 +12,8 @@ The [NPC, creature and combat audit](gm-ability-audit.md) covers 76,980 action e
 
 | Audit finding | What changed | Regression evidence |
 | --- | --- | --- |
+| The Salt Ledger showed placeholder HP in History and a Trivial estimate for a standalone winch. | Preserve HP verification through review. Where the hazard total differs from the budget estimate, the GM can select the hazard amount once. The GM still decides what the party overcame. | [Review and History](../tests/aftermath.test.ts), [winch](../tests/gm-console.e2e.ts) |
+| The last encounter shortcut missed earlier awards. | Combine recorded awards by character. The GM selects applicable challenges and subtracts previous credit. Only the amount and optional public explanation reach the owner for review. | [Challenges](../tests/gm-challenges.test.ts), [offers](../tests/table.test.ts), [owner review](../tests/campaigns.e2e.ts) |
 | Ordinary deployment gave companions an independent turn and counted them as opponents. | Choose a PC or independent NPC under **Minion controller** in deployment. The minion uses its controller’s turn and its own pool of actions. Mounted pairs share their attack count. | [Deployment](../tests/encounter-plan.test.ts), [turns](../tests/initiative.test.ts), [attacks](../tests/combat.test.ts) |
 | A hazard could look like a creature with ordinary defenses. Avoidance and repeated encounters needed an XP record. | Enter only listed defenses, Stealth, routine actions, Hardness and Broken Threshold. A GM can mark avoidance or disabling before the first turn. The same hazard identity earns credit once. | [Hazards](../tests/hazards.test.ts), [damage](../tests/battle-damage.test.ts) |
 | An encounter could only value a specialist at their fighting level. | The GM selects a relevant specialty during outcome review. The history preserves both levels and which one determined the award. | [Outcome review](../tests/aftermath.test.ts) |

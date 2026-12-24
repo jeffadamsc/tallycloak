@@ -21,7 +21,9 @@ export const offerSchema = z.discriminatedUnion("kind", [
       seconds: z.number().int().min(0).max(31536000).default(0),
     })
     .strict(),
-  z.object({ kind: z.literal("xp"), amount }).strict(),
+  z
+    .object({ kind: z.literal("xp"), amount, reason: label.optional() })
+    .strict(),
 ]);
 const total = z.number().int().min(-100).max(200);
 const roll = z

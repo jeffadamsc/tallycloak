@@ -463,6 +463,34 @@ export function useD20(
     op,
   };
 }
+function PendingDie({ roll }: { roll: ReturnType<typeof useD20> }) {
+  const [replace, ask] = useState(false);
+  return replace ? (
+    <div className="actionbrief">
+      <b>Replace this pending roll?</b>
+      <small>
+        Clear only a mistaken entry. For a reroll, use a Hero Point or an
+        eligible ability.
+      </small>
+      <button type="button" onClick={() => ask(false)}>
+        Keep roll
+      </button>
+      <button type="button" onClick={() => roll.changeFace("")}>
+        Clear pending roll
+      </button>
+    </div>
+  ) : (
+    <>
+      <small role="status">
+        Pending {roll.twice ? "dice" : "d20"} · {roll.rolled || "—"}
+        {roll.twice && " / " + (roll.second || "—")}
+      </small>
+      <button type="button" onClick={() => ask(true)}>
+        Replace die
+      </button>
+    </>
+  );
+}
 export function D20({
   roll,
   previousRoll = false,
@@ -595,18 +623,24 @@ export function D20({
                 />
               </label>
             )}
-            {!previousRoll && (
-              <button
-                type="button"
-                onClick={() => {
-                  roll.changeFace(String(die(20)));
-                  if (roll.twice) roll.setSecond(String(die(20)));
-                }}
-              >
-                <Icon name="logo" />
-                {roll.twice ? "Roll twice" : "Roll d20"}
-              </button>
-            )}
+            {!previousRoll &&
+              (roll.rolled || (roll.twice && roll.second) ? (
+                <PendingDie
+                  key={[roll.first, roll.rolled, roll.second].join("/")}
+                  roll={roll}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    roll.changeFace(String(die(20)));
+                    if (roll.twice) roll.setSecond(String(die(20)));
+                  }}
+                >
+                  <Icon name="logo" />
+                  {roll.twice ? "Roll twice" : "Roll d20"}
+                </button>
+              ))}
           </>
         )}
       </div>

@@ -3,13 +3,23 @@ import type { GmState } from "./gm-session.ts";
 // Build a player projection by inclusion. Never send raw logs, IDs of actors,
 // or a field from a private combat card just because a target is visible.
 export function playerDisplay(state: GmState, seat?: string) {
-  const events = state.announcements;
   const b = state.battle;
-  if (!b) return { events };
+  const events = b
+    ? [...state.announcements, ...state.encounterAnnouncements]
+    : state.announcements;
+  const publicNotes: {
+    events: string[];
+    sharedItems?: string;
+    battle?: never;
+  } = {
+    events,
+    ...(state.sharedItems && { sharedItems: state.sharedItems }),
+  };
+  if (!b) return publicNotes;
   const cards = new Map(b.fighters.map((f) => [f.id, f]));
   const collecting = b.phase === "initiative";
   return {
-    events,
+    ...publicNotes,
     battle: {
       id: b.id,
       round: collecting ? null : b.round,

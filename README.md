@@ -190,6 +190,8 @@ Choose daily spells and spellbook entries in **Review build**. You can return to
 
 **Build → Edit build** revisits guided choices while keeping your current class, ancestry and level. Selecting **Edit** on a level opens it directly. Review any later levels flagged by the change. Build shows the six modifiers, pending boosts and baseline checks. Selecting a check opens a roll with current effects included.
 
+**Build → Edit details → Roleplay** lets you mark an optional alignment. Pick one of nine prompts or enter your own wording. Select the same prompt again to clear it. After review and confirmation, click the label beside your class to edit it. The label stays on your private sheet, even when sharing combat stats. GMs can mark their own cards under **NPCs → NPC alignment**. Neither choice changes rolls, traits or available actions.
+
 **Build → Edit details** records languages, senses, personal details, formulas and special abilities. Clear an override to restore its suggestion. **Overview → Roll initiative** starts with Perception and can use a different skill. Select **Show all** at the top of a long resource list for the full set.
 
 For **Dual Class**, add the second class under **Character**, check both paths and agree on the second key boost with your GM. Review spell selections for each class separately. Use **Browse** to search long menus and inspect unavailable feats. **Rules & feats** offers Free Archetype, Ancestry Paragon, Gradual Attribute Boosts, Proficiency without Level, Automatic Bonus Progression and Mythic. Review access and exceptions with the GM.
@@ -236,7 +238,7 @@ To back up the whole roster, stop the server and copy the entire `.data/` direct
 
 Open **Ask about rules** in Reference, Assistant or Campaigns. Results include citations and an edition filter. Use `npm run rules:ask -- "Who wins an initiative tie?"` for the same lookup at the terminal. The [rules library guide](docs/rules-lookup.md) covers the optional private import, agent commands, local model summaries and measured gaps.
 
-The [gameplay testing guide](docs/gameplay-testing.md) describes the Driftbell method, including a configurable table on lurch, the GM and player briefs, browser controls, private issue logs, evidence checks and cleanup. Follow the [GM guide](docs/gm-automation.md#checking-the-table-during-play) for late stat sharing, initiative proposals and corrected XP.
+The [gameplay testing guide](docs/gameplay-testing.md) covers the original Driftbell session and **The Salt Ledger**, a four-encounter chapter for three level 3 characters. It explains seat assignments, private roleplay prompts, browser controls, evidence by scene and cleanup. Follow the [GM guide](docs/gm-automation.md#checking-the-table-during-play) for late stat sharing, initiative proposals and corrected XP.
 
 ## Optional assistant
 

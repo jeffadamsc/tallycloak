@@ -36,6 +36,7 @@ test("Early sharing supplies real stats even when values match defaults, while l
   const early = beginEncounter(initial, prepare(initial, [shared], 1));
   const card = early.battle!.fighters[0];
   assert.equal(card.hp, 20);
+  assert.equal(card.hpSource, "shared");
   assert.equal(card.ac, 15);
   assert.deepEqual(card.unverified, []);
   const late = beginEncounter(initial, prepare(initial, [player], 1));
@@ -65,6 +66,7 @@ test("Deployment overrides and individual rulings verify just the entered fields
     new Set(["tempHp", "perception", "reflex", "will", "speed"]),
   );
   assert.equal(battle.fighters[0].hp, 21);
+  assert.equal(battle.fighters[0].hpSource, "ruling");
   assert.ok(battle.fighters[0].unverified?.includes("fortitude"));
 });
 

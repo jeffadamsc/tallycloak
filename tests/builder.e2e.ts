@@ -289,6 +289,46 @@ test("spellbook, resource expansion, character details and reversals", async ({
   await expect(details).toContainText("Common, Fey");
 });
 
+test("Alignment is optional, editable as text and reversible on the active character", async ({
+  page,
+}) => {
+  const { click, dialog, review, confirm, capture } = controls(page);
+  await page.goto("/");
+  await click("Build");
+  await click("Edit details");
+  const grid = dialog.getByRole("group", { name: "Alignment matrix" });
+  const field = dialog.getByRole("textbox", { name: "Alignment" });
+  await expect(grid.getByRole("button")).toHaveCount(9);
+  await click("Chaotic Good");
+  await expect(field).toHaveValue("Chaotic Good");
+  await expect(grid.getByRole("button", { pressed: true })).toHaveText(
+    "Chaotic Good",
+  );
+  await capture("alignment-player");
+  await review();
+  await confirm();
+  await reload(page);
+  const tag = page.getByTitle("Edit alignment");
+  await expect(tag).toHaveText("Chaotic Good");
+  await tag.click();
+  await grid.getByRole("button", { pressed: true }).click();
+  await expect(field).toHaveValue("");
+  await field.fill("Sworn to the river");
+  await review();
+  await confirm();
+  await expect(tag).toHaveText("Sworn to the river");
+  await tag.click();
+  await expect(field).toHaveValue("Sworn to the river");
+  await expect(grid.getByRole("button", { pressed: true })).toHaveCount(0);
+  await field.fill("");
+  await review();
+  await confirm();
+  await expect(tag).toHaveCount(0);
+  await click("Undo");
+  await expect(tag).toHaveText("Sworn to the river");
+  await click("Redo");
+});
+
 test("Reference finds player choices, vehicle checks, hazard saves and GM effects", async ({
   page,
 }, info) => {

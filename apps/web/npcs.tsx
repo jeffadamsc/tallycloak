@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { AlignmentMatrix } from "./alignment.tsx";
+import { alignmentCues } from "../../packages/content/alignments.ts";
 import {
   createClassNpc,
   type NpcBuild,
@@ -148,6 +150,11 @@ export function NpcCard({ npc: n }: { npc: Npc }) {
         <b>{n.name}</b> · Level {n.level} {n.adjustment?.kind} {n.role} ·{" "}
         {n.size} · {n.traits}
       </div>
+      {n.alignment && (
+        <p>
+          <b>{n.alignment}</b> · {alignmentCues[n.alignment]}
+        </p>
+      )}
       <p>
         <b>
           AC {n.ac} · {n.hp} max HP
@@ -953,6 +960,7 @@ function LibraryList({
           {items.map((n, i) => (
             <option key={n.id} value={n.id}>
               {i + 1}. {n.name} · Level {n.level} {n.role} {n.location}
+              {n.alignment && " · " + n.alignment}
             </option>
           ))}
         </select>
@@ -1026,7 +1034,7 @@ export function NpcLibrary({
   const [pc, setPc] = useState<NpcBuild>();
   const [pick, setPick] = useState("relative:0");
   const [quick, setQuick] = useState<
-    Partial<Pick<Npc, "name" | "goal" | "location">>
+    Partial<Pick<Npc, "name" | "goal" | "location" | "alignment">>
   >({});
   const [quantity, setQuantity] = useState(1);
   const [editor, setEditor] = useState<Editor>();
@@ -1268,6 +1276,15 @@ export function NpcLibrary({
           onChange={(e) => edit({ goal: e.target.value })}
         />
       </label>
+      <details>
+        <summary>
+          NPC alignment · {npc.alignment ?? "Unassigned"} · GM only
+        </summary>
+        <AlignmentMatrix
+          value={npc.alignment}
+          choose={(alignment) => edit({ alignment })}
+        />
+      </details>
       {editor && (
         <>
           <CardFields npc={npc} edit={edit} />

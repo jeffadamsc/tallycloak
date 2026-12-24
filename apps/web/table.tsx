@@ -37,7 +37,7 @@ function describe(body: TableItem["body"]) {
         (body.seconds ? " · " + body.seconds + " seconds" : "")
       );
     case "xp":
-      return body.amount + " XP";
+      return body.amount + " XP" + (body.reason ? " · " + body.reason : "");
     default:
       return decisions[body.kind] + " · " + body.details;
   }
@@ -218,6 +218,67 @@ function SheetOffer({ id, actor, item }: { item: TableItem } & PlayerProps) {
   );
 }
 
+// The two forms have independent revisions. Submitting initiative must not
+// acknowledge an intervening turn change on an unfinished reaction.
+function useDecisionDraft(
+  id: string,
+  actor: string,
+  stamp: string,
+  synced: boolean,
+) {
+  const { task, busy } = useRoster();
+  const submit = useSubmission();
+  const [draft, started] = useState<{
+    stamp: string;
+    error?: string;
+    retry?: boolean;
+  }>();
+  const [sent, receipt] = useState(false);
+  const changed = draft !== undefined && draft.stamp !== stamp;
+  const disabled = busy || changed || !synced;
+  function edit() {
+    started(draft ?? { stamp });
+    receipt(false);
+  }
+  function send(body: object, form: HTMLFormElement) {
+    if (disabled) return;
+    task(async () => {
+      try {
+        await submit({ action: "decide", id, actor, stamp, body });
+      } catch (e) {
+        started({ stamp, error: (e as Error).message });
+        return;
+      }
+      form.reset();
+      started(undefined);
+      receipt(true);
+    });
+  }
+  const notice =
+    !synced && draft ? (
+      <small>Unsent · Waiting for the current turn.</small>
+    ) : changed ? (
+      <div className="notice" role="alert">
+        <p>
+          Unsent · The table changed while you were writing. Check the current
+          turn before sending.
+        </p>
+        <button type="button" onClick={() => started({ stamp, retry: true })}>
+          Use updated table
+        </button>
+      </div>
+    ) : draft?.error ? (
+      <p role="alert">Unsent · {draft.error}</p>
+    ) : draft?.retry ? (
+      <small role="status">
+        Unsent draft · Review the details and send again.
+      </small>
+    ) : sent ? (
+      <small role="status">Sent to the GM. Check the inbox for review.</small>
+    ) : null;
+  return { edit, send, disabled, notice, retry: draft?.retry };
+}
+
 function PlayerDecisions({
   id,
   actor,
@@ -231,43 +292,12 @@ function PlayerDecisions({
   recorded?: boolean;
   submitted?: TableItem;
 }) {
-  const { task, busy } = useRoster();
   const list = useId();
-  const submit = useSubmission();
-  const [draft, started] = useState<{ stamp: string; error?: string }>();
-  const edit = () => started(draft ?? { stamp });
-  const changed = draft !== undefined && draft.stamp !== stamp;
-  const disabled = busy || changed || !synced;
-  const send = (body: object, form: HTMLFormElement) => {
-    if (disabled) return;
-    task(async () => {
-      try {
-        await submit({ action: "decide", id, actor, stamp, body });
-      } catch (e) {
-        // Keep a failed submission with the draft it belongs to. When both
-        // reads advance, the review prompt replaces the old revision's error.
-        started({ stamp, error: (e as Error).message });
-        return;
-      }
-      form.reset();
-      started(undefined);
-    });
-  };
+  const initiative = useDecisionDraft(id, actor, stamp, synced);
+  const decision = useDecisionDraft(id, actor, stamp, synced);
   return (
     <>
       {!synced && <small>Waiting for the table and inbox to refresh.</small>}
-      {synced && !changed && draft?.error && <p role="alert">{draft.error}</p>}
-      {synced && changed && (
-        <div className="notice" role="alert">
-          <p>
-            The table changed while you were writing. Check the current turn
-            before sending.
-          </p>
-          <button type="button" onClick={() => started({ stamp })}>
-            Use updated table
-          </button>
-        </div>
-      )}
       <b>Send initiative to the GM</b>
       {synced && (recorded !== undefined || submitted) && (
         <div className="notice" role="status">
@@ -290,11 +320,11 @@ function PlayerDecisions({
         skill and total. The GM decides when to add you to the order.
       </small>
       <form
-        onChange={edit}
+        onChange={initiative.edit}
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
-          send(
+          initiative.send(
             {
               kind: "initiative",
               skill: str(data, "skill"),
@@ -326,14 +356,15 @@ function PlayerDecisions({
           max={200}
           required={false}
         />
-        <button disabled={disabled}>Send initiative</button>
+        {initiative.notice}
+        <button disabled={initiative.disabled}>Send initiative</button>
       </form>
       <form
-        onChange={edit}
+        onChange={decision.edit}
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
-          send(
+          decision.send(
             { kind: str(data, "kind"), details: str(data, "details") },
             e.currentTarget,
           );
@@ -358,7 +389,10 @@ function PlayerDecisions({
             placeholder="I use my reaction to Shield Block."
           />
         </label>
-        <button disabled={disabled}>Send decision</button>
+        {decision.notice}
+        <button disabled={decision.disabled}>
+          {decision.retry ? "Review and send again" : "Send decision"}
+        </button>
       </form>
     </>
   );
@@ -430,11 +464,170 @@ type GmProps = {
   session: GmSession;
   acceptRoll: (message: string) => void;
 };
-function OfferForm({ id, session }: Pick<GmProps, "id" | "session">) {
+function AwardPicker({
+  session,
+  seat,
+  items,
+  invalidate,
+  apply,
+}: {
+  session: GmSession;
+  seat: string;
+  items: GmItem[];
+  invalidate: () => void;
+  apply: (amount: number) => void;
+}) {
+  const [chosen, choose] = useState<string[]>([]);
+  const [credit, setCredit] = useState("");
+  const { aftermath, challengeAwards } = session.state;
+  const options = [
+    ...aftermath.history.flatMap((entry, index) => {
+      const xp = entry.arrivals.find(
+        (f) => f.kind === "pc" && f.id === seat,
+      )?.award;
+      return xp
+        ? [
+            {
+              id: "encounter-" + entry.id,
+              label:
+                (entry.name || "Encounter") +
+                " · " +
+                xp +
+                " XP · #" +
+                (aftermath.history.length - index),
+              xp,
+            },
+          ]
+        : [];
+    }),
+    ...challengeAwards.flatMap((entry, index) =>
+      entry.xp
+        ? [
+            {
+              id: "challenge-" + entry.id,
+              label:
+                entry.name +
+                " · " +
+                entry.xp +
+                " XP · Challenge #" +
+                (challengeAwards.length - index),
+              xp: entry.xp,
+            },
+          ]
+        : [],
+    ),
+  ];
+  const sum = options.reduce(
+    (total, item) => (chosen.includes(item.id) ? total + item.xp : total),
+    0,
+  );
+  const remaining = sum - Number(credit);
+  const previous = items.filter(
+    (item) => item.seat === seat && item.body.kind === "xp",
+  );
+  return (
+    <>
+      {previous.length > 0 && (
+        <div className="notice">
+          <b>Recent XP offers for this character</b>
+          {previous.map((item) => (
+            <small key={item.id}>
+              {item.status[0].toUpperCase() + item.status.slice(1)}{" "}
+              {describe(item.body)}
+            </small>
+          ))}
+          <small>
+            Check earlier payments with the player. Private sheet entries are
+            not visible here.
+          </small>
+        </div>
+      )}
+      {options.length > 0 && (
+        <details className="award-picker" onChange={invalidate}>
+          <summary>Combine XP awards</summary>
+          <small>
+            Only these encounters include the selected character. Choose
+            applicable challenges separately. Names stay private.
+          </small>
+          {options.map(({ id, label }) => (
+            <label className="row" key={id}>
+              <input
+                type="checkbox"
+                checked={chosen.includes(id)}
+                onChange={(e) =>
+                  choose(
+                    e.target.checked
+                      ? [...chosen, id]
+                      : chosen.filter((c) => c !== id),
+                  )
+                }
+              />
+              {label}
+            </label>
+          ))}
+          <label>
+            XP already accounted for
+            <input
+              type="number"
+              min={0}
+              placeholder="0"
+              value={credit}
+              onChange={(e) => setCredit(e.target.value)}
+            />
+          </label>
+          <small>
+            Selected total · {sum} XP. Include earlier offers and any XP the
+            player already recorded for these awards.
+          </small>
+          {remaining < 0 ? (
+            <p role="alert">Credit exceeds the selected total.</p>
+          ) : (
+            <button
+              type="button"
+              disabled={
+                Number(credit) < 0 ||
+                remaining <= 0 ||
+                remaining > 99999 ||
+                !Number.isInteger(remaining)
+              }
+              onClick={() => apply(remaining)}
+            >
+              Use remaining {remaining} XP
+            </button>
+          )}
+        </details>
+      )}
+    </>
+  );
+}
+
+function seatLabel(session: GmSession, seat: string) {
+  const party = session.party;
+  const member = party.find((p) => p.id === seat)!;
+  return party.some(
+    (p) =>
+      p !== member &&
+      p.name.trim().toLowerCase() === member.name.trim().toLowerCase(),
+  )
+    ? member.name + " · Seat " + (party.indexOf(member) + 1)
+    : member.name;
+}
+
+function OfferForm({
+  id,
+  session,
+  items,
+}: Pick<GmProps, "id" | "session"> & { items: GmItem[] }) {
   const { busy, task } = useRoster();
   const [kind, setKind] = useState("damage");
   const [offerXP, setOfferXP] = useState("");
   const [seat, select] = useState(session.party[0].id);
+  const [combined, setCombined] = useState(false);
+  const [version, reset] = useState(0);
+  function amount(value: string, fromPicker = false) {
+    setOfferXP(value);
+    setCombined(fromPicker);
+  }
   const member = session.party.find((m) => m.id === seat) ?? session.party[0];
   const latest = session.state.aftermath.history[0];
   const award = latest?.arrivals.find(
@@ -458,7 +651,9 @@ function OfferForm({ id, session }: Pick<GmProps, "id" | "session">) {
             : {
                 kind,
                 amount: num(data, "amount"),
-                impact: str(data, "impact") || undefined,
+                ...(kind === "xp"
+                  ? { reason: str(data, "reason") || undefined }
+                  : { impact: str(data, "impact") || undefined }),
               };
         task(async () => {
           await submit({
@@ -472,7 +667,8 @@ function OfferForm({ id, session }: Pick<GmProps, "id" | "session">) {
             kind === "condition" ? "label" : "amount",
           ) as HTMLInputElement;
           field.value = "";
-          setOfferXP("");
+          amount("");
+          reset((n) => n + 1);
         });
       }}
     >
@@ -484,13 +680,13 @@ function OfferForm({ id, session }: Pick<GmProps, "id" | "session">) {
             required
             value={member.id}
             onChange={(e) => {
-              setOfferXP("");
+              amount("");
               select(e.target.value);
             }}
           >
             {session.party.map((member) => (
               <option key={member.id} value={member.id}>
-                {member.name}
+                {seatLabel(session, member.id)}
               </option>
             ))}
           </select>
@@ -500,7 +696,7 @@ function OfferForm({ id, session }: Pick<GmProps, "id" | "session">) {
           <select
             value={kind}
             onChange={(e) => {
-              setOfferXP("");
+              amount("");
               setKind(e.target.value);
             }}
           >
@@ -532,15 +728,15 @@ function OfferForm({ id, session }: Pick<GmProps, "id" | "session">) {
                   max={99999}
                   required
                   value={offerXP}
-                  onChange={(e) => setOfferXP(e.target.value)}
+                  onChange={(e) => amount(e.target.value)}
                 />
               </label>
             ) : (
               <Num title="Amount" name="amount" min={1} />
             )}
-            {kind === "xp" && award !== undefined && (
+            {kind === "xp" && !combined && award !== undefined && (
               <small>
-                Recorded for {member.name} · {award} XP
+                Last encounter · Recorded for {member.name} · {award} XP
                 {latest.corrections?.length ? " · Corrected in History" : ""}
                 {offerXP &&
                   Number(offerXP) !== award &&
@@ -548,7 +744,7 @@ function OfferForm({ id, session }: Pick<GmProps, "id" | "session">) {
               </small>
             )}
             {kind === "xp" && !!award && award <= 99999 && (
-              <button type="button" onClick={() => setOfferXP(String(award))}>
+              <button type="button" onClick={() => amount(String(award))}>
                 Use {award} XP from {latest.name || "last encounter"}
               </button>
             )}
@@ -565,6 +761,31 @@ function OfferForm({ id, session }: Pick<GmProps, "id" | "session">) {
           </>
         )}
       </div>
+      {kind === "xp" && (
+        <div key={member.id + "-" + version}>
+          <AwardPicker
+            session={session}
+            seat={member.id}
+            items={items}
+            invalidate={() => {
+              if (combined) amount("");
+            }}
+            apply={(xp) => amount(String(xp), true)}
+          />
+          <label>
+            Reason visible to player
+            <input
+              name="reason"
+              maxLength={140}
+              placeholder="Optional public explanation"
+            />
+          </label>
+          <small>
+            Confirm the amount with the player before sending. Only the amount
+            and optional explanation are shared.
+          </small>
+        </div>
+      )}
       {kind === "condition" && (
         <small>
           Use value 0 to remove a condition. A duration of 0 means no timer.
@@ -678,7 +899,7 @@ export function GmInbox(props: GmProps) {
   const { id, session } = props;
   const { mail, controls } = useInbox<GmMail>(id, undefined, session.revision);
   const members = new Map(
-    session.party.map((member) => [member.id, member.name]),
+    session.party.map((member) => [member.id, seatLabel(session, member.id)]),
   );
   const pending = mail?.items.filter(outstanding) ?? [];
   const recent = mail?.items.filter((item) => !outstanding(item)) ?? [];
@@ -726,7 +947,7 @@ export function GmInbox(props: GmProps) {
                   Only the player can preview and confirm a change to their
                   sheet.
                 </small>
-                <OfferForm id={id} session={session} />
+                <OfferForm id={id} session={session} items={mail.items} />
               </>
             ) : (
               <p>

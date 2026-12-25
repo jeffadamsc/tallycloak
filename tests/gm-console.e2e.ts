@@ -1,3 +1,5 @@
+import { bank } from "./bank-fixture.ts";
+import { selectEncounter } from "../packages/domain/encounter-book.ts";
 import { test, expect, reload, type Page } from "./browser.ts";
 import { controls } from "./character.ts";
 async function host(page: Page, name: string) {
@@ -1450,4 +1452,106 @@ test("Named encounters keep independent lineups and let the GM group, check and 
   await expect(button("Open East bridge")).toBeDisabled();
   await click("Resume combat");
   await expect(button("Take actions")).toBeVisible();
+});
+
+test("Changing location keeps the same fight", async ({
+  page,
+  baseURL,
+}, info) => {
+  page.setDefaultTimeout(6500);
+  await page.context().clearCookies();
+  const headers: Record<string, string> = { Origin: baseURL! };
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post("/v1/" + path, { headers, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    return res.json();
+  };
+  headers["X-Tallycloak-Player"] = (
+    await post("register", {
+      username: "BankCombat" + info.project.name,
+      password: "isolated fight account",
+    })
+  ).user.id;
+  const {
+    managed: [{ id }],
+  } = await post("campaign", { action: "create", name: "Shifts", level: 5 });
+  const maps = (action: string, op: object = {}) =>
+    post("maps", { action, id, ...op });
+  const session = (action: string, op: object = {}) =>
+    post("gm-session", { action, id, ...op });
+  const b = bank();
+  b.state.slots[0].reserve = false;
+  const {
+    maps: [map],
+  } = await maps("save", { revision: 0, plan: b.location.run.plan });
+  let revision = 0;
+  let currentPlan = b.state;
+  const locations: { id: string }[] = [];
+  for (const i of [0, 2]) {
+    const location = await maps("createInstance", {
+      map: map.id,
+      revision: 1,
+      name: i ? "West" : "East",
+    });
+    locations.push(location);
+    const plan = b.shifts[i];
+    const state = selectEncounter(currentPlan, plan);
+    revision = (
+      await session("save", { state, revision, reason: "Open shift" })
+    ).revision;
+    const setup = b.setup(i);
+    setup.instance = location.id;
+    setup.placements = setup.placements.filter((p) => p.kind !== "seat");
+    const saved = await session("saveSetup", { setup, revision, plan });
+    currentPlan = saved.state;
+    revision = saved.revision;
+    const request = {
+      requestId: crypto.randomUUID(),
+      instance: location.id,
+      instanceRevision: 1,
+      visit: 0,
+      gmRevision: revision,
+      command: { plan, action: "start" },
+    };
+    const { review } = await maps("previewTransition", request);
+    await maps("confirmTransition", { ...request, review });
+  }
+  const show = async (i: number) => {
+    const data = await maps("library"),
+      instance = locations[i].id;
+    await maps("showInstance", {
+      instance,
+      visit: data.visit,
+      revision: data.locations.find((l: { id: string }) => l.id === instance)
+        .revision,
+    });
+  };
+  await show(1);
+  await page.goto("/#gm");
+  const { click, button } = controls(page);
+  await click("Encounters");
+  await click("Add one to combat");
+  await click("Start initiative");
+  await click("Roll NPCs");
+  await click("Begin initiative");
+  await expect(button("Take actions")).toBeVisible();
+  const before = (await session("read")).state.battle;
+  await show(0);
+  await click("Encounter list");
+  await expect(
+    page.getByRole("button", { name: "Resume combat" }),
+  ).toBeVisible();
+  await click("Deployment");
+  await expect(button("Add two to combat")).toBeVisible();
+  await expect(button("Add guard to combat")).toHaveCount(0);
+  await click("Add two to combat");
+  await click("Confirm reinforcements");
+  await expect(button("Take actions")).toBeVisible();
+  const { state } = await session("read");
+  expect(state.battle.order).toEqual(before.order);
+  expect(state.battleSource.instance).toBe(locations[1].id);
+  expect(state.battle.fighters.map((f: { id: string }) => f.id)).toEqual([
+    "one",
+    "two",
+  ]);
 });

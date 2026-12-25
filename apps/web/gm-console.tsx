@@ -1,3 +1,5 @@
+import type { MapInstance } from "../../packages/domain/maps.ts";
+import { locationLineup } from "../../packages/domain/location-combat.ts";
 import { useEffect, useState } from "react";
 import type { CampaignList } from "../api/campaigns.ts";
 import type { GmSession } from "../api/gm-session.ts";
@@ -44,6 +46,79 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number];
 
+function useCombatLocation(
+  id: string,
+  session: GmSession | undefined,
+  tab: Tab,
+) {
+  const [generation, refresh] = useState(0);
+  const [result, set] = useState<{
+    key: string;
+    location?: MapInstance;
+    error?: string;
+  }>();
+  const state = session?.state;
+  const pinned = state?.battleSource?.instance;
+  const attach = state?.battle ? pinned : state?.mapSetupId;
+  const plan = state?.activeEncounter;
+  const key = JSON.stringify([
+    id,
+    plan,
+    attach,
+    session?.revision,
+    generation,
+    tab,
+  ]);
+  const needed =
+    !(state?.battle && tab === "Combat") &&
+    !!attach &&
+    !!plan &&
+    ["Deployment", "Encounter list", "Combat"].includes(tab);
+  useEffect(() => {
+    if (!needed) return;
+    let live = true;
+    async function read() {
+      const instance =
+        pinned ??
+        (
+          await api<{ instance: string }>("maps", {
+            id,
+            action: "readSetup",
+            plan,
+          })
+        ).instance;
+      const location = await api<MapInstance>("maps", {
+        id,
+        action: "inspectInstance",
+        instance,
+      });
+      if (live)
+        set({
+          key,
+          location:
+            pinned ||
+            location.occurrences.some(
+              (o) => o.status === "active" && o.plan === plan,
+            )
+              ? location
+              : undefined,
+        });
+    }
+    void read().catch((e) => {
+      if (live) set({ key, error: e.message });
+    });
+    return () => {
+      live = false;
+    };
+  }, [key, id, plan, pinned, needed]);
+  const current = needed && result?.key === key ? result : undefined;
+  return {
+    location: current?.location,
+    error: current?.error,
+    pending: needed && !current,
+    reload: () => refresh((n) => n + 1),
+  };
+}
 export function GmConsole({ campaign }: { campaign: Campaign }) {
   const { busy, task } = useRoster();
   const [session, update] = useState<GmSession>();
@@ -55,6 +130,7 @@ export function GmConsole({ campaign }: { campaign: Campaign }) {
   const [include, toggle] = useState(true);
   const [reset, remount] = useState(0);
   const id = campaign.id;
+  const source = useCombatLocation(id, session, tab);
   useEffect(() => {
     let live = true;
     fail("");
@@ -106,6 +182,7 @@ export function GmConsole({ campaign }: { campaign: Campaign }) {
         if ("action" in change && change.action === "undo") remount(reset + 1);
       } catch (e) {
         fail((e as Error).message);
+        source.reload();
         if (
           "action" in change &&
           change.action === "importStats" &&
@@ -124,6 +201,22 @@ export function GmConsole({ campaign }: { campaign: Campaign }) {
   const players = session.party;
   const plan = prepare(state, players, campaign.level);
   const props = { plan, state, save };
+  const location = source.location;
+  const lineup =
+    location && locationLineup(state, location, players, campaign.level);
+  const local = location || source.pending || source.error;
+  const stage = location
+    ? (selected: string[]) =>
+        request(
+          {
+            action: "stageLocation",
+            instance: location.id,
+            instanceRevision: location.revision,
+            selected,
+          },
+          "Combat",
+        )
+    : undefined;
   const { last } = plan;
   const merged = mergeThreat(state, plan);
   const overlap = merged ?? last;
@@ -134,7 +227,13 @@ export function GmConsole({ campaign }: { campaign: Campaign }) {
     plan.opposition.some((o) => !o.slot.awaitingSignal);
   let deployment: GmState | undefined;
   let problem = "";
-  if (tab === "Deployment" && canStart && !battle?.pending && !battle?.paused) {
+  if (
+    tab === "Deployment" &&
+    !local &&
+    canStart &&
+    !battle?.pending &&
+    !battle?.paused
+  ) {
     try {
       deployment = beginEncounter(state, plan);
     } catch (e) {
@@ -234,6 +333,7 @@ export function GmConsole({ campaign }: { campaign: Campaign }) {
                   id={id}
                   session={session}
                   onSaved={update}
+                  onTransition={source.reload}
                 />
               )}
               <EncounterRoster
@@ -244,16 +344,32 @@ export function GmConsole({ campaign }: { campaign: Campaign }) {
               />
             </>
           )}
-          {(tab === "Encounter list" || (tab === "Combat" && !battle)) && (
-            <CombatStaging
-              state={state}
-              plan={plan}
-              players={players}
-              startingLevel={campaign.level}
-              save={(next, reason) => save(next, reason, "Combat")}
-              openCombat={() => choose("Combat")}
-            />
+          {source.error && (
+            <p role="alert">
+              {source.error}{" "}
+              <button onClick={source.reload}>Reload location</button>
+            </p>
           )}
+          {(tab === "Encounter list" ||
+            (tab === "Combat" && !battle) ||
+            (tab === "Deployment" && local)) &&
+            (source.pending ? (
+              <p>Checking location…</p>
+            ) : (
+              !source.error && (
+                <CombatStaging
+                  state={lineup?.state ?? state}
+                  plan={lineup?.plan ?? plan}
+                  players={lineup?.players ?? players}
+                  location={location?.name}
+                  stage={stage}
+                  reinforcing={tab === "Deployment" && !!battle}
+                  startingLevel={campaign.level}
+                  save={(next, reason) => save(next, reason, "Combat")}
+                  openCombat={() => choose("Combat")}
+                />
+              )
+            ))}
           {tab !== "Combat" &&
             tab !== "History" &&
             tab !== "Table" &&
@@ -291,7 +407,7 @@ export function GmConsole({ campaign }: { campaign: Campaign }) {
                   <button onClick={() => choose("Deployment")}>
                     Review encounter
                   </button>
-                ) : (
+                ) : local ? null : (
                   <button
                     className="primary"
                     disabled={!deployment || full}
@@ -389,6 +505,7 @@ export function GmConsole({ campaign }: { campaign: Campaign }) {
                     );
                   } catch (e) {
                     fail((e as Error).message);
+                    source.reload();
                   }
                 }}
                 save={(npcs, templates) =>

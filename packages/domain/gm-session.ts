@@ -105,6 +105,15 @@ export const sessionSchema = z
     npcs: z.array(npcSchema).max(500).default([]),
     templates: z.array(npcSchema).max(100).default([]),
     battle: battleSchema.optional(),
+    battleSource: z
+      .object({
+        plan: id,
+        instance: z.string().uuid(),
+        participants: z
+          .array(z.object({ fighter: id, plan: id, participant: id }))
+          .max(500),
+      })
+      .optional(),
   })
   .superRefine((state, ctx) => {
     const others = state.savedEncounters ?? [];

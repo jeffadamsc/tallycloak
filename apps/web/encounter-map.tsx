@@ -28,6 +28,7 @@ type Props = {
   id: string;
   session: GmSession;
   onSaved: (session: GmSession) => void;
+  onTransition: () => void;
 };
 export function EncounterMap(props: Props) {
   const [open, toggle] = useState(false);
@@ -193,7 +194,7 @@ function Scenery({
   );
 }
 
-function Setup({ id, session, onSaved }: Props) {
+function Setup({ id, session, onSaved, onTransition }: Props) {
   const { state } = session;
   const plan = state.activeEncounter!;
   const [library, list] = useState<MapLibrary>();
@@ -626,6 +627,7 @@ function Setup({ id, session, onSaved }: Props) {
                           }),
                         );
                         refresh((n) => n + 1);
+                        onTransition();
                       })
                     }
                   >
@@ -641,7 +643,10 @@ function Setup({ id, session, onSaved }: Props) {
                 session={session}
                 setup={draft}
                 target={point && { ...point, layer: layer.id }}
-                onConfirmed={() => refresh((v) => v + 1)}
+                onConfirmed={() => {
+                  refresh((v) => v + 1);
+                  onTransition();
+                }}
               />
             </>
           )}

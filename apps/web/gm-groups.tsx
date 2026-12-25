@@ -43,7 +43,9 @@ export function GmGroups({
         <small>
           Changes to signals and routes are saved. Apply participants to replace
           the planned NPCs, then confirm the lineup in Deployment. Existing
-          turns stay in place.
+          turns stay in place.{" "}
+          {state.mapSetupId &&
+            "Raise signals for a running shift from its map controls. Group edits apply on the next activation."}
         </small>
       </div>
       <EngagementPanel

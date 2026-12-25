@@ -161,6 +161,16 @@ export function TransitionPanel({
       </div>
       {present && !command && (
         <div className="shift-cast">
+          {occurrence.engagement.signals
+            .filter((s) => !s.cut && !s.sent)
+            .map((s) => (
+              <button
+                key={s.id}
+                onClick={() => change({ action: "signal", plan, signal: s.id })}
+              >
+                Raise {s.name}
+              </button>
+            ))}
           {occurrence.slots
             .filter((s) => !s.absent && people.some((n) => n.id === s.id))
             .map((s) => {

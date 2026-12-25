@@ -17,6 +17,9 @@ const groupType = "application/x-tallycloak-group";
 type Props = PlannerProps & {
   players: PartyMember[];
   startingLevel: number;
+  location?: string;
+  stage?: (selected: string[]) => void;
+  reinforcing?: boolean;
   openCombat: () => void;
 };
 
@@ -45,7 +48,7 @@ function details({ kind, level, slot, minions }: CombatChoice) {
 
 export function CombatStaging(props: Props) {
   const battle = props.state.battle;
-  if (battle)
+  if (battle && !props.reinforcing)
     return (
       <div className="gm-overview wrap">
         <div className="grow">
@@ -67,7 +70,16 @@ export function CombatStaging(props: Props) {
   return <Lineup key={props.state.activeEncounter} {...props} />;
 }
 
-function Lineup({ state, plan, players, startingLevel, save }: Props) {
+function Lineup({
+  state,
+  plan,
+  players,
+  startingLevel,
+  save,
+  stage,
+  location,
+  reinforcing,
+}: Props) {
   const [ids, select] = useState(new Set<string>());
   const [over, highlight] = useState(false);
   const [error, fail] = useState("");
@@ -86,6 +98,7 @@ function Lineup({ state, plan, players, startingLevel, save }: Props) {
   }
   function start() {
     try {
+      if (stage) return stage(chosen.map((c) => c.id));
       save(beginStagedCombat(state, staged), "Start initiative");
     } catch (e) {
       fail((e as Error).message);
@@ -146,15 +159,25 @@ function Lineup({ state, plan, players, startingLevel, save }: Props) {
 
   return (
     <Card title="Turn-based combat" icon="sword" className="combat-staging">
+      {location && (
+        <p>
+          Combat location · {location}. Select participants from the active
+          encounters here.
+        </p>
+      )}
       {entries.length === 0 ? (
         <p>
-          Include a character, NPC or hazard in this encounter to start combat.
+          {reinforcing
+            ? "No further combatants are available."
+            : "Include a character, NPC or hazard in this encounter to start combat."}
         </p>
       ) : (
         <div className="stage-columns">
           <div>
             <div className="wrap">
-              <h3 className="grow">In this encounter</h3>
+              <h3 className="grow">
+                {location ? "At this location" : "In this encounter"}
+              </h3>
               <button
                 className="link"
                 disabled={chosen.length === entries.length}
@@ -236,8 +259,14 @@ function Lineup({ state, plan, players, startingLevel, save }: Props) {
                 " · With reserves " + (last.worst ?? "unknown") + " XP"}
             </small>
             {error && <p role="alert">{error}</p>}
-            <button className="primary" disabled={!count} onClick={start}>
-              Start initiative
+            <button
+              className="primary"
+              disabled={
+                !count || !!state.battle?.pending || state.battle?.paused
+              }
+              onClick={start}
+            >
+              {reinforcing ? "Confirm reinforcements" : "Start initiative"}
             </button>
           </section>
         </div>

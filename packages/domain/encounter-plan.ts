@@ -397,11 +397,13 @@ export function buildBattle(state: GmState, plan: Plan) {
     return old;
   }
   if (next.phase === "initiative") {
-    next.fighters = fighters.map(replan);
+    if (state.battleSource)
+      next.fighters.push(...fighters.filter((f) => !previous.has(f.id)));
+    else next.fighters = fighters.map(replan);
     return sortInitiative(next);
   }
   // Keep the original objects, including delayed turns and any turn already taken.
-  const committed = new Set(next.order);
+  const committed = new Set(state.battleSource ? previous.keys() : next.order);
   for (const f of next.fighters)
     if (f.acted || f.delayed || f.out) committed.add(f.id);
   for (const f of next.fighters)

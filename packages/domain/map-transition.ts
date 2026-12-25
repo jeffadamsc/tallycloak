@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { engagementPlan } from "./encounter-plan.ts";
+import { raiseSignal, responses } from "./engagement.ts";
 import { atPoint, namedPlan, type EncounterSetup } from "./encounter-map.ts";
 import type { MapInstance, MapPosition, MapToken, MapPlan } from "./maps.ts";
 import { changeEnvironment } from "./map-environment.ts";
@@ -26,9 +28,11 @@ export const transitionSchema = z.object({
     "complete",
     "deploy",
     "withdraw",
+    "signal",
   ]),
   plan: id,
   participant: id.optional(),
+  signal: id.optional(),
   to: atPoint.optional(),
   restart: z.boolean().optional(),
   replace: z.array(id).max(100).optional(),
@@ -215,6 +219,40 @@ export function previewTransition(
     subject.status = "active";
     change(subject.id, action === "resume" ? "Resume" : "Start", subject.name);
   }
+  if (action === "signal") {
+    const { slots, engagement } = subject;
+    const alarm = engagement.signals.find((s) => s.id === cmd.signal);
+    if (!alarm) throw Error("Choose this encounter's signal.");
+    const { contacts, round } = engagementPlan(
+      {
+        ...state,
+        slots,
+        engagement,
+        battle:
+          state.battleSource?.instance === location.id
+            ? state.battle
+            : undefined,
+      },
+      party,
+      1,
+    );
+    subject.engagement = raiseSignal(engagement, contacts, alarm.id, round);
+    const arrivals = responses(subject.engagement, contacts, round);
+    change(alarm.id, alarm.name, "Raised in round " + round);
+    for (const slot of slots) {
+      if (!slot.awaitingSignal || slot.absent) continue;
+      const arrival = arrivals.find(
+        (a) => a.id === slot.id && !a.awaitingSignal,
+      );
+      if (!arrival) continue;
+      Object.assign(slot, { awaitingSignal: false, exclusive: "", ...arrival });
+      change(
+        slot.id,
+        state.npcs.find((n) => n.id === slot.id)?.name ?? "Responder",
+        "Eligible in round " + slot.round,
+      );
+    }
+  }
   if (action === "deploy" || action === "withdraw") {
     const key = cmd.participant;
     const slot = subject.slots.find((s) => s.id === key && !s.absent);
@@ -241,6 +279,23 @@ export function previewTransition(
       return false;
     });
   const active = next.occurrences.filter((o) => o.status === "active");
+  if (state.battleSource?.instance === location.id) {
+    for (const source of state.battleSource.participants) {
+      const fighter = state.battle?.fighters.find(
+        (f) => f.id === source.fighter && !f.out,
+      );
+      if (!fighter || fighter.kind === "pc") continue;
+      const assigned = (o: Occurrence) =>
+        fighter.kind === "npc"
+          ? o.slots.some((s) => !s.absent && s.id === fighter.id)
+          : o.plan === source.plan;
+      if (previous.some(assigned) && !active.some(assigned))
+        problem(
+          fighter.id,
+          "Resolve " + fighter.name + "’s departure from combat first.",
+        );
+    }
+  }
   const tokens = board.tokens;
   const managed = new Set(previous.flatMap((o) => o.leads));
   const people = new Set(
@@ -365,7 +420,7 @@ export function previewTransition(
     if (!key || t.seat || t.guest || !managed.has(key) || touched.has(key))
       return true;
     const fighter = state.battle?.fighters.find((f) => f.id === key && !f.out);
-    if (fighter)
+    if (fighter && !state.battleSource)
       problem(key, "Resolve " + t.name + "’s departure from combat first.");
     change(key, t.name, "Withdraw");
     return false;

@@ -107,4 +107,49 @@ test("Retry after players open the vault", (t) => {
     /changed/,
   );
   assert.throws(() => call("finish", { revision: after.revision }));
+  const stage = {
+    action: "stageLocation",
+    id,
+    revision: 2,
+    instance,
+    instanceRevision: after.revision,
+    selected: ["guard"],
+  };
+  assert.throws(() => gmSession(other, stage, () => {}), /GM/);
+  assert.throws(() => session({ ...stage, instanceRevision: 1 }), /changed/);
+  assert.throws(() => session({ ...stage, selected: ["one"] }), /available/);
+  const started = session(stage);
+  assert.equal(started.state.battleSource?.instance, instance);
+  assert.throws(() => session({ ...stage, revision: 2 }), /changed/);
+  assert.throws(
+    () =>
+      session({
+        action: "save",
+        revision: 3,
+        state: { ...started.state, battleSource: undefined },
+        reason: "forget",
+      }),
+    /source/,
+  );
+  assert.throws(
+    () =>
+      session({
+        action: "save",
+        revision: 3,
+        state: {
+          ...started.state,
+          battleSource: {
+            ...started.state.battleSource,
+            instance: crypto.randomUUID(),
+          },
+        },
+        reason: "change",
+      }),
+    /source/,
+  );
+  assert.equal(
+    session({ action: "undo", revision: 3 }).state.battle,
+    undefined,
+  );
+  assert.deepEqual(library(), after);
 });

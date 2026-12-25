@@ -26,8 +26,19 @@ import {
   saveSetupSchema,
   saveSetup,
   checkLinks,
+  readSetup,
 } from "./encounter-maps.ts";
+import { stageLocation } from "../../packages/domain/location-combat.ts";
+import { readLocation } from "./map-instances.ts";
 const change = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("stageLocation"),
+    id,
+    revision,
+    instance: id,
+    instanceRevision: revision,
+    selected: z.array(z.string().min(1).max(100)).min(1).max(500),
+  }),
   saveSetupSchema,
   z.object({ action: z.literal("read"), id }),
   z.object({
@@ -154,6 +165,18 @@ function currentRosters(state: GmState, actors: Map<string, string>) {
   );
 }
 
+function checkBattleSource(previous: GmState, next: GmState) {
+  const source = previous.battleSource;
+  if (!next.battle) return !next.battleSource;
+  if (!source) return !next.battleSource;
+  if (
+    next.battle.id !== previous.battle?.id ||
+    JSON.stringify(next.battleSource) !== JSON.stringify(source)
+  )
+    return false;
+  const from = new Set(source.participants.map((p) => p.fighter));
+  return next.battle.fighters.every((f) => from.has(f.id));
+}
 function checkPlans(previous: GmState, next: GmState) {
   const saved = next.savedEncounters ?? [];
   if (
@@ -197,11 +220,10 @@ export function gmSession(
   const op = change.parse(body);
   const { db, owner } = store;
   return store.write(() => {
-    if (
-      !db
-        .prepare("SELECT 1 FROM campaigns WHERE id=? AND gm=?")
-        .get(op.id, owner)
-    )
+    const campaign = db
+      .prepare("SELECT level FROM campaigns WHERE id=? AND gm=?")
+      .get(op.id, owner);
+    if (!campaign)
       throw new AccountError(403, "Only the GM can manage this encounter.");
     const actors = new Map<string, string>();
     const party = attendees(store, op.id, actors);
@@ -242,7 +264,29 @@ export function gmSession(
     let lineup: Map<string, string>;
     if (op.action !== "undo") {
       let reason: string;
-      if (op.action === "saveSetup") {
+      const source = () =>
+        state.battleSource?.instance ??
+        (state.mapSetupId && state.activeEncounter
+          ? readSetup(store, op.id, state.activeEncounter)?.instance
+          : undefined);
+      if (op.action === "stageLocation") {
+        if (source() !== op.instance)
+          throw new AccountError(
+            409,
+            "Combat location changed. Review the lineup.",
+          );
+        const location = readLocation(store, op.id, op.instance);
+        if (location.revision !== op.instanceRevision)
+          throw new AccountError(409, "Location changed. Review the lineup.");
+        next = stageLocation(
+          state,
+          location,
+          participants(state, prior.lineup),
+          Number(campaign.level),
+          op.selected,
+        );
+        reason = state.battle ? "Update reinforcements" : "Start initiative";
+      } else if (op.action === "saveSetup") {
         next = saveSetup(store, state, party, op);
         reason = "Save map setup";
       } else if (op.action === "accept") {
@@ -301,6 +345,18 @@ export function gmSession(
       } else {
         next = sessionSchema.parse(op.state);
         checkPlans(state, next);
+        if (!checkBattleSource(state, next))
+          throw Error("Use the combat lineup to change a battle source.");
+        if (next.battle && !state.battle) {
+          const instance = source();
+          if (
+            instance &&
+            readLocation(store, op.id, instance).occurrences.some(
+              (o) => o.plan === state.activeEncounter && o.status === "active",
+            )
+          )
+            throw new AccountError(409, "Use this location's combat lineup.");
+        }
         checkLinks(state, next);
         next = currentRosters(next, actors);
         reason = op.reason;

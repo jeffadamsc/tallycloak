@@ -33,6 +33,26 @@ export function mapBackups(player: string, campaign: string) {
   return drafts;
 }
 
+// Preserve both versions of an interrupted write before the editor can
+// replace the tab's original backup. The normal revision check still applies.
+export async function recoverBackup(id: string, source: Backup) {
+  const recover = (plan: MapPlan) =>
+    plan.tokens.length
+      ? api<MapPlan>("maps", {
+          id,
+          map: source.map,
+          revision: source.revision,
+          action: "recoverDraft",
+          plan,
+        })
+      : plan;
+  return {
+    ...source,
+    prior: source.prior && (await recover(source.prior)),
+    plan: await recover(source.plan),
+  };
+}
+
 // A single writer owns the revision for the lifetime of an editor. Drafts
 // are immutable, so a late response can only acknowledge its own snapshot.
 function mapWriter(

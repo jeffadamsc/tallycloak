@@ -16,7 +16,15 @@ export function setupPlacements(store: Store) {
  campaign TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
  id TEXT PRIMARY KEY, instance TEXT NOT NULL REFERENCES map_instances(id),setup TEXT NOT NULL)`);
 }
+import { importBoard } from "./map-legacy.ts";
+import { legacyRef } from "./map-schema.ts";
 export const saveSetupSchema = z.object({
+  importFrom: z
+    .object({
+      source: legacyRef,
+      links: z.array(z.string().min(1).max(100).nullable()).max(100),
+    })
+    .optional(),
   action: z.literal("saveSetup"),
   id: z.string().uuid(),
   revision: z.number().int().nonnegative(),
@@ -85,7 +93,34 @@ export function saveSetup(
   if (state.activeEncounter !== op.plan)
     throw Error("Open this encounter first.");
   const next = structuredClone(state);
-  const setup = op.setup;
+  let setup = op.setup;
+  let edits = op.reserveEdits;
+  if (op.importFrom) {
+    const { source, links } = op.importFrom;
+    const { instance, placements } = importBoard(store, op.id, source, op.plan);
+    if (links.length !== placements.length)
+      throw Error("Link or omit each figure.");
+    const imported: EncounterSetup = { instance, changes: [], placements: [] };
+    edits = [];
+    placements.forEach((token, i) => {
+      const participant = links[i];
+      if (!participant) return;
+      const { x, y, layer, art } = token;
+      const player = token.kind === "player";
+      imported.placements.push({
+        id: randomUUID(),
+        at: { x, y, layer },
+        art,
+        participant,
+        kind: player ? "seat" : "npc",
+        alias: player ? undefined : token.name,
+        creature: token.kind === "creature",
+      });
+      if (!player && !state.slots.find((s) => s.id === participant)?.minion)
+        edits.push({ participant, reserve: token.reserve });
+    });
+    setup = setupSchema.parse(imported);
+  }
   delete next.mapSetupId;
   if (!setup) return next;
   const { plan } = readLocation(store, op.id, setup.instance).run;
@@ -126,7 +161,7 @@ export function saveSetup(
     )
       throw Error("Choose a point inside this location.");
   }
-  for (const edit of op.reserveEdits) {
+  for (const edit of edits) {
     const slot = next.slots.find((s) => s.id === edit.participant);
     if (!slot || !npc(slot.id) || slot.minion)
       throw Error("Choose an independent NPC.");

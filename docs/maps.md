@@ -4,11 +4,25 @@ Use a map for a single room, a whole adventure or only those scenes where positi
 
 ## Try the Sunken Archive
 
-1. Open **Maps** from the character sheet, first-character screen or any GM campaign. Check the campaign name, then choose **New map → Use example**. Save and choose **Start map**. The example gives selected characters starts in the hall. If the party joins later, select a player token and use **Assigned player**.
+1. Open **Maps** from the character sheet, first-character screen or any GM campaign. Check the campaign name, then choose **New map → Use example**. Save and choose **Start map**. Click column 3, row 5 in the hall and choose **Place** for a selected character. Do the same for other party members on nearby tiles.
 2. In **Player mode**, select **View map** next to the chosen character. The first player starts in column 3, row 5. Roll Perception there. The GM can review the result under **Search rolls** and reveal the silver inscription on success. Selecting column 4, row 5 then shows the clue.
 3. Turn on **Center on tile** and move to column 4, row 5. Select the door one tile east and open it. Close it again to see the room behind it in shadow. The warden statue is remembered, but a moving NPC is never drawn from memory.
 4. As GM, change **Room look** to **Illusion broken**. Each look has its own door states and discoveries. Open the door in this look. Move through it to column 6, row 5, step south one row and move east to column 14, row 6. Select the stairs one row north. Both ends are connected.
-5. In the flooded vault, the GM can select the vault sentinel under **Map token** and choose **Spawn**. Players see it only if they can see its position. **Withdraw** returns it to reserve. Return upstairs or pause the map and continue without it.
+5. To introduce the Archivist and a sentinel, create two campaign NPCs and include them in a named encounter. Choose **Attach map** and select the running Archive. Place the Archivist in the hall. Select the sentinel, choose **Hold in reserve** and give it a post in the flooded vault. Choose **Save map setup**, **Activate**, **Preview changes** and **Confirm changes**. Deploy the sentinel when the party reaches the vault. Players see only figures in sight.
+
+## Return to a location
+
+A design saves scenery. **New location** makes an independent copy with its own doors, discoveries, figures and player memories. Choose **Show location** to return to an existing copy. **Pause map** keeps everything in place while the group plays without a board.
+
+For a bank that changes shifts, prepare Day and Night as separate named encounters. Attach both to the same location. Select a roster member and click the board or drag their name to their post. Assign individual starts or choose **Add party entry** for a point you can assign on arrival. A reserve can wait without a post until you select a point during play. Add only the scenery changes that should happen at the start of this shift.
+
+Activate Day when the party arrives. On a later visit, activate Night and select Day for replacement. The preview shows who will leave, who will arrive and any changes to the rooms. Resolve shared assignments and blocked positions before confirming. A door unlocked during Day stays unlocked unless Night changes it. To run a heist alongside Night, activate it without replacing Night.
+
+**Suspend** saves the shift's positions and remaining reserves. **Resume** restores the shift without applying its starting instructions again. **Complete** retires this occurrence. Editing the setup affects future starts. Starting again runs the saved instructions after a new preview. Players already present keep their positions unless the GM chooses to move them.
+
+### Recover older maps
+
+Running maps keep their figures. Open **Resume draft** in the original tab to recover unsaved edits. In encounter setup, use **Import placements** to review the original design and its figures. Choose a current participant for each figure or explicitly omit it. A missing card needs a new link even if another NPC has the same name. **Use placements** replaces this plan's setup using the recovered layout. The original remains available.
 
 ## Saving and resuming
 
@@ -20,18 +34,17 @@ The editor saves completed edits to the campaign library in the background. You 
 
 ## Build and reuse a map
 
-- New maps start at 32 × 24 tiles. Tap **+** at any map edge to add a row or column there. Shift-click to add up to five at once. Pan to an edge or use **Fit** to see all four buttons. When zoomed in, the view follows the edge as it grows. Growing to the left or above shifts the whole map, including other looks, tokens and link destinations. **Undo** reverses the entire extension.
+- New maps start at 32 × 24 tiles. Tap **+** at any map edge to add a row or column there. Shift-click to add up to five at once. Pan to an edge or use **Fit** to see all four buttons. When zoomed in, the view follows the edge as it grows. Growing to the left or above shifts the whole map, including other looks and link destinations. **Undo** reverses the entire extension.
 - For an exact size, choose **Resize map** above the board. Pick a preset or use the **−** and **+** beside **Columns** and **Rows**, then **Apply size**. You can also type a value from 4 to 48. This dialog keeps the top left fixed. The right and bottom edges change together across all layers and looks. After applying the size the editor fits the map to the screen. The separate **Zoom** controls change only your view.
-- Shrinking past placed items shows the minimum size that keeps everything and counts what would be removed. Choose a larger size, or check **Remove these items from the map** and click **Crop and resize**. This removes outlying floors, objects and tokens, plus links to locations that are cut off. The campaign NPC cards stay in the library. **Undo** restores the entire previous layout.
+- Shrinking past placed items shows the minimum size that keeps everything and counts what would be removed. Choose a larger size, or check **Remove these items from the map** and click **Crop and resize**. This removes outlying floors and objects, plus links to locations that are cut off. The campaign NPC cards stay in the library. **Undo** restores the entire previous layout.
 - Change feet per tile and sight distance under **Map settings**. Edit **Layer name** beside the stack. Each layer has its own background. Choose from Dungeon, Forest, Tavern, Coast, Desert, Tundra, Volcano, Marsh, Crypt, Palace, Underdark and Meadow. The default surface is walkable.
 - Choose **Floor** and select a material. Choosing a tool or swatch takes you out of Pan. Press to preview the texture, drag to extend it, and release to apply it. Escape cancels a drag. **Area** fills a rectangle. With **Wall** or **Object**, select a swatch and drag on the map to preview the full stroke. Release to place it in one undo step. You can also drag the **Wall** or **Object** button or a swatch directly onto one tile. For a room, choose **Wall → Outline** and drag between opposite corners. Stamp a door over a wall tile. **Line** connects two points. Use **Erase** to remove a single category or clear a tile.
 - Use **Object** to [furnish a scene](#furnish-a-scene). Each tile holds one floor and can be part of one object. Configure passage and sight independently. Void always stops movement. Water and lava are visual surfaces, so add a suitable object to require a crossing action. Choose **Select** or press **V** to edit a placed item. Drag it to move it. Start a drag on empty ground to select a group, or Shift-click to add and remove items. Use Escape to clear the selection and Delete to remove it. If two items share a tile, choose the one to edit in the side panel. Each marked secret shows an H for the GM and each visible mystery shows a question mark.
 - Choose **Object → Fence** and drag a line, or choose **Outline** to fence a yard. Fences that share a tile edge join automatically into straight runs, corners, T junctions and four-way crossings. Diagonal neighbors stay separate. Move or erase a section to open a gap. Each tile keeps its own passage, sight and discovery settings.
 - **Copy look** duplicates the current layer's tiles. Keep the rest of the layer intact and change the room that transforms. Choose which look starts active. Switching looks replaces the layer's tiles and objects, preserving token positions. The GM can use **Place here** to move a token out of a newly formed wall.
-- **Spawn** places player starts, NPCs and creatures. Start with an assigned player or leave a spot for a later selection. Choose **NPC** or **Creature** to assign a campaign card or place a standalone token. **Create NPC** opens the campaign library without leaving the editor. Creating a card saves it immediately in the campaign NPC library. Each card can be assigned once per design. Use separate cards or standalone tokens for additional creatures. Map tokens have their own visibility and positions independent of encounter cards. Mark prospective arrivals as reserves.
-- Save a design for reuse or duplicate it in the library. The GM starts one live copy per campaign. Play changes only the copy. Editing or removing a library entry leaves a running copy alone. Use **Pause map** to keep exploration and positions for later. **End map** asks before discarding the session, including its checks and observations.
+- Editing or removing a library design leaves running locations alone. **End map** discards a standalone session, including its checks and observations. Pause a location that has saved encounter setups.
 
-The editor supports 4–48 columns and rows, 1–50 feet per tile, 5–500 feet of sight, eight layers with eight looks each, 100 tokens and a 1 MiB design. Tiles are numbered from 1 at the upper left. Use **Fit** for the entire layout, **+** and **−** for a closer or wider view, or Ctrl/⌘ and scroll to zoom toward a point. Use the hand button, hold Space while dragging or drag with the middle mouse button to pan. Choose **Expand** (the four corners icon on small screens) to fill the window with the board. The toolbar and layer picker stay available. Use **Tool options** to open or hide the palette, then **Exit** to return to the normal editor. Arrow keys aim at tile centers and Enter selects the point. A click or tap can pick a fractional position.
+The editor supports 4–48 columns and rows, 1–50 feet per tile, 5–500 feet of sight, eight layers with eight looks each, and a 1 MiB design. Tiles are numbered from 1 at the upper left. Use **Fit** for the entire layout, **+** and **−** for a closer or wider view, or Ctrl/⌘ and scroll to zoom toward a point. Use the hand button, hold Space while dragging or drag with the middle mouse button to pan. Choose **Expand** (the four corners icon on small screens) to fill the window with the board. The toolbar and layer picker stay available. Use **Tool options** to open or hide the palette, then **Exit** to return to the normal editor. Arrow keys aim at tile centers and Enter selects the point. A click or tap can pick a fractional position.
 
 ## Place a building or scene
 
@@ -39,7 +52,7 @@ The editor supports 4–48 columns and rows, 1–50 feet per tile, 5–500 feet 
 2. Choose a floor in the preview to inspect its rooms. **Here** marks the floor that goes on the current layer, even when the preview shows a different floor. The list names each existing layer to be used and marks missing floors **New layer**.
 3. Use **Rotate left** or **Rotate right** to turn the entire layout in 90° steps. With the board focused, press **R** to turn right or **Shift + R** to turn left, even during a drag. The upper-left tile stays fixed. Check the new dimensions before placing. A 12 × 10 inn becomes 10 × 12, so you may need to resize the map.
 4. Point at the upper-left tile, or press and drag to position the layout. Release to place it. You can also aim with the arrow keys and press Enter. A red outline means something is in the way or the layout will not fit. Escape cancels a drag.
-5. Use **Select** to move furnishings, edit a lock or follow a staircase. Every floor, wall and object can be changed with the usual tools. Use **Spawn** to add player starts and other figures.
+5. Use **Select** to move furnishings, edit a lock or follow a staircase. Every floor, wall and object can be changed with the usual tools.
 
 ![The Copper Kettle’s taproom positioned on the board with its upstairs guest rooms in the preview.](map-presets.webp)
 
@@ -49,27 +62,27 @@ For a single story, try a tavern, cottage, throne room or forest camp. Both bank
 
 Rotation applies to every floor, including stair landings and large furnishings. Tables, counters and other directional pieces turn with the room while their legs and contents stay upright. You can rotate the preview freely without using an undo step. After placement the individual pieces are editable. To turn the whole building again, undo the placement and choose **Presets**.
 
-The entire rectangle must be clear on every occupied story. **Replace painted floors** lets the placement cover existing ground textures, such as grass in a field. Objects, tokens and link destinations still block placement. If any floor cannot be placed, the whole map stays as it was.
+The entire rectangle must be clear on every occupied story. **Replace painted floors** lets the placement cover existing ground textures, such as grass in a field. Objects and link destinations still block placement. If any floor cannot be placed, the whole map stays as it was.
 
 ### Outside the walls
 
 The map works out which spaces are outside by tracing inward from its edges. A room enclosed by walls and doors keeps the layer’s background inside, even while the door is open. The ground marker determines what fills the space outside.
 
-| Level | Default outside rooms | Effect in play |
-| --- | --- | --- |
-| Above ground (+1 and higher) | Void | Blocks movement. Players can see across gaps. |
-| Ground (G) | The selected background | Open terrain. |
-| Below ground (−1 and lower) | Solid wall | Blocks movement and sight. |
+| Level                        | Default outside rooms   | Effect in play                                |
+| ---------------------------- | ----------------------- | --------------------------------------------- |
+| Above ground (+1 and higher) | Void                    | Blocks movement. Players can see across gaps. |
+| Ground (G)                   | The selected background | Open terrain.                                 |
+| Below ground (−1 and lower)  | Solid wall              | Blocks movement and sight.                    |
 
-| Wine cellar (−1) | Sleeping loft (+1) |
-| --- | --- |
+| Wine cellar (−1)                                           | Sleeping loft (+1)                                    |
+| ---------------------------------------------------------- | ----------------------------------------------------- |
 | ![Masonry surrounds the wine cellar.](map-inn-cellar.webp) | ![Void surrounds the guest rooms.](map-inn-loft.webp) |
 
 Paint **Floor → Stone** to dig a tunnel or **Floor → Wood** to build a walkway between towers. Use **Erase → Floor** to restore the default on an empty tile. You can place a preset over the default surface without enabling **Replace painted floors**. Growing the map extends the exterior on every layer. Painted floors, roofs and scenery stay in place.
 
 ### Roofs and solid ground
 
-New building presets include a tiled roof on the layer immediately above their highest story. Courtyards and gardens can stay open. A sewer, dungeon or crypt gets a stone surface instead. Mines and dens get earth. For a sewer under a street, choose **Add below**, then place the sewer. Empty and void tiles above become stone. Existing painted surfaces, objects, tokens and links on the street stay in place.
+New building presets include a tiled roof on the layer immediately above their highest story. Courtyards and gardens can stay open. A sewer, dungeon or crypt gets a stone surface instead. Mines and dens get earth. For a sewer under a street, choose **Add below**, then place the sewer. Empty and void tiles above become stone. Existing painted surfaces, objects and links on the street stay in place.
 
 The editor reuses the layer above or adds one if needed. That layer counts toward the eight-layer limit. Preview the roof or surface like any other floor. Clear **Include roof** or **Include solid ground above** if you want to finish the top yourself. There is no automatic stair through the ceiling. For roof access, add a ladder or stairs with **Stairs & links**.
 
@@ -110,9 +123,9 @@ Older designs keep their existing links, including custom offsets. Live sessions
 
 ## Choose and display miniatures
 
-The [art index](map-art.md) lists 128 original miniatures. Open **NPC art** on a campaign card or **Token art** in the spawn panel. Search across all categories or browse one at a time. For example, type `dragon` for a dragon or `elemental` to see several elements. **Use automatic art** restores the suggestion. Player starts have their own **Player token art** option.
+The [art index](map-art.md) lists 128 original miniatures. Open **NPC art** on a campaign card or **Miniature** in encounter setup. Search across all categories or browse one at a time. For example, type `dragon` for a dragon or `elemental` to see several elements. **Use automatic art** restores the suggestion.
 
-When you assign a card, the editor copies its name and miniature onto the map. Change either on the token to give a disguised NPC a public alias and appearance. Later edits to the card leave saved token names and art intact. Removing the card unlinks it the next time you open the design. Players see the public name and art only while the figure is in sight. The campaign card, its ID and its notes stay private.
+Choose an alias and miniature for a disguised NPC in encounter setup. Players see the public name and art only while the figure is in sight. The campaign card, its ID and its notes stay private.
 
 Use **Aa** to show names on the map. In a crowd, point to a tile to read the names together. In GM play, click a figure to select it or choose it under **Map token**. A dashed ring indicates a reserve or unassigned start.
 

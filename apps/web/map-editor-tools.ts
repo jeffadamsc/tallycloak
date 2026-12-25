@@ -17,16 +17,11 @@ import {
   type Point,
 } from "../../packages/domain/maps.ts";
 
-export type Seat = { id: string; name: string };
-export type Spawn = Pick<
-  MapToken,
-  "kind" | "name" | "seat" | "reserve" | "npc" | "art"
->;
 export type Stroke = "Line" | "Area" | "Outline";
 export type Brush =
   | { floor: MapFloor }
   | { object: MapObject }
-  | { erase: "Object" | "Floor" | "Tokens" | "Everything" };
+  | { erase: "Object" | "Floor" | "Everything" };
 
 export function newLayer(name: string): MapLayer {
   const look = { id: crypto.randomUUID(), name: "Base", tiles: {} };
@@ -63,17 +58,8 @@ export function highestFirst(layers: MapLayer[]) {
   return layers.slice().reverse();
 }
 
-export function groundFloor(plan: MapPlan) {
-  // Older maps had no ground ID. Resolve it once when opening the editor.
-  return (
-    plan.layers.find((l) => l.id === plan.groundLayer) ??
-    plan.layers.find((l) => l.name === "Ground floor") ??
-    plan.layers.find(
-      (l) => l.id === plan.tokens.find((t) => t.kind === "player")?.layer,
-    ) ??
-    plan.layers[0]
-  );
-}
+import { groundFloor } from "../../packages/domain/maps.ts";
+export { groundFloor };
 
 export function adjacentFloor(
   layers: MapLayer[],
@@ -212,27 +198,13 @@ export function paint(
       }
       if (brush.erase === "Everything" || brush.erase === "Floor")
         delete tile.floor;
-      if (brush.erase === "Everything" || brush.erase === "Tokens")
+      if (brush.erase === "Everything")
         plan.tokens = plan.tokens.filter(
           (t) => t.layer !== layer.id || tileKey(t) !== key,
         );
     }
     if (tile.floor || tile.object) look.tiles[key] = tile;
     else delete look.tiles[key];
-  }
-}
-
-export function placeSpawn(plan: MapPlan, at: MapPosition, spawn: Spawn) {
-  if (spawn.npc && plan.tokens.some((t) => t.npc === spawn.npc))
-    throw Error(
-      "This NPC is already on the map. Use Select to move the token.",
-    );
-  const previous = spawn.seat && plan.tokens.find((t) => t.seat === spawn.seat);
-  if (previous) Object.assign(previous, at, spawn);
-  else {
-    if (plan.tokens.length >= 100)
-      throw Error("Remove a token first. Maps hold up to 100 tokens.");
-    plan.tokens.push({ id: crypto.randomUUID(), ...at, ...spawn });
   }
 }
 
@@ -736,7 +708,7 @@ export function growMap(plan: MapPlan, edge: MapEdge, count = 1) {
     }
 }
 
-export function archiveExample(party: Seat[]): MapPlan {
+export function archiveExample(): MapPlan {
   const plan = blankMap(),
     hall = plan.layers[0],
     vault = newLayer("Flooded vault");
@@ -819,33 +791,5 @@ export function archiveExample(party: Seat[]): MapPlan {
   };
   cellar.tiles["6,4"] = { object: objectPreset("pit") };
   cellar.tiles["10,5"] = { object: objectPreset("lever") };
-  // First seat faces the inscription. Fill the rest of the entry hall around it.
-  const rows = [4, 5, 3, 6, 2, 7, 1, 8];
-  for (let i = 0; i < Math.min(16, Math.max(party.length, 1)); i++)
-    placeSpawn(
-      plan,
-      { layer: hall.id, x: i < 8 ? 2.5 : 1.5, y: rows[i % 8] + 0.5 },
-      {
-        kind: "player",
-        name: party[i]?.name.slice(0, 80) || "Player start",
-        seat: party[i]?.id,
-        reserve: false,
-      },
-    );
-  placeSpawn(
-    plan,
-    { layer: hall.id, x: 7.5, y: 6.5 },
-    { kind: "npc", name: "Archivist", art: "scholar", reserve: false },
-  );
-  placeSpawn(
-    plan,
-    { layer: vault.id, x: 8.5, y: 4.5 },
-    {
-      kind: "creature",
-      name: "Vault sentinel",
-      art: "clockwork",
-      reserve: true,
-    },
-  );
   return plan;
 }

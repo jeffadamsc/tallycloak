@@ -1,14 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { MapDraft, MapLibrary, PlayerMapState } from "../api/maps.ts";
-import type { GmSession } from "../api/gm-session.ts";
-import type { Npc } from "../../packages/domain/npcs.ts";
-import {
-  prepare,
-  updateLibrary,
-} from "../../packages/domain/encounter-plan.ts";
 import { api } from "./shared.tsx";
 import { useAccount } from "./accounts.tsx";
-import { mapBackups, type EditorDraft } from "./map-autosave.ts";
+import { mapBackups, recoverBackup, type EditorDraft } from "./map-autosave.ts";
 import { MapEditor } from "./map-editor.tsx";
 import { GmMapPlay, PlayerMapPlay } from "./map-play.tsx";
 import "./maps.css";
@@ -90,28 +84,23 @@ function useMapFeed<T>(id: string, actor?: string) {
   return { data, task, send, status, busy, edit, clear: () => set(undefined) };
 }
 
-export function GmMaps({ id, level }: { id: string; level: number }) {
+export function GmMaps({ id }: { id: string }) {
   const { user } = useAccount();
   const { data, task, send, status, busy, edit, clear } =
     useMapFeed<MapLibrary>(id);
   const [draft, setDraft] = useState<EditorDraft>();
-  const [cards, list] = useState<Npc[]>([]);
-  const [partyLevel, setLevel] = useState(level);
   const [adding, setAdding] = useState("");
   const [selected, pick] = useState("");
   const [confirm, ask] = useState("");
   const backups = !draft && data ? mapBackups(user.id, id) : [];
   function startEditing(map?: string, copy = false) {
     void task(async () => {
-      const [session, source] = await Promise.all([
-        api<GmSession>("gm-session", { id, action: "read" }),
-        map
-          ? (!copy && backups.find((b) => b.map === map)) ||
-            api<MapDraft>("maps", { id, map, action: "edit" })
-          : undefined,
-      ]);
-      list(session.state.npcs);
-      setLevel(prepare(session.state, session.party, level).level);
+      const backup = !copy && backups.find((b) => b.map === map);
+      const source = backup
+        ? await recoverBackup(id, backup)
+        : map
+          ? await api<MapDraft>("maps", { id, map, action: "edit" })
+          : undefined;
       setDraft(
         copy && source?.plan
           ? {
@@ -127,33 +116,11 @@ export function GmMaps({ id, level }: { id: string; level: number }) {
       ask("");
     });
   }
-  async function create(card: Npc) {
-    // The encounter may have changed while drawing the map. Append to the
-    // latest library without adding the new NPC to any encounter.
-    const { state, revision } = await api<GmSession>("gm-session", {
-      id,
-      action: "read",
-    });
-    const next = await api<GmSession>("gm-session", {
-      id,
-      action: "save",
-      revision,
-      reason: "Create NPC for map",
-      state: updateLibrary(
-        state,
-        [...state.npcs, card],
-        state.templates,
-        false,
-      ),
-    });
-    list(next.state.npcs);
-    return next.state.npcs.find((n) => n.id === card.id)!;
-  }
   function close() {
     // Refetch before exposing actions that need the new map revision.
     clear();
     setDraft(undefined);
-    list([]);
+
     edit(false);
   }
   if (!data) return status;
@@ -166,8 +133,6 @@ export function GmMaps({ id, level }: { id: string; level: number }) {
           source={draft}
           campaign={id}
           player={user.id}
-          party={party}
-          npcs={{ cards, partyLevel, create }}
           onClose={close}
         />
       ) : (
@@ -310,7 +275,8 @@ export function GmMaps({ id, level }: { id: string; level: number }) {
               <h3>Build a scene</h3>
               <p>
                 Start with a blank floor or explore the Sunken Archive example.
-                Paint walls, add passages between floors and place your party.
+                Paint walls, add passages between floors. Place the party when
+                you start exploring.
               </p>
             </div>
           )}

@@ -1,9 +1,9 @@
+import { archiveExample, placeSpawn } from "./legacy-map-fixture.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   addFloor,
   adjacentFloor,
-  archiveExample,
   groundFloor,
   growMap,
   highestFirst,
@@ -20,7 +20,6 @@ import {
   objectPreset,
   paint,
   placeLink,
-  placeSpawn,
   removeLook,
   resizeMap,
   retargetLink,

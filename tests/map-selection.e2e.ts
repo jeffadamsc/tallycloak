@@ -27,7 +27,7 @@ test("A GM resizes a map and moves, edits, and deletes selected items", async ({
   const rows = page.getByRole("spinbutton", { name: "Rows", exact: true });
   const board = page.getByRole("application", { name: "Map board" });
   const object = page.getByLabel("Object name");
-  const token = page.getByRole("textbox", { name: "Token name", exact: true });
+
   const panel = page.locator(".map-editor .map-panel");
   await click("New map");
   await expect(button("Select")).toHaveAttribute("aria-pressed", "true");
@@ -140,32 +140,11 @@ test("A GM resizes a map and moves, edits, and deletes selected items", async ({
     await move(toX, toY);
     await page.mouse.up();
   }
-  await click("Spawn");
-  await click("Player token art · Adventurer");
-  await page.getByLabel("Search miniatures").fill("wizard");
-  await click("Use wizard miniature");
-  await tile(2, 0);
-  const wizard = board.locator('[data-miniature="wizard"] svg');
-  await expect(wizard).toBeVisible();
-  const top = async () =>
-    (await wizard.boundingBox())!.y - (await board.boundingBox())!.y;
-  expect(await top()).toBeGreaterThanOrEqual(-0.1);
-  await click("Select");
-  await drag(2, 0, 4, 2);
-  await page.keyboard.press("Escape");
-  // The wizard's hat rises above its tile. A drag from the hat should
-  // move the figure exactly two columns without selecting the row above.
-  await drag(4, 1.4, 6, 1.4);
-  await expect(token).toHaveValue("Player start");
-  await tile(6, 2);
-  await expect(button("Player token art · Wizard")).toBeVisible();
-  await page.keyboard.press("Delete");
-  await expect(wizard).toHaveCount(0);
   await click("Object");
   await click("Paint chest");
   await tile(4, 3);
   await tile(10, 7);
-  await click("Spawn");
+
   await tile(6, 3);
   await page.keyboard.press("v");
   await expect(button("Select")).toHaveAttribute("aria-pressed", "true");
@@ -190,20 +169,20 @@ test("A GM resizes a map and moves, edits, and deletes selected items", async ({
   await tile(6, 5);
   await expect(object).toHaveValue("Coffer");
   await drag(8, 4, 8, 5);
-  await expect(token).toHaveValue("Player start");
+  await expect(object).toHaveValue("Chest");
   await drag(8, 5, 10, 7);
   await expect(
     page.getByText(/Another object or token is in the way/),
   ).toBeVisible();
   await tile(8, 5);
   await page.keyboard.press("Delete");
-  await expect(token).toHaveCount(0);
+  await expect(object).toHaveCount(0);
   await page.keyboard.press("Control+z");
   await tile(8, 5);
-  await expect(token).toHaveValue("Player start");
+  await expect(object).toHaveValue("Chest");
   await page.keyboard.press("Control+Shift+z");
   await tile(8, 5);
-  await expect(token).toHaveCount(0);
+  await expect(object).toHaveCount(0);
   await click("Resize map");
   await cols.fill("6");
   await rows.fill("6");

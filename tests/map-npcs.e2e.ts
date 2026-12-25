@@ -1,14 +1,14 @@
+import { archiveExample } from "./legacy-map-fixture.ts";
 import {
   miniatureGroups,
   miniatureSheets,
 } from "../packages/domain/map-miniatures.ts";
+
+import { bank } from "./bank-fixture.ts";
 import { test, expect } from "./browser.ts";
 import { controls } from "./character.ts";
 
-test("Create NPCs from empty and exhausted spawn lists while keeping the map and public token art", async ({
-  page,
-  baseURL,
-}, info) => {
+test("Recover the old cast", async ({ page, baseURL }, info) => {
   test.setTimeout(90000);
   await page.context().clearCookies();
   const headers: Record<string, string> = { Origin: baseURL! };
@@ -26,40 +26,44 @@ test("Create NPCs from empty and exhausted spawn lists while keeping the map and
     managed: [{ id }],
   } = await post("campaign", { action: "create", name: "Market", level: 5 });
   await page.goto("/#gm/maps/" + id);
-  const { click, capture, button, dialog } = controls(page);
-  const board = page.getByRole("application", { name: "Map board" });
-  async function tile(x: number) {
-    await board.scrollIntoViewIfNeeded();
-    const rect = (await board.boundingBox())!;
-    await board.click({
-      position: {
-        x: (rect.width * (x + 0.5)) / 32,
-        y: (rect.height * 9.5) / 24,
-      },
-    });
-  }
-
-  await click("New map");
-  await click("Fit map");
-  await page.getByLabel("Map name").fill("The hidden market");
-  await click("Spawn");
-  await page.getByLabel("Token type").selectOption("NPC");
-  const pick = page.getByRole("combobox", {
-    name: "Campaign NPC",
-    exact: true,
+  const { click, button, capture } = controls(page);
+  const original = archiveExample([]);
+  original.tokens[1].npc = "missing";
+  const map = crypto.randomUUID();
+  await page.evaluate(
+    ({ map, id, player, plan }) =>
+      sessionStorage.setItem(
+        "tallycloak-map:" + player + ":" + id + ":" + map,
+        JSON.stringify({ map, revision: 0, plan }),
+      ),
+    { map, id, player: user.id, plan: original },
+  );
+  await page.reload();
+  await click("Resume draft");
+  await expect(button("Spawn")).toHaveCount(0);
+  await click("Save map");
+  const b = bank();
+  await post("gm-session", {
+    action: "save",
+    id,
+    state: b.state,
+    reason: "Roster",
+    revision: 0,
   });
-  await expect(pick).toBeDisabled();
-  await expect(page.getByText("No NPCs in this campaign yet.")).toBeVisible();
-  await click("Create NPC");
-  await expect(dialog).toBeVisible();
-  await click("Back to map");
-  await expect(page.getByLabel("Map name")).toHaveValue("The hidden market");
-  await click("Create NPC");
-  await dialog.getByLabel("NPC role").selectOption("archer");
-  await dialog.getByLabel("NPC name").fill("Anwen");
-  await dialog.getByLabel("GM story notes").fill("Private merchant story");
-  await click("NPC art · Archer");
-  const choices = dialog.getByRole("group", { name: "NPC art" });
+  await page.goto("/#gm");
+  await click("Encounters");
+  await click("Attach map");
+  await click("Import placements");
+  await click("Cancel import");
+  await click("Import placements");
+  await page.getByLabel("Link Player start").selectOption("omit");
+  await page.getByLabel("Link Archivist").selectOption("one");
+  await page.getByLabel("Link Vault sentinel").selectOption("two");
+  await click("Use placements");
+  await click("Place one");
+  await click("Miniature · Scholar");
+  const dialog = page;
+  const choices = dialog.getByRole("group", { name: "Miniature", exact: true });
   const sheets = new Set<string>();
   for (const [label, items] of Object.entries(miniatureGroups)) {
     await dialog.getByLabel("Miniature category").selectOption({ label });
@@ -100,7 +104,9 @@ test("Create NPCs from empty and exhausted spawn lists while keeping the map and
   const search = dialog.getByLabel("Search miniatures");
   await search.fill("a");
   await expect(
-    dialog.getByRole("group", { name: "NPC art" }).getByRole("button"),
+    dialog
+      .getByRole("group", { name: "Miniature", exact: true })
+      .getByRole("button"),
   ).toHaveCount(16);
   await click("Next");
   await click("Previous");
@@ -108,101 +114,17 @@ test("Create NPCs from empty and exhausted spawn lists while keeping the map and
   await expect(dialog.getByText("No matching miniatures.")).toBeVisible();
   await search.fill("ELEMENTAL");
   await click("Use water elemental miniature");
-  await click("NPC art · Water elemental");
-  await click("Use automatic art · Archer");
-  await click("NPC art · Archer");
-  await capture("map-npc-creation");
-  await click("Use merchant miniature");
-  const save = () =>
-    dialog.getByRole("button", { name: "Create NPC", exact: true }).click();
-  await save();
-  await expect(dialog).toBeHidden();
-  await expect(pick).not.toHaveValue("");
-  const first = await pick.inputValue();
-  await expect(
-    page.getByRole("textbox", { name: "Token name", exact: true }),
-  ).toHaveValue("Anwen");
-  await click("Token art · Merchant");
-  await click("Use rogue miniature");
-  await page
-    .getByRole("textbox", { name: "Token name", exact: true })
-    .fill("Masked trader");
-  await tile(13);
-  await expect(pick).toBeDisabled();
-  await expect(
-    page.getByText("All campaign NPCs are assigned on this map."),
-  ).toBeVisible();
-  await click("Create NPC");
-  await dialog.getByLabel("Build with PC rules").check();
-  await dialog.getByLabel("NPC class").selectOption("Wizard");
-  await expect(button("NPC art · Wizard")).toBeVisible();
-  await dialog.getByLabel("NPC ancestry").selectOption("Elf");
-  await expect(button("NPC art · Elf")).toBeVisible();
-  await dialog.getByLabel("NPC name").fill("Anwen");
-  await save();
-  await expect(dialog).toBeHidden();
-  const second = await pick.inputValue();
-  expect(second).toBeTruthy();
-  expect(second).not.toBe(first);
-  await expect(button("Token art · Elf")).toBeVisible();
-  await tile(14);
-  await expect(page.getByLabel("Map name")).toHaveValue("The hidden market");
-  await page.getByLabel("Token type").selectOption("Creature");
-  await page
-    .getByRole("textbox", { name: "Token name", exact: true })
-    .fill("Fire elemental");
-  await click("Token art · Fire elemental");
-  await click("Use lich miniature");
-  await tile(17);
-  await expect(board.locator('[data-miniature="lich"] image')).toHaveAttribute(
-    "href",
-    "/miniatures-supernatural.webp",
-  );
-  await expect(board.locator('[data-miniature="elf"] image')).toHaveAttribute(
-    "href",
-    "/miniatures-peoples.webp",
-  );
-  await click("Show token names");
-  await expect(
-    board.locator("text").filter({ hasText: "Masked trader" }),
-  ).toBeVisible();
-  await capture("map-npc-spawns");
-  await click("Save map");
-  const session = await post("gm-session", { id, action: "read" });
-  expect(session.state.npcs).toHaveLength(2);
-  expect(session.state.npcs[0]).toMatchObject({
-    id: first,
-    level: 5,
-    art: "merchant",
-    story: "Private merchant story",
+  await click("Miniature · Water elemental");
+  await capture("import-placements");
+  // Keep private notes out of the recovered board.
+  const {
+    locations: [location],
+  } = await post("maps", { id, action: "library" });
+  const { run } = await post("maps", {
+    id,
+    action: "inspectInstance",
+    instance: location.id,
   });
-  expect(session.state.slots).toHaveLength(0);
-  await click("Edit map");
-  await click("Fit map");
-  await click("Select");
-  await tile(13);
-  await expect(pick).toHaveValue(first);
-  await expect(pick.locator("option")).toHaveCount(2);
-  await expect(button("Token art · Rogue")).toBeVisible();
-  await expect(
-    page.getByRole("textbox", { name: "Token name", exact: true }),
-  ).toHaveValue("Masked trader");
-  await pick.selectOption("");
-  await tile(14);
-  await expect(pick).toHaveValue(second);
-  await pick.selectOption(first);
-  await expect(button("Token art · Merchant")).toBeVisible();
-  await click("Save map");
-  await click("Start map");
-  const { run } = await post("maps", { id, action: "library" });
-  expect(run.plan.tokens[0].npc).toBeUndefined();
-  expect(run.plan.tokens[1]).toMatchObject({
-    npc: first,
-    art: "merchant",
-    name: "Anwen",
-  });
-  expect(run.plan.tokens[2]).toMatchObject({ kind: "creature", art: "lich" });
-  await tile(17);
-  await expect(page.getByLabel("Map token")).toHaveValue(run.plan.tokens[2].id);
+  expect(run.plan.tokens).toEqual([]);
   expect(JSON.stringify(run)).not.toContain("Private merchant story");
 });

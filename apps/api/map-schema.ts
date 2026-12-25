@@ -100,6 +100,21 @@ function distinct(ids: string[]) {
     );
 }
 
+import { AccountError } from "./accounts.ts";
+export function validateDesign(value: unknown, autosave = false) {
+  const plan = validateMap(value);
+  if (plan.tokens.length)
+    throw new AccountError(
+      autosave ? 422 : 409,
+      "Place figures in the encounter setup or during play.",
+    );
+  return plan;
+}
+export const legacyRef = z.object({
+  id: uuid,
+  map: uuid,
+  revision: z.number().int().nonnegative(),
+});
 export function validateMap(value: unknown): MapPlan {
   if (Buffer.byteLength(JSON.stringify(value) ?? "") > 1024 * 1024)
     throw Error("Keep each map under 1 MiB.");
@@ -214,6 +229,14 @@ export const mapRequest = z.discriminatedUnion("action", [
     revision,
     visit: revision,
   }),
+  z.object({
+    action: z.literal("recoverDraft"),
+    id,
+    map: uuid,
+    revision,
+    plan: z.unknown(),
+  }),
+  z.object({ action: z.literal("inspectLegacy"), id, source: legacyRef }),
   z.object({ action: z.literal("edit"), id, map: uuid }),
   z.object({
     action: z.literal("save"),

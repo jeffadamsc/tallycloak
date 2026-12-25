@@ -36,7 +36,6 @@ import { useMapAutosave, type EditorDraft } from "./map-autosave.ts";
 import { useBrushButton } from "./map-pointer.ts";
 import { MapResize } from "./map-resize.tsx";
 import { aim, MapBoard } from "./map-board.tsx";
-import type { MapNpcs } from "./map-npcs.tsx";
 import {
   Choice,
   NameField,
@@ -45,7 +44,6 @@ import {
   ObjectPalette,
   ObjectSize,
   Palette,
-  SpawnFields,
 } from "./map-editor-fields.tsx";
 import {
   addFloor,
@@ -66,11 +64,8 @@ import {
   paint,
   pickKey,
   placeLink,
-  placeSpawn,
   tileKey,
   type MapPick,
-  type Seat,
-  type Spawn,
   type Stroke,
 } from "./map-editor-tools.ts";
 import "./map-editor.css";
@@ -82,12 +77,11 @@ const toolIcons = {
   Object: "gem",
   Presets: "book",
   Link: "layers",
-  Spawn: "users",
   Erase: "minus",
 } satisfies Record<string, IconName>;
 type Tool = keyof typeof toolIcons;
 const links = ["stairs", "ladder", "rope", "portal"] as const;
-const erasers = ["Object", "Floor", "Tokens", "Everything"] as const;
+const erasers = ["Object", "Floor", "Everything"] as const;
 const paintTools: Tool[] = ["Floor", "Wall", "Object", "Erase"];
 
 function startingLook(layer: MapLayer) {
@@ -100,9 +94,7 @@ function coordinates(p: Point) {
 type Draft = { plan: MapPlan; layer: MapLayer; look: MapLook };
 function draft(
   plan: MapPlan,
-  layer = plan.layers.find(
-    (l) => l.id === plan.tokens.find((t) => t.kind === "player")?.layer,
-  ) ?? groundFloor(plan),
+  layer = groundFloor(plan),
   look = startingLook(layer),
 ): Draft {
   if (!plan.groundLayer) plan = { ...plan, groundLayer: groundFloor(plan).id };
@@ -113,15 +105,11 @@ export function MapEditor({
   source,
   campaign,
   player,
-  party,
-  npcs,
   onClose,
 }: {
   source: EditorDraft;
   campaign: string;
   player: string;
-  party: Seat[];
-  npcs: MapNpcs;
   onClose: () => void;
 }) {
   const initial = source.plan;
@@ -156,11 +144,6 @@ export function MapEditor({
       paired: boolean;
     }>(),
     [erase, setErase] = useState<(typeof erasers)[number]>("Object"),
-    [spawn, setSpawn] = useState<Spawn>({
-      kind: "player",
-      name: "Player start",
-      reserve: false,
-    }),
     [stamp, setStamp] = useState<Point & { kind: MapKind }>(),
     [marked, setMarked] = useState<Point>(),
     [selection, setSelection] = useState<MapPick[]>([]),
@@ -204,12 +187,10 @@ export function MapEditor({
     single = selection.length === 1 ? selection[0] : undefined,
     selected = single ?? marked,
     key = selected ? tileKey(selected) : "",
-    stack = single ? itemsIn(look, tokens, single) : [],
     item = single && !single.tokenId ? look.tiles[key]?.object : undefined,
     landing = plan.layers.find((l) => l.id === item?.destination?.layer),
     hasReturn =
       !!single && !!landing && isPairedLink(plan, layer, look, single),
-    token = tokens.find((t) => t.id === single?.tokenId),
     canPaint = paintTools.includes(tool);
 
   function clearSelection() {
@@ -316,7 +297,6 @@ export function MapEditor({
                   ") first.",
               );
             }
-      d.plan.tokens = d.plan.tokens.filter((t) => t.layer !== layer.id);
       d.layer = d.plan.layers[Math.max(0, plan.layers.indexOf(layer) - 1)];
       if (d.plan.groundLayer === layer.id) d.plan.groundLayer = d.layer.id;
       d.look = startingLook(d.layer);
@@ -345,20 +325,11 @@ export function MapEditor({
   function chooseTool(next: Tool) {
     pan(false);
     clearSelection();
-    if (spawn.npc && next !== "Spawn") resetNpc();
     if (next === "Link") setPaired(true);
     if (next !== "Presets") allowReplacement(false);
     if (expanded) showOptions(!["Select", "Wall"].includes(next));
     setTool(next);
     setShape(next === "Floor" ? "Area" : "Line");
-  }
-
-  function resetNpc() {
-    setSpawn({
-      kind: spawn.kind,
-      name: spawn.kind === "npc" ? "NPC" : "Creature",
-      reserve: spawn.reserve,
-    });
   }
 
   function select(from: Point, to: Point, additive: boolean) {
@@ -552,14 +523,6 @@ export function MapEditor({
       return;
     }
     setMarked(at);
-    if (tool === "Spawn") {
-      if (
-        edit((d) => placeSpawn(d.plan, { layer: layer.id, ...at }, spawn)) &&
-        spawn.npc
-      )
-        resetNpc();
-      return;
-    }
     edit((d) =>
       paint(
         d.plan,
@@ -599,7 +562,7 @@ export function MapEditor({
             <button
               onClick={() => {
                 chooseTool("Select");
-                record(draft(archiveExample(party)));
+                record(draft(archiveExample()));
               }}
             >
               Use example
@@ -767,8 +730,7 @@ export function MapEditor({
         </fieldset>
         <small>
           Moving a layer keeps its links and updates their arrows. Copy a look
-          to paint an illusion or alternate layout. All looks on a layer share
-          tokens. Removing a layer also removes its tokens.
+          to paint an illusion or alternate layout.
         </small>
       </details>
       <div className="map-tools map-editor-bar">
@@ -1077,53 +1039,11 @@ export function MapEditor({
               <ObjectFields object={link} change={setLink} />
             </>
           )}
-          {tool === "Spawn" && (
-            <>
-              <Choice
-                label="Token type"
-                options={["Player start", "NPC", "Creature"] as const}
-                value={
-                  spawn.kind === "player"
-                    ? "Player start"
-                    : spawn.kind === "npc"
-                      ? "NPC"
-                      : "Creature"
-                }
-                change={(name) =>
-                  setSpawn({
-                    kind:
-                      name === "Player start"
-                        ? "player"
-                        : name === "NPC"
-                          ? "npc"
-                          : "creature",
-                    name,
-                    reserve: false,
-                  })
-                }
-              />
-              <SpawnFields
-                party={party}
-                npcs={npcs}
-                tokens={plan.tokens}
-                spawn={spawn}
-                change={setSpawn}
-              />
-              <small>
-                {spawn.seat
-                  ? "Tap to place or move this player’s start."
-                  : "Tap to add a token. Use Select to move or edit it."}{" "}
-                {plan.tokens.length}/100 placed.
-              </small>
-            </>
-          )}
           {selecting && (
             <>
               {!selection.length && (
                 <>
-                  <small>
-                    Click an object or token to edit it. Drag it to move it.
-                  </small>
+                  <small>Click an object to edit it. Drag it to move it.</small>
                   <small>
                     Drag from open ground to select a group. Shift-click to add
                     or remove an item.
@@ -1147,61 +1067,6 @@ export function MapEditor({
                     ? "solid wall"
                     : (tiles[key]?.floor ?? layer.theme + " default")}
                 </small>
-              )}
-              {single && stack.length > 1 && (
-                <label>
-                  On this tile
-                  <select
-                    value={pickKey(single)}
-                    onChange={(e) => {
-                      setSelection([
-                        stack.find((p) => pickKey(p) === e.target.value)!,
-                      ]);
-                      history.group = undefined;
-                    }}
-                  >
-                    {stack.map((p) => (
-                      <option key={pickKey(p)} value={pickKey(p)}>
-                        {p.tokenId
-                          ? "Token · " +
-                            tokens.find((t) => t.id === p.tokenId)!.name
-                          : "Object · " + look.tiles[tileKey(p)].object!.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {token && (
-                <div className="map-editor-detail" key={token.id}>
-                  <b>
-                    {token.kind === "npc"
-                      ? "NPC"
-                      : token.kind === "player"
-                        ? "Player start"
-                        : "Creature"}
-                  </b>
-                  <SpawnFields
-                    npcs={npcs}
-                    tokens={plan.tokens}
-                    party={party.filter(
-                      (p) =>
-                        !plan.tokens.some(
-                          (t) => t.id !== token.id && t.seat === p.id,
-                        ),
-                    )}
-                    spawn={token}
-                    change={(value) =>
-                      edit(
-                        (d) =>
-                          Object.assign(
-                            d.plan.tokens.find((t) => t.id === token.id)!,
-                            value,
-                          ),
-                        token.id,
-                      )
-                    }
-                  />
-                </div>
               )}
               {item && (
                 <div className="map-editor-detail" key={item.id}>
@@ -1267,11 +1132,7 @@ export function MapEditor({
               {selection.length > 0 && (
                 <>
                   <button onClick={removeSelection} title="Delete or Backspace">
-                    {item
-                      ? "Remove object"
-                      : token
-                        ? "Remove token"
-                        : "Delete selection"}
+                    {item ? "Remove object" : "Delete selection"}
                   </button>
                   <button onClick={clearSelection}>Clear selection</button>
                 </>

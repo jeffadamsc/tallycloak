@@ -208,6 +208,9 @@ function Setup({ id, session, onSaved }: Props) {
   const [point, aim] = useState<Point>();
   const [scenery, mode] = useState(false);
   const [reserves, hold] = useState(new Map<string, boolean>());
+  const [recovery, chooseSource] = useState("");
+  const [original, review] = useState<MapToken[]>();
+  const [links, link] = useState<string[]>([]);
   const [newMap, design] = useState("");
   const [version, refresh] = useState(0);
   const maps = <T,>(action: string, params: object = {}) =>
@@ -278,6 +281,8 @@ function Setup({ id, session, onSaved }: Props) {
       pick(true);
     }
   }
+  const source =
+    library?.legacy.find((l) => l.id === recovery) ?? library?.legacy[0];
   const designMap =
     library?.maps.find((m) => m.id === newMap) ?? library?.maps[0];
   const board = location?.run.plan;
@@ -386,6 +391,131 @@ function Setup({ id, session, onSaved }: Props) {
       {busy && !library && <small>Loading map setup…</small>}
       {picking && library && (
         <>
+          {source && (
+            <section className="map-play-section">
+              <h3>Recovered placements</h3>
+              <label>
+                Original map
+                <select
+                  disabled={busy || !!original}
+                  value={source.id}
+                  onChange={(e) => chooseSource(e.target.value)}
+                >
+                  {library.legacy.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} · Revision {l.revision} · {l.id.slice(0, 6)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!original ? (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    void task(async () => {
+                      const {
+                        plan: { tokens },
+                      } = await maps<{ plan: { tokens: MapToken[] } }>(
+                        "inspectLegacy",
+                        { source },
+                      );
+                      review(tokens);
+                      link(
+                        tokens.map(
+                          (t) =>
+                            people.find(
+                              (p) =>
+                                p.id === (t.seat ?? t.npc) &&
+                                p.kind ===
+                                  (t.kind === "player" ? "seat" : "npc"),
+                            )?.id ?? "",
+                        ),
+                      );
+                    })
+                  }
+                >
+                  Import placements
+                </button>
+              ) : (
+                <>
+                  <p>
+                    Replace this setup with the original layout and its starting
+                    positions. Choose a different roster member for each figure
+                    or omit it. The original stays available.
+                  </p>
+                  {original.map((t, i) => (
+                    <label key={t.id}>
+                      Link {t.name} ·{" "}
+                      {t.kind === "player"
+                        ? "Player start"
+                        : t.reserve
+                          ? "Reserve"
+                          : "On map"}
+                      {t.art && " · " + t.art}
+                      <select
+                        disabled={busy}
+                        value={links[i]}
+                        onChange={(e) =>
+                          link(
+                            links.map((v, j) => (i === j ? e.target.value : v)),
+                          )
+                        }
+                      >
+                        <option value="">
+                          {t.seat || t.npc
+                            ? "Missing link"
+                            : "Choose participant"}
+                        </option>
+                        <option value="omit">Omit</option>
+                        {people
+                          .filter(
+                            (p) =>
+                              p.kind === (t.kind === "player" ? "seat" : "npc"),
+                          )
+                          .map((p) => (
+                            <option
+                              disabled={
+                                links.includes(p.id) && links[i] !== p.id
+                              }
+                              key={p.id}
+                              value={p.id}
+                            >
+                              {p.name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  ))}
+                  <button disabled={busy} onClick={() => review(undefined)}>
+                    Cancel import
+                  </button>
+                  <button
+                    disabled={busy || links.some((v) => !v)}
+                    onClick={() =>
+                      void task(async () => {
+                        const result = await api<GmSession>("gm-session", {
+                          id,
+                          action: "saveSetup",
+                          plan,
+                          revision: session.revision,
+                          setup: null,
+                          importFrom: {
+                            source,
+                            links: links.map((v) => (v === "omit" ? null : v)),
+                          },
+                        });
+                        review(undefined);
+                        onSaved(result);
+                        refresh((v) => v + 1);
+                      })
+                    }
+                  >
+                    Use placements
+                  </button>
+                </>
+              )}
+            </section>
+          )}
           <label>
             Existing instance
             <select

@@ -118,6 +118,8 @@ test("Map creation and private play stay optional across campaign mode switches"
   await capture("map-creator");
   await click("Save map");
   await click("Start map");
+  await at(2.5, 4.5);
+  await page.getByRole("button", { name: /^Place .+ here$/ }).click();
   await expect(page.getByLabel("Assigned player")).not.toHaveValue("");
   await capture("map-gm");
   await click("Player mode");
@@ -134,11 +136,6 @@ test("Map creation and private play stay optional across campaign mode switches"
   await click("Maps");
   await click("Reveal Silver inscription");
   await expect(button("Reveal Silver inscription")).toHaveCount(0);
-  await page
-    .getByLabel("Map token")
-    .selectOption({ label: "Vault sentinel · reserve · Flooded vault" });
-  await click("Spawn");
-  await expect(button("Withdraw")).toBeVisible();
   await page.getByLabel("View layer").selectOption({ label: "Hall of echoes" });
   await page.getByLabel("Room look").selectOption({ label: "Illusion broken" });
   await click("Change look");

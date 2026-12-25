@@ -1,3 +1,4 @@
+import { archiveExample } from "./legacy-map-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -13,7 +14,7 @@ import {
   type MapLibrary,
   type PlayerMapState,
 } from "../apps/api/maps.ts";
-import { archiveExample } from "../apps/web/map-editor-tools.ts";
+
 import { rangerSample } from "../packages/test-fixtures/ranger.ts";
 
 function open(file: string) {

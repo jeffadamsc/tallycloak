@@ -190,6 +190,17 @@ export type MapPlan = {
 // Only resolve the exterior for rendering and play. Editing, placement and
 // cropping must see just the authored tiles. Legacy sessions without a fixed
 // ground retain their terrain until the map is opened in the editor.
+// A few early saves used the first player start to identify the entrance.
+export function groundFloor(plan: MapPlan) {
+  return (
+    plan.layers.find((l) => l.id === plan.groundLayer) ??
+    plan.layers.find((l) => l.name === "Ground floor") ??
+    plan.layers.find(
+      (l) => l.id === plan.tokens.find((t) => t.kind === "player")?.layer,
+    ) ??
+    plan.layers[0]
+  );
+}
 export function layerTiles(plan: MapPlan, layer: MapLayer, look: MapLook) {
   const tiles = occupiedTiles(look);
   const ground = plan.layers.findIndex((l) => l.id === plan.groundLayer);

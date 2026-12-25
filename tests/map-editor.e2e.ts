@@ -88,9 +88,6 @@ test("A GM builds linked floors while a second account explores and interacts", 
     await guide.click("Select");
     await point(gm, 6.5, 1.5);
     await expect(gm.getByLabel("Object name")).toHaveValue("Wall");
-    await guide.click("Spawn");
-    await gm.getByLabel("Assign player").selectOption({ index: 1 });
-    await point(gm, 2.5);
     await guide.click("Object");
     await gm.getByLabel("Object type").selectOption("dining-table");
     await gm.getByLabel("Width (tiles)").fill("3");
@@ -124,6 +121,8 @@ test("A GM builds linked floors while a second account explores and interacts", 
     ).toBeVisible();
     await guide.click("Save map");
     await guide.click("Start map");
+    await point(gm, 2.5);
+    await gm.getByRole("button", { name: /^Place .+ here$/ }).click();
     await expect(board(page)).toBeVisible({ timeout: 12000 });
     // A rail extending past the second post would reveal the hidden fence.
     const east = 'g[data-map-row="6"] use[href$="-fence-east"]';

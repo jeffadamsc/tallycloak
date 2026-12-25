@@ -1,3 +1,4 @@
+import { archiveExample } from "./legacy-map-fixture.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,11 +17,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { client, restoreCharacter } from "./http-fixture.ts";
 import { validateMap } from "../apps/api/map-schema.ts";
-import {
-  archiveExample,
-  blankMap,
-  objectPreset,
-} from "../apps/web/map-editor-tools.ts";
+import { blankMap, objectPreset } from "../apps/web/map-editor-tools.ts";
 import type { MapPlan, MapRun } from "../packages/domain/maps.ts";
 import {
   createNpc,
@@ -179,7 +176,7 @@ test("Only the GM edits or runs a map. Seats see independent, durable observatio
   const [vault, hall] = plan.layers;
   const [scout, mage, , sentinel] = plan.tokens;
   mage.layer = vault.id;
-  const save = { action: "save", plan, revision: 0 };
+  const save = { action: "save", plan: { ...plan, tokens: [] }, revision: 0 };
   for (const op of [
     save,
     { action: "library" },
@@ -202,7 +199,7 @@ test("Only the GM edits or runs a map. Seats see independent, durable observatio
   } = await asGM(save);
   const map = entry.id;
   const edit = { action: "edit", map };
-  assert.deepEqual((await asGM(edit)).plan, plan);
+  assert.deepEqual((await asGM(edit)).plan, save.plan);
   const { id: another } = (
     await gm.send("campaign", { action: "create", name: "Elsewhere", level: 5 })
   ).body.managed[0];
@@ -222,6 +219,9 @@ test("Only the GM edits or runs a map. Seats see independent, durable observatio
     revision: started.revision,
     order: { action: "assign", seat: "0".repeat(32), token: scout.id },
   });
+  for (const t of [scout, mage])
+    await order({ action: "placePlayer", seat: t.seat, to: t });
+  scout.id = (await library()).run.plan.tokens[0].id;
   const initial = await view();
   const privateInfo =
     /Silver inscription|casts no shadow|Vault sentinel|Archivist|Pearl coffer|Flooded vault|Illusion broken|False wall|destination|matches|reserve|"dc"|seat|opaqueId/;
@@ -236,8 +236,6 @@ test("Only the GM edits or runs a map. Seats see independent, durable observatio
   const viewB = async () => (await b.send("maps", other)).body;
   assert.equal((await viewB()).view.layer, vault.name);
   assert.doesNotMatch(JSON.stringify(await viewB()), /Vault sentinel/);
-  await order({ action: "spawn", token: sentinel.id });
-  assert.match(JSON.stringify(await viewB()), /Vault sentinel/);
   assert.deepEqual(await view(), initial);
   const move = { action: "move", x: 3.5, y: 4.5, passage: "free" };
   const play = async (move: object, stamp?: string, status = 200) => {
@@ -304,7 +302,7 @@ test("Only the GM edits or runs a map. Seats see independent, durable observatio
     (await a.send("maps", { ...read, actor: next })).body.view,
     null,
   );
-  assert.equal((await asGM(edit)).plan.tokens[0].seat, undefined);
+  assert.deepEqual((await asGM(edit)).plan.tokens, []);
   const newSeat = (await library()).party[0].id;
   await order({ action: "assign", token: scout.id, seat: newSeat });
   assert.equal(
@@ -365,8 +363,17 @@ test("A saved map, live search and last observations survive a server restart. R
       move,
     }) as PlayerMapState;
   const plan = archiveExample(gm("library").party);
-  const saved = gm("save", { revision: 0, plan }).maps[0];
-  gm("start", { map: saved.id, revision: saved.revision });
+  const saved = gm("save", { revision: 0, plan: { ...plan, tokens: [] } })
+    .maps[0];
+  const live = gm("start", { map: saved.id, revision: saved.revision });
+  gm("order", {
+    revision: live.revision,
+    order: {
+      action: "placePlayer",
+      seat: plan.tokens[0].seat,
+      to: plan.tokens[0],
+    },
+  });
   const search = { action: "check", skill: "Perception" };
   const checked = play(view().stamp, search);
   const moved = play(checked.stamp, {
@@ -488,19 +495,21 @@ test("Map NPCs use distinct campaign cards and keep a public alias and art after
   delete foreign.tokens[0].seat;
   assert.throws(
     () => campaignMap(store, { id: other, ...draft, plan: foreign }),
-    /NPC/,
+    /encounter/i,
   );
-  const entry = (campaignMap(store, { id, ...draft }) as MapLibrary).maps[0];
+  store.db
+    .prepare("INSERT INTO campaign_maps VALUES(?,?,1,?,?)")
+    .run(crypto.randomUUID(), id, plan.name, JSON.stringify(plan));
+  store.db
+    .prepare("INSERT INTO map_sessions VALUES(?,1,0,?)")
+    .run(id, JSON.stringify({ plan, checks: [] }));
+  setupMaps(store);
+  const started = campaignMap(store, { id, action: "library" }) as MapLibrary;
+  const entry = started.maps[0];
   const edit = () =>
     (campaignMap(store, { id, map: entry.id, action: "edit" }) as MapDraft)
       .plan!;
-  assert.deepEqual(edit(), plan);
-  const started = campaignMap(store, {
-    id,
-    map: entry.id,
-    action: "start",
-    revision: entry.revision,
-  }) as MapLibrary;
+  assert.deepEqual(edit().tokens, []);
   const view = () =>
     (campaignMap(store, { id, actor, action: "view" }) as PlayerMapState).view!;
   assert.deepEqual(view().tokens[1], {
@@ -530,12 +539,15 @@ test("Map NPCs use distinct campaign cards and keep a public alias and art after
         map: entry.id,
         revision: entry.revision,
       }),
-    /NPC/,
+    /encounter/i,
   );
   const detached = edit();
-  assert.equal(detached.tokens[1].npc, undefined);
-  assert.equal(detached.tokens[1].name, "Stranger");
-  assert.equal(detached.tokens[1].art, "healer");
+  const old = campaignMap(store, {
+    id,
+    action: "inspectLegacy",
+    source: started.legacy[0],
+  }) as MapDraft;
+  assert.deepEqual(old.plan!.tokens, plan.tokens);
   assert.equal(view().tokens[2].art, "drake");
   campaignMap(store, {
     id,

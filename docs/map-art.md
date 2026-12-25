@@ -1,6 +1,6 @@
 # Map artwork
 
-Open **GM mode → Maps**, edit a design, and choose **Spawn**. Pick **NPC** or **Creature**, then open **Token art**. A search such as `elemental` covers every group. The same picker appears under **NPC art** when creating or editing campaign cards. [Map controls and visibility](maps.md) explains how to place a token, override its name and reserve it for later.
+Open a named encounter with **GM mode → Encounters**. Choose **Attach map** or **Map setup**, select an NPC or creature and open **Miniature**. A search such as `elemental` covers every group. The same picker appears under **NPC art** when creating or editing campaign cards. [Map controls and visibility](maps.md) explains how to place a token, override its name and reserve it for later.
 
 ![A party crosses a wooden bridge at a riverside trading post. A dragon and troll wait on the far bank.](map-trading-post.webp)
 
@@ -10,52 +10,52 @@ This GM view shows 19 figures from all eight categories on one map. The gold rin
 
 Each link opens a sheet of 16 figures. The names below follow reading order from the upper left.
 
-| Sheet | Figures |
-| --- | --- |
-| [Essentials](../assets/miniatures.webp) | guard, archer, mage, adventurer, dwarf, healer, rogue, merchant, goblin, orc, skeleton, golem, wolf, bear, spider, drake |
-| [Classes](../assets/miniatures-classes.webp) | fighter, ranger, wizard, cleric, druid, bard, witch, alchemist, barbarian, champion, investigator, monk, oracle, sorcerer, swashbuckler, warpriest |
-| [Specialists](../assets/miniatures-specialists.webp) | animist, exemplar, commander, guardian, gunslinger, inventor, kineticist, magus, necromancer, psychic, runesmith, summoner, thaumaturge, scout, brute, duelist |
-| [Peoples](../assets/miniatures-peoples.webp) | elf, gnome, halfling, leshy, catfolk, hobgoblin, kholo, kobold, lizardfolk, ratfolk, tengu, tripkee, athamaru, centaur, merfolk, minotaur |
-| [Townsfolk](../assets/miniatures-townsfolk.webp) | human, surki, awakened animal, blacksmith, innkeeper, baker, farmer, sailor, noble, queen, king, scholar, priest, beggar, bandit, assassin |
-| [Animals](../assets/miniatures-animals.webp) | dog, cat, horse, boar, fox, deer, rabbit, giant rat, snake, bat, raven, eagle, giant crab, crocodile, tiger, mammoth |
-| [Monsters](../assets/miniatures-monsters.webp) | beast, dragon, clockwork, zombie, ooze, water elemental, swarm, mimic, troll, ogre, hydra, griffin, basilisk, giant scorpion, werewolf, wyvern |
-| [Supernatural](../assets/miniatures-supernatural.webp) | ghost, vampire, lich, wraith, demon, devil, imp, angel, fire elemental, air elemental, earth elemental, ice elemental, dryad, treant, fairy, mushroom |
+| Sheet                                                  | Figures                                                                                                                                                        |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Essentials](../assets/miniatures.webp)                | guard, archer, mage, adventurer, dwarf, healer, rogue, merchant, goblin, orc, skeleton, golem, wolf, bear, spider, drake                                       |
+| [Classes](../assets/miniatures-classes.webp)           | fighter, ranger, wizard, cleric, druid, bard, witch, alchemist, barbarian, champion, investigator, monk, oracle, sorcerer, swashbuckler, warpriest             |
+| [Specialists](../assets/miniatures-specialists.webp)   | animist, exemplar, commander, guardian, gunslinger, inventor, kineticist, magus, necromancer, psychic, runesmith, summoner, thaumaturge, scout, brute, duelist |
+| [Peoples](../assets/miniatures-peoples.webp)           | elf, gnome, halfling, leshy, catfolk, hobgoblin, kholo, kobold, lizardfolk, ratfolk, tengu, tripkee, athamaru, centaur, merfolk, minotaur                      |
+| [Townsfolk](../assets/miniatures-townsfolk.webp)       | human, surki, awakened animal, blacksmith, innkeeper, baker, farmer, sailor, noble, queen, king, scholar, priest, beggar, bandit, assassin                     |
+| [Animals](../assets/miniatures-animals.webp)           | dog, cat, horse, boar, fox, deer, rabbit, giant rat, snake, bat, raven, eagle, giant crab, crocodile, tiger, mammoth                                           |
+| [Monsters](../assets/miniatures-monsters.webp)         | beast, dragon, clockwork, zombie, ooze, water elemental, swarm, mimic, troll, ogre, hydra, griffin, basilisk, giant scorpion, werewolf, wyvern                 |
+| [Supernatural](../assets/miniatures-supernatural.webp) | ghost, vampire, lich, wraith, demon, devil, imp, angel, fire elemental, air elemental, earth elemental, ice elemental, dryad, treant, fairy, mushroom          |
 
 ## Scenery index
 
 Choose **Object** in the map editor. The [map guide](maps.md#furnish-a-scene) shows how to size and place furniture. Each row links to one sheet and lists its cells in reading order. The ladder and portal on the Essentials sheet appear under **Stairs & links**.
 
-| Sheet | Objects |
-| --- | --- |
-| [Essentials](../assets/map-props.webp) | door, chest, crate, boulder, tree, pillar, fence, pit, rubble, table, statue, rune, lever, trap, ladder, portal |
-| [Tavern](../assets/map-props-tavern.webp) | bar counter, bar stool, chair, bench, barrel, ale keg, wine rack, bottle shelf, fireplace, stew pot, feast table, card table, tavern sign, oil lantern, lute, dartboard |
-| [House](../assets/map-props-house.webp) | bed, double bed, cradle, wardrobe, chest of drawers, standing mirror, armchair, sofa, dining table, wood stove, cupboard, bathtub, laundry basket, potted plant, rug, broom and bucket |
-| [Forest](../assets/map-props-forest.webp) | spruce tree, birch tree, maple tree, dead tree, berry bush, brambles, fern, wildflowers, stump, fallen log, mossy rock, tangled roots, mushrooms, cattails, water lilies, spring |
+| Sheet                                            | Objects                                                                                                                                                                                                                           |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Essentials](../assets/map-props.webp)           | door, chest, crate, boulder, tree, pillar, fence, pit, rubble, table, statue, rune, lever, trap, ladder, portal                                                                                                                   |
+| [Tavern](../assets/map-props-tavern.webp)        | bar counter, bar stool, chair, bench, barrel, ale keg, wine rack, bottle shelf, fireplace, stew pot, feast table, card table, tavern sign, oil lantern, lute, dartboard                                                           |
+| [House](../assets/map-props-house.webp)          | bed, double bed, cradle, wardrobe, chest of drawers, standing mirror, armchair, sofa, dining table, wood stove, cupboard, bathtub, laundry basket, potted plant, rug, broom and bucket                                            |
+| [Forest](../assets/map-props-forest.webp)        | spruce tree, birch tree, maple tree, dead tree, berry bush, brambles, fern, wildflowers, stump, fallen log, mossy rock, tangled roots, mushrooms, cattails, water lilies, spring                                                  |
 | [Wizard's tower](../assets/map-props-tower.webp) | crystal ball, telescope, armillary sphere, crystal obelisk, spell lectern, ritual table, arcane brazier, summoning circle, watchful eye, magic mirror, staff rack, floating books, hourglass, orrery, scrying pool, moon pedestal |
-| [Dungeon](../assets/map-props-dungeon.webp) | cell door, cage, stocks, shackles, torture rack, straw pallet, ball and chain, skeleton, spike pit, pressure plate, dart trap, torch, spiked barricade, chain and hook, trapdoor, brazier |
-| [Castle](../assets/map-props-castle.webp) | throne, suit of armor, lion banner, weapon rack, archery target, training dummy, carpet, candelabra, portcullis, battlement, ballista, catapult, war table, treasure hoard, fountain, canopy bed |
-| [Ship](../assets/map-props-ship.webp) | ship's wheel, mast, anchor, capstan, cannon, cannonballs, powder keg, rope coil, hammock, ship's bell, chart table, compass, rowboat, fishing net, furled sail, cargo hatch |
-| [Graveyard](../assets/map-props-graveyard.webp) | headstone, stone cross, crooked gravestone, grave obelisk, grave mound, open grave, shovel, earth cart, cemetery gate, iron railings, weeping angel, gargoyle, wreath, memorial candles, lilies, cypress tree |
-| [Crypt](../assets/map-props-crypt.webp) | coffin, open coffin, sarcophagus, mummy case, funerary urn, ossuary, skull pile, bones, tomb door, burial slab, skeleton alcove, candle stand, ghost flame, cobwebbed pillar, reliquary, broken coffin |
-| [Mine](../assets/map-props-mine.webp) | mine cart, straight track, curved track, mine support, iron ore, gold vein, crystal cluster, coal heap, pickaxe, timber stack, miner's lamp, wheelbarrow, mine shaft, winch, mine lift, dynamite |
-| [Blacksmith](../assets/map-props-forge.webp) | anvil, forge, bellows, grindstone, quenching trough, smith's workbench, hammer rack, steel ingots, smelting furnace, crucible, casting molds, charcoal bin, sword rack, shield rack, armor stand, blacksmith sign |
-| [Other trades](../assets/map-props-trades.webp) | carpentry bench, sawhorse, lumber, lathe, loom, spinning wheel, dress form, fabric rack, tanning rack, leatherworking table, cobbler's bench, dye vat, pottery wheel, kiln, bread oven, butcher block |
-| [Alchemy lab](../assets/map-props-alchemy.webp) | alembic, cauldron, distillery, lab table, test tubes, red potion, blue potion, drying herbs, mortar and pestle, balance scales, reagent cabinet, specimen jar, sulfur crystals, acid vat, beaker, potion spill |
-| [Shop](../assets/map-props-shop.webp) | market stall, shop counter, display case, shop shelves, apple basket, vegetable crate, fish tray, bread basket, grain sacks, spice display, honey jars, cheese wheels, coin box, shop sign, handcart, trade goods |
-| [Library](../assets/map-props-library.webp) | bookcase, low bookshelf, scroll rack, library ladder, writing desk, lectern, reading table, reading chair, book stack, scrolls, manuscript, inkwell, globe, map cabinet, printing press, floor lamp |
-| [Forest camp](../assets/map-props-camp.webp) | tent, pavilion, bedroll, rolled bedroll, campfire, cold fire pit, spit roast, chopping block, firewood, backpack, waterskin, bucket, covered wagon, hitching post, hay bale, signpost |
-| [Ancient ruin](../assets/map-props-ruins.webp) | ruined arch, ruined wall, fallen column, vine column, stone head, broken statue, stele, standing stone, well, mosaic, broken pottery, stone steps, ruined altar, sundial, lintel, plinth |
-| [Church](../assets/map-props-church.webp) | altar, pew, pulpit, baptismal font, stained glass, church bell, pipe organ, confessional, chalice, incense burner, votive candles, holy book, angel statue, shrine, sun banner, kneeler |
-| [Animal den](../assets/map-props-den.webp) | cave mouth, burrow, hollow stump, hollow log, bird nest, straw nest, egg clutch, giant egg, bearskin, paw prints, scratched tree, gnawed bones, spider web, cocoon, spider eggs, hornet nest |
-| [Sewer](../assets/map-props-sewer.webp) | sewer grate, drain, manhole, sewer gate, outflow pipe, straight pipe, bent pipe, valve, sluice gate, water wheel, footbridge, stepping stones, slime, trash heap, rat nest, waste barrel |
+| [Dungeon](../assets/map-props-dungeon.webp)      | cell door, cage, stocks, shackles, torture rack, straw pallet, ball and chain, skeleton, spike pit, pressure plate, dart trap, torch, spiked barricade, chain and hook, trapdoor, brazier                                         |
+| [Castle](../assets/map-props-castle.webp)        | throne, suit of armor, lion banner, weapon rack, archery target, training dummy, carpet, candelabra, portcullis, battlement, ballista, catapult, war table, treasure hoard, fountain, canopy bed                                  |
+| [Ship](../assets/map-props-ship.webp)            | ship's wheel, mast, anchor, capstan, cannon, cannonballs, powder keg, rope coil, hammock, ship's bell, chart table, compass, rowboat, fishing net, furled sail, cargo hatch                                                       |
+| [Graveyard](../assets/map-props-graveyard.webp)  | headstone, stone cross, crooked gravestone, grave obelisk, grave mound, open grave, shovel, earth cart, cemetery gate, iron railings, weeping angel, gargoyle, wreath, memorial candles, lilies, cypress tree                     |
+| [Crypt](../assets/map-props-crypt.webp)          | coffin, open coffin, sarcophagus, mummy case, funerary urn, ossuary, skull pile, bones, tomb door, burial slab, skeleton alcove, candle stand, ghost flame, cobwebbed pillar, reliquary, broken coffin                            |
+| [Mine](../assets/map-props-mine.webp)            | mine cart, straight track, curved track, mine support, iron ore, gold vein, crystal cluster, coal heap, pickaxe, timber stack, miner's lamp, wheelbarrow, mine shaft, winch, mine lift, dynamite                                  |
+| [Blacksmith](../assets/map-props-forge.webp)     | anvil, forge, bellows, grindstone, quenching trough, smith's workbench, hammer rack, steel ingots, smelting furnace, crucible, casting molds, charcoal bin, sword rack, shield rack, armor stand, blacksmith sign                 |
+| [Other trades](../assets/map-props-trades.webp)  | carpentry bench, sawhorse, lumber, lathe, loom, spinning wheel, dress form, fabric rack, tanning rack, leatherworking table, cobbler's bench, dye vat, pottery wheel, kiln, bread oven, butcher block                             |
+| [Alchemy lab](../assets/map-props-alchemy.webp)  | alembic, cauldron, distillery, lab table, test tubes, red potion, blue potion, drying herbs, mortar and pestle, balance scales, reagent cabinet, specimen jar, sulfur crystals, acid vat, beaker, potion spill                    |
+| [Shop](../assets/map-props-shop.webp)            | market stall, shop counter, display case, shop shelves, apple basket, vegetable crate, fish tray, bread basket, grain sacks, spice display, honey jars, cheese wheels, coin box, shop sign, handcart, trade goods                 |
+| [Library](../assets/map-props-library.webp)      | bookcase, low bookshelf, scroll rack, library ladder, writing desk, lectern, reading table, reading chair, book stack, scrolls, manuscript, inkwell, globe, map cabinet, printing press, floor lamp                               |
+| [Forest camp](../assets/map-props-camp.webp)     | tent, pavilion, bedroll, rolled bedroll, campfire, cold fire pit, spit roast, chopping block, firewood, backpack, waterskin, bucket, covered wagon, hitching post, hay bale, signpost                                             |
+| [Ancient ruin](../assets/map-props-ruins.webp)   | ruined arch, ruined wall, fallen column, vine column, stone head, broken statue, stele, standing stone, well, mosaic, broken pottery, stone steps, ruined altar, sundial, lintel, plinth                                          |
+| [Church](../assets/map-props-church.webp)        | altar, pew, pulpit, baptismal font, stained glass, church bell, pipe organ, confessional, chalice, incense burner, votive candles, holy book, angel statue, shrine, sun banner, kneeler                                           |
+| [Animal den](../assets/map-props-den.webp)       | cave mouth, burrow, hollow stump, hollow log, bird nest, straw nest, egg clutch, giant egg, bearskin, paw prints, scratched tree, gnawed bones, spider web, cocoon, spider eggs, hornet nest                                      |
+| [Sewer](../assets/map-props-sewer.webp)          | sewer grate, drain, manhole, sewer gate, outflow pipe, straight pipe, bent pipe, valve, sluice gate, water wheel, footbridge, stepping stones, slime, trash heap, rat nest, waste barrel                                          |
 
 ## Directional scenery
 
 The [object controls](maps.md#furnish-a-scene) offer four views for these pieces. The original sheet supplies the front, the side sheet supplies the left and its horizontal reflection supplies the right. The rear view has its own artwork. The two sheets in each row use the same cell order.
 
-| Side and rear views | Objects |
-| --- | --- |
-| [Furniture sides](../assets/map-props-endviews.webp) and [backs](../assets/map-props-backviews.webp) | feast table, bar counter, table, dining table, card table, lab table, reading table, war table, bench, shop counter, fireplace, chair, bed, double bed, wine rack, bottle shelf |
+| Side and rear views                                                                                         | Objects                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Furniture sides](../assets/map-props-endviews.webp) and [backs](../assets/map-props-backviews.webp)        | feast table, bar counter, table, dining table, card table, lab table, reading table, war table, bench, shop counter, fireplace, chair, bed, double bed, wine rack, bottle shelf                   |
 | [Scenery sides](../assets/map-props-scenery-sides.webp) and [backs](../assets/map-props-scenery-backs.webp) | sarcophagus, throne, forge, bread oven, kiln, market stall, tent, pavilion, covered wagon, altar, canopy bed, ritual table, chart table, leatherworking table, smith's workbench, carpentry bench |
 
 ## How the art works

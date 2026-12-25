@@ -11,9 +11,14 @@ import type {
 import { directMap, mapView, playMap } from "../../packages/domain/map-play.ts";
 import type { Store } from "../../packages/storage/store.ts";
 import { AccountError } from "./accounts.ts";
-import { readGmState } from "./gm-session.ts";
+import {
+  legacySource,
+  migrateDesigns,
+  preserve,
+  type Recovery,
+} from "./map-legacy.ts";
 import { playerSeat } from "./participation.ts";
-import { mapRequest, validateMap } from "./map-schema.ts";
+import { mapRequest, validateMap, validateDesign } from "./map-schema.ts";
 
 import {
   migrateLocations,
@@ -39,10 +44,12 @@ export function setupMaps(store: Store) {
   `);
   migrateLocations(store);
   setupPlacements(store);
+  migrateDesigns(store);
 }
 
 export type MapDraft = { map?: string; revision: number; plan?: MapPlan };
 export type MapLibrary = {
+  legacy: Recovery[];
   occurrences: MapInstance["occurrences"];
   locations: Pick<MapInstance, "id" | "name" | "paused" | "revision">[];
   current?: string;
@@ -73,6 +80,8 @@ export function campaignMap(
   store: Store,
   value: unknown,
 ):
+  | MapPlan
+  | { plan: MapPlan }
   | Review
   | Receipt
   | EncounterSetup
@@ -92,6 +101,10 @@ export function campaignMap(
       !db.prepare("SELECT 1 FROM campaigns WHERE id=? AND gm=?").get(id, owner)
     )
       throw new AccountError(403, "Only the GM can manage maps.");
+    if (op.action === "recoverDraft")
+      return preserve(store, id, op.map, op.revision, validateMap(op.plan));
+    if (op.action === "inspectLegacy")
+      return legacySource(store, id, op.source);
     if (op.action === "readSetup") return readSetup(store, id, op.plan);
     const rows = db
       .prepare(
@@ -240,6 +253,11 @@ export function campaignMap(
           paused: !!r.paused,
         }));
       return {
+        legacy: db
+          .prepare(
+            "SELECT id,map,revision,name FROM map_legacy WHERE campaign=? ORDER BY rowid DESC",
+          )
+          .all(id) as Recovery[],
         maps,
         party,
         revision: next,
@@ -250,21 +268,6 @@ export function campaignMap(
         current: run ? instance : undefined,
         visit,
       };
-    }
-    // Only resolve GM card links when opening or saving a design. A live
-    // session keeps its own public token names and art, even after a deletion.
-    function checkCards(plan: MapPlan, saving: boolean) {
-      if (!plan.tokens.some((t) => t.npc)) return;
-      const ids = new Set(readGmState(store, id).state.npcs.map((n) => n.id));
-      for (const token of plan.tokens) {
-        if (!token.npc || ids.has(token.npc)) continue;
-        if (saving)
-          throw new AccountError(
-            op.action === "autosave" ? 422 : 409,
-            `The NPC for “${token.name}” is unavailable. Unlink or replace the card before saving.`,
-          );
-        delete token.npc;
-      }
     }
     function load(
       map: string,
@@ -278,8 +281,7 @@ export function campaignMap(
       if (!row || (expected !== undefined && expected !== row.revision))
         stale();
       const plan: MapPlan = JSON.parse(String(row.plan));
-      retire(plan, seats);
-      checkCards(plan, false);
+
       return { map, revision: Number(row.revision), plan };
     }
     if (op.action === "createInstance") {
@@ -313,16 +315,7 @@ export function campaignMap(
     if (op.action === "library") return library();
     if (op.action === "edit") return load(op.map);
     if (op.action === "save" || op.action === "autosave") {
-      const plan = validateMap(op.plan);
-      checkCards(plan, true);
-      if (plan.tokens.some((t) => t.seat && !seats.has(t.seat))) {
-        if (op.action === "autosave")
-          throw new AccountError(
-            422,
-            "A player assignment changed. Clear or update that player start to save.",
-          );
-        stale();
-      }
+      const plan = validateDesign(op.plan, op.action === "autosave");
       const map = op.map ?? randomUUID();
       const content = JSON.stringify(plan);
       const creating = op.action === "autosave" ? op.revision === 0 : !op.map;

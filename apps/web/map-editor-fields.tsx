@@ -1,4 +1,3 @@
-import { MiniaturePicker } from "./miniature-picker.tsx";
 import {
   objectLabel,
   propGroups,
@@ -7,7 +6,7 @@ import {
   propViewIndex,
 } from "../../packages/domain/map-props.ts";
 import { useId, useState } from "react";
-import { MapNpcFields, type MapNpcs } from "./map-npcs.tsx";
+
 import { useBrushButton } from "./map-pointer.ts";
 import { MapArt } from "./map-art.tsx";
 import {
@@ -19,9 +18,7 @@ import {
   type MapKind,
   type MapObject,
   type MapTheme,
-  type MapToken,
 } from "../../packages/domain/maps.ts";
-import type { Seat, Spawn } from "./map-editor-tools.ts";
 
 export function Choice<T extends string>({
   label,
@@ -262,89 +259,6 @@ export function ObjectFields({
           onChange={(e) => patch({ clue: e.target.value || undefined })}
         />
       </label>
-    </>
-  );
-}
-
-export function SpawnFields({
-  party,
-  npcs,
-  tokens,
-  spawn,
-  change,
-}: {
-  party: Seat[];
-  npcs: MapNpcs;
-  tokens: MapToken[];
-  spawn: Spawn;
-  change: (spawn: Spawn) => void;
-}) {
-  return (
-    <>
-      {spawn.kind === "player" && (
-        <label>
-          Assign player
-          <select
-            value={spawn.seat ?? ""}
-            onChange={(e) => {
-              const seat = party.find((p) => p.id === e.target.value);
-              change({
-                ...spawn,
-                seat: seat?.id,
-                name: seat?.name.slice(0, 80) || "Player start",
-              });
-            }}
-          >
-            <option value="">Assign during play</option>
-            {spawn.seat && !party.some((p) => p.id === spawn.seat) && (
-              <option value={spawn.seat}>Former selection</option>
-            )}
-            {party.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {spawn.kind === "player" ? (
-        <MiniaturePicker
-          label="Player token art"
-          art={spawn.art ?? "adventurer"}
-          suggestion="adventurer"
-          choose={(art) => change({ ...spawn, art })}
-        />
-      ) : (
-        <MapNpcFields
-          npcs={npcs}
-          tokens={tokens}
-          spawn={spawn}
-          change={change}
-        />
-      )}
-      <label>
-        Token name
-        <input
-          maxLength={80}
-          value={spawn.name}
-          onBlur={() => {
-            if (!spawn.name.trim()) change({ ...spawn, name: spawn.kind });
-          }}
-          onChange={(e) => change({ ...spawn, name: e.target.value })}
-        />
-      </label>
-      {spawn.kind !== "player" && (
-        <>
-          <label className="row">
-            <input
-              type="checkbox"
-              checked={spawn.reserve}
-              onChange={(e) => change({ ...spawn, reserve: e.target.checked })}
-            />
-            Reserve until GM spawns
-          </label>
-        </>
-      )}
     </>
   );
 }

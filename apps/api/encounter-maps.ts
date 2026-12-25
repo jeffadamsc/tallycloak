@@ -1,3 +1,4 @@
+import { changeEnvironment } from "../../packages/domain/map-environment.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Store } from "../../packages/storage/store.ts";
@@ -67,6 +68,7 @@ export function saveSetup(
   delete next.mapSetupId;
   if (!setup) return next;
   const { plan } = readLocation(store, op.id, setup.instance).run;
+  changeEnvironment({ plan, checks: [] }, setup.changes);
   const included = (id: string) =>
     !state.slots.some((s) => s.id === id && s.absent);
   const npc = (id: string) =>

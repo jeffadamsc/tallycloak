@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { mapMiniatures } from "./maps.ts";
+import { mapMiniatures, mapSkills } from "./maps.ts";
 import type { GmState } from "./gm-session.ts";
 const id = z.string().min(1).max(100);
 export const atPoint = z.object({
@@ -17,10 +17,36 @@ export const placementSchema = z.object({
   creature: z.boolean().optional(),
 });
 export type Placement = z.infer<typeof placementSchema>;
+const scope = { id, layer: id, look: id };
+export const environmentSchema = z.discriminatedUnion("kind", [
+  z.object({ ...scope, kind: z.literal("look") }).strict(),
+  z
+    .object({
+      ...scope,
+      kind: z.literal("object"),
+      object: id,
+      locked: z.boolean().optional(),
+      open: z.boolean().optional(),
+      armed: z.boolean().optional(),
+      discovery: z
+        .union([
+          z.object({ mode: z.literal("public") }),
+          z.object({
+            mode: z.enum(["hidden", "mystery"]),
+            skill: z.enum(mapSkills),
+            dc: z.number().int().min(1).max(60),
+            range: z.number().positive().max(120),
+          }),
+        ])
+        .optional(),
+    })
+    .strict(),
+]);
+export type EnvironmentChange = z.infer<typeof environmentSchema>;
 export const setupSchema = z.object({
   instance: z.string().uuid(),
   placements: z.array(placementSchema).max(100),
-  changes: z.array(z.never()),
+  changes: z.array(environmentSchema).max(500),
 });
 export type EncounterSetup = z.infer<typeof setupSchema>;
 export function namedPlan(state: GmState, id: string) {

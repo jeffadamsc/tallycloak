@@ -98,6 +98,7 @@ export type MapObject = {
   hidden: boolean;
   open?: boolean;
   locked?: boolean;
+  armed?: boolean; // Live GM-only trap state.
   skill?: MapSkill;
   dc?: number;
   range?: number;

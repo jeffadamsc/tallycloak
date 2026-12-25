@@ -7,6 +7,8 @@ import {
   updateLibrary,
 } from "../../packages/domain/encounter-plan.ts";
 import { api } from "./shared.tsx";
+import { useAccount } from "./accounts.tsx";
+import { mapBackups, type EditorDraft } from "./map-autosave.ts";
 import { MapEditor } from "./map-editor.tsx";
 import { GmMapPlay, PlayerMapPlay } from "./map-play.tsx";
 import "./maps.css";
@@ -85,20 +87,26 @@ function useMapFeed<T>(id: string, actor?: string) {
   ) : !data ? (
     <small>Loading map…</small>
   ) : null;
-  return { data, task, send, status, busy, edit };
+  return { data, task, send, status, busy, edit, clear: () => set(undefined) };
 }
 
 export function GmMaps({ id, level }: { id: string; level: number }) {
-  const { data, task, send, status, busy, edit } = useMapFeed<MapLibrary>(id);
-  const [draft, setDraft] = useState<MapDraft>();
+  const { user } = useAccount();
+  const { data, task, send, status, busy, edit, clear } =
+    useMapFeed<MapLibrary>(id);
+  const [draft, setDraft] = useState<EditorDraft>();
   const [cards, list] = useState<Npc[]>([]);
   const [partyLevel, setLevel] = useState(level);
   const [confirm, ask] = useState("");
+  const backups = !draft && data ? mapBackups(user.id, id) : [];
   function startEditing(map?: string, copy = false) {
     void task(async () => {
       const [session, source] = await Promise.all([
         api<GmSession>("gm-session", { id, action: "read" }),
-        map ? api<MapDraft>("maps", { id, map, action: "edit" }) : undefined,
+        map
+          ? (!copy && backups.find((b) => b.map === map)) ||
+            api<MapDraft>("maps", { id, map, action: "edit" })
+          : undefined,
       ]);
       list(session.state.npcs);
       setLevel(prepare(session.state, session.party, level).level);
@@ -140,6 +148,8 @@ export function GmMaps({ id, level }: { id: string; level: number }) {
     return next.state.npcs.find((n) => n.id === card.id)!;
   }
   function close() {
+    // Refetch before exposing actions that need the new map revision.
+    clear();
     setDraft(undefined);
     list([]);
     edit(false);
@@ -151,22 +161,12 @@ export function GmMaps({ id, level }: { id: string; level: number }) {
       {status}
       {draft ? (
         <MapEditor
-          initial={draft.plan}
+          source={draft}
+          campaign={id}
+          player={user.id}
           party={party}
           npcs={{ cards, partyLevel, create }}
-          busy={busy}
-          onCancel={close}
-          onSave={(plan) =>
-            void send(
-              {
-                action: "save",
-                map: draft.map,
-                revision: draft.revision,
-                plan,
-              },
-              close,
-            )
-          }
+          onClose={close}
         />
       ) : (
         <>
@@ -240,7 +240,17 @@ export function GmMaps({ id, level }: { id: string; level: number }) {
               New map
             </button>
           </div>
-          {!maps.length && (
+          {backups.map((backup) => (
+            <div className="map-tools notice" key={backup.map}>
+              <span className="grow">
+                Unsaved changes in this tab · {backup.plan.name || "New map"}
+              </span>
+              <button disabled={busy} onClick={() => startEditing(backup.map)}>
+                Resume draft
+              </button>
+            </div>
+          ))}
+          {!maps.length && !backups.length && (
             <div className="map-empty">
               <h3>Build a scene</h3>
               <p>

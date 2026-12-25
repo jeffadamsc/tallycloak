@@ -170,6 +170,13 @@ export const mapRequest = z.discriminatedUnion("action", [
     revision,
     plan: z.unknown(),
   }),
+  z.object({
+    action: z.literal("autosave"),
+    id,
+    map: uuid,
+    revision,
+    plan: z.unknown(),
+  }),
   z.object({ action: z.enum(["start", "delete"]), id, map: uuid, revision }),
   z.object({ action: z.enum(["pause", "resume", "finish"]), id, revision }),
   z.object({ action: z.literal("order"), id, revision, order }),

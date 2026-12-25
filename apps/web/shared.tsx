@@ -35,19 +35,31 @@ let activePlayer: string | undefined;
 export function setPlayer(id: string | undefined) {
   activePlayer = id;
 }
-export async function api<T>(path: string, body?: object): Promise<T> {
+export async function api<T>(
+  path: string,
+  body?: object,
+  options?: Pick<RequestInit, "signal" | "keepalive">,
+): Promise<T> {
   const headers: Record<string, string> = {};
   if (activePlayer) headers["X-Tallycloak-Player"] = activePlayer;
   if (body) headers["Content-Type"] = "application/json";
+  const payload = body ? JSON.stringify(body) : undefined;
   const response = await fetch("/v1/" + path, {
+    signal: options?.signal,
+    // Browsers reject keepalive requests larger than 64 KiB.
+    keepalive:
+      options?.keepalive && !!payload && new Blob([payload]).size <= 65536,
     headers,
     method: body ? "POST" : "GET",
-    body: body ? JSON.stringify(body) : undefined,
+    body: payload,
   });
   if (response.status === 401 && activePlayer)
     window.dispatchEvent(new Event("session-expired"));
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Request failed");
+  if (!response.ok)
+    throw Object.assign(new Error(data.error || "Request failed"), {
+      status: response.status,
+    });
   return data;
 }
 export function Card({

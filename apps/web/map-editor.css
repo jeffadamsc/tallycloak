@@ -7,6 +7,25 @@
   padding: 0;
   margin: 0;
 }
+.map-save-status {
+  display: grid;
+  place-items: center;
+  width: 5.5rem;
+  min-height: 38px;
+  white-space: nowrap;
+}
+/* A retry must never move a stroke already in progress. */
+.map-editor .map-save-error {
+  position: fixed;
+  z-index: 101;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(94vw, 560px);
+  margin: 0;
+  padding: 10px 12px;
+  box-shadow: 0 8px 40px #0005;
+}
 .map-editor .map-editor-head {
   align-items: end;
 }

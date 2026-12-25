@@ -80,6 +80,60 @@ test("Map drafts enforce coordinate, destination, discovery, identity and size l
   check((p) => (p.name = "X".repeat(1024 * 1024)));
 });
 
+test("Autosave retries keep one design and cannot replace a newer edit or change live play", async () => {
+  const gm = await account("MapBuilder");
+  const other = await account("MapVisitor");
+  const create = async (name: string) =>
+    (
+      await gm.send("campaign", { action: "create", name, level: 5 })
+    ).body.managed.find((c: { name: string }) => c.name === name).id;
+  const id = await create("Autosave");
+  const map = crypto.randomUUID();
+  const plan = blankMap();
+  const request = { id, map, action: "autosave", revision: 0, plan };
+  const save = (changes: object = {}) =>
+    gm.send("maps", { ...request, ...changes });
+  assert.equal((await other.send("maps", request)).status, 403);
+  assert.equal((await save({ plan: { ...plan, width: 0 } })).status, 400);
+  for (const broken of [
+    { seat: "b".repeat(32), kind: "player" },
+    { npc: "retired", kind: "npc" },
+  ]) {
+    const token = {
+      ...broken,
+      id: "missing",
+      x: 1,
+      y: 1,
+      name: "Absent",
+      layer: plan.layers[0].id,
+      reserve: false,
+    };
+    assert.equal(
+      (await save({ plan: { ...plan, tokens: [token] } })).status,
+      422,
+    );
+  }
+  assert.deepEqual((await save()).body, { map, revision: 1 });
+  assert.deepEqual((await save()).body, { map, revision: 1 });
+  assert.equal((await save({ id: await create("Separate") })).status, 409);
+  const start = await gm.send("maps", {
+    id,
+    action: "start",
+    map,
+    revision: 1,
+  });
+  assert.equal(start.status, 200);
+  const change = { revision: 1, plan: { ...plan, name: "Keep" } };
+  assert.deepEqual((await save(change)).body, { map, revision: 2 });
+  assert.deepEqual((await save(change)).body, { map, revision: 2 });
+  assert.equal((await save({ revision: 1 })).status, 409);
+  assert.equal((await save()).status, 409);
+  const { body } = await gm.send("maps", { id, action: "library" });
+  assert.deepEqual(body.maps, [{ id: map, name: "Keep", revision: 2 }]);
+  assert.equal(body.run.plan.name, "New map");
+  assert.equal(body.revision, start.body.revision);
+});
+
 test("Only the GM edits or runs a map. Seats see independent, durable observations and never receive the GM file", async () => {
   const gm = await account("MapGuide"),
     a = await account("MapScout"),

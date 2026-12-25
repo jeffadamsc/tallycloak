@@ -185,7 +185,7 @@ export function campaignMap(
         if (!token.npc || ids.has(token.npc)) continue;
         if (saving)
           throw new AccountError(
-            409,
+            op.action === "autosave" ? 422 : 409,
             `The NPC for “${token.name}” is unavailable. Unlink or replace the card before saving.`,
           );
         delete token.npc;
@@ -209,27 +209,50 @@ export function campaignMap(
     }
     if (op.action === "library") return library();
     if (op.action === "edit") return load(op.map);
-    if (op.action === "save") {
+    if (op.action === "save" || op.action === "autosave") {
       const plan = validateMap(op.plan);
       checkCards(plan, true);
-      if (plan.tokens.some((t) => t.seat && !seats.has(t.seat))) stale();
-      if (op.map) {
-        if (
-          !db
+      if (plan.tokens.some((t) => t.seat && !seats.has(t.seat))) {
+        if (op.action === "autosave")
+          throw new AccountError(
+            422,
+            "A player assignment changed. Clear or update that player start to save.",
+          );
+        stale();
+      }
+      const map = op.map ?? randomUUID();
+      const content = JSON.stringify(plan);
+      const creating = op.action === "autosave" ? op.revision === 0 : !op.map;
+      if (creating && op.revision !== 0) stale();
+      const result = creating
+        ? db
+            .prepare(
+              "INSERT INTO campaign_maps(id,campaign,revision,name,plan) VALUES(?,?,1,?,?) ON CONFLICT(id) DO NOTHING",
+            )
+            .run(map, id, plan.name, content)
+        : db
             .prepare(
               "UPDATE campaign_maps SET plan=?,name=?,revision=revision+1 WHERE campaign=? AND id=? AND revision=?",
             )
-            .run(JSON.stringify(plan), plan.name, id, op.map, op.revision)
-            .changes
+            .run(content, plan.name, id, map, op.revision);
+      // A response can be lost after commit. Only acknowledge the exact
+      // autosave that is already current, without writing a second revision.
+      const next = op.revision + 1;
+      if (!result.changes) {
+        if (op.action !== "autosave") stale();
+        if (
+          !db
+            .prepare(
+              "SELECT 1 FROM campaign_maps WHERE campaign=? AND id=? AND revision=? AND plan=?",
+            )
+            .get(id, map, next, content)
         )
-          stale();
-      } else {
-        if (op.revision !== 0) stale();
-        db.prepare(
-          "INSERT INTO campaign_maps(id,campaign,revision,name,plan) VALUES(?,?,1,?,?)",
-        ).run(randomUUID(), id, plan.name, JSON.stringify(plan));
+          throw new AccountError(
+            409,
+            "This map was changed or deleted elsewhere. Save a copy to keep your edits.",
+          );
       }
-      return library();
+      return op.action === "autosave" ? { map, revision: next } : library();
     }
     if (op.action === "delete") {
       if (

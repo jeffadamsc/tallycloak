@@ -18,6 +18,7 @@ import {
   type Direction,
   type Landing,
 } from "./map-layers.tsx";
+import { useMapAutosave, type EditorDraft } from "./map-autosave.ts";
 import { useBrushButton } from "./map-pointer.ts";
 import { MapResize } from "./map-resize.tsx";
 import { aim, MapBoard } from "./map-board.tsx";
@@ -93,20 +94,23 @@ function draft(
 }
 
 export function MapEditor({
-  initial,
+  source,
+  campaign,
+  player,
   party,
   npcs,
-  busy,
-  onSave,
-  onCancel,
+  onClose,
 }: {
-  initial?: MapPlan;
+  source: EditorDraft;
+  campaign: string;
+  player: string;
   party: Seat[];
   npcs: MapNpcs;
-  busy: boolean;
-  onSave: (plan: MapPlan) => void;
-  onCancel: () => void;
+  onClose: () => void;
 }) {
+  const initial = source.plan;
+  const autosave = useMapAutosave(player, campaign, source, onClose);
+  const { label, error, conflict, closing: busy } = autosave.status;
   const [view, setView] = useState(() => draft(initial ?? blankMap())),
     { plan, layer, look } = view,
     history = useRef<{ past: Draft[]; future: Draft[]; group?: string }>({
@@ -189,6 +193,7 @@ export function MapEditor({
     }
     history.future = [];
     history.group = group;
+    autosave.change(next.plan);
     setView(next);
     setNotice("");
   }
@@ -217,6 +222,7 @@ export function MapEditor({
     if (!next) return;
     to.push(view);
     clearSelection();
+    autosave.change(next.plan);
     setView(next);
   }
 
@@ -530,15 +536,29 @@ export function MapEditor({
             </button>
           </>
         )}
-        <button onClick={onCancel}>Cancel</button>
+        <div className="map-save-status">
+          {label ? (
+            <small role="status">{label}</small>
+          ) : (
+            <button onClick={onClose}>Cancel</button>
+          )}
+        </div>
         <button
           className="primary"
           disabled={!!pending}
-          onClick={() => onSave(plan)}
+          onClick={() => autosave.finish(plan)}
+          title="Save and return to the map library"
         >
           Save map
         </button>
       </div>
+      {error && (
+        <div role="alert" className="map-tools error map-save-error">
+          <span className="grow">{error}</span>
+          <button onClick={() => void autosave.flush()}>Retry save</button>
+          {conflict && <button onClick={autosave.copy}>Save as copy</button>}
+        </div>
+      )}
       {resizing && (
         <MapResize
           plan={plan}

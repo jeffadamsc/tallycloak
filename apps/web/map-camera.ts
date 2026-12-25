@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Point } from "../../packages/domain/maps.ts";
+import type { MapEdge } from "./map-editor-tools.ts";
+
+const edgeSpace = 32;
 
 // Logical coordinates are square. Shorten the displayed north-south axis
 // for the elevated view. Pointer measurement always goes through the inverse.
@@ -17,11 +20,20 @@ export function useMapCamera(
   const [size, resize] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState<number | "fit">();
   const [hand, pan] = useState(false);
-  const [expanded, expand] = useState(false);
+  const growth = useRef<MapEdge>();
+  const margin = editor ? edgeSpace : 0;
   const [grid, showGrid] = useState(true);
   const [names, showNames] = useState(false);
   const fit =
-    size.x && size.y ? Math.min(size.x / width, size.y / height / depth) : 1;
+    size.x && size.y
+      ? Math.max(
+          1,
+          Math.min(
+            (size.x - 2 * margin) / width,
+            (size.y - 2 * margin) / height / depth,
+          ),
+        )
+      : 1;
   const tile =
     zoom === "fit"
       ? fit
@@ -38,7 +50,15 @@ export function useMapCamera(
     ) {
       dimensions.current = { width, height };
       pending.current = undefined;
-      setZoom("fit");
+      const edge = growth.current;
+      growth.current = undefined;
+      if (!edge) setZoom("fit");
+      else {
+        const frame = scroll.current!;
+        if (edge === "top" || edge === "bottom")
+          frame.scrollTop = edge === "top" ? 0 : frame.scrollHeight;
+        else frame.scrollLeft = edge === "left" ? 0 : frame.scrollWidth;
+      }
     }
   }, [editor, width, height]);
 
@@ -93,8 +113,8 @@ export function useMapCamera(
     if (pending.current) {
       const { point, offset } = pending.current;
       frame.scrollTo(
-        point.x * tile - offset.x,
-        point.y * tile * depth - offset.y,
+        margin + point.x * tile - offset.x,
+        margin + point.y * tile * depth - offset.y,
       );
       pending.current = undefined;
     }
@@ -110,8 +130,8 @@ export function useMapCamera(
       y = pos.top + selection.y * tile * depth;
     if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) {
       frame.scrollTo(
-        selection.x * tile - frame.clientWidth / 2,
-        selection.y * tile * depth - frame.clientHeight / 2,
+        margin + selection.x * tile - frame.clientWidth / 2,
+        margin + selection.y * tile * depth - frame.clientHeight / 2,
       );
     }
   }, [selection, tile]);
@@ -138,8 +158,9 @@ export function useMapCamera(
     change,
     hand,
     pan,
-    expanded,
-    expand,
+    margin,
+    growth,
+    size,
     grid,
     showGrid,
     names,

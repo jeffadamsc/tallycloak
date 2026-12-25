@@ -12,7 +12,19 @@ export type PresetFloor = {
   rows: string[];
   legend: Legend;
 };
-export type MapPreset = { name: string; floors: PresetFloor[] };
+type Section = [left: number, top: number, width: number, height: number];
+type Cover = { material: "roof" | "stone" | "dirt"; sections?: Section[] };
+export type MapPreset = { name: string; floors: PresetFloor[]; cover?: Cover };
+
+// Sections are in the original diagram's coordinates. Leave gardens,
+// courtyards and open-air scenes uncovered.
+const roof: Cover = { material: "roof" };
+const stoneCover: Cover = { material: "stone" };
+const earthCover: Cover = { material: "dirt" };
+const openSky = undefined;
+function roofSections(...sections: Section[]): Cover {
+  return { ...roof, sections };
+}
 
 function floor(
   level: number,
@@ -23,22 +35,28 @@ function floor(
 ): PresetFloor {
   return { level, name, material, rows: plan.trim().split(/\s+/), legend };
 }
-function building(name: string, ...floors: PresetFloor[]): MapPreset {
-  return { name, floors };
+function building(
+  name: string,
+  cover: Cover | undefined,
+  ...floors: PresetFloor[]
+): MapPreset {
+  return { name, cover, floors };
 }
 function scene(
   name: string,
+  cover: Cover | undefined,
   material: MapFloor,
   plan: string,
   legend: Legend,
 ): MapPreset {
-  return building(name, floor(0, name, material, plan, legend));
+  return building(name, cover, floor(0, name, material, plan, legend));
 }
 
 export const presetGroups = {
   Inn: [
     building(
       "The Copper Kettle",
+      roof,
       floor(
         0,
         "Taproom",
@@ -96,6 +114,7 @@ export const presetGroups = {
     ),
     building(
       "The Stag and Star",
+      roof,
       floor(
         -1,
         "Wine cellar",
@@ -160,6 +179,7 @@ export const presetGroups = {
     ),
     building(
       "The Wayfarer",
+      roof,
       floor(
         0,
         "Roadside hall",
@@ -205,6 +225,7 @@ export const presetGroups = {
   Tavern: [
     scene(
       "The Fox's Den",
+      roof,
       "wood",
       `
 ##########
@@ -231,6 +252,7 @@ export const presetGroups = {
     ),
     scene(
       "Longhouse",
+      roof,
       "wood",
       `
 #############
@@ -258,6 +280,7 @@ export const presetGroups = {
     ),
     scene(
       "The Crooked Die",
+      roof,
       "wood",
       `
 ########
@@ -284,6 +307,7 @@ export const presetGroups = {
   House: [
     building(
       "Townhouse",
+      roof,
       floor(
         0,
         "Living rooms",
@@ -336,6 +360,7 @@ export const presetGroups = {
     ),
     building(
       "Merchant's residence",
+      roof,
       floor(
         0,
         "Parlor",
@@ -391,6 +416,7 @@ export const presetGroups = {
   Cottage: [
     scene(
       "Hearthside",
+      roof,
       "wood",
       `
 #######
@@ -412,6 +438,7 @@ export const presetGroups = {
     ),
     scene(
       "Herbalist's cottage",
+      roofSections([0, 0, 7, 5]),
       "wood",
       `
 #######,h,
@@ -437,6 +464,7 @@ export const presetGroups = {
   Bank: [
     building(
       "Royal Exchange",
+      roof,
       floor(
         -1,
         "Vault",
@@ -478,6 +506,7 @@ export const presetGroups = {
     ),
     building(
       "Guild Treasury",
+      roof,
       floor(
         -1,
         "Safe deposit vault",
@@ -523,6 +552,7 @@ export const presetGroups = {
   Crypt: [
     scene(
       "Hall of ancestors",
+      stoneCover,
       "stone",
       `
 ###########
@@ -544,6 +574,7 @@ export const presetGroups = {
     ),
     building(
       "Sunken ossuary",
+      stoneCover,
       floor(
         -1,
         "Ossuary",
@@ -593,6 +624,7 @@ export const presetGroups = {
   "Throne room": [
     scene(
       "Lion court",
+      roof,
       "marble",
       `
 ###########
@@ -616,6 +648,7 @@ export const presetGroups = {
     ),
     scene(
       "Council of war",
+      roof,
       "stone",
       `
 #############
@@ -642,6 +675,7 @@ export const presetGroups = {
   "Castle grounds": [
     scene(
       "Fortified courtyard",
+      roofSections([0, 0, 5, 4], [10, 0, 5, 4]),
       "grass",
       `
 ###############
@@ -667,6 +701,7 @@ export const presetGroups = {
     ),
     building(
       "Keep and drill yard",
+      roofSections([3, 2, 9, 5]),
       floor(
         0,
         "Bailey",
@@ -716,6 +751,7 @@ export const presetGroups = {
   "Wizard's tower": [
     building(
       "Starwatch spire",
+      roofSections([1, 0, 7, 8], [0, 1, 9, 6]),
       floor(
         0,
         "Arcane study",
@@ -786,6 +822,7 @@ export const presetGroups = {
     ),
     building(
       "Mirror tower",
+      roof,
       floor(
         0,
         "Hall of mirrors",
@@ -835,6 +872,7 @@ export const presetGroups = {
   Dungeon: [
     scene(
       "Jailer’s block",
+      stoneCover,
       "stone",
       `
 #############
@@ -858,6 +896,7 @@ export const presetGroups = {
     ),
     scene(
       "The lever maze",
+      stoneCover,
       "stone",
       `
 ###########
@@ -876,6 +915,7 @@ export const presetGroups = {
   Ship: [
     scene(
       "River barge",
+      openSky,
       "wood",
       `
 ~~~~~~~~~~~~~
@@ -899,6 +939,7 @@ export const presetGroups = {
     ),
     building(
       "Privateer",
+      openSky,
       floor(
         -1,
         "Cargo hold",
@@ -955,6 +996,7 @@ export const presetGroups = {
   Graveyard: [
     scene(
       "Willow rest",
+      openSky,
       "grass",
       `
 |||||||||||
@@ -978,6 +1020,7 @@ export const presetGroups = {
     ),
     scene(
       "The last vigil",
+      openSky,
       "mud",
       `
 d...|.|.c.
@@ -1004,6 +1047,7 @@ d...|.|.c.
   Mine: [
     scene(
       "Copper cut",
+      earthCover,
       "dirt",
       `
 ###g###i###
@@ -1029,6 +1073,7 @@ d...|.|.c.
     ),
     building(
       "The deep works",
+      earthCover,
       floor(
         -1,
         "Crystal seam",
@@ -1083,6 +1128,7 @@ d...|.|.c.
   Blacksmith: [
     scene(
       "Hearth and hammer",
+      roof,
       "stone",
       `
 ##########
@@ -1109,6 +1155,7 @@ d...|.|.c.
     ),
     scene(
       "Ironworks",
+      roof,
       "stone",
       `
 ############
@@ -1136,6 +1183,7 @@ d...|.|.c.
   Carpenter: [
     scene(
       "Timber yard",
+      openSky,
       "dirt",
       `
 ||||||||||
@@ -1159,6 +1207,7 @@ d...|.|.c.
     ),
     scene(
       "Joiner's shop",
+      roof,
       "wood",
       `
 #########
@@ -1183,6 +1232,7 @@ d...|.|.c.
   Tailor: [
     scene(
       "Silk and spindle",
+      roof,
       "wood",
       `
 ########
@@ -1205,6 +1255,7 @@ d...|.|.c.
     ),
     scene(
       "Dyers' hall",
+      roof,
       "stone",
       `
 ###########
@@ -1227,6 +1278,7 @@ d...|.|.c.
   Bakery: [
     scene(
       "Morning loaf",
+      roof,
       "wood",
       `
 ########
@@ -1250,6 +1302,7 @@ d...|.|.c.
     ),
     scene(
       "The flour mill",
+      roof,
       "stone",
       `
 ###########
@@ -1276,6 +1329,7 @@ d...|.|.c.
   "Craft workshop": [
     scene(
       "Potter's kiln",
+      roof,
       "stone",
       `
 ########
@@ -1297,6 +1351,7 @@ d...|.|.c.
     ),
     scene(
       "Cobbler and tanner",
+      roof,
       "wood",
       `
 ##########
@@ -1320,6 +1375,7 @@ d...|.|.c.
   "Alchemy lab": [
     scene(
       "Apothecary",
+      roof,
       "wood",
       `
 #########
@@ -1345,6 +1401,7 @@ d...|.|.c.
     ),
     scene(
       "Unstable experiments",
+      roof,
       "stone",
       `
 ###########
@@ -1374,6 +1431,7 @@ d...|.|.c.
   Shop: [
     scene(
       "General store",
+      roof,
       "wood",
       `
 #########
@@ -1399,6 +1457,7 @@ d...|.|.c.
     ),
     scene(
       "Riverside market",
+      openSky,
       "stone",
       `
 ~===h===h===
@@ -1427,6 +1486,7 @@ d...|.|.c.
   Library: [
     scene(
       "Reading room",
+      roof,
       "wood",
       `
 ###########
@@ -1452,6 +1512,7 @@ d...|.|.c.
     ),
     building(
       "Restricted archives",
+      roof,
       floor(
         -1,
         "Rare books",
@@ -1506,6 +1567,7 @@ d...|.|.c.
   Forest: [
     scene(
       "Brook crossing",
+      openSky,
       "grass",
       `
 to...~~..tf.
@@ -1528,6 +1590,7 @@ o..b.~~.t..s
     ),
     scene(
       "The old grove",
+      openSky,
       "grass",
       `
 tt.d.c.tt
@@ -1556,6 +1619,7 @@ ot..:..to
   "Forest camp": [
     scene(
       "Ranger bivouac",
+      openSky,
       "grass",
       `
 t...f...t
@@ -1581,6 +1645,7 @@ t.l...p.t
     ),
     scene(
       "Caravan halt",
+      openSky,
       "grass",
       `
 t...p...h.ht
@@ -1609,6 +1674,7 @@ t...p...h.ht
   "Ancient ruin": [
     scene(
       "The lost forum",
+      openSky,
       "grass",
       `
 rw..a...wr
@@ -1634,6 +1700,7 @@ hr..u...rr
     ),
     scene(
       "Drowned temple",
+      openSky,
       "mud",
       `
 ~~w..g..ww~
@@ -1659,6 +1726,7 @@ hr..u...rr
   Church: [
     scene(
       "Wayside chapel",
+      roof,
       "stone",
       `
 #########
@@ -1683,6 +1751,7 @@ hr..u...rr
     ),
     building(
       "Abbey of dawn",
+      roof,
       floor(
         0,
         "Sanctuary",
@@ -1742,6 +1811,7 @@ hr..u...rr
   "Animal den": [
     scene(
       "Wolf hollow",
+      earthCover,
       "dirt",
       `
 ##b##..##
@@ -1764,6 +1834,7 @@ hr..u...rr
     ),
     scene(
       "Spider nursery",
+      earthCover,
       "stone",
       `
 ###w###w##
@@ -1780,6 +1851,7 @@ hr..u...rr
   Sewer: [
     scene(
       "Floodgates",
+      stoneCover,
       "stone",
       `
 ####G######
@@ -1805,6 +1877,7 @@ o~~~=~~~~~o
     ),
     scene(
       "Smugglers' conduit",
+      stoneCover,
       "stone",
       `
 ###o######
@@ -1830,6 +1903,7 @@ o~~~=~~~~~o
   Castle: [
     building(
       "Gatehouse",
+      roof,
       floor(
         0,
         "Checkpoint",
@@ -1871,6 +1945,7 @@ o~~~=~~~~~o
     ),
     building(
       "The red keep",
+      roof,
       floor(
         -1,
         "Armory",
@@ -1947,6 +2022,7 @@ o~~~=~~~~~o
   Stable: [
     scene(
       "Roadside stalls",
+      roof,
       "dirt",
       `
 ###########
@@ -1961,6 +2037,7 @@ o~~~=~~~~~o
     ),
     scene(
       "Coach house",
+      roof,
       "wood",
       `
 ############

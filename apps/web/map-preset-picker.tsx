@@ -4,6 +4,7 @@ import {
   type MapPreset,
 } from "../../packages/domain/map-presets.ts";
 import type { MapTheme } from "../../packages/domain/maps.ts";
+import { Icon } from "./icons.tsx";
 import { MapArt } from "./map-art.tsx";
 import { depth } from "./map-camera.ts";
 import { Terrain } from "./map-scene.tsx";
@@ -14,7 +15,7 @@ const groups = Object.entries(presetGroups).sort(([a], [b]) =>
 );
 
 export const PresetDrawing = memo(function PresetDrawing({
-  preset: { plan },
+  preset: { plan, cover },
   index,
   theme,
 }: {
@@ -23,7 +24,7 @@ export const PresetDrawing = memo(function PresetDrawing({
   theme: MapTheme;
 }) {
   const prefix = "preset" + useId().replaceAll(":", "") + "-";
-  const layer = plan.layers[index],
+  const layer = plan.layers[index] ?? cover!,
     tiles = layer.looks[0].tiles;
   const kinds = [
     ...new Set(
@@ -52,12 +53,16 @@ export const PresetDrawing = memo(function PresetDrawing({
 export function PresetPicker({
   site: { preset, targets },
   selected,
+  cover,
+  rotate,
   choose,
   replaceFloors,
   replace,
 }: {
   site: PresetSite;
   selected: MapPreset;
+  cover: (include: boolean) => void;
+  rotate: (step: -1 | 1) => void;
   choose: (preset: MapPreset) => void;
   replaceFloors: boolean;
   replace: (allow: boolean) => void;
@@ -66,7 +71,10 @@ export function PresetPicker({
     options.includes(selected),
   )!;
   const [preview, show] = useState(preset.base);
-  const { width, height } = preset.plan;
+  const { width, height, layers } = preset.plan;
+  const aspect = width / (height * depth);
+  // A constant frame keeps the board still when rotating mid-drag.
+  const frame = 1.25;
   const theme =
     targets[preview].destination?.theme ??
     targets[preset.base].destination!.theme;
@@ -103,10 +111,35 @@ export function PresetPicker({
         </label>
       </div>
       <div
-        className="map-preset-art"
-        style={{ aspectRatio: width / (height * depth) }}
+        className="map-preset-rotation"
+        role="group"
+        aria-label="Rotate preset"
       >
-        <PresetDrawing preset={preset} index={preview} theme={theme} />
+        <button
+          title="Rotate left 90° (Shift + R)"
+          aria-keyshortcuts="Shift+R"
+          onClick={() => rotate(-1)}
+        >
+          <Icon name="rotateLeft" size={16} /> Rotate left
+        </button>
+        <b aria-live="polite">{preset.angle}°</b>
+        <button
+          title="Rotate right 90° (R)"
+          aria-keyshortcuts="R"
+          onClick={() => rotate(1)}
+        >
+          Rotate right <Icon name="rotateRight" size={16} />
+        </button>
+      </div>
+      <div className="map-preset-art" style={{ aspectRatio: frame }}>
+        <div
+          style={{
+            aspectRatio: aspect,
+            width: Math.min(1, aspect / frame) * 100 + "%",
+          }}
+        >
+          <PresetDrawing preset={preset} index={preview} theme={theme} />
+        </div>
       </div>
       <div
         className="map-preset-levels"
@@ -115,7 +148,9 @@ export function PresetPicker({
       >
         <b>
           {width} × {height} tiles ·{" "}
-          {targets.length === 1 ? "1 floor" : targets.length + " floors"}
+          {layers.length === 1 ? "1 floor" : layers.length + " floors"}
+          {preset.cover &&
+            (selected.cover?.material === "roof" ? " + roof" : " + ground")}
         </b>
         {targets
           .map(({ source, destination }, i) => {
@@ -140,6 +175,21 @@ export function PresetPicker({
           })
           .reverse()}
       </div>
+      {selected.cover && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={!!preset.cover}
+            onChange={(e) => {
+              if (preview === layers.length) show(preset.base);
+              cover(e.target.checked);
+            }}
+          />
+          {selected.cover.material === "roof"
+            ? "Include roof"
+            : "Include solid ground above"}
+        </label>
+      )}
       <label className="row">
         <input
           type="checkbox"

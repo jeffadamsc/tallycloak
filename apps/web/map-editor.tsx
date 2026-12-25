@@ -17,7 +17,12 @@ import {
   type MapPreset,
 } from "../../packages/domain/map-presets.ts";
 import { PresetPicker } from "./map-preset-picker.tsx";
-import { buildPreset, placePreset, presetSite } from "./map-preset-tools.ts";
+import {
+  buildPreset,
+  placePreset,
+  presetAngles,
+  presetSite,
+} from "./map-preset-tools.ts";
 import { objectLabel } from "../../packages/domain/map-props.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import {
@@ -46,6 +51,7 @@ import {
   addFloor,
   archiveExample,
   groundFloor,
+  growMap,
   blankMap,
   center,
   deleteSelection,
@@ -128,9 +134,13 @@ export function MapEditor({
       future: [],
     }).current,
     [tool, setTool] = useState<Tool>("Select"),
+    [expanded, expand] = useState(false),
+    [options, showOptions] = useState(false),
     [resizing, showResize] = useState(false),
     [hand, pan] = useState(false),
     [preset, setPreset] = useState<MapPreset>(presetGroups.Inn[0]),
+    [quarterTurns, setQuarterTurns] = useState(0),
+    [includeCover, setIncludeCover] = useState(true),
     [replaceFloors, allowReplacement] = useState(false),
     [shape, setShape] = useState<Stroke>("Line"),
     [floor, setFloor] = useState<MapFloor>("stone"),
@@ -175,8 +185,11 @@ export function MapEditor({
     shown = plan.layers.find((l) => l.id === pending?.layer) ?? layer,
     shownLook = shown === layer ? look : startingLook(shown),
     built = useMemo(
-      () => (tool === "Presets" ? buildPreset(preset) : undefined),
-      [tool, preset],
+      () =>
+        tool === "Presets"
+          ? buildPreset(preset, presetAngles[quarterTurns], includeCover)
+          : undefined,
+      [tool, preset, quarterTurns, includeCover],
     ),
     site = useMemo(
       () => built && presetSite(plan, layer, look, built, replaceFloors),
@@ -332,6 +345,7 @@ export function MapEditor({
     if (spawn.npc && next !== "Spawn") resetNpc();
     if (next === "Link") setPaired(true);
     if (next !== "Presets") allowReplacement(false);
+    if (expanded) showOptions(!["Select", "Wall"].includes(next));
     setTool(next);
     setShape(next === "Floor" ? "Area" : "Line");
   }
@@ -388,6 +402,13 @@ export function MapEditor({
       clearSelection();
   }
 
+  function rotatePreset(step: -1 | 1) {
+    setNotice("");
+    setQuarterTurns(
+      (i) => (i + step + presetAngles.length) % presetAngles.length,
+    );
+  }
+
   function shortcut(e: KeyboardEvent) {
     if (
       busy ||
@@ -403,6 +424,11 @@ export function MapEditor({
       if (key !== "z" && key !== "y") return;
       if (key === "y" || e.shiftKey) back(history.future, history.past);
       else back(history.past, history.future);
+    } else if (key === "r" && site && !hand) {
+      if (!e.repeat) rotatePreset(e.shiftKey ? -1 : 1);
+    } else if (key === "escape" && expanded) {
+      if (options) showOptions(false);
+      else expand(false);
     } else if (key === "escape" || key === "v") chooseTool("Select");
     else if (
       !pending &&
@@ -549,7 +575,15 @@ export function MapEditor({
   }
 
   return (
-    <fieldset disabled={busy} className="map-editor" onKeyDown={shortcut}>
+    <fieldset
+      disabled={busy}
+      className={
+        "map-editor" +
+        (expanded ? " map-expanded" : "") +
+        (expanded && options ? " map-options-open" : "")
+      }
+      onKeyDown={shortcut}
+    >
       <div className="map-tools map-editor-head">
         <NameField
           label="Map name"
@@ -730,6 +764,31 @@ export function MapEditor({
         </small>
       </details>
       <div className="map-tools map-editor-bar">
+        {expanded && (
+          <button aria-pressed={options} onClick={() => showOptions(!options)}>
+            <Icon name="settings" size={16} />
+            Tool options
+          </button>
+        )}
+        {expanded && plan.layers.length > 1 && (
+          <select
+            value={shown.id}
+            aria-label="View layer"
+            disabled={!!pending}
+            onChange={(e) =>
+              switchLayer(plan.layers.find((l) => l.id === e.target.value)!)
+            }
+          >
+            {plan.layers
+              .slice()
+              .reverse()
+              .map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+          </select>
+        )}
         {(Object.keys(toolIcons) as Tool[]).map((t) => (
           <button
             key={t}
@@ -794,6 +853,18 @@ export function MapEditor({
               hand,
               pan,
               site,
+              expanded,
+              focus: () => {
+                expand(!expanded);
+                showOptions(false);
+              },
+              grow: pending
+                ? undefined
+                : (edge, count) => {
+                    const changed = edit((d) => growMap(d.plan, edge, count));
+                    if (changed) clearSelection();
+                    return changed;
+                  },
               resize: () => showResize(true),
               floor: tool === "Floor" ? floor : undefined,
               object:
@@ -815,7 +886,7 @@ export function MapEditor({
             selecting={selecting}
             shape={canPaint ? shape : undefined}
             onPoint={(point, additive) => mark(point, point, additive)}
-            onDrag={canPaint || selecting || site ? mark : undefined}
+            onDrag={canPaint || selecting ? mark : undefined}
           />
         </div>
         <div
@@ -840,8 +911,15 @@ export function MapEditor({
               key={preset.name}
               site={site}
               selected={preset}
+              rotate={rotatePreset}
+              cover={(value) => {
+                setIncludeCover(value);
+                setNotice("");
+              }}
               choose={(value) => {
                 setPreset(value);
+                setQuarterTurns(0);
+                setIncludeCover(true);
                 setNotice("");
               }}
               replaceFloors={replaceFloors}

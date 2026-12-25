@@ -687,6 +687,39 @@ export function resizeMap(
   plan.height = height;
 }
 
+export const mapEdges = ["top", "right", "bottom", "left"] as const;
+export type MapEdge = (typeof mapEdges)[number];
+
+export function growMap(plan: MapPlan, edge: MapEdge, count = 1) {
+  const horizontal = edge === "left" || edge === "right";
+  const width = plan.width + (horizontal ? count : 0),
+    height = plan.height + (horizontal ? 0 : count);
+  if (count < 1 || !validMapSize(width, height))
+    throw Error("Maps can be up to 48 columns and 48 rows.");
+  plan.width = width;
+  plan.height = height;
+  const dx = edge === "left" ? count : 0,
+    dy = edge === "top" ? count : 0;
+  if (!dx && !dy) return;
+  // A new origin affects all looks and one-way destinations, including
+  // landings on a different layer. Preserve sub-tile token positions.
+  function shift(p: Point) {
+    p.x += dx;
+    p.y += dy;
+  }
+  for (const token of plan.tokens) shift(token);
+  for (const layer of plan.layers)
+    for (const look of layer.looks) {
+      const moved: MapLook["tiles"] = {};
+      for (const [key, tile] of Object.entries(look.tiles)) {
+        const [x, y] = key.split(",").map(Number);
+        moved[x + dx + "," + (y + dy)] = tile;
+        if (tile.object?.destination) shift(tile.object.destination);
+      }
+      look.tiles = moved;
+    }
+}
+
 export function archiveExample(party: Seat[]): MapPlan {
   const plan = blankMap(),
     hall = plan.layers[0],

@@ -5,6 +5,7 @@ import {
   adjacentFloor,
   archiveExample,
   groundFloor,
+  growMap,
   highestFirst,
   blankMap,
   center,
@@ -30,6 +31,7 @@ import { presetGroups } from "../packages/domain/map-presets.ts";
 import {
   buildPreset,
   placePreset,
+  presetAngles,
   presetSite,
 } from "../apps/web/map-preset-tools.ts";
 import { validateMap } from "../apps/api/map-schema.ts";
@@ -1021,12 +1023,12 @@ test("Placing an inn above ground reuses adjacent levels, the edited look and ne
   ground.looks.push(cellar);
   ground.active = cellar.id;
   const preset = buildPreset(presetGroups.Inn[1]);
-  assert.equal(presetSite(plan, here, alt, preset, false).added, 1);
+  assert.equal(presetSite(plan, here, alt, preset, false).added, 2);
   placePreset(plan, here, alt, preset, { x: 1.9, y: 2.3 });
   const top = plan.layers[2];
   assert.deepEqual(
     plan.layers.map((l) => l.name),
-    ["Ground floor", "Upper floor", "Sleeping loft"],
+    ["Ground floor", "Upper floor", "Sleeping loft", "Roof"],
   );
   assert.equal(groundFloor(plan), ground);
   assert.deepEqual(ground.looks[0].tiles, {});
@@ -1050,7 +1052,8 @@ test("Placing an inn above ground reuses adjacent levels, the edited look and ne
   });
   assert.equal(presetSite(plan, here, alt, preset, false).added, 0);
   placePreset(plan, here, alt, preset, { x: 12, y: 2 });
-  assert.equal(plan.layers.length, 3);
+  assert.equal(plan.layers.length, 4);
+  assert.equal(plan.layers[3].looks[0].tiles["12,2"].floor, "roof");
   assert.notEqual(alt.tiles["1,2"].object?.id, alt.tiles["12,2"].object?.id);
   assert.equal(cellar.tiles["15,7"].object?.destination?.x, 15.5);
   validateMap(plan);
@@ -1110,9 +1113,221 @@ test("A rejected preset leaves all levels intact, even for conflicts away from t
   placePreset(full, base, base.looks[0], inn, at, true);
   assert.deepEqual(
     full.layers.map((l) => l.name),
-    ["Wine cellar", "Ground floor", "Upper floor"],
+    ["Wine cellar", "Ground floor", "Upper floor", "Roof"],
   );
   assert.equal(full.layers[2].looks[0].tiles["2,2"].floor, "wood");
   assert.equal(groundFloor(full), base);
   validateMap(full);
+});
+
+test("Every quarter-turn carries all floor tiles, object footprints and paired stairs to their new coordinates", () => {
+  for (const preset of Object.values(presetGroups).flat()) {
+    // Compare consecutive orientations tile by tile, including 270° back
+    // to the original. Expanding footprints catches incorrect anchors.
+    let previous = buildPreset(preset, 270).plan;
+    for (const angle of presetAngles) {
+      const { plan, base } = buildPreset(preset, angle);
+      validateMap(plan);
+      assert.equal(plan.layers[base].id, plan.groundLayer);
+      assert.equal(plan.width, previous.height);
+      assert.equal(plan.height, previous.width);
+      for (const [i, layer] of plan.layers.entries()) {
+        const before = occupiedTiles(previous.layers[i].looks[0]);
+        const look = layer.looks[0],
+          after = occupiedTiles(look);
+        assert.equal(Object.keys(after).length, plan.width * plan.height);
+        for (const [key, tile] of Object.entries(before)) {
+          const [x, y] = key.split(",").map(Number);
+          const at = { x: previous.height - 1 - y, y: x };
+          const rotated = after[tileKey(at)];
+          assert.equal(rotated.floor, tile.floor, preset.name);
+          assert.equal(rotated.object?.kind, tile.object?.kind, preset.name);
+          assert.equal(rotated.object?.locked, tile.object?.locked);
+          if (!tile.object) continue;
+          assert.equal(rotated.object?.width ?? 1, tile.object.height ?? 1);
+          assert.equal(rotated.object?.height ?? 1, tile.object.width ?? 1);
+          const landing = tile.object.destination;
+          if (landing) {
+            const target = previous.layers.findIndex(
+              (l) => l.id === landing.layer,
+            );
+            assert.deepEqual(rotated.object?.destination, {
+              ...center(at),
+              layer: plan.layers[target].id,
+            });
+            assert.ok(isPairedLink(plan, layer, look, at), preset.name);
+          }
+        }
+      }
+      previous = plan;
+    }
+  }
+});
+
+test("Rotating a preset updates fit and upstairs collisions without changing the map", () => {
+  const plan = blankMap(),
+    ground = plan.layers[0],
+    look = ground.looks[0];
+  const upper = addFloor(plan, ground, "up");
+  upper.looks[0].tiles["1,10"] = { object: objectPreset("statue") };
+  const before = structuredClone(plan);
+  const normal = buildPreset(presetGroups.Inn[0]);
+  const sideways = buildPreset(presetGroups.Inn[0], 270);
+  const site = presetSite(plan, ground, look, normal, false);
+  const rotated = presetSite(plan, ground, look, sideways, false);
+  assert.equal(site.issue({ x: 0, y: 0 }), undefined);
+  assert.match(rotated.issue({ x: 0, y: 0 })!, /Upper floor/);
+  const corner = { x: 22, y: 12 };
+  assert.match(site.issue(corner)!, /12 × 10/);
+  assert.equal(rotated.issue(corner), undefined);
+  assert.deepEqual(plan, before);
+  placePreset(plan, ground, look, sideways, corner);
+  const bar = look.tiles["25,20"].object;
+  assert.equal(bar?.kind, "bar-counter");
+  assert.equal(bar.width, 2);
+  assert.equal(bar.height, 3);
+  assert.equal(occupiedTiles(look)["26,22"].object, bar);
+  assert.deepEqual(look.tiles["23,13"].object?.destination, {
+    layer: upper.id,
+    x: 23.5,
+    y: 13.5,
+  });
+  validateMap(plan);
+});
+
+test("Growing on all sides shifts every look, paired stairs, one-way destinations and fractional tokens together", () => {
+  const plan = blankMap(),
+    ground = plan.layers[0],
+    look = ground.looks[0];
+  placePreset(plan, ground, look, buildPreset(presetGroups.Inn[0]), {
+    x: 0,
+    y: 0,
+  });
+  const [, upper, roof] = plan.layers;
+  const copy = structuredClone(look);
+  copy.id = crypto.randomUUID();
+  ground.looks.push(copy);
+  placeLink(
+    plan,
+    ground,
+    look,
+    { x: 14, y: 4 },
+    objectPreset("portal"),
+    { layer: roof.id, x: 20.25, y: 12.75 },
+    false,
+  );
+  placeSpawn(
+    plan,
+    { layer: upper.id, x: 13.25, y: 7.75 },
+    { name: "Bard", reserve: true, kind: "npc" },
+  );
+  const bar = look.tiles["1,3"].object;
+  growMap(plan, "right", 2);
+  growMap(plan, "bottom");
+  assert.equal(look.tiles["1,3"].object, bar);
+  growMap(plan, "left", 3);
+  growMap(plan, "top", 5);
+  assert.equal(plan.width, 37);
+  assert.equal(plan.height, 30);
+  for (const l of ground.looks) {
+    assert.equal(l.tiles["4,8"].object?.id, bar?.id);
+    assert.equal(occupiedTiles(l)["6,9"].object?.id, bar?.id);
+    assert.deepEqual(l.tiles["13,6"].object?.destination, {
+      layer: upper.id,
+      x: 13.5,
+      y: 6.5,
+    });
+  }
+  assert.deepEqual(upper.looks[0].tiles["13,6"].object?.destination, {
+    layer: ground.id,
+    x: 13.5,
+    y: 6.5,
+  });
+  assert.equal(roof.looks[0].tiles["3,5"].floor, "roof");
+  assert.deepEqual(look.tiles["17,9"].object?.destination, {
+    layer: roof.id,
+    x: 23.25,
+    y: 17.75,
+  });
+  assert.equal(plan.tokens[0].x, 16.25);
+  assert.equal(plan.tokens[0].y, 12.75);
+  validateMap(plan);
+  const before = structuredClone(plan);
+  for (const n of [0, -1, 1.25, 12])
+    assert.throws(() => growMap(plan, "left", n), /48/);
+  assert.deepEqual(plan, before);
+});
+
+test("Roof sections follow the building around all turns, leaving outdoor tiles open", () => {
+  for (const angle of presetAngles) {
+    const plan = blankMap(),
+      layer = plan.layers[0];
+    const cottage = buildPreset(presetGroups.Cottage[1], angle);
+    placePreset(plan, layer, layer.looks[0], cottage, { x: 2, y: 3 });
+    const [, roof] = plan.layers;
+    const tiles = roof.looks[0].tiles;
+    assert.equal(Object.keys(tiles).length, 35);
+    for (const [key, tile] of Object.entries(layer.looks[0].tiles)) {
+      if (tile.object?.kind === "wall" || tile.object?.kind === "door")
+        assert.equal(tiles[key]?.floor, "roof");
+      if (tile.floor === "grass" || tile.object?.kind === "wildflowers")
+        assert.equal(tiles[key], undefined);
+    }
+    validateMap(plan);
+  }
+  for (const group of [
+    presetGroups.Forest,
+    presetGroups.Ship,
+    presetGroups.Graveyard,
+  ]) {
+    for (const variant of group)
+      assert.equal(buildPreset(variant).cover, undefined);
+  }
+  const plan = blankMap(),
+    ground = plan.layers[0];
+  placePreset(
+    plan,
+    ground,
+    ground.looks[0],
+    buildPreset(presetGroups.Tavern[0], 0, false),
+    { x: 0, y: 0 },
+  );
+  assert.equal(plan.layers.length, 1);
+});
+
+test("A new underground room fills the surface above without replacing objects, landings or finished floors", () => {
+  for (const variant of [...presetGroups.Sewer, ...presetGroups.Mine]) {
+    const plan = blankMap(),
+      surface = plan.layers[0],
+      street = surface.looks[0];
+    const lower = addFloor(plan, surface, "down");
+    street.tiles["1,2"] = { floor: "void" };
+    street.tiles["2,3"] = { floor: "grass", object: objectPreset("tree") };
+    placeLink(
+      plan,
+      surface,
+      street,
+      { x: 1, y: 1 },
+      objectPreset("portal"),
+      { layer: surface.id, x: 9.5, y: 5.5 },
+      false,
+    );
+    const before = structuredClone(street.tiles["2,3"]);
+    const room = buildPreset(variant);
+    placePreset(plan, lower, lower.looks[0], room, { x: 0, y: 0 });
+    assert.equal(plan.layers.at(-1), surface);
+    assert.deepEqual(street.tiles["2,3"], before);
+    assert.equal(street.tiles["1,1"].object?.destination?.x, 9.5);
+    assert.equal(street.tiles["1,2"].floor, variant.cover!.material);
+    assert.equal(
+      Object.keys(street.tiles).length,
+      room.plan.width * room.plan.height,
+    );
+    assert.ok(
+      Object.values(street.tiles).every(
+        (tile) => tile.floor && tile.floor !== "void",
+      ),
+    );
+    validateMap(plan);
+  }
 });

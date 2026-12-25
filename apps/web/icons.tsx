@@ -14,6 +14,8 @@ const paths = {
   scroll:
     "M6 4h12q3 0 3 5h-4M6 4q-3 0-3 4v9m3-13q3 0 3 5h-6m14 0v10q0 2-3 2H5q-3 0-3-4h11q0 4 2 4M8 13h6",
   history: "M3 5v5h5M3 10a9 9 0 1 1 2 8m7-11v5l4 2",
+  rotateLeft: "M3 4v6h6M3 10a9 9 0 1 1 2 8",
+  rotateRight: "M21 4v6h-6m6 0a9 9 0 1 0-2 8",
   undo: "M9 5 3 11l6 6m-6-6h11q7 0 7 8",
   redo: "M15 5l6 6-6 6m6-6H10q-7 0-7 8",
   settings:

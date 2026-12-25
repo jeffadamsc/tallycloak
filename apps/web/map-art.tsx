@@ -26,7 +26,7 @@ const backgrounds: Record<MapTheme, number> = {
   Underdark: 10,
   Meadow: 11,
 };
-const materials: Record<MapFloor, number> = {
+const materials: Record<Exclude<MapFloor, "roof">, number> = {
   stone: 12,
   wood: 2,
   grass: 11,
@@ -39,6 +39,54 @@ const materials: Record<MapFloor, number> = {
   dirt: 13,
   void: -1,
 };
+// Staggered terracotta tiles repeat across the shared map coordinates.
+function Roof({ prefix }: { prefix: string }) {
+  const id = prefix + "fill-roof";
+  return (
+    <>
+      <linearGradient id={id + "-clay"} x2="0" y2="1">
+        <stop stopColor="#743929" />
+        <stop offset=".45" stopColor="#b25f3d" />
+        <stop offset=".9" stopColor="#ca7448" />
+        <stop offset="1" stopColor="#8a3e28" />
+      </linearGradient>
+      <pattern id={id} patternUnits="userSpaceOnUse" width="32" height="16">
+        <rect width="32" height="16" fill="#4a241f" />
+        {[0, 1].map((row) => (
+          <g key={row} transform={`translate(${row * -5} ${row * 8})`}>
+            {[0, 1, 2, 3].map((col) => (
+              <g key={col} transform={`translate(${(col * 32) / 3} 0)`}>
+                <path
+                  d="M0 0h10.3v5Q10 7.6 5 7.6T0 5Z"
+                  fill={`url(#${id}-clay)`}
+                />
+                <path
+                  d="M1 1v4q0 1 2 1"
+                  fill="none"
+                  stroke="#ffbf77"
+                  strokeOpacity=".38"
+                />
+                <path
+                  d="M5 7.5Q10.4 7.5 10.4 5V0"
+                  stroke="#411e18"
+                  strokeWidth="1.1"
+                  fill="none"
+                />
+                {(col + row) % 3 === 1 && (
+                  <path d="M0 0h10v6Q4 9 0 5Z" fill="#4c211c" opacity=".16" />
+                )}
+              </g>
+            ))}
+          </g>
+        ))}
+      </pattern>
+      <g id={prefix + "roof"}>
+        <rect width="32" height="32" fill={`url(#${id})`} />
+      </g>
+    </>
+  );
+}
+
 // Mirror each edge so the four-tile swatches repeat continuously. All
 // painted paths use the same world origin, even across separate strokes.
 function Texture({
@@ -260,12 +308,16 @@ export function PlacedProp({
   const { kind, width = 1, height = 1 } = object;
   const large = isLarge(object);
   const tall = tallProps.has(kind);
+  // Align long tables and counters with the long edge of the footprint.
+  const vertical =
+    height > width &&
+    (kind === "table" || kind.endsWith("-table") || kind.endsWith("-counter"));
   const art = (
     <use
       href={propHref(prefix, kind, direction)}
       transform={
         large
-          ? `scale(${width} ${height})${tall ? " translate(2.5 5) scale(.84)" : ""}`
+          ? `scale(${width} ${height})${vertical ? " rotate(90 16 16)" : ""}${tall ? " translate(2.5 5) scale(.84)" : ""}`
           : top && tall
             ? "translate(2.5 5) scale(.84)"
             : undefined
@@ -485,18 +537,22 @@ export const MapArt = memo(function MapArt({
           strokeWidth=".6"
         />
       </pattern>
-      {mapFloors.map((f) => (
-        <g key={f}>
-          <Texture id={prefix + "fill-" + f} index={materials[f]} />
-          <g id={prefix + f}>
-            {f === "void" ? (
-              <rect width="32" height="32" fill="#090b11" />
-            ) : (
-              <AtlasCell sheet="map-terrain" index={materials[f]} />
-            )}
+      {mapFloors.map((f) =>
+        f === "roof" ? (
+          <Roof key={f} prefix={prefix} />
+        ) : (
+          <g key={f}>
+            <Texture id={prefix + "fill-" + f} index={materials[f]} />
+            <g id={prefix + f}>
+              {f === "void" ? (
+                <rect width="32" height="32" fill="#090b11" />
+              ) : (
+                <AtlasCell sheet="map-terrain" index={materials[f]} />
+              )}
+            </g>
           </g>
-        </g>
-      ))}
+        ),
+      )}
       {kinds
         .filter(
           (kind): kind is MapKind => !mapFloors.some((floor) => floor === kind),

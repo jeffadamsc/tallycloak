@@ -483,7 +483,27 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
+.map-preset-rotation {
+  display: grid;
+  grid-template-columns: 1fr 3em 1fr;
+  gap: 4px;
+  align-items: center;
+  text-align: center;
+  font-size: 13px;
+}
+.map-preset-rotation b {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.map-editor .map-preset-rotation button {
+  font-size: 13px;
+  padding-inline: 3px;
+  gap: 4px;
+}
 .map-preset-art {
+  display: grid;
+  place-items: center;
+  background: #0b1016;
   justify-self: center;
   width: min(100%, 226px);
   border-radius: 6px;
@@ -528,7 +548,8 @@
     align-items: center;
     gap: 10px;
   }
-  .map-preset-picker > :is(.map-preset-options, label, small) {
+  .map-preset-picker
+    > :is(.map-preset-options, .map-preset-rotation, label, small) {
     grid-column: 1/-1;
   }
   .map-preset-options {

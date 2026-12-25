@@ -20,7 +20,8 @@ The editor saves completed edits to the campaign library in the background. You 
 
 ## Build and reuse a map
 
-- New maps start at 32 × 24 tiles. Choose **Resize map** above the board. Pick a preset or use the **−** and **+** beside **Columns** and **Rows**, then **Apply size**. You can also type a value from 4 to 48. The top left stays fixed. The right and bottom edges change together across all layers and looks. After resizing the editor fits the map to the screen. The separate **Zoom** controls change only your view.
+- New maps start at 32 × 24 tiles. Tap **+** at any map edge to add a row or column there. Shift-click to add up to five at once. Pan to an edge or use **Fit** to see all four buttons. When zoomed in, the view follows the edge as it grows. Growing to the left or above shifts the whole map, including other looks, tokens and link destinations. **Undo** reverses the entire extension.
+- For an exact size, choose **Resize map** above the board. Pick a preset or use the **−** and **+** beside **Columns** and **Rows**, then **Apply size**. You can also type a value from 4 to 48. This dialog keeps the top left fixed. The right and bottom edges change together across all layers and looks. After applying the size the editor fits the map to the screen. The separate **Zoom** controls change only your view.
 - Shrinking past placed items shows the minimum size that keeps everything and counts what would be removed. Choose a larger size, or check **Remove these items from the map** and click **Crop and resize**. This removes outlying floors, objects and tokens, plus links to locations that are cut off. The campaign NPC cards stay in the library. **Undo** restores the entire previous layout.
 - Change feet per tile and sight distance under **Map settings**. Edit **Layer name** beside the stack. Each layer has its own background. Choose from Dungeon, Forest, Tavern, Coast, Desert, Tundra, Volcano, Marsh, Crypt, Palace, Underdark and Meadow. The default surface is walkable.
 - Choose **Floor** and select a material. Choosing a tool or swatch takes you out of Pan. Press to preview the texture, drag to extend it, and release to apply it. Escape cancels a drag. **Area** fills a rectangle. With **Wall** or **Object**, select a swatch and drag on the map to preview the full stroke. Release to place it in one undo step. You can also drag the **Wall** or **Object** button or a swatch directly onto one tile. For a room, choose **Wall → Outline** and drag between opposite corners. Stamp a door over a wall tile. **Line** connects two points. Use **Erase** to remove a single category or clear a tile.
@@ -30,26 +31,37 @@ The editor saves completed edits to the campaign library in the background. You 
 - **Spawn** places player starts, NPCs and creatures. Start with an assigned player or leave a spot for a later selection. Choose **NPC** or **Creature** to assign a campaign card or place a standalone token. **Create NPC** opens the campaign library without leaving the editor. Creating a card saves it immediately in the campaign NPC library. Each card can be assigned once per design. Use separate cards or standalone tokens for additional creatures. Map tokens have their own visibility and positions independent of encounter cards. Mark prospective arrivals as reserves.
 - Save a design for reuse or duplicate it in the library. The GM starts one live copy per campaign. Play changes only the copy. Editing or removing a library entry leaves a running copy alone. Use **Pause map** to keep exploration and positions for later. **End map** asks before discarding the session, including its checks and observations.
 
-The editor supports 4–48 columns and rows, 1–50 feet per tile, 5–500 feet of sight, eight layers with eight looks each, 100 tokens and a 1 MiB design. Tiles are numbered from 1 at the upper left. Use **Fit** for the entire layout, **+** and **−** for a closer or wider view, or Ctrl/⌘ and scroll to zoom toward a point. Use the hand button, hold Space while dragging or drag with the middle mouse button to pan. The four corners button expands the editor. Arrow keys aim at tile centers and Enter selects the point. A click or tap can pick a fractional position.
+The editor supports 4–48 columns and rows, 1–50 feet per tile, 5–500 feet of sight, eight layers with eight looks each, 100 tokens and a 1 MiB design. Tiles are numbered from 1 at the upper left. Use **Fit** for the entire layout, **+** and **−** for a closer or wider view, or Ctrl/⌘ and scroll to zoom toward a point. Use the hand button, hold Space while dragging or drag with the middle mouse button to pan. Choose **Expand** (the four corners icon on small screens) to fill the window with the board. The toolbar and layer picker stay available. Use **Tool options** to open or hide the palette, then **Exit** to return to the normal editor. Arrow keys aim at tile centers and Enter selects the point. A click or tap can pick a fractional position.
 
 ## Place a building or scene
 
-1. Select the layer for the entrance, then choose **Presets**. Pick a **Building or scene** and a **Variation**. All 60 layouts fit on a blank Small map.
+1. Select the layer for the entrance, then choose **Presets**. Pick a **Building or scene** and a **Variation**. All 60 layouts fit on a blank Small map in their starting orientation.
 2. Choose a floor in the preview to inspect its rooms. **Here** marks the floor that goes on the current layer, even when the preview shows a different floor. The list names each existing layer to be used and marks missing floors **New layer**.
-3. Point at the upper-left tile, or press and drag to position the layout. Release to place it. You can also aim with the arrow keys and press Enter. A red outline means something is in the way or the layout will not fit. Escape cancels a drag.
-4. Use **Select** to move furnishings, edit a lock or follow a staircase. Every floor, wall and object can be changed with the usual tools. Use **Spawn** to add player starts and other figures.
+3. Use **Rotate left** or **Rotate right** to turn the entire layout in 90° steps. With the board focused, press **R** to turn right or **Shift + R** to turn left, even during a drag. The upper-left tile stays fixed. Check the new dimensions before placing. A 12 × 10 inn becomes 10 × 12, so you may need to resize the map.
+4. Point at the upper-left tile, or press and drag to position the layout. Release to place it. You can also aim with the arrow keys and press Enter. A red outline means something is in the way or the layout will not fit. Escape cancels a drag.
+5. Use **Select** to move furnishings, edit a lock or follow a staircase. Every floor, wall and object can be changed with the usual tools. Use **Spawn** to add player starts and other figures.
 
 ![The Copper Kettle’s taproom positioned on the board with its upstairs guest rooms in the preview.](map-presets.webp)
 
 Try **Inn → The Stag and Star** for a common room with a cellar below and a sleeping loft above. If you place it on the second floor of an existing map, the cellar goes on the floor directly below. The map’s ground level stays fixed. Stairs connect both ways. Placement uses your current look here and each neighboring layer’s starting look. Other looks stay unchanged.
 
-For a single level, try a tavern, cottage, throne room or forest camp. Both banks include a locked underground vault. Combine several layouts on a larger map to build a town with a bakery, tailor, blacksmith, stable, shops and homes.
+For a single story, try a tavern, cottage, throne room or forest camp. Both banks include a locked underground vault. Combine several layouts on a larger map to build a town with a bakery, tailor, blacksmith, stable, shops and homes.
 
-The entire rectangle must be clear on every affected floor. **Replace painted floors** lets the placement cover existing ground textures, such as grass in a field. Objects, tokens and link destinations still block placement. If any floor cannot be placed, the whole map stays as it was.
+Rotation applies to every floor, including stair landings and large furnishings. You can rotate the preview freely without using an undo step. After placement the individual pieces are editable. To turn the whole building again, undo the placement and choose **Presets**.
+
+The entire rectangle must be clear on every occupied story. **Replace painted floors** lets the placement cover existing ground textures, such as grass in a field. Objects, tokens and link destinations still block placement. If any floor cannot be placed, the whole map stays as it was.
+
+### Roofs and solid ground
+
+New building presets include a tiled roof on the layer immediately above their highest story. Courtyards and gardens can stay open. A sewer, dungeon or crypt gets a stone surface instead. Mines and dens get earth. For a sewer under a street, choose **Add below**, then place the sewer. Empty and void tiles above become stone. Existing painted surfaces, objects, tokens and links on the street stay in place.
+
+The editor reuses the layer above or adds one if needed. That layer counts toward the eight-layer limit. Preview the roof or surface like any other floor. Clear **Include roof** or **Include solid ground above** if you want to finish the top yourself. There is no automatic stair through the ceiling. For roof access, add a ladder or stairs with **Stairs & links**.
+
+For a building already on the map, switch to the layer above it and paint **Floor → Roof**. Use **Area** for rectangular sections. Existing designs keep their original layout until edited.
 
 ### Undo and redo
 
-Use **Undo** (Ctrl/⌘ + Z) or **Redo** (Ctrl/⌘ + Shift + Z or Ctrl + Y). Placing a building is one edit, including new layers, stairs and any replaced floors. A new edit clears Redo. Previewing a layout, a failed placement or erasing empty space leaves Redo available. The editor remembers up to 20 edits until you close it. The resulting design autosaves.
+Use **Undo** (Ctrl/⌘ + Z) or **Redo** (Ctrl/⌘ + Shift + Z or Ctrl + Y). Placing a building is one edit, including new layers, stairs, its roof or surface and any replaced floors. A new edit clears Redo. Previewing a layout, a failed placement or erasing empty space leaves Redo available. The editor remembers up to 20 edits until you close it. The resulting design autosaves.
 
 ## Furnish a scene
 
@@ -57,7 +69,7 @@ Open **Object** and choose a setting from the list above the swatches. **Essenti
 
 ![A furnished tavern with a long bar, a feast table, a card table and a guest room.](map-tavern.webp)
 
-To build a table like the one in the lower left, choose **Tavern → Feast table**. Set **Width (tiles)** to 3 and **Height (tiles)** to 2. Tap the upper-left tile or drag the preview into position and release. The picture scales to fill the rectangle. Leave all six tiles free of other objects. Add chairs on neighboring tiles.
+To build a table like the one in the lower left, choose **Tavern → Feast table**. Set **Width (tiles)** to 3 and **Height (tiles)** to 2. Tap the upper-left tile or drag the preview into position and release. The picture scales to fill the rectangle. Long tables and counters align with the longer side of their footprint. Leave all six tiles free of other objects. Add chairs on neighboring tiles.
 
 - Pick **Select** and tap any part of the table to edit its size, name, passage, sight or discovery. Resizing keeps the upper-left tile fixed. Drag from any part to move the entire table. **Erase → Object** removes the whole piece while keeping the floors. Cropping across an object removes it as one piece after confirmation.
 - A 1 × 1 brush paints repeated objects with **Line**, **Area** or **Outline**. A larger brush places one object per gesture. Walls and fences still join one tile at a time. Stairs, ladders, ropes and portals still use **Stairs & links**. A library ladder or a set of ruined steps is scenery.

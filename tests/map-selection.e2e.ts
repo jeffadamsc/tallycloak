@@ -37,8 +37,16 @@ test("A GM resizes a map and moves, edits, and deletes selected items", async ({
   const width = async () => (await board.boundingBox())!.width;
   const initialWidth = await width();
   expect(initialWidth).toBeGreaterThanOrEqual(32 * 48);
+  const initialHeight = (await viewport.boundingBox())!.height;
   await click("Focus mode");
   await expect(button("Exit focus mode")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("expanded.png") });
+  await expect
+    .poll(async () => (await viewport.boundingBox())!.height)
+    .toBeGreaterThan(initialHeight + 80);
+  await expect
+    .poll(async () => (await viewport.boundingBox())!.width)
+    .toBeGreaterThan(page.viewportSize()!.width * 0.9);
   await click("Zoom in");
   await expect.poll(width).toBeGreaterThan(initialWidth);
   await click("Zoom out");
@@ -61,7 +69,15 @@ test("A GM resizes a map and moves, edits, and deletes selected items", async ({
     .poll(() => viewport.evaluate((el) => el.scrollLeft))
     .toBeGreaterThan(before + 45);
   await click("Pan map");
+  await click("Tool options");
+  await expect(panel).toBeVisible();
+  await click("Tool options");
+  await expect(panel).toBeHidden();
   await click("Exit focus mode");
+  await expect(panel).toBeVisible();
+  await click("Focus mode");
+  await page.keyboard.press("Escape");
+  await expect(button("Focus mode")).toBeVisible();
   await click("Show grid");
   await click("Resize map");
   await expect(cols).toHaveValue("32");

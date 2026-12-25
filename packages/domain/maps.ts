@@ -32,6 +32,7 @@ export const mapFloors = [
   "mud",
   "marble",
   "dirt",
+  "roof",
   "void",
 ] as const;
 export type MapFloor = (typeof mapFloors)[number]; // void impassable

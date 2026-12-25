@@ -32,19 +32,43 @@ const structures: Partial<Record<string, MapKind>> = {
   "|": "fence",
 };
 
+export const presetAngles = [0, 90, 180, 270] as const;
+type PresetAngle = (typeof presetAngles)[number];
+
 // Compile the chosen layout once, in local coordinates. Both the picker and
 // the pointer preview can use the same renderer as the finished board.
-export function buildPreset(preset: MapPreset) {
+export function buildPreset(
+  preset: MapPreset,
+  angle: PresetAngle = 0,
+  includeCover = true,
+) {
   const { floors } = preset;
   const base = floors.findIndex((f) => f.level === 0);
   const layers = floors.map((f) => newLayer(f.name));
   const width = floors[0].rows[0].length,
     height = floors[0].rows.length;
+  const sideways = angle === 90 || angle === 270;
+
+  // The anchor is the upper-left corner of the rotated rectangle. For a
+  // multi-tile prop this can be a different tile from its original corner.
+  function anchor(x: number, y: number, w = 1, h = 1): Point {
+    switch (angle) {
+      case 90:
+        return { x: height - y - h, y: x };
+      case 180:
+        return { x: width - x - w, y: height - y - h };
+      case 270:
+        return { x: y, y: width - x - w };
+      default:
+        return { x, y };
+    }
+  }
+
   const plan: MapPlan = {
     ...blankMap(),
     name: preset.name,
-    width,
-    height,
+    width: sideways ? height : width,
+    height: sideways ? width : height,
     layers,
     groundLayer: layers[base].id,
   };
@@ -59,18 +83,26 @@ export function buildPreset(preset: MapPreset) {
     const look = layers[index].looks[0];
     rows.forEach((row, y) =>
       [...row].forEach((symbol, x) => {
-        look.tiles[x + "," + y] = { floor: surfaces[symbol] ?? material };
-        if (symbol === "^") stairs.push({ index, point: { x, y } });
+        const point = anchor(x, y);
+        // A rotated object may already have anchored here from another row.
+        (look.tiles[tileKey(point)] ??= {}).floor =
+          surfaces[symbol] ?? material;
+        if (symbol === "^") stairs.push({ index, point });
         else if (symbol !== "." && !surfaces[symbol]) {
           const piece = structures[symbol] ?? legend[symbol];
           if (!piece)
             throw Error("Unknown symbol " + symbol + " in " + preset.name);
-          const [kind, w, h] = typeof piece === "string" ? [piece] : piece;
+          const [kind, originalWidth, originalHeight] =
+            typeof piece === "string" ? [piece] : piece;
+          const key = tileKey(anchor(x, y, originalWidth, originalHeight));
+          const [w, h] = sideways
+            ? [originalHeight, originalWidth]
+            : [originalWidth, originalHeight];
           const object = objectPreset(kind);
           if (w) object.width = w;
           if (h) object.height = h;
           if (symbol === "!") object.locked = true;
-          look.tiles[x + "," + y].object = object;
+          (look.tiles[key] ??= {}).object = object;
         }
       }),
     );
@@ -88,7 +120,25 @@ export function buildPreset(preset: MapPreset) {
       true,
     );
   }
-  return { plan, base };
+  // The cover is a surface on the next level, not another occupied story.
+  let cover: MapLayer | undefined;
+  if (includeCover && preset.cover) {
+    const { material, sections } = preset.cover;
+    cover = newLayer(
+      material === "roof"
+        ? "Roof"
+        : material === "stone"
+          ? "Stone surface"
+          : "Earth surface",
+    );
+    const tiles = cover.looks[0].tiles;
+    for (const [x, y, w, h] of sections ?? [[0, 0, width, height]]) {
+      for (let row = y; row < y + h; row++)
+        for (let col = x; col < x + w; col++)
+          tiles[tileKey(anchor(col, row))] = { floor: material };
+    }
+  }
+  return { plan, base, angle, cover };
 }
 export type BuiltPreset = ReturnType<typeof buildPreset>;
 
@@ -107,10 +157,11 @@ export function presetSite(
 ) {
   const first = plan.layers.indexOf(layer) - preset.base;
   const { width, height, layers } = preset.plan;
-  const targets = layers.map((source, i) => {
+  const sources = preset.cover ? [...layers, preset.cover] : layers;
+  const targets = sources.map((source, i) => {
     const destination: MapLayer | undefined = plan.layers[first + i];
     const occupied = new Set<string>();
-    if (destination) {
+    if (destination && source !== preset.cover) {
       const target = destination === layer ? look : active(destination);
       for (const [key, tile] of Object.entries(occupiedTiles(target)))
         if (tile.object || (!replaceFloors && tile.floor)) occupied.add(key);
@@ -193,6 +244,15 @@ export function placePreset(
     const output = target === layer ? look : active(target);
     for (const [key, tile] of Object.entries(source.looks[0].tiles)) {
       const [x, y] = key.split(",").map(Number);
+      const position = x + dx + "," + (y + dy);
+      if (source === preset.cover) {
+        // A street or another finished floor can already cover a sewer.
+        // Only fill gaps, keeping objects, landing tiles and terrain intact.
+        const current = (output.tiles[position] ??= {});
+        if (!current.floor || current.floor === "void")
+          current.floor = tile.floor;
+        continue;
+      }
       const copy = structuredClone(tile);
       if (copy.object) {
         copy.object.id = crypto.randomUUID();
@@ -203,7 +263,7 @@ export function placePreset(
           end.y += dy;
         }
       }
-      output.tiles[x + dx + "," + (y + dy)] = copy;
+      output.tiles[position] = copy;
     }
   }
 }

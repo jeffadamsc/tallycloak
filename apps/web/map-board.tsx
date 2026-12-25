@@ -1,5 +1,6 @@
 import {
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -24,6 +25,8 @@ import { MapArt, PlacedProp, type PropStamp } from "./map-art.tsx";
 import { depth, useMapCamera } from "./map-camera.ts";
 import {
   center,
+  mapEdges,
+  type MapEdge,
   stroke,
   tileKey,
   type Stroke,
@@ -50,6 +53,9 @@ type BoardProps = {
     hand: boolean;
     pan: (panning: boolean) => void;
     resize: () => void;
+    expanded: boolean;
+    focus: () => void;
+    grow?: (edge: MapEdge, count: number) => boolean;
     floor?: MapFloor;
     site?: PresetSite;
     object?: PropStamp;
@@ -274,11 +280,19 @@ export function MapBoard(board: BoardProps) {
     editor && selecting ? (selection[0] ?? selected) : undefined,
   );
   const { hand, pan } = editor ?? camera;
-  const { scroll, canvas, tile, fit, change, expanded, grid, names } = camera;
+  const { scroll, canvas, tile, fit, change, margin, grid, names } = camera;
+  const expanded = editor?.expanded;
+  const tracks = `${margin}px max-content ${margin}px`;
   const [cursor, hover] = useState<Point>();
   const [holding, hold] = useState(false);
   const gesture = useRef<Gesture>();
   const track = useMapPointer();
+  // The GM can rotate the preview with R while the pointer is held down.
+  // Use the current placement on release, or cancel if the tool changed.
+  const presetDrop = useRef<BoardProps["onPoint"]>();
+  useLayoutEffect(() => {
+    presetDrop.current = editor?.site ? onPoint : undefined;
+  }, [editor?.site, onPoint]);
   const target = editor?.stamp ?? cursor ?? selected ?? selection[0];
   const start = gesture.current?.start;
   const from = start ?? origin;
@@ -320,7 +334,6 @@ export function MapBoard(board: BoardProps) {
     cursor &&
     onDrag &&
     !floorPreview &&
-    !site &&
     tileKey(start) !== tileKey(cursor);
   const drag =
     selecting && dragging
@@ -441,10 +454,17 @@ export function MapBoard(board: BoardProps) {
             type="button"
             aria-pressed={expanded}
             aria-label={expanded ? "Exit focus mode" : "Focus mode"}
-            title="Toggle full workspace"
-            onClick={() => camera.expand(!expanded)}
+            title={
+              expanded
+                ? "Return to the editor (Esc)"
+                : "Expand map to fill the window"
+            }
+            onClick={editor.focus}
           >
             <Icon name={expanded ? "contract" : "expand"} size={16} />
+            <span className="map-focus-label">
+              {expanded ? "Exit" : "Expand"}
+            </span>
           </button>
         )}
       </div>
@@ -453,7 +473,10 @@ export function MapBoard(board: BoardProps) {
         className="map-scroll"
         style={editor ? undefined : { aspectRatio: width / (height * depth) }}
       >
-        <div className="map-paper">
+        <div
+          className="map-paper"
+          style={{ gridTemplateColumns: tracks, gridTemplateRows: tracks }}
+        >
           <svg
             ref={canvas}
             role="application"
@@ -522,8 +545,8 @@ export function MapBoard(board: BoardProps) {
                 y > rect.bottom
               )
                 frame.scrollTo(
-                  next.x * tile - frame.clientWidth / 2,
-                  next.y * tile * depth - frame.clientHeight / 2,
+                  margin + next.x * tile - frame.clientWidth / 2,
+                  margin + next.y * tile * depth - frame.clientHeight / 2,
                 );
             }}
             onKeyUp={(e) => {
@@ -565,7 +588,8 @@ export function MapBoard(board: BoardProps) {
                   stop();
                   if (g.pan) return;
                   const { point } = hit(surface, event, board, g.lift);
-                  if (onDrag && tileKey(g.start) !== tileKey(point))
+                  if (editor?.site) presetDrop.current?.(point);
+                  else if (onDrag && tileKey(g.start) !== tileKey(point))
                     onDrag(g.start, point, g.shift);
                   else onPoint(g.start, g.shift);
                 },
@@ -704,6 +728,49 @@ export function MapBoard(board: BoardProps) {
               )}
             </g>
           </svg>
+          {editor?.grow &&
+            mapEdges.map((edge) => {
+              const row = edge === "top" || edge === "bottom";
+              const remaining = 48 - (row ? height : width);
+              const action = row
+                ? edge === "top"
+                  ? "Add row above"
+                  : "Add row below"
+                : "Add column on the " + edge;
+              const middle = (row ? camera.size.x : camera.size.y) / 2 - margin;
+              return (
+                <div key={edge} className={"map-edge map-edge-" + edge}>
+                  <button
+                    type="button"
+                    aria-label={action}
+                    title={
+                      remaining
+                        ? action + " · Shift-click for up to 5"
+                        : "Maximum of 48 " + (row ? "rows" : "columns")
+                    }
+                    disabled={!remaining}
+                    style={
+                      row
+                        ? { left: middle, right: middle }
+                        : { top: middle, bottom: middle }
+                    }
+                    onClick={(e) => {
+                      if (
+                        editor.grow?.(
+                          edge,
+                          e.shiftKey ? Math.min(5, remaining) : 1,
+                        )
+                      ) {
+                        camera.growth.current = edge;
+                        hover(undefined);
+                      }
+                    }}
+                  >
+                    <Icon name="plus" size={16} />
+                  </button>
+                </div>
+              );
+            })}
         </div>
       </div>
       <small aria-live="polite" className="map-hint">

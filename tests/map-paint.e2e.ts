@@ -442,8 +442,11 @@ test("Presets preview each floor and undo or redo the entire building as one edi
   await up();
   await expect(preview).toHaveCount(0);
   await expect(table).toHaveCount(1);
-  await expect(layers).toHaveCount(2);
+  await expect(layers).toHaveCount(3);
   await expect(button("Select")).toHaveAttribute("aria-pressed", "true");
+  await click("Roof");
+  await expect(board.locator('[data-floor="roof"]')).toHaveCount(1);
+  await board.screenshot({ path: test.info().outputPath("roof.png") });
   await click("Guest rooms");
   await expect(
     board.locator('g[data-map-row] use[href$="-bed"]').first(),
@@ -462,14 +465,14 @@ test("Presets preview each floor and undo or redo the entire building as one edi
   );
   await expect(layers).toHaveCount(1);
   await click("Redo");
-  await expect(layers).toHaveCount(2);
+  await expect(layers).toHaveCount(3);
   await click("Select");
   await click("Ground floor");
   await expect(table).toHaveCount(1);
   await board.press("Control+z");
   await expect(layers).toHaveCount(1);
   await board.press("Control+Shift+z");
-  await expect(layers).toHaveCount(2);
+  await expect(layers).toHaveCount(3);
   await down(await point(5, 7));
   await up();
   await click("Remove object");
@@ -486,7 +489,8 @@ test("Presets preview each floor and undo or redo the entire building as one edi
     maps: [map],
   } = await post("maps", { id, action: "library" });
   const { plan } = await post("maps", { id, action: "edit", map: map.id });
-  expect(plan.layers).toHaveLength(2);
+  expect(plan.layers).toHaveLength(3);
+  expect(plan.layers[2].looks[0].tiles["2,0"].floor).toBe("roof");
   expect(plan.layers[0].looks[0].tiles["12,1"].object.destination).toEqual({
     layer: plan.layers[1].id,
     x: 12.5,
@@ -494,7 +498,7 @@ test("Presets preview each floor and undo or redo the entire building as one edi
   });
   await click("Edit map");
   await expect(table).toHaveCount(1);
-  await expect(layers).toHaveCount(2);
+  await expect(layers).toHaveCount(3);
 });
 
 test("A three-story inn can start upstairs and reuse the ground floor for its cellar", async ({
@@ -540,4 +544,190 @@ test("A three-story inn can start upstairs and reuse the ground floor for its ce
   await board.press("Control+y");
   await expect(grass).toHaveCount(0);
   await expect(button("Sleeping loft")).toBeVisible();
+});
+
+test("Rotate a preset before and during placement, then save all floors in the previewed orientation", async ({
+  page,
+  baseURL,
+}) => {
+  const { board, down, up, point, post, id } = await openMap(
+    page,
+    baseURL!,
+    "Rotate",
+  );
+  const { click, button } = controls(page);
+  const controlsBar = page.getByRole("group", { name: "Rotate preset" });
+  const levels = page.getByRole("group", { name: "Preview floors" });
+  await click("Presets");
+  await click("Rotate left");
+  await expect(controlsBar).toContainText("270°");
+  await expect(levels).toContainText("10 × 12 tiles");
+  await board.press("Enter");
+  await expect(page.locator(".map-editor-message")).toContainText("10 × 12");
+  await click("Rotate right");
+  await expect(page.locator(".map-editor-message")).toHaveCount(0);
+  await expect(controlsBar).toContainText("0°");
+  await page
+    .getByRole("combobox", { name: "Variation" })
+    .selectOption("The Stag and Star");
+  await levels.getByRole("button", { name: /Sleeping loft/ }).click();
+  await board.press("Shift+r");
+  await expect(controlsBar).toContainText("270°");
+  await expect(
+    levels.getByRole("button", { name: /Sleeping loft/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".map-preset-art > div > svg")).toHaveAttribute(
+    "viewBox",
+    "0 0 288 320",
+  );
+  await board.press("r");
+  await page.locator(".map-layout").scrollIntoViewIfNeeded();
+  const preview = board.locator("[data-preset-preview]");
+  const at = await point(3, 0);
+  await down(at);
+  await expect(preview.locator(":scope > g > svg")).toHaveAttribute(
+    "viewBox",
+    "0 0 320 288",
+  );
+  await page.keyboard.press("r");
+  await expect(controlsBar).toContainText("90°");
+  await expect(preview.locator(":scope > g > svg")).toHaveAttribute(
+    "viewBox",
+    "0 0 288 320",
+  );
+  await expect(preview).toHaveAttribute("transform", "translate(96 0)");
+  await expect(
+    preview.locator(
+      '[data-map-row="4"][transform="translate(160 128)"] use[href$="-bar-counter"]',
+    ),
+  ).toHaveCount(1);
+  if (test.info().project.name === "desktop")
+    await page
+      .locator(".map-layout")
+      .screenshot({ path: test.info().outputPath("rotation.png") });
+  await up();
+  const counter = board.locator(
+    '[data-map-row="4"][transform="translate(256 128)"] use[href$="-bar-counter"]',
+  );
+  await expect(counter).toHaveAttribute(
+    "transform",
+    "scale(1 3) rotate(90 16 16)",
+  );
+  await expect(button("Sleeping loft")).toBeVisible();
+  await click("Undo");
+  await expect(button("Sleeping loft")).toHaveCount(0);
+  await expect(board.locator("g[data-map-row]")).toHaveCount(0);
+  await click("Presets");
+  await click("Rotate left");
+  await expect(button("Redo")).toBeEnabled();
+  await click("Redo");
+  await click("Select");
+  await expect(counter).toHaveCount(1);
+  await click("Save map");
+  await expect(button("Edit map")).toBeVisible();
+  const {
+    maps: [map],
+  } = await post("maps", { id, action: "library" });
+  const { plan } = await post("maps", { id, action: "edit", map: map.id });
+  const [cellar, ground, loft] = plan.layers;
+  const tiles = ground.looks[0].tiles;
+  expect(tiles["8,4"].object).toMatchObject({ kind: "bar-counter", height: 3 });
+  expect(tiles["3,4"].object.kind).toBe("door");
+  expect(tiles["6,3"].object.destination).toEqual({
+    layer: cellar.id,
+    x: 6.5,
+    y: 3.5,
+  });
+  expect(tiles["6,8"].object.destination).toEqual({
+    layer: loft.id,
+    x: 6.5,
+    y: 8.5,
+  });
+  expect(loft.looks[0].tiles["6,8"].object.destination).toEqual({
+    layer: ground.id,
+    x: 6.5,
+    y: 8.5,
+  });
+  await click("Edit map");
+  await expect(counter).toHaveCount(1);
+});
+
+test("Grow from visible map edges, follow the edge at high zoom and undo the entire extension", async ({
+  page,
+  baseURL,
+}) => {
+  const { board, down, up, point } = await openMap(page, baseURL!, "Edges");
+  const { click, button } = controls(page);
+  const size = page.locator(".map-size-tools");
+  const viewport = page.locator(".map-scroll");
+  await down(await point(0, 0));
+  await up();
+  await click("Add column on the left");
+  await click("Add row above");
+  await expect(size).toContainText("17 × 11");
+  const wall = board.locator("g[data-map-row]");
+  await expect(wall).toHaveAttribute("transform", "translate(32 32)");
+  await click("Add row below");
+  await button("Add column on the right").click({ modifiers: ["Shift"] });
+  await expect(size).toContainText("22 × 12");
+  await click("Undo");
+  await expect(size).toContainText("17 × 12");
+  await click("Redo");
+  await click("Focus mode");
+  await click("Fit map");
+  for (const action of [
+    "Add row above",
+    "Add row below",
+    "Add column on the left",
+    "Add column on the right",
+  ])
+    await expect(button(action)).toBeInViewport({ ratio: 0.95 });
+  for (let i = 0; i < 9 && (await button("Zoom in").isEnabled()); i++)
+    await click("Zoom in");
+  await viewport.evaluate((el) => el.scrollTo(el.scrollWidth, el.scrollHeight));
+  const right = button("Add column on the right"),
+    bottom = button("Add row below");
+  const tile = (await board.boundingBox())!.width / 22;
+  await expect(right).toBeInViewport({ ratio: 0.95 });
+  await expect(bottom).toBeInViewport({ ratio: 0.95 });
+  await right.click();
+  await expect(size).toContainText("23 × 12");
+  await expect(right).toBeInViewport({ ratio: 0.95 });
+  expect((await board.boundingBox())!.width / 23).toBeCloseTo(tile, 1);
+  await bottom.click();
+  await expect(size).toContainText("23 × 13");
+  await expect(bottom).toBeInViewport({ ratio: 0.95 });
+  await click("Exit focus mode");
+  await click("Save map");
+  await click("Edit map");
+  await expect(size).toContainText("23 × 13");
+  await expect(wall).toHaveAttribute("transform", "translate(32 32)");
+});
+
+test("A sewer on a lower layer fills voids under the street without replacing the street", async ({
+  page,
+  baseURL,
+}) => {
+  const { board, down, up, point } = await openMap(page, baseURL!, "Drains");
+  const { click } = controls(page);
+  await click("Floor");
+  await click("Paint void");
+  await down(await point(2, 2));
+  await up();
+  await click("Paint grass");
+  await down(await point(3, 2));
+  await up();
+  await click("Add below");
+  await click("Presets");
+  await page.getByLabel("Building or scene").selectOption("Sewer");
+  await expect(page.getByLabel("Include solid ground above")).toBeChecked();
+  await board.press("Enter");
+  await click("Ground floor");
+  await expect(board.locator('[data-floor="void"]')).toHaveCount(0);
+  await expect(board.locator('[data-floor="stone"]')).toHaveCount(1);
+  await expect(board.locator('[data-floor="grass"]')).toHaveCount(1);
+  await click("Undo");
+  await click("Ground floor");
+  await expect(board.locator('[data-floor="void"]')).toHaveCount(1);
+  await expect(board.locator('[data-floor="stone"]')).toHaveCount(0);
 });

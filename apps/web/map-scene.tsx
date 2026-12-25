@@ -10,7 +10,7 @@ import {
   type SeenToken,
   type Point,
 } from "../../packages/domain/maps.ts";
-import { Wall, propHref } from "./map-art.tsx";
+import { Fence, Wall, propHref } from "./map-art.tsx";
 import { AtlasCell, miniatureArt } from "./map-miniature.tsx";
 import { tileKey } from "./map-editor-tools.ts";
 
@@ -73,6 +73,7 @@ export const Terrain = memo(function Terrain({
   fog,
   grid,
   preview,
+  fencePreview,
   material,
 }: {
   prefix: string;
@@ -81,13 +82,28 @@ export const Terrain = memo(function Terrain({
   fog?: boolean;
   grid: boolean;
   preview?: string;
+  fencePreview?: ReadonlyMap<string, boolean>;
   material?: MapFloor;
 }) {
   const floors = new Map<string, string>();
   let shadows = "",
     revealed = "";
-  const wall = (x: number, y: number) =>
-    tiles[x + "," + y]?.object?.kind === "wall";
+  // Only the current board can contribute neighbours, including the seat's
+  // own remembered tiles in fog. Preview edits never change those tiles.
+  function neighbours(kind: "wall" | "fence", x: number, y: number) {
+    function matches(x: number, y: number) {
+      const key = x + "," + y;
+      const preview = fencePreview?.get(key);
+      if (preview !== undefined) return preview && kind === "fence";
+      return tiles[key]?.object?.kind === kind;
+    }
+    return {
+      west: matches(x - 1, y),
+      east: matches(x + 1, y),
+      north: matches(x, y - 1),
+      south: matches(x, y + 1),
+    };
+  }
   const objects = [];
   for (const [key, tile] of Object.entries(tiles)) {
     const [x, y] = key.split(",").map(Number);
@@ -96,7 +112,7 @@ export const Terrain = memo(function Terrain({
     if (tile.floor)
       floors.set(tile.floor, (floors.get(tile.floor) ?? "") + square);
     if ("shadow" in tile && tile.shadow) shadows += square;
-    if (tile.object)
+    if (tile.object && !fencePreview?.has(key))
       objects.push({
         key,
         x,
@@ -104,6 +120,17 @@ export const Terrain = memo(function Terrain({
         o: tile.object,
         direction: passageDirection(tile.object, level),
       });
+  }
+  for (const [key, added] of fencePreview ?? []) {
+    if (!added) continue;
+    const [x, y] = key.split(",").map(Number);
+    objects.push({
+      key,
+      x,
+      y,
+      o: { kind: "fence", preview: true } as const,
+      direction: undefined,
+    });
   }
   return (
     <>
@@ -143,16 +170,14 @@ export const Terrain = memo(function Terrain({
             key={key}
             data-map-row={y}
             data-direction={direction}
+            data-object-preview={"preview" in o ? o.kind : undefined}
+            opacity={"preview" in o ? 0.88 : undefined}
             transform={`translate(${x * 32} ${y * 32})`}
           >
             {o.kind === "wall" ? (
-              <Wall
-                prefix={prefix}
-                west={wall(x - 1, y)}
-                east={wall(x + 1, y)}
-                north={wall(x, y - 1)}
-                south={wall(x, y + 1)}
-              />
+              <Wall prefix={prefix} {...neighbours(o.kind, x, y)} />
+            ) : o.kind === "fence" ? (
+              <Fence prefix={prefix} {...neighbours(o.kind, x, y)} />
             ) : (
               <use
                 href={propHref(prefix, o.kind, direction)}
@@ -167,7 +192,7 @@ export const Terrain = memo(function Terrain({
                 }
               />
             )}
-            <Details object={o} />
+            {!("preview" in o) && <Details object={o} />}
           </g>
         ))}
       {shadows && <path d={shadows} fill="#070e24" opacity=".65" />}

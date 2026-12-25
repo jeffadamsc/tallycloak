@@ -121,23 +121,15 @@ function describe(p: Point, { tiles, tokens, fog, level }: BoardProps) {
     .join(" · ");
 }
 
-function Preview({
-  board,
-  start,
-  end,
-  prefix,
-  additive,
-}: {
-  board: BoardProps;
-  start: Point;
-  end: Point;
-  prefix: string;
-  additive: boolean;
-}) {
-  const { selecting, selection = [], tokens, tiles, shape } = board;
+function movingItems(
+  { selection = [], tokens, tiles }: BoardProps,
+  start: Point,
+  end: Point,
+  additive: boolean,
+) {
   const at = tileKey(start);
   const top = tokens.findLast((t) => tileKey(t) === at);
-  if (selecting && (top || tiles[at]?.object)) {
+  if (top || tiles[at]?.object) {
     const picks = selection.some((p) => tileKey(p) === at)
       ? selection
       : [
@@ -149,6 +141,26 @@ function Preview({
         ];
     const dx = Math.floor(end.x) - Math.floor(start.x),
       dy = Math.floor(end.y) - Math.floor(start.y);
+    return { picks, dx, dy };
+  }
+}
+
+function Preview({
+  board,
+  start,
+  end,
+  prefix,
+  drag,
+}: {
+  board: BoardProps;
+  start: Point;
+  end: Point;
+  prefix: string;
+  drag: ReturnType<typeof movingItems>;
+}) {
+  const { selecting, tokens, tiles, shape } = board;
+  if (drag) {
+    const { picks, dx, dy } = drag;
     return (
       <g transform={`translate(${dx * 32} ${dy * 32})`} opacity=".85">
         {picks.map((p, i) => {
@@ -160,7 +172,8 @@ function Preview({
               {token ? (
                 <Token token={token} prefix={prefix} />
               ) : (
-                object && (
+                object &&
+                object.kind !== "fence" && (
                   <use
                     x={Math.floor(p.x) * 32}
                     y={Math.floor(p.y) * 32}
@@ -271,6 +284,33 @@ export function MapBoard(board: BoardProps) {
     : objectPreview && start && cursor && shape
       ? Array.from(stroke(start, cursor, shape))
       : [];
+  const dragging =
+    !panning &&
+    start &&
+    cursor &&
+    onDrag &&
+    !floorPreview &&
+    tileKey(start) !== tileKey(cursor);
+  const drag =
+    selecting && dragging
+      ? movingItems(board, start, cursor, !!gesture.current?.shift)
+      : undefined;
+  // Project only the changed fence positions. Remove the whole selection
+  // first so a run can slide along its own length.
+  const fencePreview = new Map<string, boolean>();
+  if (drag) {
+    const fences = drag.picks.filter(
+      (p) => !p.tokenId && tiles[tileKey(p)]?.object?.kind === "fence",
+    );
+    for (const p of fences) fencePreview.set(tileKey(p), false);
+    for (const p of fences)
+      fencePreview.set(tileKey({ x: p.x + drag.dx, y: p.y + drag.dy }), true);
+  }
+  for (const p of objectTiles) {
+    const key = tileKey(p);
+    if (objectPreview === "fence" || tiles[key]?.object?.kind === "fence")
+      fencePreview.set(key, objectPreview === "fence");
+  }
   const moving = target && tileKey(target);
   const overItem =
     selecting &&
@@ -521,8 +561,9 @@ export function MapBoard(board: BoardProps) {
               grid={grid}
               material={editor?.floor}
               preview={floorPreview}
+              fencePreview={fencePreview.size ? fencePreview : undefined}
             />
-            {objectPreview && (
+            {objectPreview && objectPreview !== "fence" && (
               <g
                 data-object-preview={objectPreview}
                 pointerEvents="none"
@@ -551,18 +592,13 @@ export function MapBoard(board: BoardProps) {
               {selection.map((p, i) => (
                 <Outline key={i} point={p} />
               ))}
-              {!panning &&
-              start &&
-              cursor &&
-              onDrag &&
-              !floorPreview &&
-              tileKey(start) !== tileKey(cursor) ? (
+              {dragging ? (
                 <Preview
                   board={board}
                   start={start}
                   end={cursor}
                   prefix={prefix}
-                  additive={!!gesture.current?.shift}
+                  drag={drag}
                 />
               ) : (
                 !panning &&

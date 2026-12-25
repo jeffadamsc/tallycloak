@@ -250,6 +250,14 @@ function Prop({ kind, prefix }: { kind: MapKind; prefix: string }) {
   );
 }
 
+type JoinedProp = {
+  prefix: string;
+  south?: boolean;
+  north?: boolean;
+  east?: boolean;
+  west?: boolean;
+};
+
 // Each exposed south edge has a vertical face. Neighbours share the cap
 // and outer bevel so a row of wall tiles reads as one solid structure.
 export function Wall({
@@ -258,13 +266,7 @@ export function Wall({
   north = false,
   east = false,
   west = false,
-}: {
-  prefix: string;
-  south?: boolean;
-  north?: boolean;
-  east?: boolean;
-  west?: boolean;
-}) {
+}: JoinedProp) {
   const bottom = south ? 32 : 21;
   return (
     <g>
@@ -311,6 +313,90 @@ export function Wall({
   );
 }
 
+export function Fence({ prefix, west, east, north, south }: JoinedProp) {
+  const href = propHref(prefix, "fence");
+  if (!west && !east && !north && !south) return <use href={href} />;
+  return (
+    <>
+      {north && <use href={href + "-north"} />}
+      {west && <use href={href + "-west"} />}
+      {east && <use href={href + "-east"} />}
+      <use href={href + "-post"} />
+      {south && <use href={href + "-south"} />}
+    </>
+  );
+}
+
+// Reuse the rope-bound post and the timber between the posts in the fence
+// swatch. The half rails overlap just past each tile edge to avoid hairline
+// gaps at fractional zoom. Looking down a run, the top rail hides the lower.
+function FenceParts({ prefix }: { prefix: string }) {
+  const id = prefix + "fence-";
+  return (
+    <>
+      <g id={id + "wood"}>
+        <AtlasCell sheet="map-props" index={props.fence} size={100} inset={0} />
+      </g>
+      <g id={id + "post"}>
+        <ellipse
+          cx="17"
+          cy="26"
+          rx="8"
+          ry="5"
+          fill={"url(#" + prefix + "shade)"}
+        />
+        <svg
+          x="12.75"
+          y="4"
+          width="6.5"
+          height="23"
+          viewBox="10 16 16.5 70"
+          preserveAspectRatio="none"
+          overflow="hidden"
+        >
+          <use href={"#" + id + "wood"} />
+        </svg>
+      </g>
+      <g id={id + "east"}>
+        <path d="M16 26H32.5" stroke="#100d15" strokeWidth="4" opacity=".35" />
+        <svg
+          x="16"
+          y="8"
+          width="16.5"
+          height="16"
+          viewBox="28 30 24 47"
+          preserveAspectRatio="none"
+          overflow="hidden"
+        >
+          <use href={"#" + id + "wood"} />
+        </svg>
+      </g>
+      <g id={id + "west"}>
+        <use href={"#" + id + "east"} transform="translate(32 0) scale(-1 1)" />
+      </g>
+      <g id={id + "south"}>
+        <path d="M18 12V32.5" stroke="#100d15" strokeWidth="6" opacity=".42" />
+        <svg
+          transform="translate(13 11) rotate(90) scale(1 -1)"
+          width="21.5"
+          height="6"
+          viewBox="29 31 40 20"
+          preserveAspectRatio="none"
+          overflow="hidden"
+        >
+          <use href={"#" + id + "wood"} />
+        </svg>
+      </g>
+      <g id={id + "north"}>
+        <use
+          href={"#" + id + "south"}
+          transform="translate(0 32) scale(1 -1)"
+        />
+      </g>
+    </>
+  );
+}
+
 export const MapArt = memo(function MapArt({
   prefix,
   theme,
@@ -323,6 +409,7 @@ export const MapArt = memo(function MapArt({
       <Texture id={prefix + "base"} index={backgrounds[theme]} />
       <Texture id={prefix + "masonry"} index={14} size={44} />
       <Texture id={prefix + "fog"} index={15} size={180} />
+      <FenceParts prefix={prefix} />
       <linearGradient id={prefix + "face"} x2="0" y2="1">
         <stop stopColor="#191a24" stopOpacity=".64" />
         <stop offset=".32" stopColor="#21181b" stopOpacity=".47" />

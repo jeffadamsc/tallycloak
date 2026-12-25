@@ -1,20 +1,18 @@
-import { test, expect } from "./browser.ts";
+import { test, expect, type Page } from "./browser.ts";
 import { controls } from "./character.ts";
 
-test("Wall and object drags work from tools, swatches and the board with one undo per stroke", async ({
-  page,
-  baseURL,
-}, info) => {
+async function openMap(page: Page, baseURL: string, name: string) {
+  const info = test.info();
   test.setTimeout(90000);
   await page.context().clearCookies();
-  const headers: Record<string, string> = { Origin: baseURL! };
+  const headers: Record<string, string> = { Origin: baseURL };
   async function post(path: string, data: object) {
     const r = await page.request.post("/v1/" + path, { headers, data });
     expect(r.ok()).toBeTruthy();
     return r.json();
   }
   const { user } = await post("register", {
-    username: "Brush-" + info.project.name,
+    username: name + "-" + info.project.name,
     password: "isolated brush test",
   });
   headers["X-Tallycloak-Player"] = user.id;
@@ -25,7 +23,7 @@ test("Wall and object drags work from tools, swatches and the board with one und
   if (info.project.name === "desktop")
     await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/#gm/maps/" + id);
-  const { click, button } = controls(page);
+  const { click } = controls(page);
   await click("New map");
   await click("Resize map");
   await page
@@ -34,11 +32,7 @@ test("Wall and object drags work from tools, swatches and the board with one und
   await click("Apply size");
   await click("Wall");
   await click("Fit map");
-  await click("Pan map");
-  await click("Wall");
   const board = page.getByRole("application", { name: "Map board" });
-  const preview = board.locator("[data-object-preview]");
-  const objects = board.locator("g[data-map-row]");
   const touch =
     info.project.name === "phone"
       ? await page.context().newCDPSession(page)
@@ -79,6 +73,23 @@ test("Wall and object drags work from tools, swatches and the board with one und
       y: rect.y + (rect.height * (y + 0.5)) / 10,
     };
   }
+  return { board, down, move, up, point, touch, post, id };
+}
+
+test("Wall and object drags work from tools, swatches and the board with one undo per stroke", async ({
+  page,
+  baseURL,
+}) => {
+  const { board, down, move, up, point, touch, post, id } = await openMap(
+    page,
+    baseURL!,
+    "Brush",
+  );
+  const { click, button } = controls(page);
+  await click("Pan map");
+  await click("Wall");
+  const preview = board.locator("[data-object-preview]");
+  const objects = board.locator("g[data-map-row]");
   const left = await point(2, 4),
     right = await point(10, 4);
   const before = await board.boundingBox();
@@ -182,4 +193,71 @@ test("Wall and object drags work from tools, swatches and the board with one und
     expect(tiles[x + ",3"].object.kind).toBe("wall");
   for (let x = 4; x <= 8; x++)
     expect(tiles[x + ",6"].object.kind).toBe("crate");
+});
+
+test("Fences join on shared edges as the GM paints, erases and undoes", async ({
+  page,
+  baseURL,
+}, info) => {
+  const { board, down, move, up, point } = await openMap(
+    page,
+    baseURL!,
+    "Fence",
+  );
+  const { click } = controls(page);
+  await click("Object");
+  await click("Paint fence");
+  const tile = (x: number, y: number) =>
+    board.locator(
+      `g[transform="translate(${32 * x} ${32 * y})"][data-map-row]`,
+    );
+  async function joins(x: number, y: number, ...sides: string[]) {
+    const fence = tile(x, y);
+    await expect(fence.locator('use[href$="-fence-post"]')).toBeVisible();
+    for (const side of ["north", "east", "south", "west"])
+      await expect(fence.locator(`use[href$="-fence-${side}"]`)).toHaveCount(
+        sides.includes(side) ? 1 : 0,
+      );
+  }
+  async function paint(x: number, y: number, toX = x, toY = y) {
+    await down(await point(x, y));
+    if (x !== toX || y !== toY) await move(await point(toX, toY));
+    await up();
+  }
+  await down(await point(2, 4));
+  await move(await point(11, 4));
+  await joins(6, 4, "east", "west");
+  await up();
+  await joins(2, 4, "east");
+  await paint(2, 5, 2, 7);
+  await joins(2, 4, "east", "south");
+  await joins(2, 6, "north", "south");
+  await paint(6, 1, 6, 3);
+  await joins(6, 4, "north", "east", "west");
+  await down(await point(6, 5));
+  await move(await point(6, 7));
+  await joins(6, 4, "north", "east", "south", "west");
+  await up();
+  await paint(9, 5, 9, 7);
+  await paint(12, 5);
+  await joins(11, 4, "west");
+  await expect(tile(12, 5).locator('use[href$="-fence"]')).toBeVisible();
+  await board.screenshot({ path: info.outputPath("fences.png") });
+  await click("Erase");
+  await paint(6, 4);
+  await joins(6, 3, "north");
+  await joins(5, 4, "west");
+  await click("Undo");
+  await joins(6, 4, "north", "east", "south", "west");
+  await click("Select");
+  await down(await point(6, 4));
+  await move(await point(11, 5));
+  await joins(11, 5, "north", "east");
+  await joins(11, 4, "south", "west");
+  await up();
+  await joins(6, 5, "south");
+  await joins(11, 5, "north", "east");
+  await click("Save map");
+  await click("Edit map");
+  await joins(11, 5, "north", "east");
 });

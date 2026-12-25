@@ -94,6 +94,11 @@ test("A GM builds linked floors while a second account explores and interacts", 
     await guide.click("Object");
     await guide.click("Paint pit");
     await point(gm, 3.5);
+    await guide.click("Paint fence");
+    await point(gm, 3.5, 6.5);
+    await point(gm, 4.5, 6.5);
+    await gm.getByLabel("Discovery").selectOption("Hidden");
+    await point(gm, 5.5, 6.5);
     await guide.click("Add above");
     await guide.click("Paint chest");
     await gm.getByRole("checkbox", { name: "Locked" }).check();
@@ -115,6 +120,10 @@ test("A GM builds linked floors while a second account explores and interacts", 
     await guide.click("Save map");
     await guide.click("Start map");
     await expect(board(page)).toBeVisible({ timeout: 12000 });
+    // A rail extending past the second post would reveal the hidden fence.
+    const east = 'g[data-map-row="6"] use[href$="-fence-east"]';
+    await expect(board(gm).locator(east)).toHaveCount(2);
+    await expect(board(page).locator(east)).toHaveCount(1);
     await point(page, 2.8);
     const feet = Number.parseFloat(
       await page.locator(".map-panel .map-tools output").innerText(),

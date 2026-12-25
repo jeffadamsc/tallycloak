@@ -97,6 +97,8 @@ export function GmMaps({ id, level }: { id: string; level: number }) {
   const [draft, setDraft] = useState<EditorDraft>();
   const [cards, list] = useState<Npc[]>([]);
   const [partyLevel, setLevel] = useState(level);
+  const [adding, setAdding] = useState("");
+  const [selected, pick] = useState("");
   const [confirm, ask] = useState("");
   const backups = !draft && data ? mapBackups(user.id, id) : [];
   function startEditing(map?: string, copy = false) {
@@ -170,6 +172,48 @@ export function GmMaps({ id, level }: { id: string; level: number }) {
         />
       ) : (
         <>
+          {!!data.locations.length && (
+            <div className="map-tools">
+              <label className="grow">
+                Campaign locations
+                <select
+                  value={selected || data.current || data.locations[0].id}
+                  onChange={(e) => pick(e.target.value)}
+                >
+                  {data.locations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                      {l.id === data.current
+                        ? paused
+                          ? " · paused"
+                          : " · current"
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  const choice =
+                    data.locations.find(
+                      (l) => l.id === (selected || data.current),
+                    ) ?? data.locations[0];
+                  void send(
+                    {
+                      action: "showInstance",
+                      instance: choice.id,
+                      revision: choice.revision,
+                      visit: data.visit,
+                    },
+                    () => ask(""),
+                  );
+                }}
+              >
+                Show location
+              </button>
+            </div>
+          )}
           {run && (
             <>
               <div className="map-tools">
@@ -213,6 +257,7 @@ export function GmMaps({ id, level }: { id: string; level: number }) {
                 </p>
               ) : (
                 <GmMapPlay
+                  key={data.visit}
                   run={run}
                   party={party}
                   busy={busy}
@@ -228,7 +273,7 @@ export function GmMaps({ id, level }: { id: string; level: number }) {
               <h2>Map library</h2>
               <small>
                 {run
-                  ? "Editing a saved map leaves this session unchanged. End the session to start another map."
+                  ? "Create a location for a different visit or show a saved location above."
                   : "Maps are optional. Start a saved map to share it with assigned players."}
               </small>
             </div>
@@ -292,6 +337,44 @@ export function GmMaps({ id, level }: { id: string; level: number }) {
                   <button disabled={busy} onClick={() => ask(m.id)}>
                     Delete map
                   </button>
+                  {adding === m.id ? (
+                    <form
+                      className="map-tools"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const name = new FormData(e.currentTarget).get("name");
+                        void task(async () => {
+                          const result = await api<{ id: string }>("maps", {
+                            action: "createInstance",
+                            id,
+                            map: m.id,
+                            revision: m.revision,
+                            name,
+                          });
+                          setAdding("");
+                          pick(result.id);
+                        });
+                      }}
+                    >
+                      <label>
+                        Location name
+                        <input
+                          name="name"
+                          maxLength={80}
+                          required
+                          defaultValue={m.name}
+                        />
+                      </label>
+                      <button disabled={busy}>Create location</button>
+                      <button type="button" onClick={() => setAdding("")}>
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <button disabled={busy} onClick={() => setAdding(m.id)}>
+                      New location
+                    </button>
+                  )}
                   {!run && (
                     <button
                       disabled={busy}

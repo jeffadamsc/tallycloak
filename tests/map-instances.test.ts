@@ -96,3 +96,65 @@ test("Upgrade a paused archive twice", (t) => {
   }) as PlayerMapState;
   assert.deepEqual(result.view?.tiles["7,4"], { floor: "wood", shadow: true });
 });
+
+test("Two branches, one party", (t) => {
+  const store = open(":memory:");
+  t.after(() => store.close());
+  setupMaps(store);
+  const { id, actor, seat } = campaign(store);
+  const call = (action: string, fields: object = {}) =>
+    campaignMap(store, { id, action, ...fields });
+  const library = () => call("library") as MapLibrary;
+  const view = () => call("view", { actor }) as PlayerMapState;
+  const plan = archiveExample([]);
+  plan.tokens = [];
+  const map = (call("save", { revision: 0, plan }) as MapLibrary).maps[0].id;
+  const create = (name: string) =>
+    (call("createInstance", { name, map, revision: 1 }) as { id: string }).id;
+  const a = create("North"),
+    b = create("South");
+  const show = (instance: string) =>
+    call("showInstance", {
+      instance,
+      revision: library().locations.find((l) => l.id === instance)!.revision,
+      visit: library().visit,
+    });
+  const place = () =>
+    call("order", {
+      revision: library().revision,
+      order: {
+        action: "placePlayer",
+        seat,
+        to: { layer: plan.layers[1].id, x: 3.5, y: 4.5 },
+      },
+    });
+  const play = (stamp: string) =>
+    call("play", { actor, stamp, move: { action: "interact", x: 4, y: 4 } });
+  show(a);
+  place();
+  play(view().stamp);
+  play(view().stamp);
+  const prior = view();
+  assert.equal(prior.view?.tiles["7,4"].shadow, true);
+  call("inspectInstance", { instance: b });
+  assert.equal(view().stamp, prior.stamp);
+  call("delete", { map, revision: 1 });
+  show(b);
+  place();
+  assert.equal(view().view?.tiles["7,4"], undefined);
+  show(a);
+  assert.deepEqual(view().view, prior.view);
+  assert.throws(() => play(prior.stamp), /changed/);
+  const other = changeCampaign(store, {
+    action: "create",
+    name: "Other",
+    level: 5,
+  }).managed.find((c) => c.name === "Other")!.id;
+  assert.throws(
+    () => call("inspectInstance", { id: other, instance: a }),
+    /unavailable/,
+  );
+  const next = store.create(rangerSample(), "").id;
+  changeCampaign(store, { id, action: "choose", actor: next });
+  assert.equal((call("view", { actor: next }) as PlayerMapState).view, null);
+});

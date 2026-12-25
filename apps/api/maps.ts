@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { die } from "../../packages/domain/dice.ts";
 import { skillCheck, stats } from "../../packages/domain/engine.ts";
 import type {
+  MapInstance,
   MapMemory,
   MapPlan,
   MapRun,
@@ -38,6 +39,9 @@ export function setupMaps(store: Store) {
 
 export type MapDraft = { map?: string; revision: number; plan?: MapPlan };
 export type MapLibrary = {
+  locations: Pick<MapInstance, "id" | "name" | "paused" | "revision">[];
+  current?: string;
+  visit: number;
   maps: { id: string; name: string; revision: number }[];
   party: { id: string; name: string }[];
   revision: number;
@@ -63,7 +67,7 @@ function retire(plan: MapPlan, seats: Set<string>) {
 export function campaignMap(
   store: Store,
   value: unknown,
-): MapLibrary | MapDraft | PlayerMapState {
+): MapInstance | MapLibrary | MapDraft | PlayerMapState {
   const op = mapRequest.parse(value);
   const { db, owner } = store;
   const { id } = op;
@@ -86,8 +90,9 @@ export function campaignMap(
       .prepare("SELECT * FROM map_focus WHERE campaign=?")
       .get(id);
     let instance = String(focus?.instance ?? "");
-    const location = instance ? readLocation(store, id, instance) : undefined;
-    const revision = Number(focus?.revision ?? 0);
+    let visit = Number(focus?.visit ?? 0);
+    let location = instance ? readLocation(store, id, instance) : undefined;
+    let revision = Number(focus?.revision ?? 0);
     let paused = location?.paused ?? false;
     let run: MapRun | null = location?.run ?? null;
     if (run) retire(run.plan, seats);
@@ -106,8 +111,9 @@ export function campaignMap(
       const renew =
         seat === player ||
         op.action === "resume" ||
+        op.action === "showInstance" ||
         (op.action === "order" &&
-          op.order.action === "assign" &&
+          (op.order.action === "assign" || op.order.action === "placePlayer") &&
           op.order.seat === seat);
       const nonce = !row || (write && renew) ? randomUUID() : String(row.nonce);
       if (write) {
@@ -124,11 +130,12 @@ export function campaignMap(
       return { view, stamp };
     }
     function persist() {
+      if (!run || !location || op.action === "showInstance") visit++;
       if (run) {
         if (!instance) instance = randomUUID();
         writeLocation(store, id, {
           id: instance,
-          name: run.plan.name,
+          name: location?.name ?? run.plan.name,
           revision: revision + 1,
           paused,
           run,
@@ -136,12 +143,7 @@ export function campaignMap(
       }
       db.prepare(
         `INSERT INTO map_focus VALUES(?,?,?,?) ON CONFLICT(campaign) DO UPDATE SET instance=excluded.instance, visit=excluded.visit, revision=excluded.revision`,
-      ).run(
-        id,
-        run ? instance : null,
-        Number(focus?.visit ?? 0) + (run && location ? 0 : 1),
-        revision + 1,
-      );
+      ).run(id, run ? instance : null, visit, revision + 1);
       if (!run)
         db.prepare("DELETE FROM map_instances WHERE campaign=? AND id=?").run(
           id,
@@ -199,7 +201,27 @@ export function campaignMap(
           "SELECT id,name,revision FROM campaign_maps WHERE campaign=? ORDER BY rowid DESC",
         )
         .all(id) as MapLibrary["maps"];
-      return { maps, party, revision: next, paused, run };
+      const locations = db
+        .prepare(
+          "SELECT id,name,revision,paused FROM map_instances WHERE campaign=? ORDER BY rowid DESC",
+        )
+        .all(id)
+        .map((r) => ({
+          id: String(r.id),
+          name: String(r.name),
+          revision: Number(r.revision),
+          paused: !!r.paused,
+        }));
+      return {
+        maps,
+        party,
+        revision: next,
+        paused,
+        run,
+        locations,
+        current: run ? instance : undefined,
+        visit,
+      };
     }
     // Only resolve GM card links when opening or saving a design. A live
     // session keeps its own public token names and art, even after a deletion.
@@ -231,6 +253,33 @@ export function campaignMap(
       retire(plan, seats);
       checkCards(plan, false);
       return { map, revision: Number(row.revision), plan };
+    }
+    if (op.action === "createInstance") {
+      const plan = load(op.map, op.revision).plan;
+      plan.name = op.name;
+      plan.tokens = [];
+      const fresh: MapInstance = {
+        id: randomUUID(),
+        name: op.name,
+        revision: 1,
+        paused: false,
+        run: { plan, checks: [] },
+      };
+      writeLocation(store, id, fresh);
+      return fresh;
+    }
+    if (op.action === "inspectInstance" || op.action === "showInstance") {
+      const choice = readLocation(store, id, op.instance);
+      retire(choice.run.plan, seats);
+      if (op.action === "inspectInstance") return choice;
+      if (op.visit !== visit || choice.revision !== op.revision) stale();
+      instance = op.instance;
+      location = choice;
+      revision = Math.max(revision, choice.revision);
+      paused = false;
+      run = choice.run;
+      persist();
+      return library(revision + 1);
     }
     if (op.action === "library") return library();
     if (op.action === "edit") return load(op.map);
@@ -301,7 +350,11 @@ export function campaignMap(
       } else if (op.action === "order") {
         const { order } = op;
         if (paused) stale();
-        if (order.action === "assign" && order.seat && !seats.has(order.seat))
+        if (
+          (order.action === "assign" || order.action === "placePlayer") &&
+          order.seat &&
+          !seats.has(order.seat)
+        )
           stale();
         directMap(run, order);
       } else paused = op.action === "pause";

@@ -1,12 +1,8 @@
-import { test, expect, reload } from "./browser.ts";
+import { test, expect, reload, type Page } from "./browser.ts";
 import { controls } from "./character.ts";
 import { characterBackup } from "./roster-fixture.ts";
 
-test("Map creation and private play stay optional across campaign mode switches", async ({
-  page,
-  baseURL,
-}, info) => {
-  test.setTimeout(100000);
+async function host(page: Page, baseURL: string, name: string) {
   await page.context().clearCookies();
   const headers: Record<string, string> = { Origin: baseURL! };
   const post = async (path: string, data: object) => {
@@ -15,7 +11,7 @@ test("Map creation and private play stay optional across campaign mode switches"
     return response.json();
   };
   const { user } = await post("register", {
-    username: "Maps-" + info.project.name,
+    username: name,
     password: "isolated map testing",
   });
   headers["X-Tallycloak-Player"] = user.id;
@@ -26,6 +22,13 @@ test("Map creation and private play stay optional across campaign mode switches"
   } = await post("campaign", { action: "create", name: "Salt Road", level: 5 });
   await post("campaign", { action: "play", id });
   await post("campaign", { action: "choose", id, actor });
+}
+test("Map creation and private play stay optional across campaign mode switches", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(100000);
+  await host(page, baseURL!, "Maps-" + info.project.name);
   await page.goto("/#gm");
   const { click, capture, button } = controls(page);
   const board = page.getByRole("application", { name: "Map board" });
@@ -180,4 +183,25 @@ test("Map creation and private play stay optional across campaign mode switches"
   await click("Close map");
   await click("View encounter");
   await expect(page.getByText("No encounter running.")).toBeVisible();
+});
+
+test("Place a player without an encounter", async ({ page, baseURL }, info) => {
+  const { click } = controls(page);
+  await host(page, baseURL!, "East-" + info.project.name);
+  await page.goto("/#gm");
+  await click("Maps");
+  await click("New map");
+  await click("Save map");
+  await click("New location");
+  await page.getByLabel("Location name").fill("East branch");
+  await click("Create location");
+  const show = page.getByRole("button", { name: "Show location" });
+  await expect(show).toBeVisible();
+  await show.click();
+  await expect(
+    page.getByText("East branch", { exact: true }).first(),
+  ).toBeVisible();
+  await page.getByRole("application", { name: "Map board" }).click();
+  await page.getByRole("button", { name: /^Place .+ here$/ }).click();
+  await expect(page.getByLabel("Assigned player")).not.toHaveValue("");
 });

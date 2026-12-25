@@ -162,6 +162,7 @@ const move = z.discriminatedUnion("action", [
   z.object({ action: z.literal("check"), skill: z.enum(mapSkills) }),
 ]);
 const order = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("placePlayer"), seat, to: position }),
   z.object({ action: z.literal("place"), token: key, to: position }),
   z.object({
     action: z.literal("assign"),
@@ -177,6 +178,21 @@ const id = uuid;
 const revision = z.number().int().nonnegative();
 export const mapRequest = z.discriminatedUnion("action", [
   z.object({ action: z.literal("library"), id }),
+  z.object({ action: z.literal("inspectInstance"), id, instance: uuid }),
+  z.object({
+    action: z.literal("createInstance"),
+    id,
+    map: uuid,
+    revision,
+    name,
+  }),
+  z.object({
+    action: z.literal("showInstance"),
+    id,
+    instance: uuid,
+    revision,
+    visit: revision,
+  }),
   z.object({ action: z.literal("edit"), id, map: uuid }),
   z.object({
     action: z.literal("save"),

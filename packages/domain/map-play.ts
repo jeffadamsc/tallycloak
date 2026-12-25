@@ -334,6 +334,24 @@ export function directMap(run: MapRun, order: MapOrder): void {
     o.locked = false;
     return;
   }
+  if (order.action === "placePlayer") {
+    activeLayer(plan, order.to.layer);
+    if (
+      !inside(plan, order.to) ||
+      plan.tokens.length >= 100 ||
+      plan.tokens.some((t) => t.seat === order.seat)
+    )
+      throw Error("Choose an unplaced player and a point inside the map.");
+    plan.tokens.push({
+      ...order.to,
+      seat: order.seat,
+      kind: "player",
+      id: crypto.randomUUID(),
+      name: "Player",
+      reserve: false,
+    });
+    return;
+  }
   const t = plan.tokens.find((t) => t.id === order.token);
   if (!t) throw Error("Choose an existing token.");
   if (order.action === "place") {

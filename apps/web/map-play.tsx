@@ -512,6 +512,24 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
           </small>
         </div>
         <div className="map-panel">
+          {party
+            .filter((p) => !plan.tokens.some((t) => t.seat === p.id))
+            .map((p) => (
+              <button
+                key={p.id}
+                disabled={!target || busy}
+                onClick={() =>
+                  target &&
+                  onOrder({
+                    action: "placePlayer",
+                    seat: p.id,
+                    to: { x: target.x, y: target.y, layer: layer.id },
+                  })
+                }
+              >
+                Place {p.name} here
+              </button>
+            ))}
           {token ? (
             <div className="map-play-section">
               <label>

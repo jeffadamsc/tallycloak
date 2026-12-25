@@ -314,6 +314,7 @@ export type MapMove =
   | { action: "interact" | "travel"; x: number; y: number }
   | { action: "check"; skill: MapSkill };
 export type MapOrder =
+  | { action: "placePlayer"; seat: string; to: MapPosition }
   | { action: "place"; token: string; to: MapPosition }
   | { action: "assign"; token: string; seat: string }
   | { action: "spawn" | "withdraw"; token: string }

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import {
+  isDoor,
+  occupiedTiles,
   mapPassages,
   mapSkills,
   passageDirection,
@@ -16,6 +18,7 @@ import {
   type SeenObject,
   type SeenTile,
 } from "../../packages/domain/maps.ts";
+import { objectLabel } from "../../packages/domain/map-props.ts";
 import { Icon } from "./icons.tsx";
 import { MapBoard } from "./map-board.tsx";
 import {
@@ -46,7 +49,7 @@ function tileLabel(p: Point) {
 
 function switchAction(o: SeenObject) {
   if (o.kind === "lever") return o.open ? "Reset" : "Pull";
-  if (o.kind === "door" || o.kind === "chest") return o.open ? "Close" : "Open";
+  if (isDoor(o.kind) || o.kind === "chest") return o.open ? "Close" : "Open";
 }
 
 function TileInfo({
@@ -60,8 +63,8 @@ function TileInfo({
 }) {
   const o = tile?.object;
   const direction = o && passageDirection(o, level);
-  const openDoor = o?.kind === "door" && o.open;
-  const passage = o?.kind === "door" ? "blocked" : o?.passage;
+  const openDoor = o?.open && isDoor(o.kind);
+  const passage = o && isDoor(o.kind) ? "blocked" : o?.passage;
   return (
     <div className="map-tile-info">
       <small>
@@ -74,7 +77,7 @@ function TileInfo({
         <>
           <b>{o.name}</b>
           <small>
-            {o.kind}
+            {objectLabel(o.kind)}
             {direction && " " + direction}
             {o.locked
               ? " · locked"
@@ -430,7 +433,8 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
   const [point, select] = useState<Point>();
   const [snap, setSnap] = useState(false);
   const target = point && snap ? center(point) : point;
-  const tile = target ? look.tiles[tileKey(target)] : undefined;
+  const tiles = occupiedTiles(look);
+  const tile = target ? tiles[tileKey(target)] : undefined;
   const o = tile?.object;
   const origin = token?.layer === layer.id ? token : undefined;
   const here = plan.tokens.filter((t) => t.layer === layer.id);
@@ -486,7 +490,7 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
             feet={plan.feet}
             theme={layer.theme}
             level={level}
-            tiles={look.tiles}
+            tiles={tiles}
             tokens={here}
             selected={target}
             origin={origin}

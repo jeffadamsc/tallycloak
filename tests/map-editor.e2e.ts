@@ -92,6 +92,11 @@ test("A GM builds linked floors while a second account explores and interacts", 
     await gm.getByLabel("Assign player").selectOption({ index: 1 });
     await point(gm, 2.5);
     await guide.click("Object");
+    await gm.getByLabel("Object type").selectOption("dining-table");
+    await gm.getByLabel("Width (tiles)").fill("3");
+    await gm.getByLabel("Width (tiles)").blur();
+    await point(gm, 4.5, 2.5);
+    await gm.getByLabel("Object category").selectOption("Essentials");
     await guide.click("Paint pit");
     await point(gm, 3.5);
     await guide.click("Paint fence");
@@ -124,6 +129,15 @@ test("A GM builds linked floors while a second account explores and interacts", 
     const east = 'g[data-map-row="6"] use[href$="-fence-east"]';
     await expect(board(gm).locator(east)).toHaveCount(2);
     await expect(board(page).locator(east)).toHaveCount(1);
+    // The GM gets one object. The player clips one slice per observed tile.
+    const table = 'g[data-map-row="2"] use[href$="-dining-table"]';
+    await expect(board(gm).locator(table)).toHaveCount(1);
+    await expect(board(page).locator(table)).toHaveCount(3);
+    await expect(
+      board(page).locator('g[data-map-row="2"] svg[viewBox="64 0 32 32"]'),
+    ).toBeVisible();
+    await point(page, 6.5, 2.5);
+    await expect(page.locator(".map-tile-info")).toContainText("Dining table");
     await point(page, 2.8);
     const feet = Number.parseFloat(
       await page.locator(".map-panel .map-tools output").innerText(),

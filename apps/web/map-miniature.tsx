@@ -1,4 +1,5 @@
 import { artFromName } from "../../packages/domain/npcs.ts";
+import type { propSheets } from "../../packages/domain/map-props.ts";
 import { miniatureSheets } from "../../packages/domain/map-miniatures.ts";
 import {
   mapMiniatures,
@@ -14,7 +15,7 @@ export function AtlasCell({
   size = 32,
   inset = 1,
 }: {
-  sheet: "miniatures" | "map-props" | "map-terrain";
+  sheet: "miniatures" | (typeof propSheets)[number] | "map-terrain";
   index: number;
   size?: number;
   inset?: number;

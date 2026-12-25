@@ -1,3 +1,4 @@
+import { propSheets } from "../../packages/domain/map-props.ts";
 import { miniatureSheets } from "../../packages/domain/map-miniatures.ts";
 import { lookupRules } from "../../packages/ai/rules.ts";
 import { act } from "../../packages/domain/engine.ts";
@@ -249,10 +250,9 @@ const files = new Map([
   ["/main.css", "text/css"],
   ["/main.js", "text/javascript"],
   ["/favicon.svg", "image/svg+xml"],
-  ...miniatureSheets.map(
+  ...[...miniatureSheets, ...propSheets].map(
     (name) => ["/" + name + ".webp", "image/webp"] as const,
   ),
-  ["/map-props.webp", "image/webp"],
   ["/map-terrain.webp", "image/webp"],
   ["/elara.png", "image/png"],
   ["/valley.png", "image/png"],

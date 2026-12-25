@@ -1,5 +1,10 @@
 import { degreeFromTotal } from "./dice.ts";
-import { passageDirection } from "./maps.ts";
+import {
+  isDoor,
+  occupiedTiles,
+  passageDirection,
+  type OccupiedTile,
+} from "./maps.ts";
 import type {
   LayerOrder,
   MapCheck,
@@ -26,7 +31,7 @@ function activeLayer(plan: MapPlan, id: string) {
   const layer = plan.layers.find((l) => l.id === id);
   const look = layer?.looks.find((l) => l.id === layer.active);
   if (!layer || !look) throw Error("Choose an available layer.");
-  return { layer, look };
+  return { layer, look: { ...look, tiles: occupiedTiles(look) } };
 }
 
 function player(plan: MapPlan, seat: string) {
@@ -37,13 +42,13 @@ function player(plan: MapPlan, seat: string) {
 
 function obstacle(tile?: MapTile) {
   const o = tile?.object;
-  if (o?.hidden || (o?.kind === "door" && o.open)) return;
+  if (o?.hidden || (o?.open && isDoor(o.kind))) return;
   return o;
 }
 
 function passage(tile?: MapTile) {
   const o = obstacle(tile);
-  if (tile?.floor === "void" || o?.kind === "door") return "blocked";
+  if (tile?.floor === "void" || (o && isDoor(o.kind))) return "blocked";
   return o?.passage ?? "free";
 }
 
@@ -104,13 +109,16 @@ function visible(
   );
 }
 
-function observation(level: LayerOrder, tile?: MapTile): SeenTile {
+function observation(level: LayerOrder, tile?: OccupiedTile): SeenTile {
   const seen: SeenTile = {};
   if (tile?.floor) seen.floor = tile.floor;
   const o = tile?.object;
   if (o && !o.hidden) {
     const { kind, name, open, locked, passage, opaque, skill, range, clue } = o;
     seen.object = { kind, name, passage, opaque };
+    if (o.width) seen.object.width = o.width;
+    if (o.height) seen.object.height = o.height;
+    if (tile?.offset) seen.offset = tile.offset;
     const direction = passageDirection(o, level);
     if (direction) seen.object.direction = direction;
     if (open !== undefined) seen.object.open = open;
@@ -188,11 +196,14 @@ function checkNearby(
   actor: MapToken,
   check: MapCheck,
 ) {
+  const matched = new Set<string>();
   for (const [key, { object: o }] of Object.entries(look.tiles)) {
-    if (!o || o.skill !== check.skill || !o.range || !o.dc) continue;
+    if (!o || matched.has(o.id) || o.skill !== check.skill || !o.range || !o.dc)
+      continue;
     const [x, y] = key.split(",").map(Number);
     if (!visible(plan, look, actor, { x: x + 0.5, y: y + 0.5 }, o.range))
       continue;
+    matched.add(o.id);
     const grade = degreeFromTotal(check.total, o.dc, check.die);
     check.matches.push({
       layer: actor.layer,
@@ -208,7 +219,7 @@ function toggle(o?: MapObject) {
     !o ||
     o.hidden ||
     o.locked ||
-    !["door", "chest", "lever"].includes(o.kind)
+    (!isDoor(o.kind) && o.kind !== "chest" && o.kind !== "lever")
   )
     throw Error("Choose an unlocked door, chest or lever.");
   o.open = !o.open;

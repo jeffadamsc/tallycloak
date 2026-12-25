@@ -1,12 +1,15 @@
 import { memo } from "react";
 import {
   mapFloors,
-  mapKinds,
+  isLarge,
+  type MapObject,
+  type Point,
   type LinkDirection,
   type MapTheme,
   type MapFloor,
   type MapKind,
 } from "../../packages/domain/maps.ts";
+import { propsByKind } from "../../packages/domain/map-props.ts";
 import { AtlasCell } from "./map-miniature.tsx";
 
 const backgrounds: Record<MapTheme, number> = {
@@ -36,25 +39,6 @@ const materials: Record<MapFloor, number> = {
   dirt: 13,
   void: -1,
 };
-const props: Record<Exclude<MapKind, "wall" | "rope" | "stairs">, number> = {
-  door: 0,
-  chest: 1,
-  crate: 2,
-  boulder: 3,
-  tree: 4,
-  pillar: 5,
-  fence: 6,
-  pit: 7,
-  rubble: 8,
-  table: 9,
-  statue: 10,
-  rune: 11,
-  lever: 12,
-  trap: 13,
-  ladder: 14,
-  portal: 15,
-};
-
 // Mirror each edge so the four-tile swatches repeat continuously. All
 // painted paths use the same world origin, even across separate strokes.
 function Texture({
@@ -200,6 +184,14 @@ export function propHref(
   return "#" + prefix + kind + (direction ? "-" + direction : "");
 }
 
+const tallProps = new Set<MapKind>([
+  "tree",
+  "pillar",
+  "door",
+  "statue",
+  "portal",
+]);
+
 function Prop({ kind, prefix }: { kind: MapKind; prefix: string }) {
   if (kind === "wall") return <Wall prefix={prefix} />;
   if (kind === "stairs") return <Stairs prefix={prefix} />;
@@ -219,13 +211,9 @@ function Prop({ kind, prefix }: { kind: MapKind; prefix: string }) {
         ))}
       </g>
     );
+  const { sheet, index } = propsByKind.get(kind)!;
   const flat = kind === "pit" || kind === "rune" || kind === "trap";
-  const tall =
-    kind === "pillar" ||
-    kind === "statue" ||
-    kind === "portal" ||
-    kind === "door" ||
-    kind === "tree";
+  const tall = tallProps.has(kind);
   return (
     <>
       <ellipse
@@ -244,9 +232,58 @@ function Prop({ kind, prefix }: { kind: MapKind; prefix: string }) {
               : "translate(1 0) scale(.94)"
         }
       >
-        <AtlasCell sheet="map-props" index={props[kind]} />
+        <AtlasCell sheet={sheet} index={index} />
       </g>
     </>
+  );
+}
+
+export type PropStamp = Pick<MapObject, "kind" | "width" | "height">;
+
+// A GM sees one sprite. In fog, each observed tile draws only its own
+// slice, using that tile's remembered size and offset even after a change.
+export function PlacedProp({
+  prefix,
+  object,
+  direction,
+  top = false,
+  clip = false,
+  offset,
+}: {
+  prefix: string;
+  object: PropStamp;
+  direction?: LinkDirection;
+  top?: boolean;
+  clip?: boolean;
+  offset?: Point;
+}) {
+  const { kind, width = 1, height = 1 } = object;
+  const large = isLarge(object);
+  const tall = tallProps.has(kind);
+  const art = (
+    <use
+      href={propHref(prefix, kind, direction)}
+      transform={
+        large
+          ? `scale(${width} ${height})${tall ? " translate(2.5 5) scale(.84)" : ""}`
+          : top && tall
+            ? "translate(2.5 5) scale(.84)"
+            : undefined
+      }
+    />
+  );
+  if (!large) return art;
+  const w = clip ? 32 : width * 32,
+    h = clip ? 32 : height * 32;
+  return (
+    <svg
+      width={w}
+      height={h}
+      overflow="hidden"
+      viewBox={`${(offset?.x ?? 0) * 32} ${(offset?.y ?? 0) * 32} ${w} ${h}`}
+    >
+      {art}
+    </svg>
   );
 }
 
@@ -335,7 +372,12 @@ function FenceParts({ prefix }: { prefix: string }) {
   return (
     <>
       <g id={id + "wood"}>
-        <AtlasCell sheet="map-props" index={props.fence} size={100} inset={0} />
+        <AtlasCell
+          sheet="map-props"
+          index={propsByKind.get("fence")!.index}
+          size={100}
+          inset={0}
+        />
       </g>
       <g id={id + "post"}>
         <ellipse
@@ -400,9 +442,11 @@ function FenceParts({ prefix }: { prefix: string }) {
 export const MapArt = memo(function MapArt({
   prefix,
   theme,
+  kinds,
 }: {
   prefix: string;
   theme: MapTheme;
+  kinds: readonly (MapFloor | MapKind)[];
 }) {
   return (
     <defs>
@@ -453,11 +497,15 @@ export const MapArt = memo(function MapArt({
           </g>
         </g>
       ))}
-      {mapKinds.map((kind) => (
-        <g key={kind} id={prefix + kind}>
-          <Prop kind={kind} prefix={prefix} />
-        </g>
-      ))}
+      {kinds
+        .filter(
+          (kind): kind is MapKind => !mapFloors.some((floor) => floor === kind),
+        )
+        .map((kind) => (
+          <g key={kind} id={prefix + kind}>
+            <Prop kind={kind} prefix={prefix} />
+          </g>
+        ))}
       {(["up", "down"] as const).map((direction) => (
         <g key={direction}>
           <g id={prefix + "stairs-" + direction}>

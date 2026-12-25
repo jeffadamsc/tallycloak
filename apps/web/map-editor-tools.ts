@@ -1,4 +1,9 @@
+import { objectLabel, propsByKind } from "../../packages/domain/map-props.ts";
 import {
+  footprint,
+  isLarge,
+  objectOrigin,
+  occupiedTiles,
   type MapFloor,
   type MapKind,
   type LinkDirection,
@@ -103,27 +108,17 @@ export function addFloor(
 }
 
 export function objectPreset(kind: MapKind): MapObject {
+  const prop =
+    kind === "wall" || kind === "stairs" || kind === "rope"
+      ? undefined
+      : propsByKind.get(kind);
+  const label = objectLabel(kind);
   return {
     id: crypto.randomUUID(),
     kind,
-    name: kind.charAt(0).toUpperCase() + kind.slice(1),
-    passage:
-      kind === "fence" || kind === "boulder"
-        ? "climb"
-        : kind === "pit"
-          ? "leap"
-          : [
-                "wall",
-                "door",
-                "crate",
-                "tree",
-                "pillar",
-                "table",
-                "statue",
-              ].includes(kind)
-            ? "blocked"
-            : "free",
-    opaque: ["wall", "door", "boulder", "tree", "pillar"].includes(kind),
+    name: label[0].toUpperCase() + label.slice(1),
+    passage: prop?.passage ?? (kind === "wall" ? "blocked" : "free"),
+    opaque: prop?.opaque ?? kind === "wall",
     hidden: false,
   };
 }
@@ -157,6 +152,25 @@ export function* stroke(from: Point, to: Point, shape: Stroke) {
   }
 }
 
+// A sized brush stamps one object. Dragging positions it before release.
+export function setObjectSize(
+  plan: MapPlan,
+  look: MapLook,
+  at: Point,
+  object: MapObject,
+) {
+  const key = tileKey(at);
+  const tiles = occupiedTiles(look);
+  for (const p of footprint(at, object)) {
+    if (p.x < 0 || p.y < 0 || p.x >= plan.width || p.y >= plan.height)
+      throw Error("Keep the entire object inside the map.");
+    const existing = tiles[tileKey(p)]?.object;
+    if (existing && existing.id !== object.id)
+      throw Error("Choose clear tiles for the entire object.");
+  }
+  (look.tiles[key] ??= {}).object = object;
+}
+
 // Each command operates on an editor draft. One drag is one undo step.
 export function paint(
   plan: MapPlan,
@@ -167,9 +181,25 @@ export function paint(
   to: Point,
   shape: Stroke,
 ) {
+  if ("object" in brush && isLarge(brush.object)) {
+    setObjectSize(plan, look, to, { ...brush.object, id: crypto.randomUUID() });
+    return;
+  }
+  const occupied = occupiedTiles(look);
   for (const point of stroke(from, to, shape)) {
-    const key = tileKey(point),
-      tile = look.tiles[key] ?? {};
+    const key = tileKey(point);
+    const cell = occupied[key];
+    if (cell?.object && isLarge(cell.object) && !("floor" in brush)) {
+      const origin = tileKey(objectOrigin(point, cell));
+      if ("object" in brush)
+        throw Error("Move or erase the large object first.");
+      if (
+        (brush.erase === "Object" || brush.erase === "Everything") &&
+        look.tiles[origin]?.object
+      )
+        clearObject(look, origin);
+    }
+    const tile = look.tiles[key] ?? {};
     if ("floor" in brush) tile.floor = brush.floor;
     else if ("object" in brush) {
       removeAlignedReturns(plan, layer, look, key);
@@ -332,9 +362,9 @@ export function placeLink(
     at,
     destination,
   );
-  if (look.tiles[key]?.object)
+  if (occupiedTiles(look)[key]?.object)
     throw Error("Choose a clear starting tile for this link.");
-  if (paired && landing.tiles[end]?.object)
+  if (paired && occupiedTiles(landing)[end]?.object)
     throw Error(
       `Choose a clear landing tile on “${target.name}”. That tile is occupied.`,
     );
@@ -377,7 +407,9 @@ export function retargetLink(
   // passage just because it happens to lead back to the selected tile.
   if (
     (!same && next.returns.length && (!paired || !next.copies.length)) ||
-    (paired && landing.tiles[end]?.object && !next.returns.includes(landing))
+    (paired &&
+      occupiedTiles(landing)[end]?.object &&
+      !next.returns.includes(landing))
   )
     throw Error(
       `Choose a clear landing tile on “${target.name}”. That tile is occupied.`,
@@ -401,7 +433,7 @@ export function retargetLink(
       replacements.set(landing, replacement);
     }
     for (const v of replacements.keys()) {
-      const tile = v.tiles[end];
+      const tile = occupiedTiles(v)[end];
       if (tile?.floor === "void" || tile?.object)
         throw Error(
           `Choose a clear landing tile for this link in “${v.name}”.`,
@@ -435,8 +467,14 @@ export function itemsIn(
     .filter((t) => keys.has(tileKey(t)))
     .reverse()
     .map((t) => ({ ...center(t), tokenId: t.id }));
-  for (const cell of cells)
-    if (look.tiles[tileKey(cell)]?.object) hits.push(center(cell));
+  const occupied = occupiedTiles(look);
+  const found = new Set<string>();
+  for (const cell of cells) {
+    const tile = occupied[tileKey(cell)];
+    if (!tile?.object || found.has(tile.object.id)) continue;
+    found.add(tile.object.id);
+    hits.push(objectOrigin(cell, tile));
+  }
   return hits;
 }
 
@@ -473,6 +511,12 @@ export function moveSelection(
   const dx = Math.floor(to.x) - Math.floor(from.x),
     dy = Math.floor(to.y) - Math.floor(from.y);
   const selected = new Set(selection.map(pickKey));
+  const tiles = occupiedTiles(look);
+  const movingObjects = new Set(
+    selection.flatMap((p) =>
+      p.tokenId ? [] : [look.tiles[tileKey(p)]?.object],
+    ),
+  );
   const occupied = new Set(
     plan.tokens
       .filter((t) => t.layer === layer.id && !selected.has(t.id))
@@ -496,12 +540,18 @@ export function moveSelection(
       throw Error("Keep the whole selection inside the map.");
     const key = tileKey(item),
       target = tileKey(next),
-      tile = look.tiles[target];
-    if (occupied.has(target) || (tile?.object && !selected.has(target)))
-      throw Error(
-        "Move to a clear tile. Another object or token is in the way.",
-      );
+      tile = tiles[target];
     const object = item.tokenId ? undefined : look.tiles[key]?.object;
+    for (const p of footprint(next, object ?? {})) {
+      if (p.x >= plan.width || p.y >= plan.height)
+        throw Error("Keep the whole selection inside the map.");
+      const cell = tileKey(p),
+        other = tiles[cell]?.object;
+      if (occupied.has(cell) || (other && !movingObjects.has(other)))
+        throw Error(
+          "Move to a clear tile. Another object or token is in the way.",
+        );
+    }
     if (tile?.floor === "void" && (item.tokenId || object?.destination))
       throw Error("Tokens and links need solid ground.");
     if (object) moves.push({ look, key, target, object });
@@ -538,7 +588,7 @@ export function moveSelection(
   const moving = new Set(moves.map((m) => m.object));
   for (const move of moves) {
     if (move.look === look) continue;
-    const tile = move.look.tiles[move.target];
+    const tile = occupiedTiles(move.look)[move.target];
     if (tile?.floor === "void" || (tile?.object && !moving.has(tile.object)))
       throw Error(`Move to a clear landing tile in “${move.look.name}”.`);
   }
@@ -569,7 +619,10 @@ export function minimumMapSize(plan: MapPlan) {
     for (const look of layer.looks)
       for (const [key, tile] of Object.entries(look.tiles)) {
         const [x, y] = key.split(",").map(Number);
-        include({ x, y });
+        include({
+          x: x + (tile.object?.width ?? 1) - 1,
+          y: y + (tile.object?.height ?? 1) - 1,
+        });
         if (tile.object?.destination) include(tile.object.destination);
       }
   return { width, height };
@@ -594,7 +647,10 @@ function* clippedTiles(plan: MapPlan, width: number, height: number) {
         const [x, y] = key.split(",").map(Number);
         const outside = x >= width || y >= height;
         const end = tile.object?.destination;
-        if (outside || (end && (end.x >= width || end.y >= height)))
+        const cut =
+          x + (tile.object?.width ?? 1) > width ||
+          y + (tile.object?.height ?? 1) > height;
+        if (cut || (end && (end.x >= width || end.y >= height)))
           yield { look, key, tile, outside };
       }
 }

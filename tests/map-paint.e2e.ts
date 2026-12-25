@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "./browser.ts";
+import { propGroups, objectLabel } from "../packages/domain/map-props.ts";
 import { controls } from "./character.ts";
 
 async function openMap(page: Page, baseURL: string, name: string) {
@@ -260,4 +261,133 @@ test("Fences join on shared edges as the GM paints, erases and undoes", async ({
   await click("Save map");
   await click("Edit map");
   await joins(11, 5, "north", "east");
+});
+
+test("Browse scenery and save a multi-tile feast table as a single movable object", async ({
+  page,
+  baseURL,
+}, info) => {
+  const { board, down, move, up, point, post, id } = await openMap(
+    page,
+    baseURL!,
+    "Furnish",
+  );
+  const { click, button } = controls(page);
+  await click("Object");
+  const categories = page.getByLabel("Object category");
+  const swatches = page.getByRole("group", { name: "Brush previews" });
+  for (const { name, sheet, props } of propGroups.slice(1)) {
+    await categories.selectOption({ label: name });
+    await expect(swatches.getByRole("button")).toHaveCount(16);
+    const cells = swatches.locator('image[href="/' + sheet + '.webp"]');
+    await expect(cells).toHaveCount(16);
+    expect(
+      await cells.evaluateAll(
+        (images) =>
+          new Set(images.map((i) => i.parentElement!.getAttribute("viewBox")))
+            .size,
+      ),
+    ).toBe(16);
+    expect(
+      await swatches
+        .getByRole("button")
+        .evaluateAll((buttons) =>
+          buttons.map((b) => b.getAttribute("aria-label")),
+        ),
+    ).toEqual(props.map(([k]) => "Paint " + objectLabel(k)));
+    if (info.project.name === "desktop")
+      await page.evaluate(
+        async (src) => {
+          const img = new Image();
+          img.src = src;
+          await img.decode();
+          if (img.naturalWidth !== img.naturalHeight || img.naturalWidth < 768)
+            throw Error(src);
+        },
+        "/" + sheet + ".webp",
+      );
+  }
+  const search = page.getByLabel("Search objects");
+  await search.fill("missing item");
+  await expect(page.getByText("No matching objects.")).toBeVisible();
+  await search.fill("a");
+  await click("Next");
+  await click("Previous");
+  await search.fill("TAVERN table");
+  await expect(button("Paint feast table")).toBeVisible();
+  await categories.selectOption("Tavern");
+  await click("Paint feast table");
+  await expect(page.getByLabel("Object name")).toHaveValue("Feast table");
+  const width = page.getByLabel("Width (tiles)"),
+    height = page.getByLabel("Height (tiles)");
+  await width.fill("3");
+  await height.fill("2");
+  await height.blur();
+  await down(await point(1, 1));
+  await move(await point(4, 3));
+  await expect(
+    board.locator('[data-object-preview="feast-table"] use'),
+  ).toHaveAttribute("transform", "scale(3 2)");
+  await up();
+  const table = board.locator('g[data-map-row] use[href$="-feast-table"]');
+  await expect(table).toHaveCount(1);
+  await expect(table).toHaveAttribute("transform", "scale(3 2)");
+  await click("Paint chair");
+  for (const [x, y] of [
+    [3, 3],
+    [7, 3],
+    [5, 2],
+    [5, 5],
+  ]) {
+    await down(await point(x, y));
+    await up();
+  }
+  await expect(
+    board.locator('g[data-map-row] use[href$="-chair"]'),
+  ).toHaveCount(4);
+  await board.screenshot({ path: info.outputPath("tavern.png") });
+  await page
+    .locator(".map-object-picker")
+    .screenshot({ path: info.outputPath("picker.png") });
+  await click("Select");
+  await down(await point(6, 4));
+  await up();
+  await expect(width).toHaveValue("3");
+  await expect(height).toHaveValue("2");
+  await width.fill("4");
+  await width.blur();
+  await expect(page.getByText(/Choose clear tiles/)).toBeVisible();
+  await expect(width).toHaveValue("3");
+  await down(await point(6, 4));
+  await move(await point(11, 6));
+  await up();
+  await expect(
+    board.locator(
+      'g[data-map-row="5"][transform="translate(288 160)"] use[href$="-feast-table"]',
+    ),
+  ).toBeVisible();
+  await width.fill("4");
+  await width.blur();
+  await expect(table).toHaveAttribute("transform", "scale(4 2)");
+  await click("Erase");
+  await down(await point(12, 6));
+  await up();
+  await expect(table).toHaveCount(0);
+  await click("Undo");
+  await expect(table).toHaveCount(1);
+  await click("Save map");
+  await expect(button("Edit map")).toBeVisible();
+  const {
+    maps: [map],
+  } = await post("maps", { id, action: "library" });
+  const { plan } = await post("maps", { action: "edit", id, map: map.id });
+  const tiles = plan.layers[0].looks[0].tiles;
+  expect(Object.keys(tiles)).toHaveLength(5);
+  expect(tiles["9,5"].object).toMatchObject({
+    kind: "feast-table",
+    width: 4,
+    height: 2,
+  });
+  await click("Edit map");
+  await expect(table).toHaveAttribute("transform", "scale(4 2)");
 });

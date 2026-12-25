@@ -1,7 +1,9 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   mapFloors,
-  mapKinds,
+  isLarge,
+  objectOrigin,
+  occupiedTiles,
   mapThemes,
   type MapFloor,
   type MapKind,
@@ -10,6 +12,7 @@ import {
   type MapPlan,
   type Point,
 } from "../../packages/domain/maps.ts";
+import { objectLabel } from "../../packages/domain/map-props.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import {
   LayerStack,
@@ -28,6 +31,8 @@ import {
   NameField,
   NumberField,
   ObjectFields,
+  ObjectPalette,
+  ObjectSize,
   Palette,
   SpawnFields,
 } from "./map-editor-fields.tsx";
@@ -39,6 +44,7 @@ import {
   center,
   deleteSelection,
   resizeMap,
+  setObjectSize,
   itemsIn,
   moveSelection,
   retargetLink,
@@ -68,9 +74,6 @@ const toolIcons = {
 } satisfies Record<string, IconName>;
 type Tool = keyof typeof toolIcons;
 const links = ["stairs", "ladder", "rope", "portal"] as const;
-const objects = mapKinds.filter(
-  (kind) => kind !== "wall" && !links.some((link) => link === kind),
-);
 const erasers = ["Object", "Floor", "Tokens", "Everything"] as const;
 const paintTools: Tool[] = ["Floor", "Wall", "Object", "Erase"];
 
@@ -162,6 +165,7 @@ export function MapEditor({
               ))),
     shown = plan.layers.find((l) => l.id === pending?.layer) ?? layer,
     shownLook = shown === layer ? look : startingLook(shown),
+    tiles = useMemo(() => occupiedTiles(shownLook), [shownLook]),
     tokens = plan.tokens.filter((t) => t.layer === shown.id),
     selecting = tool === "Select" && !pending,
     single = selection.length === 1 ? selection[0] : undefined,
@@ -340,7 +344,10 @@ export function MapEditor({
     }
     // A drag on a selected tile keeps the whole group, even when a token
     // overlaps an object the GM explicitly selected in the side panel.
-    const moving = selection.some((p) => tileKey(p) === tileKey(from))
+    const anchor = objectOrigin(from, tiles[tileKey(from)]);
+    const moving = selection.some(
+      (p) => tileKey(p) === tileKey(p.tokenId ? from : anchor),
+    )
       ? selection
       : additive
         ? [...selection, hit]
@@ -755,19 +762,18 @@ export function MapEditor({
               resize: () => showResize(true),
               floor: tool === "Floor" ? floor : undefined,
               object:
-                tool === "Wall"
-                  ? "wall"
-                  : tool === "Object"
-                    ? object.kind
-                    : undefined,
-              stamp,
+                tool === "Wall" ? wall : tool === "Object" ? object : undefined,
+              stamp:
+                stamp && stamp.kind === object.kind
+                  ? { ...stamp, width: object.width, height: object.height }
+                  : stamp,
             }}
             width={plan.width}
             height={plan.height}
             feet={plan.feet}
             level={{ layers: plan.layers, current: shown.id }}
             theme={shown.theme}
-            tiles={shownLook.tiles}
+            tiles={tiles}
             tokens={tokens}
             selected={pending ? pending.at : marked}
             selection={pending ? [] : selection}
@@ -803,9 +809,8 @@ export function MapEditor({
             />
           )}
           {(tool === "Wall" || tool === "Object") && (
-            <Palette
+            <ObjectPalette
               theme={layer.theme}
-              options={["wall", ...objects]}
               drag={objectSwatch}
               value={tool === "Wall" ? "wall" : object.kind}
               choose={(kind) => {
@@ -825,25 +830,35 @@ export function MapEditor({
               choose={chooseLink}
             />
           )}
-          {canPaint && (
-            <>
-              <Choice
-                label="Drag shape"
-                value={shape}
-                options={["Line", "Area", "Outline"] as const}
-                change={setShape}
-              />
-              <small>
-                {(tool === "Wall" || tool === "Object") &&
-                  "Drag a swatch onto a tile, or select a brush. "}
-                Tap one tile or drag{" "}
-                {shape === "Outline"
-                  ? "between room corners."
-                  : shape === "Area"
-                    ? "to fill a rectangle."
-                    : "to draw a straight line."}
-              </small>
-            </>
+          {tool === "Object" && (
+            <ObjectSize object={object} change={setObject} />
+          )}
+          {tool === "Object" && isLarge(object) ? (
+            <small>
+              Tap the upper-left tile, or drag to position one object. Leave the
+              full rectangle clear.
+            </small>
+          ) : (
+            canPaint && (
+              <>
+                <Choice
+                  label="Drag shape"
+                  value={shape}
+                  options={["Line", "Area", "Outline"] as const}
+                  change={setShape}
+                />
+                <small>
+                  {(tool === "Wall" || tool === "Object") &&
+                    "Drag a swatch onto a tile, or select a brush. "}
+                  Tap one tile or drag{" "}
+                  {shape === "Outline"
+                    ? "between room corners."
+                    : shape === "Area"
+                      ? "to fill a rectangle."
+                      : "to draw a straight line."}
+                </small>
+              </>
+            )
           )}
           {tool === "Floor" && (
             <>
@@ -859,6 +874,9 @@ export function MapEditor({
               </small>
             </>
           )}
+          {tool === "Object" && (
+            <ObjectFields object={object} change={setObject} />
+          )}
           {tool === "Wall" && <ObjectFields object={wall} change={setWall} />}
           {tool === "Erase" && (
             <Choice
@@ -867,17 +885,6 @@ export function MapEditor({
               options={erasers}
               change={setErase}
             />
-          )}
-          {tool === "Object" && (
-            <>
-              <Choice
-                label="Object type"
-                value={object.kind}
-                options={objects}
-                change={(kind) => setObject(objectPreset(kind))}
-              />
-              <ObjectFields object={object} change={setObject} />
-            </>
           )}
           {tool === "Link" && !pending && (
             <>
@@ -1013,7 +1020,7 @@ export function MapEditor({
                         {p.tokenId
                           ? "Token · " +
                             tokens.find((t) => t.id === p.tokenId)!.name
-                          : "Object · " + look.tiles[key].object!.name}
+                          : "Object · " + look.tiles[tileKey(p)].object!.name}
                       </option>
                     ))}
                   </select>
@@ -1053,7 +1060,7 @@ export function MapEditor({
               )}
               {item && (
                 <div className="map-editor-detail" key={item.id}>
-                  <b>{item.kind}</b>
+                  <b>{objectLabel(item.kind)}</b>
                   {single && item.destination && landing && (
                     <>
                       <Destination
@@ -1101,9 +1108,13 @@ export function MapEditor({
                     </>
                   )}
                   <ObjectFields
+                    size
                     object={item}
                     change={(next) =>
-                      edit((d) => (d.look.tiles[key].object = next), item.id)
+                      edit(
+                        (d) => setObjectSize(d.plan, d.look, single!, next),
+                        item.id,
+                      )
                     }
                   />
                 </div>

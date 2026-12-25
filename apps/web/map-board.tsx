@@ -1,10 +1,13 @@
 import {
   useId,
+  useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
+  isLarge,
+  objectOrigin,
   passageDirection,
   type LayerOrder,
   type MapFloor,
@@ -14,7 +17,8 @@ import {
 } from "../../packages/domain/maps.ts";
 import { useMapPointer } from "./map-pointer.ts";
 import { Icon } from "./icons.tsx";
-import { MapArt, propHref } from "./map-art.tsx";
+import { objectLabel } from "../../packages/domain/map-props.ts";
+import { MapArt, PlacedProp, type PropStamp } from "./map-art.tsx";
 import { depth, useMapCamera } from "./map-camera.ts";
 import {
   center,
@@ -45,8 +49,8 @@ type BoardProps = {
     pan: (panning: boolean) => void;
     resize: () => void;
     floor?: MapFloor;
-    object?: MapKind;
-    stamp?: Point & { kind: MapKind };
+    object?: PropStamp;
+    stamp?: Point & PropStamp;
   };
   selecting?: boolean;
   shape?: Stroke;
@@ -130,12 +134,15 @@ function movingItems(
   const at = tileKey(start);
   const top = tokens.findLast((t) => tileKey(t) === at);
   if (top || tiles[at]?.object) {
-    const picks = selection.some((p) => tileKey(p) === at)
+    const anchor = objectOrigin(start, tiles[at]);
+    const picks = selection.some(
+      (p) => tileKey(p) === (p.tokenId ? at : tileKey(anchor)),
+    )
       ? selection
       : [
           ...(additive ? selection : []),
           {
-            ...center(start),
+            ...(top ? center(start) : anchor),
             tokenId: top && "id" in top ? top.id : undefined,
           },
         ];
@@ -174,18 +181,18 @@ function Preview({
               ) : (
                 object &&
                 object.kind !== "fence" && (
-                  <use
-                    x={Math.floor(p.x) * 32}
-                    y={Math.floor(p.y) * 32}
-                    href={propHref(
-                      prefix,
-                      object.kind,
-                      passageDirection(object, board.level),
-                    )}
-                  />
+                  <g
+                    transform={`translate(${Math.floor(p.x) * 32} ${Math.floor(p.y) * 32})`}
+                  >
+                    <PlacedProp
+                      object={object}
+                      prefix={prefix}
+                      direction={passageDirection(object, board.level)}
+                    />
+                  </g>
                 )
               )}
-              <Outline point={p} />
+              <Outline point={p} size={token ? undefined : object} />
             </g>
           );
         })}
@@ -217,13 +224,19 @@ function Preview({
     </>
   ) : null;
 }
-function Outline({ point }: { point: Point }) {
+function Outline({
+  point,
+  size,
+}: {
+  point: Point;
+  size?: Pick<PropStamp, "width" | "height">;
+}) {
   return (
     <rect
       x={Math.floor(point.x) * 32 + 0.8}
       y={Math.floor(point.y) * 32 + 0.8}
-      width="30.4"
-      height="30.4"
+      width={(size?.width ?? 1) * 32 - 1.6}
+      height={(size?.height ?? 1) * 32 - 1.6}
       fill="#63cfef22"
       stroke="#78e0ff"
       strokeWidth="1.6"
@@ -276,14 +289,26 @@ export function MapBoard(board: BoardProps) {
           (p) => "M" + p.x * 32 + " " + p.y * 32 + "h32v32h-32Z",
         ).join("")
       : undefined;
-  const objectPreview =
-    editor?.stamp?.kind ??
+  const stamp =
+    editor?.stamp ??
     (!panning && start && cursor && shape ? editor?.object : undefined);
+  const brush = stamp ?? editor?.object;
+  const objectPreview = stamp?.kind;
+  const large = stamp && isLarge(stamp);
+  const kinds = useMemo(() => {
+    const used = new Set<MapKind>();
+    for (const { object } of Object.values(tiles))
+      if (object) used.add(object.kind);
+    if (objectPreview) used.add(objectPreview);
+    return [...used];
+  }, [tiles, objectPreview]);
   const objectTiles = editor?.stamp
     ? [editor.stamp]
-    : objectPreview && start && cursor && shape
-      ? Array.from(stroke(start, cursor, shape))
-      : [];
+    : large && cursor
+      ? [cursor]
+      : objectPreview && start && cursor && shape
+        ? Array.from(stroke(start, cursor, shape))
+        : [];
   const dragging =
     !panning &&
     start &&
@@ -552,7 +577,7 @@ export function MapBoard(board: BoardProps) {
               if (!gesture.current) hover(undefined);
             }}
           >
-            <MapArt prefix={prefix} theme={theme} />
+            <MapArt prefix={prefix} theme={theme} kinds={kinds} />
             <Terrain
               prefix={prefix}
               tiles={tiles}
@@ -563,19 +588,19 @@ export function MapBoard(board: BoardProps) {
               preview={floorPreview}
               fencePreview={fencePreview.size ? fencePreview : undefined}
             />
-            {objectPreview && objectPreview !== "fence" && (
+            {stamp && objectPreview !== "fence" && (
               <g
                 data-object-preview={objectPreview}
                 pointerEvents="none"
                 opacity=".88"
               >
                 {objectTiles.map((p) => (
-                  <use
+                  <g
                     key={tileKey(p)}
-                    href={propHref(prefix, objectPreview)}
-                    x={Math.floor(p.x) * 32}
-                    y={Math.floor(p.y) * 32}
-                  />
+                    transform={`translate(${Math.floor(p.x) * 32} ${Math.floor(p.y) * 32})`}
+                  >
+                    <PlacedProp prefix={prefix} object={stamp} top={p.y < 1} />
+                  </g>
                 ))}
               </g>
             )}
@@ -590,9 +615,13 @@ export function MapBoard(board: BoardProps) {
             />
             <g pointerEvents="none">
               {selection.map((p, i) => (
-                <Outline key={i} point={p} />
+                <Outline
+                  key={i}
+                  point={p}
+                  size={p.tokenId ? undefined : tiles[tileKey(p)]?.object}
+                />
               ))}
-              {dragging ? (
+              {dragging && !large ? (
                 <Preview
                   board={board}
                   start={start}
@@ -602,6 +631,7 @@ export function MapBoard(board: BoardProps) {
                 />
               ) : (
                 !panning &&
+                !large &&
                 from &&
                 !floorPreview &&
                 target && (
@@ -634,8 +664,8 @@ export function MapBoard(board: BoardProps) {
                 <rect
                   x={Math.floor(target.x) * 32 + 1}
                   y={Math.floor(target.y) * 32 + 1}
-                  width="30"
-                  height="30"
+                  width={32 * (brush?.width ?? 1) - 2}
+                  height={32 * (brush?.height ?? 1) - 2}
                   fill="#ffe19812"
                   stroke="#ffe198"
                   strokeWidth="1.4"
@@ -651,7 +681,7 @@ export function MapBoard(board: BoardProps) {
             ? "Drag to pan. Select a tool or brush to resume editing."
             : "Drag to pan. Turn Pan off to select a point."
           : objectPreview && target
-            ? "Placing " + objectPreview + " · " + label(target)
+            ? "Placing " + objectLabel(objectPreview) + " · " + label(target)
             : floorPreview && cursor
               ? "Painting " + editor?.floor + " · " + label(cursor)
               : target

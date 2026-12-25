@@ -563,3 +563,65 @@ test("Travel cannot bypass a lock through a direct request", () => {
   play(travel);
   assert.equal(actor.x, 4.2);
 });
+
+test("A wide gate blocks each tile and can be unlocked and opened at its far edge", () => {
+  const { view, actor, play, run, layer } = game({
+    "2,0": object("tomb-door", { height: 3, locked: true }),
+  });
+  const forward = { action: "move", x: 3.5, y: 1.5, passage: "free" } as const;
+  const order = { layer: layer.id, x: 2, y: 2 };
+  assert.equal(view().tiles["3,1"], undefined);
+  assert.throws(() => play(forward), /clear path/);
+  assert.throws(() => play({ action: "interact", x: 2, y: 1 }), /unlocked/);
+  directMap(run, { ...order, action: "unlock" });
+  play({ action: "interact", x: 2, y: 1 });
+  assert.equal(view().tiles["2,0"].object!.open, true);
+  play(forward);
+  assert.equal(actor.x, 3.5);
+  directMap(run, { ...order, action: "toggle" });
+  assert.equal(view().tiles["2,1"].object!.open, false);
+  assert.equal(view().tiles["1,1"].shadow, true);
+});
+
+test("Discovery checks any part once, and each observed slice retains only its last public state", () => {
+  const { view, play, run, actor, layer } = game({
+    "2,0": object("feast-table", {
+      width: 3,
+      height: 3,
+      opaque: false,
+      hidden: true,
+      clue: "Latch",
+      skill: "Perception",
+      range: 10,
+      dc: 15,
+    }),
+  });
+  assert.deepEqual(view().tiles["3,1"], {});
+  play({ action: "check", skill: "Perception" });
+  const check = run.checks[0];
+  assert.equal(check.matches.length, 1);
+  directMap(run, {
+    action: "reveal",
+    check: check.id,
+    object: check.matches[0].object,
+  });
+  run.plan.sight = 5;
+  // Only the middle of the near edge is in range. No other slices enter memory.
+  const visible = view();
+  assert.deepEqual(visible.tiles["2,1"].offset, { x: 0, y: 1 });
+  assert.equal(visible.tiles["2,1"].object!.clue, "Latch");
+  assert.equal(visible.tiles["2,0"].object, undefined);
+  assert.equal(visible.tiles["3,1"].object, undefined);
+  assert.ok(!JSON.stringify(visible).includes("secret-id"));
+  assert.throws(
+    () => play({ action: "move", x: 2.5, y: 1.5, passage: "free" }),
+    /clear path/,
+  );
+  actor.x = 5.5;
+  layer.looks[0].tiles["2,0"].object!.name = "New table";
+  const changed = view();
+  assert.equal(changed.tiles["2,1"].object!.name, "feast-table");
+  assert.equal(changed.tiles["2,1"].shadow, true);
+  assert.equal(changed.tiles["4,1"].object!.name, "New table");
+  assert.deepEqual(changed.tiles["4,1"].offset, { x: 2, y: 1 });
+});

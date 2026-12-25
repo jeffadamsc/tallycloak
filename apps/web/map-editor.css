@@ -432,3 +432,48 @@
     grid-row: 2;
   }
 }
+
+.map-object-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.map-object-picker .map-editor-pair :is(input, select) {
+  font-size: 13px;
+  padding: 8px 6px;
+}
+.map-editor .map-prop-labels {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.map-editor .map-prop-labels button {
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 4px 2px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.15;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.map-prop-labels button svg {
+  width: 40px;
+  height: 40px;
+}
+.map-prop-labels span::first-letter {
+  text-transform: uppercase;
+}
+@container (max-width: 760px) {
+  .map-object-picker {
+    grid-row: 1;
+  }
+  .map-object-picker .map-editor-palette {
+    grid-row: auto;
+  }
+  .map-editor .map-prop-labels {
+    grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
+  }
+  .map-prop-labels button svg {
+    width: 30px;
+    height: 30px;
+  }
+}

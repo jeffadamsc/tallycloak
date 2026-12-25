@@ -1,9 +1,16 @@
 import { MiniaturePicker } from "./miniature-picker.tsx";
-import { useId } from "react";
+import {
+  objectLabel,
+  propGroups,
+  propsByKind,
+} from "../../packages/domain/map-props.ts";
+import { useId, useState } from "react";
 import { MapNpcFields, type MapNpcs } from "./map-npcs.tsx";
 import { useBrushButton } from "./map-pointer.ts";
 import { MapArt } from "./map-art.tsx";
 import {
+  canResizeObject,
+  isDoor,
   mapPassages,
   mapSkills,
   type MapFloor,
@@ -103,23 +110,43 @@ export function NameField({
   );
 }
 
+type ObjectControls = { object: MapObject; change: (value: MapObject) => void };
+
+export function ObjectSize({ object, change }: ObjectControls) {
+  if (!canResizeObject(object.kind)) return null;
+  return (
+    <div className="map-editor-pair">
+      {(["width", "height"] as const).map((dimension) => (
+        <NumberField
+          key={dimension}
+          label={dimension === "width" ? "Width (tiles)" : "Height (tiles)"}
+          min={1}
+          max={48}
+          value={object[dimension] ?? 1}
+          change={(size) =>
+            change({ ...object, [dimension]: size === 1 ? undefined : size })
+          }
+        />
+      ))}
+    </div>
+  );
+}
 export function ObjectFields({
   object: o,
   change,
-}: {
-  object: MapObject;
-  change: (value: MapObject) => void;
-}) {
+  size = false,
+}: ObjectControls & { size?: boolean }) {
   const patch = (data: Partial<MapObject>) => change({ ...o, ...data });
   return (
     <>
+      {size && <ObjectSize object={o} change={change} />}
       <NameField
         label="Object name"
         value={o.name}
-        fallback={o.kind}
+        fallback={objectLabel(o.kind)}
         change={(name) => patch({ name })}
       />
-      {o.kind !== "door" && (
+      {!isDoor(o.kind) && (
         <Choice
           label="Passage"
           value={o.passage}
@@ -133,9 +160,9 @@ export function ObjectFields({
           checked={o.opaque}
           onChange={(e) => patch({ opaque: e.target.checked })}
         />
-        {o.kind === "door" ? "Blocks sight when closed" : "Blocks sight"}
+        {isDoor(o.kind) ? "Blocks sight when closed" : "Blocks sight"}
       </label>
-      {["door", "lever", "chest"].includes(o.kind) && (
+      {(isDoor(o.kind) || o.kind === "lever" || o.kind === "chest") && (
         <div className="map-tools">
           <label className="row">
             <input
@@ -305,13 +332,145 @@ export function SpawnFields({
   );
 }
 
+const groups = propGroups.map(({ name, props }) => ({
+  name,
+  kinds: props
+    .map(([kind]) => kind)
+    .filter((kind) => kind !== "ladder" && kind !== "portal"),
+}));
+const pageSize = 16;
+export function ObjectPalette({
+  theme,
+  value,
+  choose,
+  drag,
+}: {
+  theme: MapTheme;
+  value: MapKind;
+  choose: (kind: MapKind) => void;
+  drag: (kind: MapKind, event?: PointerEvent, drop?: boolean) => void;
+}) {
+  const [group, browse] = useState(
+    () => groups.find((g) => g.kinds.some((k) => k === value)) ?? groups[0],
+  );
+  const [search, filter] = useState("");
+  const [page, go] = useState(0);
+  const query = search
+    .toLowerCase()
+    .trim()
+    .replaceAll(/['’]/g, "")
+    .replaceAll("-", " ");
+  const words = query.split(/\s+/);
+  const options: MapKind[] = query
+    ? groups
+        .flatMap((g) => g.kinds)
+        .filter((kind) =>
+          words.every((word) => propsByKind.get(kind)!.search.includes(word)),
+        )
+    : group === groups[0]
+      ? ["wall", ...group.kinds]
+      : group.kinds;
+  if (query && "wall".includes(query)) options.unshift("wall");
+  function selectGroup(next: typeof group) {
+    browse(next);
+    filter("");
+    go(0);
+  }
+  return (
+    <div className="map-object-picker">
+      <div className="map-editor-pair">
+        <select
+          aria-label="Object category"
+          value={query ? "" : group.name}
+          onChange={(e) =>
+            selectGroup(groups.find((g) => g.name === e.target.value)!)
+          }
+        >
+          {query && (
+            <option value="" disabled>
+              All settings
+            </option>
+          )}
+          {groups.map((g) => (
+            <option key={g.name}>{g.name}</option>
+          ))}
+        </select>
+        <input
+          type="search"
+          aria-label="Search objects"
+          placeholder="Search all"
+          value={search}
+          onChange={(e) => {
+            filter(e.target.value);
+            go(0);
+          }}
+        />
+      </div>
+      {options.length ? (
+        <Palette
+          theme={theme}
+          options={options.slice(page * pageSize, (page + 1) * pageSize)}
+          drag={drag}
+          value={value}
+          choose={choose}
+          labels={!!query || group !== groups[0]}
+        />
+      ) : (
+        <small role="status">No matching objects.</small>
+      )}
+      {options.length > pageSize && (
+        <div className="map-tools">
+          <button type="button" disabled={!page} onClick={() => go(page - 1)}>
+            Previous
+          </button>
+          <small>
+            {page + 1} / {Math.ceil(options.length / pageSize)}
+          </small>
+          <button
+            type="button"
+            disabled={(page + 1) * pageSize >= options.length}
+            onClick={() => go(page + 1)}
+          >
+            Next
+          </button>
+        </div>
+      )}
+      {value !== "wall" && (
+        <label>
+          Object type
+          <select
+            value={value}
+            onChange={(e) => {
+              const kind = e.target.value as MapKind;
+              selectGroup(groups.find((g) => g.kinds.some((k) => k === kind))!);
+              choose(kind);
+            }}
+          >
+            {groups.map((g) => (
+              <optgroup key={g.name} label={g.name}>
+                {g.kinds.map((k) => (
+                  <option value={k} key={k}>
+                    {objectLabel(k)[0].toUpperCase() + objectLabel(k).slice(1)}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
 export function Palette<T extends MapFloor | MapKind>({
   theme,
   options,
   value,
   choose,
   drag,
+  labels = false,
 }: {
+  labels?: boolean;
   theme: MapTheme;
   options: readonly T[];
   value: T;
@@ -322,18 +481,22 @@ export function Palette<T extends MapFloor | MapKind>({
   const prefix = "palette" + useId().replaceAll(":", "") + "-";
   return (
     <div
-      className="map-editor-palette"
+      className={"map-editor-palette" + (labels ? " map-prop-labels" : "")}
       role="group"
       aria-label="Brush previews"
     >
       <svg aria-hidden="true" width="0" height="0">
-        <MapArt theme={theme} prefix={prefix} />
+        <MapArt theme={theme} prefix={prefix} kinds={options} />
       </svg>
       {options.map((item) => (
         <button
           key={item}
-          aria-label={"Paint " + item}
-          title={drag ? item + " · Click to paint or drag onto a tile" : item}
+          aria-label={"Paint " + objectLabel(item)}
+          title={
+            drag
+              ? objectLabel(item) + " · Click to paint or drag onto a tile"
+              : item
+          }
           aria-pressed={item === value}
           {...brush(item, () => {
             if (item !== value) choose(item);
@@ -343,6 +506,7 @@ export function Palette<T extends MapFloor | MapKind>({
             <rect width="32" height="32" fill={"url(#" + prefix + "base)"} />
             <use href={"#" + prefix + item} />
           </svg>
+          {labels && <span>{objectLabel(item)}</span>}
         </button>
       ))}
     </div>

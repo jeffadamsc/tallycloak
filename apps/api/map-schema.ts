@@ -1,5 +1,8 @@
 import { z } from "zod";
 import {
+  canResizeObject,
+  isLarge,
+  occupiedTiles,
   mapFloors,
   mapKinds,
   mapMiniatures,
@@ -25,6 +28,8 @@ const object = z
   .object({
     id: key,
     kind: z.enum(mapKinds),
+    width: z.number().int().min(1).max(48).optional(),
+    height: z.number().int().min(1).max(48).optional(),
     name,
     passage: z.enum(mapPassages),
     opaque: z.boolean(),
@@ -46,6 +51,10 @@ const object = z
       ["stairs", "ladder", "rope", "portal"].includes(o.kind) ===
       !!o.destination,
     "Choose a destination for each passage between layers.",
+  )
+  .refine(
+    (o) => !isLarge(o) || canResizeObject(o.kind),
+    "Keep walls, fences and links to one tile.",
   )
   .refine((o) => !(o.locked && o.open), "Close an object before locking it.");
 const look = z.object({
@@ -126,12 +135,16 @@ export function validateMap(value: unknown): MapPlan {
       const objects: string[] = [];
       for (const [coord, { object }] of Object.entries(v.tiles)) {
         const [x, y] = coord.split(",").map(Number);
-        if (x >= plan.width || y >= plan.height)
+        if (
+          x + (object?.width ?? 1) > plan.width ||
+          y + (object?.height ?? 1) > plan.height
+        )
           throw Error("Tiles must fit inside the map.");
         if (object) objects.push(object.id);
         if (object?.destination) inside(object.destination);
       }
       distinct(objects);
+      occupiedTiles(v);
     }
   }
   return plan;

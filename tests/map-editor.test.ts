@@ -24,10 +24,20 @@ import {
   resizeMap,
   retargetLink,
   tileKey,
+  setObjectSize,
 } from "../apps/web/map-editor-tools.ts";
 import { validateMap } from "../apps/api/map-schema.ts";
 import { directMap, mapView, playMap } from "../packages/domain/map-play.ts";
-import type { MapRun } from "../packages/domain/maps.ts";
+import {
+  propGroups,
+  propsByKind,
+  propSheets,
+} from "../packages/domain/map-props.ts";
+import {
+  mapKinds,
+  occupiedTiles,
+  type MapRun,
+} from "../packages/domain/maps.ts";
 
 const seat = "a".repeat(32);
 
@@ -743,4 +753,161 @@ test("Assigned players move between layers without duplication and erasing respe
   assert.throws(() => placeSpawn(plan, point, npc), /100/);
   placeSpawn(plan, point, player);
   validateMap(plan);
+});
+
+test("The scenery catalogue has unique saved kinds, complete sheets and valid presets", () => {
+  const plan = blankMap(),
+    look = plan.layers[0].looks[0];
+  assert.equal(new Set(propSheets).size, propGroups.length);
+  assert.equal(mapKinds.length, propGroups.length * 16 + 3);
+  let n = 0;
+  for (const { sheet, props } of propGroups) {
+    assert.equal(props.length, 16);
+    for (const [index, [kind]] of props.entries()) {
+      const art = propsByKind.get(kind)!;
+      assert.equal(art.sheet, sheet);
+      assert.equal(art.index, index);
+      if (kind === "ladder" || kind === "portal") continue;
+      const object = objectPreset(kind);
+      assert.ok(!object.name.includes("-"));
+      look.tiles[(n % plan.width) + "," + Math.floor(n / plan.width)] = {
+        object,
+      };
+      n++;
+    }
+  }
+  assert.equal(objectPreset("ships-wheel").name, "Ship's wheel");
+  assert.equal(objectPreset("bookcase").opaque, true);
+  assert.equal(objectPreset("rug").passage, "free");
+  assert.equal(objectPreset("spike-pit").passage, "leap");
+  assert.deepEqual(validateMap(plan), plan);
+});
+
+test("One large table can be selected, resized, moved and erased from any covered tile", () => {
+  const plan = blankMap(),
+    layer = plan.layers[0],
+    look = layer.looks[0];
+  const start = { x: 2, y: 2 },
+    edge = { x: 4, y: 3 };
+  const object = { ...objectPreset("table"), width: 3, height: 2 };
+  paint(plan, layer, look, { object }, { x: 0, y: 0 }, start, "Line");
+  paint(plan, layer, look, { floor: "wood" }, start, edge, "Area");
+  const table = look.tiles["2,2"].object!;
+  const tiles = occupiedTiles(look);
+  assert.equal(tiles["4,3"].object, table);
+  assert.equal(look.tiles["4,3"].object, undefined);
+  assert.deepEqual(validateMap(plan), plan);
+  const picks = itemsIn(look, [], edge);
+  assert.deepEqual(picks, [center(start)]);
+  assert.deepEqual(itemsIn(look, [], start, edge), picks);
+  assert.throws(
+    () =>
+      paint(
+        plan,
+        layer,
+        look,
+        { object: objectPreset("crate") },
+        edge,
+        edge,
+        "Line",
+      ),
+    /large object/,
+  );
+  assert.throws(
+    () => paint(plan, layer, look, { object }, start, start, "Line"),
+    /clear/,
+  );
+  assert.throws(
+    () =>
+      placeLink(
+        plan,
+        layer,
+        look,
+        edge,
+        objectPreset("portal"),
+        { layer: layer.id, x: 1, y: 1 },
+        false,
+      ),
+    /clear starting/,
+  );
+  assert.throws(
+    () =>
+      placeLink(
+        plan,
+        layer,
+        look,
+        { x: 1, y: 1 },
+        objectPreset("portal"),
+        { layer: layer.id, ...edge },
+        true,
+      ),
+    /landing/,
+  );
+  assert.throws(
+    () => moveSelection(plan, layer, look, picks, edge, { x: 32, y: 3 }),
+    /inside/,
+  );
+  look.tiles["5,3"] = { object: objectPreset("barrel") };
+  assert.throws(
+    () => moveSelection(plan, layer, look, picks, edge, { x: 5, y: 3 }),
+    /in the way/,
+  );
+  assert.throws(
+    () => setObjectSize(plan, look, start, { ...table, width: 4 }),
+    /clear/,
+  );
+  assert.throws(
+    () => setObjectSize(plan, look, start, { ...table, width: 32 }),
+    /inside/,
+  );
+  setObjectSize(plan, look, start, { ...table, width: 2 });
+  const moved = moveSelection(plan, layer, look, picks, { x: 3, y: 3 }, edge);
+  assert.deepEqual(moved, [{ x: 3.5, y: 2.5 }]);
+  assert.equal(look.tiles["3,2"].object!.id, table.id);
+  assert.equal(look.tiles["2,2"].floor, "wood");
+  paint(plan, layer, look, { erase: "Object" }, edge, edge, "Line");
+  assert.deepEqual(look.tiles["3,2"], { floor: "wood" });
+  assert.deepEqual(look.tiles["4,3"], { floor: "wood" });
+});
+
+test("A crop removes a partly clipped object once and preserves the floors inside", () => {
+  const plan = blankMap(),
+    look = plan.layers[0].looks[0];
+  look.tiles["3,2"] = {
+    floor: "marble",
+    object: { ...objectPreset("feast-table"), width: 4, height: 3 },
+  };
+  look.tiles["6,4"] = { floor: "stone" };
+  assert.deepEqual(minimumMapSize(plan), { width: 7, height: 5 });
+  assert.deepEqual(mapCrop(plan, 5, 4), {
+    floors: 1,
+    objects: 1,
+    links: 0,
+    tokens: 0,
+  });
+  assert.throws(() => resizeMap(plan, 5, 4), /crop/);
+  resizeMap(plan, 5, 4, true);
+  assert.deepEqual(look.tiles, { "3,2": { floor: "marble" } });
+});
+
+test("The server rejects overlaps, invalid extents and large connecting pieces", () => {
+  const plan = blankMap(),
+    look = plan.layers[0].looks[0];
+  const object = { ...objectPreset("table"), width: 3, height: 2 };
+  look.tiles["2,2"] = { object };
+  look.tiles["4,3"] = { object: objectPreset("chair") };
+  assert.throws(() => validateMap(plan), /overlap/);
+  delete look.tiles["4,3"];
+  for (const change of [
+    { width: 31 },
+    { height: 23 },
+    { height: 1.5 },
+    { width: 0 },
+    { kind: "fence" },
+    { kind: "wall" },
+    { kind: "ladder", destination: { layer: plan.layers[0].id, x: 5, y: 5 } },
+  ]) {
+    look.tiles["2,2"].object = Object.assign({}, object, change);
+    assert.throws(() => validateMap(plan));
+  }
 });

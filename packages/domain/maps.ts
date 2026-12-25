@@ -1,3 +1,4 @@
+import { propsByKind } from "./map-props.ts";
 import type { MapMiniature } from "./map-miniatures.ts";
 export {
   mapMiniatures,
@@ -36,26 +37,29 @@ export const mapFloors = [
 export type MapFloor = (typeof mapFloors)[number]; // void impassable
 export const mapKinds = [
   "wall",
-  "door",
-  "chest",
-  "crate",
-  "boulder",
-  "tree",
-  "pillar",
-  "fence",
-  "pit",
-  "rubble",
-  "table",
-  "statue",
-  "rune",
-  "lever",
-  "trap",
   "stairs",
-  "ladder",
   "rope",
-  "portal",
+  ...propsByKind.keys(),
 ] as const;
 export type MapKind = (typeof mapKinds)[number];
+export function isDoor(kind: MapKind) {
+  return [
+    "door",
+    "cell-door",
+    "tomb-door",
+    "portcullis",
+    "cemetery-gate",
+    "sewer-gate",
+    "sluice-gate",
+  ].includes(kind);
+}
+
+export function canResizeObject(kind: MapKind) {
+  return !["wall", "fence", "stairs", "ladder", "rope", "portal"].includes(
+    kind,
+  );
+}
+
 export const mapSkills = [
   "Perception",
   "Arcana",
@@ -84,6 +88,8 @@ export type MapPosition = Point & { layer: string };
 export type MapObject = {
   id: string;
   kind: MapKind;
+  width?: number;
+  height?: number;
   name: string;
   passage: MapPassage;
   opaque: boolean;
@@ -97,6 +103,54 @@ export type MapObject = {
   destination?: MapPosition;
 };
 export type MapTile = { floor?: MapFloor; object?: MapObject };
+export type OccupiedTile = MapTile & { offset?: Point };
+
+export function* footprint(
+  at: Point,
+  { width = 1, height = 1 }: Pick<MapObject, "width" | "height">,
+) {
+  const left = Math.floor(at.x),
+    top = Math.floor(at.y);
+  for (let y = top; y < top + height; y++)
+    for (let x = left; x < left + width; x++) yield { x, y };
+}
+
+// Store an object once in its northwest tile. The derived cells share the
+// same object so interaction at any edge changes exactly one saved record.
+export function occupiedTiles({
+  tiles,
+}: MapLook): Record<string, OccupiedTile> {
+  const covered: Record<string, OccupiedTile> = { ...tiles };
+  for (const [key, { object }] of Object.entries(tiles)) {
+    if (!object || !isLarge(object)) continue;
+    const [x, y] = key.split(",").map(Number);
+    for (const p of footprint({ x, y }, object)) {
+      if (p.x === x && p.y === y) continue;
+      const cell = p.x + "," + p.y;
+      if (covered[cell]?.object)
+        throw Error("Objects cannot overlap. Choose clear tiles.");
+      covered[cell] = {
+        ...tiles[cell],
+        object,
+        offset: { x: p.x - x, y: p.y - y },
+      };
+    }
+  }
+  return covered;
+}
+
+export function isLarge({
+  width = 1,
+  height = 1,
+}: Pick<MapObject, "width" | "height">) {
+  return width > 1 || height > 1;
+}
+export function objectOrigin(at: Point, tile?: { offset?: Point }) {
+  return {
+    x: Math.floor(at.x) - (tile?.offset?.x ?? 0) + 0.5,
+    y: Math.floor(at.y) - (tile?.offset?.y ?? 0) + 0.5,
+  };
+}
 // Sparse integer x,y keys. Omitted tiles use the layer's themed surface.
 export type MapLook = {
   id: string;
@@ -145,6 +199,8 @@ export type LayerOrder = { layers: MapLayer[]; current: string };
 export type SeenObject = Pick<
   MapObject,
   | "kind"
+  | "width"
+  | "height"
   | "name"
   | "open"
   | "locked"
@@ -180,6 +236,7 @@ export function passageDirection(
 export type SeenTile = {
   floor?: MapFloor;
   object?: SeenObject;
+  offset?: Point;
   shadow?: boolean;
 };
 export type SeenToken = Point & {

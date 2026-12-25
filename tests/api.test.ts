@@ -1,3 +1,4 @@
+import { propSheets } from "../packages/domain/map-props.ts";
 import { miniatureSheets } from "../packages/domain/map-miniatures.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -259,7 +260,7 @@ test("Static routes serve only the app assets, cache images and deny unlisted pa
   }
   assert.equal((await get("/miniatures.webp")).status, 404);
   for (const [file, mime] of [
-    ...[...miniatureSheets, "map-props", "map-terrain"].map((name) => [
+    ...[...miniatureSheets, ...propSheets, "map-terrain"].map((name) => [
       name + ".webp",
       "image/webp",
     ]),

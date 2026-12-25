@@ -4,17 +4,17 @@ import {
   passageDirection,
   type LayerOrder,
   type MapFloor,
-  type MapTile,
+  type OccupiedTile,
   type SeenTile,
   type MapToken,
   type SeenToken,
   type Point,
 } from "../../packages/domain/maps.ts";
-import { Fence, Wall, propHref } from "./map-art.tsx";
+import { Fence, Wall, PlacedProp } from "./map-art.tsx";
 import { AtlasCell, miniatureArt } from "./map-miniature.tsx";
 import { tileKey } from "./map-editor-tools.ts";
 
-export type BoardTiles = Record<string, MapTile | SeenTile>;
+export type BoardTiles = Record<string, OccupiedTile | SeenTile>;
 export type Figure = MapToken | SeenToken;
 
 function Details({
@@ -112,7 +112,7 @@ export const Terrain = memo(function Terrain({
     if (tile.floor)
       floors.set(tile.floor, (floors.get(tile.floor) ?? "") + square);
     if ("shadow" in tile && tile.shadow) shadows += square;
-    if (tile.object && !fencePreview?.has(key))
+    if (tile.object && (fog || !tile.offset) && !fencePreview?.has(key))
       objects.push({
         key,
         x,
@@ -179,20 +179,18 @@ export const Terrain = memo(function Terrain({
             ) : o.kind === "fence" ? (
               <Fence prefix={prefix} {...neighbours(o.kind, x, y)} />
             ) : (
-              <use
-                href={propHref(prefix, o.kind, direction)}
-                opacity={o.open ? 0.45 : 1}
-                transform={
-                  y === 0 &&
-                  ["tree", "pillar", "door", "statue", "portal"].includes(
-                    o.kind,
-                  )
-                    ? "translate(2.5 5) scale(.84)"
-                    : undefined
-                }
-              />
+              <g opacity={o.open ? 0.45 : 1}>
+                <PlacedProp
+                  prefix={prefix}
+                  object={o}
+                  direction={direction}
+                  top={y === 0}
+                  clip={fog}
+                  offset={tiles[key]?.offset}
+                />
+              </g>
             )}
-            {!("preview" in o) && <Details object={o} />}
+            {!("preview" in o) && !tiles[key]?.offset && <Details object={o} />}
           </g>
         ))}
       {shadows && <path d={shadows} fill="#070e24" opacity=".65" />}

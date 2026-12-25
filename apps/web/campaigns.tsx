@@ -357,7 +357,7 @@ function Manage({
       {!current ? (
         settings
       ) : page.id === "maps" ? (
-        <GmMaps key={current.id} id={current.id} />
+        <GmMaps key={current.id} id={current.id} level={current.level} />
       ) : page.id === "encounters" ? (
         <GmConsole key={current.id} campaign={current} />
       ) : (

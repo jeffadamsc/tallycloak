@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import {
   mapFloors,
   mapKinds,
@@ -11,6 +11,7 @@ import {
 } from "../../packages/domain/maps.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { MapBoard } from "./map-board.tsx";
+import type { MapNpcs } from "./map-npcs.tsx";
 import {
   Choice,
   NameField,
@@ -23,13 +24,20 @@ import {
   archiveExample,
   blankMap,
   center,
+  deleteSelection,
   fitsMap,
+  itemsIn,
+  mapSizes,
+  minimumMapSize,
+  moveSelection,
   newLayer,
   objectPreset,
   paint,
+  pickKey,
   placeLink,
   placeSpawn,
   tileKey,
+  type MapPick,
   type Seat,
   type Spawn,
   type Stroke,
@@ -37,7 +45,7 @@ import {
 import "./map-editor.css";
 
 const toolIcons = {
-  Inspect: "search",
+  Select: "pointer",
   Floor: "grid",
   Wall: "fort",
   Object: "gem",
@@ -51,7 +59,7 @@ const objects = mapKinds.filter(
   (kind) => kind !== "wall" && !links.some((link) => link === kind),
 );
 const erasers = ["Object", "Floor", "Tokens", "Everything"] as const;
-const dragTools: Tool[] = ["Floor", "Wall", "Object", "Erase"];
+const paintTools: Tool[] = ["Floor", "Wall", "Object", "Erase"];
 
 function startingLook(layer: MapLayer) {
   return layer.looks.find((v) => v.id === layer.active)!;
@@ -79,7 +87,7 @@ export function MapEditor({
 }: {
   initial?: MapPlan;
   party: Seat[];
-  npcs: string[];
+  npcs: MapNpcs;
   busy: boolean;
   onSave: (plan: MapPlan) => void;
   onCancel: () => void;
@@ -90,7 +98,8 @@ export function MapEditor({
       past: [],
       future: [],
     }).current,
-    [tool, setTool] = useState<Tool>(initial ? "Inspect" : "Wall"),
+    [tool, setTool] = useState<Tool>("Select"),
+    [size, setSize] = useState<{ width: string; height: string }>(),
     [shape, setShape] = useState<Stroke>("Line"),
     [floor, setFloor] = useState<MapFloor>("stone"),
     [wall, setWall] = useState(() => objectPreset("wall")),
@@ -105,8 +114,19 @@ export function MapEditor({
       name: "Player start",
       reserve: false,
     }),
-    [selected, setSelected] = useState<Point>(),
+    [marked, setMarked] = useState<Point>(),
+    [selection, setSelection] = useState<MapPick[]>([]),
     [notice, setNotice] = useState("");
+  const dimensions = size ?? {
+      width: String(plan.width),
+      height: String(plan.height),
+    },
+    width = Number(dimensions.width),
+    height = Number(dimensions.height),
+    resizing = width !== plan.width || height !== plan.height,
+    preset = Object.entries(mapSizes).find(
+      ([, s]) => s.width === width && s.height === height,
+    )?.[0];
   const destination =
       plan.layers.find((l) => l.id === target) ??
       plan.layers.find((l) => l !== layer) ??
@@ -114,13 +134,18 @@ export function MapEditor({
     shown = origin ? destination : layer,
     shownLook = shown === layer ? look : startingLook(shown),
     tokens = plan.tokens.filter((t) => t.layer === shown.id),
+    selecting = tool === "Select",
+    single = selection.length === 1 ? selection[0] : undefined,
+    selected = selecting ? single : marked,
     key = selected ? tileKey(selected) : "",
-    item = look.tiles[key]?.object,
-    occupants = tokens.filter((t) => tileKey(t) === key),
-    canDrag = dragTools.includes(tool);
+    stack = single ? itemsIn(look, tokens, single) : [],
+    item = single && !single.tokenId ? look.tiles[key]?.object : undefined,
+    token = tokens.find((t) => t.id === single?.tokenId),
+    canPaint = paintTools.includes(tool);
 
   function clearSelection() {
-    setSelected(undefined);
+    setMarked(undefined);
+    setSelection([]);
     setOrigin(undefined);
     setNotice("");
     history.group = undefined;
@@ -161,18 +186,29 @@ export function MapEditor({
     if (!next) return;
     to.push(view);
     clearSelection();
+    setSize(undefined);
     setView(next);
   }
 
-  function resize(width: number, height: number) {
+  function resize() {
+    if (!resizing) return;
     if (!fitsMap(plan, width, height)) {
+      const min = minimumMapSize(plan);
       setNotice(
-        "Clear tiles, tokens and link destinations outside the new size on every look first.",
+        [width, height].some((n) => !Number.isInteger(n) || n < 4 || n > 48)
+          ? "Enter a whole number from 4 to 48 for both columns and rows."
+          : `Use at least ${min.width} × ${min.height} to keep all tiles, tokens and link destinations across every layer and look.`,
       );
       return;
     }
     clearSelection();
-    edit((d) => Object.assign(d.plan, { width, height }));
+    if (edit((d) => Object.assign(d.plan, { width, height })))
+      setSize(undefined);
+  }
+
+  function cancelResize() {
+    setSize(undefined);
+    setNotice("");
   }
 
   function addLayer() {
@@ -232,18 +268,95 @@ export function MapEditor({
 
   function chooseTool(next: Tool) {
     clearSelection();
+    if (spawn.npc && next !== "Spawn") resetNpc();
     setTool(next);
     setShape(next === "Floor" ? "Area" : "Line");
   }
 
-  function mark(from: Point, to = from) {
+  function resetNpc() {
+    setSpawn({
+      kind: spawn.kind,
+      name: spawn.kind === "npc" ? "NPC" : "Creature",
+      reserve: spawn.reserve,
+    });
+  }
+
+  function select(from: Point, to: Point, additive: boolean) {
+    history.group = undefined;
+    const hit = itemsIn(look, tokens, from)[0];
+    const current = new Map(selection.map((p) => [pickKey(p), p]));
+    if (tileKey(from) === tileKey(to)) {
+      if (!additive) setSelection(hit ? [hit] : []);
+      else if (hit) {
+        if (!current.delete(pickKey(hit))) current.set(pickKey(hit), hit);
+        setSelection([...current.values()]);
+      }
+      return;
+    }
+    if (!hit) {
+      if (!additive) current.clear();
+      for (const p of itemsIn(look, tokens, from, to))
+        current.set(pickKey(p), p);
+      setSelection([...current.values()]);
+      return;
+    }
+    // A drag on a selected tile keeps the whole group, even when a token
+    // overlaps an object the GM explicitly selected in the side panel.
+    const moving = selection.some((p) => tileKey(p) === tileKey(from))
+      ? selection
+      : additive
+        ? [...selection, hit]
+        : [hit];
+    let moved = moving;
+    const ok = edit((d) => {
+      moved = moveSelection(d.plan, d.layer, d.look, moving, from, to);
+    });
+    setSelection(ok ? moved : moving);
+  }
+
+  function removeSelection() {
+    if (
+      selection.length &&
+      edit((d) => deleteSelection(d.plan, d.look, selection))
+    )
+      clearSelection();
+  }
+
+  function shortcut(e: KeyboardEvent) {
+    if (
+      busy ||
+      e.defaultPrevented ||
+      e.altKey ||
+      (e.target instanceof Element &&
+        (e.target.closest("input,textarea,select,[contenteditable]") ||
+          e.target.closest("dialog") !== e.currentTarget.closest("dialog")))
+    )
+      return;
+    const key = e.key.toLowerCase();
+    if (e.metaKey || e.ctrlKey) {
+      if (key !== "z" && key !== "y") return;
+      if (key === "y" || e.shiftKey) back(history.future, history.past);
+      else back(history.past, history.future);
+    } else if (key === "escape" || key === "v") chooseTool("Select");
+    else if ((key === "backspace" || key === "delete") && selection.length)
+      removeSelection();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function mark(from: Point, to = from, additive = false) {
     if (busy) return;
     setNotice("");
+    if (selecting) {
+      select(from, to, additive);
+      return;
+    }
     const at = center(to);
     if (tool === "Link") {
       if (!origin) {
         setOrigin(at);
-        setSelected(undefined);
+        setMarked(undefined);
       } else if (
         edit((d) =>
           placeLink(
@@ -257,7 +370,7 @@ export function MapEditor({
           ),
         )
       ) {
-        setSelected(origin);
+        setMarked(origin);
         setOrigin(undefined);
         setNotice(
           link.name +
@@ -270,10 +383,13 @@ export function MapEditor({
       }
       return;
     }
-    setSelected(at);
-    if (tool === "Inspect") return;
+    setMarked(at);
     if (tool === "Spawn") {
-      edit((d) => placeSpawn(d.plan, { layer: layer.id, ...at }, spawn));
+      if (
+        edit((d) => placeSpawn(d.plan, { layer: layer.id, ...at }, spawn)) &&
+        spawn.npc
+      )
+        resetNpc();
       return;
     }
     edit((d) =>
@@ -294,7 +410,7 @@ export function MapEditor({
   }
 
   return (
-    <fieldset disabled={busy} className="map-editor">
+    <fieldset disabled={busy} className="map-editor" onKeyDown={shortcut}>
       <div className="map-tools map-editor-head">
         <NameField
           label="Map name"
@@ -302,11 +418,63 @@ export function MapEditor({
           fallback="New map"
           change={(name) => edit((d) => (d.plan.name = name), "map")}
         />
+        <div
+          className="map-editor-size"
+          role="group"
+          aria-label="Map dimensions"
+        >
+          <label>
+            Map size
+            <select
+              value={preset ?? "Custom"}
+              onChange={(e) => {
+                const next = mapSizes[e.target.value as keyof typeof mapSizes];
+                setSize({
+                  width: String(next.width),
+                  height: String(next.height),
+                });
+                setNotice("");
+              }}
+            >
+              {Object.keys(mapSizes).map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+              {!preset && <option disabled>Custom</option>}
+            </select>
+          </label>
+          {(["width", "height"] as const).map((axis) => (
+            <label key={axis}>
+              {axis === "width" ? "Columns" : "Rows"}
+              <input
+                type="number"
+                min={4}
+                max={48}
+                required
+                value={dimensions[axis]}
+                onChange={(e) => {
+                  setSize({ ...dimensions, [axis]: e.target.value });
+                  setNotice("");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    resize();
+                  }
+                  if (e.key === "Escape") cancelResize();
+                }}
+              />
+            </label>
+          ))}
+          <button type="button" disabled={!resizing} onClick={resize}>
+            Apply size
+          </button>
+        </div>
         {!initial && (
           <>
             <button
               onClick={() => {
-                chooseTool("Inspect");
+                setSize(undefined);
+                chooseTool("Select");
                 record(draft(archiveExample(party)));
               }}
             >
@@ -314,7 +482,8 @@ export function MapEditor({
             </button>
             <button
               onClick={() => {
-                chooseTool("Wall");
+                setSize(undefined);
+                chooseTool("Select");
                 record(draft(blankMap()));
               }}
             >
@@ -323,10 +492,25 @@ export function MapEditor({
           </>
         )}
         <button onClick={onCancel}>Cancel</button>
-        <button className="primary" onClick={() => onSave(plan)}>
+        <button
+          className="primary"
+          disabled={resizing}
+          title={resizing ? "Apply the new size before saving" : undefined}
+          onClick={() => onSave(plan)}
+        >
           Save map
         </button>
       </div>
+      {resizing && (
+        <div className="map-tools">
+          <small>
+            Choose 4–48 columns and rows. Apply the new size before saving.
+          </small>
+          <button type="button" onClick={cancelResize}>
+            Keep {plan.width} × {plan.height}
+          </button>
+        </div>
+      )}
       <div className="map-tools map-editor-head">
         <label>
           Layer
@@ -386,24 +570,9 @@ export function MapEditor({
       </div>
       <details className="map-editor-settings">
         <summary>
-          Map settings · {plan.width} × {plan.height} · {plan.feet} ft per tile
-          · {plan.sight} ft sight
+          Map settings · {plan.feet} ft per tile · {plan.sight} ft sight
         </summary>
         <div className="map-tools map-editor-head">
-          <NumberField
-            label="Columns"
-            min={4}
-            max={48}
-            value={plan.width}
-            change={(w) => resize(w, plan.height)}
-          />
-          <NumberField
-            label="Rows"
-            min={4}
-            max={48}
-            value={plan.height}
-            change={(h) => resize(plan.width, h)}
-          />
           <NumberField
             label="Tile size (ft)"
             min={1}
@@ -455,6 +624,7 @@ export function MapEditor({
         {(Object.keys(toolIcons) as Tool[]).map((t) => (
           <button
             key={t}
+            title={t === "Select" ? "Select (V)" : undefined}
             aria-pressed={tool === t}
             onClick={() => chooseTool(t)}
           >
@@ -464,7 +634,7 @@ export function MapEditor({
         ))}
         <button
           aria-label="Undo"
-          title="Undo"
+          title="Undo (Ctrl or ⌘ + Z)"
           disabled={!history.past.length}
           onClick={() => back(history.past, history.future)}
         >
@@ -472,7 +642,7 @@ export function MapEditor({
         </button>
         <button
           aria-label="Redo"
-          title="Redo"
+          title="Redo (Ctrl or ⌘ + Shift + Z)"
           disabled={!history.future.length}
           onClick={() => back(history.future, history.past)}
         >
@@ -495,16 +665,26 @@ export function MapEditor({
       <div className="map-layout">
         <div className="map-editor-board">
           <MapBoard
+            editor
             width={plan.width}
             height={plan.height}
             feet={plan.feet}
             theme={shown.theme}
             tiles={shownLook.tiles}
             tokens={tokens}
-            selected={origin && shown === layer ? origin : selected}
-            onPoint={mark}
-            onDrag={canDrag ? mark : undefined}
+            selected={origin && shown === layer ? origin : marked}
+            selection={selection}
+            selecting={selecting}
+            shape={canPaint ? shape : undefined}
+            onPoint={(point, additive) => mark(point, point, additive)}
+            onDrag={canPaint || selecting ? mark : undefined}
           />
+        </div>
+        <div className="map-panel">
+          <b>
+            {selection.length > 1 ? selection.length + " selected" : tool}
+            {selected ? " · " + coordinates(selected) : ""}
+          </b>
           {tool === "Floor" && (
             <Palette
               theme={layer.theme}
@@ -535,13 +715,7 @@ export function MapEditor({
               choose={(kind) => setLink(objectPreset(kind))}
             />
           )}
-        </div>
-        <div className="map-panel">
-          <b>
-            {tool}
-            {selected ? " · " + coordinates(selected) : ""}
-          </b>
-          {canDrag && (
+          {canPaint && (
             <>
               <Choice
                 label="Drag shape"
@@ -657,27 +831,70 @@ export function MapEditor({
               <SpawnFields
                 party={party}
                 npcs={npcs}
+                tokens={plan.tokens}
                 spawn={spawn}
                 change={setSpawn}
               />
               <small>
                 {spawn.seat
                   ? "Tap to place or move this player’s start."
-                  : "Tap to add a token. Inspect a tile to edit or remove it."}{" "}
+                  : "Tap to add a token. Use Select to move or edit it."}{" "}
                 {plan.tokens.length}/100 placed.
               </small>
             </>
           )}
-          {tool === "Inspect" && (
+          {selecting && (
             <>
-              {!selected ? (
-                <small>Choose a tile to edit its object or tokens.</small>
-              ) : (
+              {!selection.length && (
+                <>
+                  <small>
+                    Click an object or token to edit it. Drag it to move it.
+                  </small>
+                  <small>
+                    Drag from open ground to select a group. Shift-click to add
+                    or remove an item.
+                  </small>
+                  <small>
+                    Use Pan, hold Space and drag, or drag with the middle mouse
+                    button. Ctrl + scroll zooms.
+                  </small>
+                </>
+              )}
+              {selection.length > 1 && (
+                <small>
+                  Drag any selected item to move the group. Shift-click to
+                  change the selection.
+                </small>
+              )}
+              {single && (
                 <small>
                   Floor · {look.tiles[key]?.floor ?? layer.theme + " default"}
                 </small>
               )}
-              {occupants.map((token) => (
+              {single && stack.length > 1 && (
+                <label>
+                  On this tile
+                  <select
+                    value={pickKey(single)}
+                    onChange={(e) => {
+                      setSelection([
+                        stack.find((p) => pickKey(p) === e.target.value)!,
+                      ]);
+                      history.group = undefined;
+                    }}
+                  >
+                    {stack.map((p) => (
+                      <option key={pickKey(p)} value={pickKey(p)}>
+                        {p.tokenId
+                          ? "Token · " +
+                            tokens.find((t) => t.id === p.tokenId)!.name
+                          : "Object · " + look.tiles[key].object!.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {token && (
                 <div className="map-editor-detail" key={token.id}>
                   <b>
                     {token.kind === "npc"
@@ -688,6 +905,7 @@ export function MapEditor({
                   </b>
                   <SpawnFields
                     npcs={npcs}
+                    tokens={plan.tokens}
                     party={party.filter(
                       (p) =>
                         !plan.tokens.some(
@@ -706,22 +924,10 @@ export function MapEditor({
                       )
                     }
                   />
-                  <button
-                    onClick={() =>
-                      edit(
-                        (d) =>
-                          (d.plan.tokens = d.plan.tokens.filter(
-                            (t) => t.id !== token.id,
-                          )),
-                      )
-                    }
-                  >
-                    Remove token
-                  </button>
                 </div>
-              ))}
+              )}
               {item && (
-                <div className="map-editor-detail">
+                <div className="map-editor-detail" key={item.id}>
                   <b>{item.kind}</b>
                   {item.destination && (
                     <small>
@@ -731,8 +937,8 @@ export function MapEditor({
                           (l) => l.id === item.destination!.layer,
                         )?.name
                       }{" "}
-                      ({coordinates(item.destination)}). Edit each end
-                      separately.
+                      ({coordinates(item.destination)}). Moving a link updates
+                      its return. Removing it leaves the other end in place.
                     </small>
                   )}
                   <ObjectFields
@@ -741,25 +947,23 @@ export function MapEditor({
                       edit((d) => (d.look.tiles[key].object = next), item.id)
                     }
                   />
-                  <button
-                    onClick={() =>
-                      edit((d) =>
-                        paint(
-                          d.plan,
-                          d.layer,
-                          d.look,
-                          { erase: "Object" },
-                          selected!,
-                          selected!,
-                          "Line",
-                        ),
-                      )
-                    }
-                  >
-                    Remove object
-                  </button>
                 </div>
               )}
+              {selection.length > 0 && (
+                <>
+                  <button onClick={removeSelection} title="Delete or Backspace">
+                    {item
+                      ? "Remove object"
+                      : token
+                        ? "Remove token"
+                        : "Delete selection"}
+                  </button>
+                  <button onClick={clearSelection}>Clear selection</button>
+                </>
+              )}
+              <small className="map-editor-keys">
+                <kbd>V</kbd> Select <kbd>Esc</kbd> Clear <kbd>Del</kbd> Remove
+              </small>
             </>
           )}
         </div>

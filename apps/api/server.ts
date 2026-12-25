@@ -1,3 +1,4 @@
+import { miniatureSheets } from "../../packages/domain/map-miniatures.ts";
 import { lookupRules } from "../../packages/ai/rules.ts";
 import { act } from "../../packages/domain/engine.ts";
 import { outfit } from "../../packages/domain/starting.ts";
@@ -248,6 +249,11 @@ const files = new Map([
   ["/main.css", "text/css"],
   ["/main.js", "text/javascript"],
   ["/favicon.svg", "image/svg+xml"],
+  ...miniatureSheets.map(
+    (name) => ["/" + name + ".webp", "image/webp"] as const,
+  ),
+  ["/map-props.webp", "image/webp"],
+  ["/map-terrain.webp", "image/webp"],
   ["/elara.png", "image/png"],
   ["/valley.png", "image/png"],
 ]);
@@ -284,14 +290,15 @@ export const server = createServer(async (req, res) => {
   const url = new URL(origin + target),
     path = url.pathname;
   if (files.has(path) && (req.method === "GET" || req.method === "HEAD")) {
+    const file = "dist" + (path === "/" ? "/index.html" : path);
+    if (!existsSync(file)) {
+      res.writeHead(404).end();
+      return;
+    }
     res.setHeader("Content-Type", files.get(path)! + "; charset=utf-8");
-    if (path.endsWith(".png"))
+    if (path.endsWith(".png") || path.endsWith(".webp"))
       res.setHeader("Cache-Control", "private,max-age=86400");
-    res.end(
-      req.method === "HEAD"
-        ? undefined
-        : readFileSync("dist" + (path === "/" ? "/index.html" : path)),
-    );
+    res.end(req.method === "HEAD" ? undefined : readFileSync(file));
     return;
   }
   if (!path.startsWith("/v1/")) {

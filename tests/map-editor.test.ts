@@ -4,7 +4,11 @@ import {
   archiveExample,
   blankMap,
   center,
+  deleteSelection,
   fitsMap,
+  itemsIn,
+  minimumMapSize,
+  moveSelection,
   newLayer,
   objectPreset,
   paint,
@@ -17,6 +21,229 @@ import { directMap, mapView, playMap } from "../packages/domain/map-play.ts";
 import type { MapRun } from "../packages/domain/maps.ts";
 
 const seat = "a".repeat(32);
+
+test("New maps have room for a party and resizing preserves every look and landing", () => {
+  const plan = blankMap(),
+    layer = plan.layers[0],
+    look = layer.looks[0];
+  assert.equal(plan.width, 32);
+  assert.equal(plan.height, 24);
+  assert.equal(fitsMap(plan, 4, 4), true);
+  assert.equal(fitsMap(plan, 3, 48), false);
+  assert.equal(fitsMap(plan, 48, 49), false);
+  assert.equal(fitsMap(plan, 10.5, 10), false);
+  layer.looks.push({
+    id: "copy",
+    name: "Winter",
+    tiles: { "4,12": { floor: "ice" } },
+  });
+  placeLink(
+    plan,
+    layer,
+    look,
+    { x: 1, y: 1 },
+    objectPreset("portal"),
+    { layer: layer.id, x: 21.75, y: 4.25 },
+    false,
+  );
+  assert.deepEqual(minimumMapSize(plan), { width: 22, height: 13 });
+  assert.equal(fitsMap(plan, 21, 13), false);
+  assert.equal(fitsMap(plan, 22, 12), false);
+  assert.equal(fitsMap(plan, 22, 13), true);
+  const example = archiveExample([]);
+  assert.equal(example.width, 16);
+  assert.equal(example.height, 10);
+  assert.deepEqual(
+    example.tokens.map((t) => t.art),
+    [undefined, "scholar", "clockwork"],
+  );
+});
+
+test("A stacked token can move and be deleted without disturbing the floor or object beneath it", () => {
+  const plan = blankMap(),
+    layer = plan.layers[0],
+    look = layer.looks[0];
+  const p = { x: 2.75, y: 3.25 },
+    to = { x: 6, y: 4 };
+  const npc = {
+    kind: "npc",
+    name: "Courier",
+    reserve: true,
+    npc: "courier",
+  } as const;
+  look.tiles["2,3"] = { object: objectPreset("rune"), floor: "ice" };
+  placeSpawn(
+    plan,
+    { layer: layer.id, ...p },
+    { kind: "player", name: "Ari", seat, reserve: false },
+  );
+  placeSpawn(plan, { layer: layer.id, ...p }, npc);
+  assert.throws(
+    () => placeSpawn(plan, { layer: layer.id, ...to }, npc),
+    /already/,
+  );
+  const [first, last] = plan.tokens;
+  const stack = itemsIn(look, plan.tokens, p);
+  assert.deepEqual(
+    stack.map((s) => s.tokenId),
+    [last.id, first.id, undefined],
+  );
+  const moved = moveSelection(plan, layer, look, [stack[0]], p, to);
+  assert.deepEqual(moved, [{ x: 6.5, y: 4.5, tokenId: last.id }]);
+  assert.deepEqual(last, {
+    ...npc,
+    id: last.id,
+    layer: layer.id,
+    x: 6.75,
+    y: 4.25,
+  });
+  assert.equal(first.x, p.x);
+  assert.equal(look.tiles["2,3"].object?.kind, "rune");
+  deleteSelection(plan, look, [...moved, stack[2]]);
+  assert.deepEqual(plan.tokens, [first]);
+  assert.deepEqual(look.tiles, { "2,3": { floor: "ice" } });
+  validateMap(plan);
+});
+
+test("A one-way link cannot land on itself even when dragging a group", () => {
+  const plan = blankMap(),
+    layer = plan.layers[0],
+    look = layer.looks[0];
+  const a = { x: 1.5, y: 1.5 },
+    b = { x: 2.5, y: 1.5 };
+  look.tiles["2,1"] = { object: objectPreset("rune") };
+  placeLink(
+    plan,
+    layer,
+    look,
+    a,
+    objectPreset("portal"),
+    { layer: layer.id, ...b },
+    false,
+  );
+  const before = structuredClone(plan);
+  assert.throws(
+    () => moveSelection(plan, layer, look, [a, b], a, b),
+    /separate/,
+  );
+  assert.deepEqual(plan, before);
+  moveSelection(plan, layer, look, [a, b], a, { x: 0.5, y: 1.5 });
+  assert.deepEqual(look.tiles["0,1"].object?.destination, {
+    layer: layer.id,
+    ...b,
+  });
+});
+
+test("A marquee can move overlapping groups atomically while preserving both floors and item IDs", () => {
+  const plan = blankMap(),
+    layer = plan.layers[0],
+    look = layer.looks[0];
+  const a = { x: 2, y: 2 },
+    b = { x: 3, y: 2 };
+  const chest = { ...objectPreset("chest"), locked: true },
+    wall = objectPreset("wall");
+  look.tiles["2,2"] = { floor: "wood", object: chest };
+  look.tiles["3,2"] = { object: wall };
+  look.tiles["4,2"] = { floor: "sand" };
+  placeSpawn(
+    plan,
+    { layer: layer.id, x: 2.5, y: 3.5 },
+    { kind: "npc", name: "Guide", reserve: false },
+  );
+  const picks = itemsIn(look, plan.tokens, { x: 4, y: 4 }, { x: 1, y: 1 });
+  const moved = moveSelection(plan, layer, look, picks, a, b);
+  assert.deepEqual(look.tiles, {
+    "2,2": { floor: "wood" },
+    "3,2": { object: chest },
+    "4,2": { floor: "sand", object: wall },
+  });
+  assert.equal(plan.tokens[0].x, 3.5);
+  look.tiles["6,2"] = { object: objectPreset("door") };
+  look.tiles["3,5"] = { floor: "void" };
+  placeSpawn(
+    plan,
+    { layer: layer.id, x: 7.5, y: 2.5 },
+    { kind: "npc", name: "Guard", reserve: true },
+  );
+  const before = structuredClone(plan);
+  for (const target of [
+    { x: 5, y: 2 },
+    { x: 6, y: 2 },
+    { x: 3, y: 4 },
+    { x: 31, y: 2 },
+    { x: 3, y: 23 },
+  ]) {
+    assert.throws(
+      () => moveSelection(plan, layer, look, moved, b, target),
+      /clear tile|solid ground|inside/,
+    );
+    assert.deepEqual(plan, before);
+  }
+  deleteSelection(plan, look, moved);
+  assert.equal(plan.tokens[0].name, "Guard");
+  assert.deepEqual(look.tiles["4,2"], { floor: "sand" });
+  assert.equal(look.tiles["3,2"], undefined);
+  validateMap(plan);
+});
+
+test("Moving paired links updates both ends together and protects a return shared by copied looks", () => {
+  const plan = blankMap(),
+    layer = plan.layers[0],
+    look = layer.looks[0];
+  const a = { x: 2.5, y: 2.5 },
+    b = { x: 3.5, y: 2.5 };
+  placeLink(
+    plan,
+    layer,
+    look,
+    a,
+    objectPreset("rope"),
+    { layer: layer.id, ...b },
+    true,
+  );
+  moveSelection(plan, layer, look, [a, b], a, b);
+  assert.deepEqual(look.tiles["3,2"].object?.destination, {
+    layer: layer.id,
+    x: 4.5,
+    y: 2.5,
+  });
+  assert.deepEqual(look.tiles["4,2"].object?.destination, {
+    layer: layer.id,
+    ...b,
+  });
+  const cellar = newLayer("Cellar"),
+    stairs = { x: 5.5, y: 5.5 };
+  plan.layers.push(cellar);
+  placeLink(
+    plan,
+    layer,
+    look,
+    a,
+    objectPreset("stairs"),
+    { layer: cellar.id, ...stairs },
+    true,
+  );
+  layer.looks.push({ ...structuredClone(look), id: "night", name: "Night" });
+  const before = structuredClone(plan);
+  assert.throws(
+    () => moveSelection(plan, layer, look, [a], a, stairs),
+    /shares its return/,
+  );
+  assert.deepEqual(plan, before);
+  moveSelection(plan, cellar, cellar.looks[0], [stairs], stairs, b);
+  for (const v of layer.looks)
+    assert.deepEqual(v.tiles["2,2"].object?.destination, {
+      layer: cellar.id,
+      ...b,
+    });
+  deleteSelection(plan, layer.looks[1], [a]);
+  moveSelection(plan, layer, look, [a], a, stairs);
+  assert.deepEqual(cellar.looks[0].tiles["3,2"].object?.destination, {
+    layer: layer.id,
+    ...stairs,
+  });
+  validateMap(plan);
+});
 
 test("The archive example can be saved and played through from either end of the stairs", () => {
   const plan = validateMap(archiveExample([{ id: seat, name: "Ari" }]));

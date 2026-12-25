@@ -48,6 +48,8 @@ Under **Table**, select a character and choose XP, then **Combine XP awards**. S
 
 Under **NPCs**, use a role for a quick stat block from level −1 through 24. For a rival with class abilities, select **Build with PC rules**, pick a level from 1 through 20, choose a class, ancestry and available class options, then open **Preview combat card**. Both methods support numbered copies and reusable templates.
 
+Open **NPC art** to browse the [miniatures](map-art.md) or search by name. **Use automatic art** returns to the suggested figure. A GM working in **Maps → Spawn** can create a new campaign card without leaving the map. The new card stays in the library until the GM adds it to an encounter. Assigning that card to a map token copies its public name and art. Use **Token art** and **Token name** for a disguise or alias.
+
 Open **NPC alignment** to choose an optional roleplay prompt. Select it again to clear it. Add a personal motive and a surrender threshold under **Customize card → Identity, orders and private notes**. The saved card keeps its alignment through copying and rebuilding. When you deploy the NPC, its alignment and motive appear in private tactics. Editing the library leaves the current encounter's tactics intact. Revealing a name keeps these details private. Use what the NPC has witnessed to decide how they respond.
 
 The [class builder](../packages/domain/npc-builder.ts) advances an in-memory character through the player builder’s suggested choices. The result is an editable GM card with defenses, skills, Strikes, class abilities, gear notes and suggested spells. This follows the [GM Core option to build an NPC using PC rules](https://2e.aonprd.com/Rules.aspx?ID=2919). It creates no roster entry.

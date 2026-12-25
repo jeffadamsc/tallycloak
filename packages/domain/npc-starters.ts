@@ -4,7 +4,13 @@ import {
   physicalResistance,
   unlimitedArea,
 } from "../content/npc-starters.ts";
-import { createNpc, npcBenchmarks, npcSchema, type NpcAction } from "./npcs.ts";
+import {
+  buildArt,
+  createNpc,
+  npcBenchmarks,
+  npcSchema,
+  type NpcAction,
+} from "./npcs.ts";
 
 export const classBuilds = Object.keys(classStarters);
 export const creatureBuilds = Object.keys(creatureStarters);
@@ -17,6 +23,7 @@ export function starterNpc(build: string, level: number, id: string) {
       : undefined;
   if (!profile) throw Error("Choose a class or creature example.");
   const n = createNpc(profile.role, level, id, build);
+  n.art = buildArt(build);
   const values = npcBenchmarks(level);
   for (const key of ["perception", "fortitude", "reflex", "will"] as const) {
     const band = profile[key];

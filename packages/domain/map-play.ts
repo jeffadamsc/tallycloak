@@ -160,6 +160,7 @@ export function mapView(
       y: t.y,
       name: t.name,
       kind: t.kind,
+      ...(t.art && { art: t.art }),
       ...(t === self && { self: true }),
     });
   }

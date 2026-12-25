@@ -1,3 +1,4 @@
+import { miniatureSheets } from "../packages/domain/map-miniatures.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -256,7 +257,12 @@ test("Static routes serve only the app assets, cache images and deny unlisted pa
       server.emit("request", req, response);
     });
   }
+  assert.equal((await get("/miniatures.webp")).status, 404);
   for (const [file, mime] of [
+    ...[...miniatureSheets, "map-props", "map-terrain"].map((name) => [
+      name + ".webp",
+      "image/webp",
+    ]),
     ["index.html", "text/html"],
     ["main.css", "text/css"],
     ["main.js", "text/javascript"],
@@ -277,7 +283,9 @@ test("Static routes serve only the app assets, cache images and deny unlisted pa
     assert.equal(response.headers["Content-Type"], mime + "; charset=utf-8");
     assert.equal(
       response.headers["Cache-Control"],
-      file.endsWith("png") ? "private,max-age=86400" : "no-store",
+      mime === "image/png" || mime === "image/webp"
+        ? "private,max-age=86400"
+        : "no-store",
     );
     assert.equal(response.headers["X-Content-Type-Options"], "nosniff");
   }

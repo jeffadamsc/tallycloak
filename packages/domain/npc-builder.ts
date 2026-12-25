@@ -18,6 +18,7 @@ import { currentMaxHP } from "./health.ts";
 import { kineticPlan } from "./kineticist.ts";
 import { plus, type State } from "./model.ts";
 import {
+  buildArt,
   createNpc,
   maxNpcActions,
   npcSchema,
@@ -395,6 +396,10 @@ export function createClassNpc(
     .join("\n");
   return npcSchema.parse({
     ...createNpc(cardRole(s), level, id, role),
+    art: buildArt(
+      role === "Cleric" && p.path === "Warpriest" ? p.path : role,
+      ancestry,
+    ),
     traits:
       profile.traits ??
       ancestry + (ancestry === "Leshy" ? ", plant" : ", humanoid"),

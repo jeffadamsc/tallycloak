@@ -39,6 +39,12 @@ test("Map creation and private play stay optional across campaign mode switches"
   await click("Maps");
   await click("New map");
   await page
+    .getByRole("combobox", { name: "Map size", exact: true })
+    .selectOption("Small");
+  await click("Apply size");
+  await click("Wall");
+  await click("Fit map");
+  await page
     .getByRole("combobox", { name: "Background", exact: true })
     .selectOption("Forest");
   await at(3.5, 3.5);

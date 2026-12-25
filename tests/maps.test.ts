@@ -4,10 +4,11 @@ import { join } from "node:path";
 import { Store } from "../packages/storage/store.ts";
 import { Accounts } from "../apps/api/accounts.ts";
 import { changeCampaign, setupCampaigns } from "../apps/api/campaigns.ts";
-import { setupGmSessions } from "../apps/api/gm-session.ts";
+import { gmSession, setupGmSessions } from "../apps/api/gm-session.ts";
 import {
   campaignMap,
   setupMaps,
+  type MapDraft,
   type MapLibrary,
   type PlayerMapState,
 } from "../apps/api/maps.ts";
@@ -21,6 +22,12 @@ import {
   objectPreset,
 } from "../apps/web/map-editor-tools.ts";
 import type { MapPlan, MapRun } from "../packages/domain/maps.ts";
+import {
+  createNpc,
+  npcSchema,
+  npcArt,
+  rebuildNpc,
+} from "../packages/domain/npcs.ts";
 import { stats } from "../packages/domain/engine.ts";
 import { rangerSample } from "../packages/test-fixtures/ranger.ts";
 
@@ -65,6 +72,9 @@ test("Map drafts enforce coordinate, destination, discovery, identity and size l
   check((p) => (p.layers[1].looks[0].tiles["16,0"] = { floor: "sand" }));
   check((p) => (p.layers[1].looks[0].tiles["1.5,1"] = { floor: "stone" }));
   check((p) => (p.tokens[0].reserve = true));
+  check((p) => (p.tokens[0].npc = "card"));
+  check((p) => (p.tokens[1].npc = p.tokens[2].npc = "card"));
+  check((p) => Object.assign(p.tokens[1], { art: "unknown" }));
   check((p) => (p.tokens[1].x = -1));
   check((p) => (p.tokens[1].x = p.width));
   check((p) => (p.name = "X".repeat(1024 * 1024)));
@@ -342,4 +352,142 @@ test("A saved map, live search and last observations survive a server restart. R
   assert.deepEqual(view().view, old.view);
   assert.throws(() => play(old.stamp, search), /changed/);
   assert.equal(gm("library").run?.checks.length, 1);
+});
+
+test("Map NPCs use distinct campaign cards and keep a public alias and art after the card is removed", (t) => {
+  const root = new Store(":memory:");
+  t.after(() => root.close());
+  const user = new Accounts(root).google("map-art-test", "art@example.invalid");
+  setupCampaigns(root);
+  setupGmSessions(root);
+  setupMaps(root);
+  const store = root.forOwner(user.id);
+  const create = (name: string) =>
+    changeCampaign(store, { action: "create", name, level: 5 }).managed.find(
+      (c) => c.name === name,
+    )!.id;
+  const id = create("Keep"),
+    other = create("Forest");
+  changeCampaign(store, { id, action: "play" });
+  const actor = store.create(rangerSample(), "").id;
+  changeCampaign(store, { id, actor, action: "choose" });
+  const session = (op: object) => gmSession(store, { id, ...op }, () => {});
+  const initial = session({ action: "read" });
+  const archer = createNpc("archer", 3, "first archer", "Private name");
+  assert.equal(npcArt(archer), "archer");
+  assert.throws(() => npcSchema.parse({ ...archer, art: "not a miniature" }));
+  const npc = npcSchema.parse({
+    ...archer,
+    art: "rogue",
+    story: "Private story",
+  });
+  assert.equal(npcArt(rebuildNpc(npc, "guard", 4)), "rogue");
+  const save = {
+    action: "save",
+    reason: "Edit library",
+    revision: initial.revision,
+    state: {
+      ...initial.state,
+      npcs: [npc, { ...archer, id: "second archer" }],
+    },
+  };
+  const saved = session(save);
+  const plan = blankMap(),
+    layer = plan.layers[0].id;
+  const { party } = campaignMap(store, { action: "library", id }) as MapLibrary;
+  plan.tokens = [
+    {
+      id: "seat",
+      kind: "player",
+      seat: party[0].id,
+      name: "Hero",
+      x: 1.5,
+      y: 1.5,
+      layer,
+      reserve: false,
+    },
+    {
+      id: "stranger",
+      kind: "npc",
+      npc: npc.id,
+      name: "Stranger",
+      art: "healer",
+      x: 2.5,
+      y: 1.5,
+      layer,
+      reserve: false,
+    },
+    {
+      id: "beast",
+      kind: "creature",
+      npc: "second archer",
+      name: "Beast",
+      art: "drake",
+      x: 3.5,
+      y: 1.5,
+      layer,
+      reserve: true,
+    },
+  ];
+  const draft = { action: "save", plan, revision: 0 };
+  const foreign = structuredClone(plan);
+  delete foreign.tokens[0].seat;
+  assert.throws(
+    () => campaignMap(store, { id: other, ...draft, plan: foreign }),
+    /NPC/,
+  );
+  const entry = (campaignMap(store, { id, ...draft }) as MapLibrary).maps[0];
+  const edit = () =>
+    (campaignMap(store, { id, map: entry.id, action: "edit" }) as MapDraft)
+      .plan!;
+  assert.deepEqual(edit(), plan);
+  const started = campaignMap(store, {
+    id,
+    map: entry.id,
+    action: "start",
+    revision: entry.revision,
+  }) as MapLibrary;
+  const view = () =>
+    (campaignMap(store, { id, actor, action: "view" }) as PlayerMapState).view!;
+  assert.deepEqual(view().tokens[1], {
+    name: "Stranger",
+    kind: "npc",
+    art: "healer",
+    x: 2.5,
+    y: 1.5,
+  });
+  assert.doesNotMatch(
+    JSON.stringify(view()),
+    /archer|Private|rogue|drake|Beast/,
+  );
+  campaignMap(store, {
+    id,
+    action: "order",
+    order: { action: "spawn", token: "beast" },
+    revision: started.revision,
+  });
+  assert.equal(view().tokens[2].art, "drake");
+  session({ ...save, state: initial.state, revision: saved.revision });
+  assert.throws(
+    () =>
+      campaignMap(store, {
+        id,
+        ...draft,
+        map: entry.id,
+        revision: entry.revision,
+      }),
+    /NPC/,
+  );
+  const detached = edit();
+  assert.equal(detached.tokens[1].npc, undefined);
+  assert.equal(detached.tokens[1].name, "Stranger");
+  assert.equal(detached.tokens[1].art, "healer");
+  assert.equal(view().tokens[2].art, "drake");
+  campaignMap(store, {
+    id,
+    ...draft,
+    plan: detached,
+    map: entry.id,
+    revision: entry.revision,
+  });
 });

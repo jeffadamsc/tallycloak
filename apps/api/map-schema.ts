@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   mapFloors,
   mapKinds,
+  mapMiniatures,
   mapPassages,
   mapSkills,
   mapThemes,
@@ -71,17 +72,21 @@ const token = position
     name,
     kind: z.enum(["player", "npc", "creature"]),
     seat: seat.optional(),
+    npc: z.string().trim().min(1).max(100).optional(),
+    art: z.enum(mapMiniatures).optional(),
     reserve: z.boolean(),
   })
   .refine(
-    (t) => (t.kind === "player" ? !t.reserve : !t.seat),
-    "Only player starts may have a seat. Only NPCs and creatures may be reserves.",
+    (t) => (t.kind === "player" ? !t.reserve && !t.npc : !t.seat),
+    "Only player starts may have a seat. Only NPCs and creatures may use cards or be reserves.",
   );
 const dimension = z.number().int().min(4).max(48);
 
 function distinct(ids: string[]) {
   if (new Set(ids).size !== ids.length)
-    throw Error("Use distinct identifiers and assign each player only once.");
+    throw Error(
+      "Use distinct identifiers and assign each player and NPC only once.",
+    );
 }
 
 export function validateMap(value: unknown): MapPlan {
@@ -102,6 +107,7 @@ export function validateMap(value: unknown): MapPlan {
   distinct(layers);
   distinct(plan.tokens.map((t) => t.id));
   distinct(plan.tokens.flatMap((t) => (t.seat ? [t.seat] : [])));
+  distinct(plan.tokens.flatMap((t) => (t.npc ? [t.npc] : [])));
   function inside({ layer, x, y }: MapPosition) {
     if (!layers.includes(layer) || x >= plan.width || y >= plan.height)
       throw Error(

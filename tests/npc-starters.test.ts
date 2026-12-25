@@ -72,3 +72,24 @@ test("A simple creature starts with one editable melee attack and no guard abili
   assert.equal(n.traits, "");
   assert.equal(n.actions[0].attack, npcBenchmarks(-1).attack.moderate);
 });
+
+test("Every class and creature example has a matching miniature before customization", () => {
+  for (const build of classBuilds)
+    assert.equal(
+      starterNpc(build, 1, "card").art,
+      build === "Cloistered cleric" ? "cleric" : build.toLowerCase(),
+    );
+  assert.deepEqual(
+    creatureBuilds.map((build) => starterNpc(build, 1, "card").art),
+    [
+      "beast",
+      "wolf",
+      "dragon",
+      "clockwork",
+      "zombie",
+      "ooze",
+      "water elemental",
+      "swarm",
+    ],
+  );
+});

@@ -6,6 +6,8 @@ import {
   createClassNpc,
   type NpcBuild,
 } from "../../packages/domain/npc-builder.ts";
+import { Miniature } from "./map-miniature.tsx";
+import { MiniaturePicker } from "./miniature-picker.tsx";
 import { NpcBuildFields } from "./npc-builder.tsx";
 import {
   classBuilds,
@@ -20,6 +22,7 @@ import {
   cardIssue,
   createNpc,
   maxNpcActions,
+  npcArt,
   npcBenchmarks,
   npcRoles,
   npcSchema,
@@ -962,17 +965,20 @@ function LibraryList({
   if (!selected) return null;
   return (
     <div className="notice">
-      <label>
-        {template ? "Reusable templates" : "Saved NPCs"} ({items.length})
-        <select value={selected.id} onChange={(e) => select(e.target.value)}>
-          {items.map((n, i) => (
-            <option key={n.id} value={n.id}>
-              {i + 1}. {n.name} · Level {n.level} {n.role} {n.location}
-              {n.alignment && " · " + n.alignment}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="npc-selection">
+        <Miniature art={npcArt(selected)} />
+        <label>
+          {template ? "Reusable templates" : "Saved NPCs"} ({items.length})
+          <select value={selected.id} onChange={(e) => select(e.target.value)}>
+            {items.map((n, i) => (
+              <option key={n.id} value={n.id}>
+                {i + 1}. {n.name} · Level {n.level} {n.role} {n.location}
+                {n.alignment && " · " + n.alignment}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <div className="wrap">
         <button
           type="button"
@@ -1029,20 +1035,22 @@ function LibraryList({
   );
 }
 
-export function NpcLibrary({
-  npcs,
-  templates,
-  partyLevel,
-  suggestedLevel,
-  save,
-  remove,
-}: LibraryProps) {
+type CreateProps = Pick<LibraryProps, "npcs" | "partyLevel"> & {
+  create: (npc: Npc) => void;
+};
+
+export function NpcLibrary(props: LibraryProps | CreateProps) {
+  const { npcs, partyLevel } = props;
+  const library = "save" in props ? props : undefined;
+  const suggestedLevel = library?.suggestedLevel;
   const [role, setRole] = useState<NpcRole>("guard");
   const [build, setBuild] = useState("");
   const [pc, setPc] = useState<NpcBuild>();
   const [pick, setPick] = useState("relative:0");
   const [quick, setQuick] = useState<
-    Partial<Pick<Npc, "name" | "goal" | "location" | "alignment" | "story">>
+    Partial<
+      Pick<Npc, "name" | "goal" | "location" | "alignment" | "story" | "art">
+    >
   >({});
   const [quantity, setQuantity] = useState(1);
   const [editor, setEditor] = useState<Editor>();
@@ -1073,7 +1081,11 @@ export function NpcLibrary({
     (build
       ? starterNpc(build, draftLevel, "draft")
       : createNpc(role, draftLevel, "draft"));
-  const npc = editor?.draft ?? { ...base, ...quick };
+  const npc = editor?.draft ?? {
+    ...base,
+    ...quick,
+    art: quick.art ?? base.art,
+  };
   const valid = npcSchema.safeParse(npc);
   const issue = valid.error?.issues[0];
   const problem = cardIssue(npc);
@@ -1099,6 +1111,11 @@ export function NpcLibrary({
     if (!valid.success || invalidBuild || problem) return;
     const draft = valid.data;
     try {
+      if ("create" in props) {
+        if (fits) props.create(copyNpcs(draft, [crypto.randomUUID()])[0]);
+        return;
+      }
+      const { save, templates } = props;
       if (editor?.kind === "template")
         save(npcs, updateNpc(templates, editor.original, draft));
       else if (asTemplate)
@@ -1128,7 +1145,7 @@ export function NpcLibrary({
   }
   return (
     <section className="card">
-      <h2>NPC library</h2>
+      {library && <h2>NPC library</h2>}
       {!editor && (
         <label className="row">
           <input
@@ -1263,7 +1280,7 @@ export function NpcLibrary({
             onChange={(e) => edit({ location: e.target.value })}
           />
         </label>
-        {adding && (
+        {adding && library && (
           <label>
             Quantity
             <input
@@ -1276,6 +1293,12 @@ export function NpcLibrary({
           </label>
         )}
       </div>
+      <MiniaturePicker
+        label="NPC art"
+        art={npcArt(npc)}
+        suggestion={npcArt({ ...npc, art: editor ? undefined : base.art })}
+        choose={(art) => edit({ art })}
+      />
       <label>
         Tactical goal
         <input
@@ -1358,14 +1381,14 @@ export function NpcLibrary({
               ? "Save NPC"
               : "Save template"}
         </button>
-        {editor?.kind !== "template" && (
+        {library && editor?.kind !== "template" && (
           <button
             type="button"
             disabled={
               !!problem ||
               !valid.success ||
               invalidBuild ||
-              templates.length >= 100
+              library.templates.length >= 100
             }
             onClick={() => submit(true)}
           >
@@ -1394,15 +1417,20 @@ export function NpcLibrary({
           <NpcCard npc={valid.data} />
         </details>
       )}
-      {!editor && (
+      {!editor && library && (
         <>
           <LibraryList
-            remove={remove}
+            remove={library.remove}
             items={npcs}
             template={false}
             open={open}
           />
-          <LibraryList remove={remove} items={templates} template open={open} />
+          <LibraryList
+            remove={library.remove}
+            items={library.templates}
+            template
+            open={open}
+          />
         </>
       )}
     </section>

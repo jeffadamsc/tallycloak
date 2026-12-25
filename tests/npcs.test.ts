@@ -4,6 +4,7 @@ import {
   adjustNpc,
   copyNpcs,
   createNpc,
+  npcArt,
   npcBenchmarks,
   maxNpcActions,
   npcRoles,
@@ -269,4 +270,35 @@ test("compare a save-based area spell to its limited damage benchmark", () => {
   assert.doesNotMatch(npcWarnings(caster).join(" "), /bloom damage/i);
   caster.actions[1].damage = "40d6";
   assert.match(npcWarnings(caster).join(" "), /bloom damage/i);
+});
+
+test("Older NPC cards get art from their name, traits and role, with manual choices taking priority", () => {
+  const scout = createNpc("scout", 1, "old", "Mara");
+  scout.notes = "A ghost guards the tower.";
+  scout.story = "Reunite the vampire and the witch.";
+  assert.equal(npcArt(scout), "scout");
+  assert.equal(npcArt({ ...scout, name: "Blacksmith" }), "blacksmith");
+  assert.equal(npcArt({ ...scout, name: "Giant crab 3" }), "giant crab");
+  assert.equal(npcArt({ ...scout, name: "Cathedral keeper" }), "scout");
+  assert.equal(
+    npcArt({ ...scout, name: "Scout", traits: "Goblin, humanoid" }),
+    "goblin",
+  );
+  assert.equal(npcArt({ ...scout, traits: "Tengu, humanoid" }), "tengu");
+  assert.equal(
+    npcArt({ ...scout, traits: "Elemental, water" }),
+    "water elemental",
+  );
+  assert.equal(
+    npcArt({ ...scout, traits: "Animal, swarm, Swarm Mind" }),
+    "swarm",
+  );
+  assert.equal(npcArt({ ...scout, traits: "Undead, unholy" }), "skeleton");
+  assert.equal(
+    npcArt({ ...scout, traits: "Undead, unholy", art: "lich" }),
+    "lich",
+  );
+  const original = { ...scout, art: "wizard" as const };
+  assert.equal(copyNpcs(original, ["copied"])[0].art, "wizard");
+  assert.equal(adjustNpc(original, "elite").art, "wizard");
 });

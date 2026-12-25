@@ -10,6 +10,7 @@ import type {
 import { directMap, mapView, playMap } from "../../packages/domain/map-play.ts";
 import type { Store } from "../../packages/storage/store.ts";
 import { AccountError } from "./accounts.ts";
+import { readGmState } from "./gm-session.ts";
 import { playerSeat } from "./participation.ts";
 import { mapRequest, validateMap } from "./map-schema.ts";
 
@@ -175,6 +176,21 @@ export function campaignMap(
         .all(id) as MapLibrary["maps"];
       return { maps, party, revision: next, paused, run };
     }
+    // Only resolve GM card links when opening or saving a design. A live
+    // session keeps its own public token names and art, even after a deletion.
+    function checkCards(plan: MapPlan, saving: boolean) {
+      if (!plan.tokens.some((t) => t.npc)) return;
+      const ids = new Set(readGmState(store, id).state.npcs.map((n) => n.id));
+      for (const token of plan.tokens) {
+        if (!token.npc || ids.has(token.npc)) continue;
+        if (saving)
+          throw new AccountError(
+            409,
+            `The NPC for “${token.name}” is unavailable. Unlink or replace the card before saving.`,
+          );
+        delete token.npc;
+      }
+    }
     function load(
       map: string,
       expected?: number,
@@ -188,12 +204,14 @@ export function campaignMap(
         stale();
       const plan: MapPlan = JSON.parse(String(row.plan));
       retire(plan, seats);
+      checkCards(plan, false);
       return { map, revision: Number(row.revision), plan };
     }
     if (op.action === "library") return library();
     if (op.action === "edit") return load(op.map);
     if (op.action === "save") {
       const plan = validateMap(op.plan);
+      checkCards(plan, true);
       if (plan.tokens.some((t) => t.seat && !seats.has(t.seat))) stale();
       if (op.map) {
         if (

@@ -1,4 +1,6 @@
+import { MiniaturePicker } from "./miniature-picker.tsx";
 import { useId } from "react";
+import { MapNpcFields, type MapNpcs } from "./map-npcs.tsx";
 import { MapArt } from "./map-art.tsx";
 import {
   mapPassages,
@@ -7,6 +9,7 @@ import {
   type MapKind,
   type MapObject,
   type MapTheme,
+  type MapToken,
 } from "../../packages/domain/maps.ts";
 import type { Seat, Spawn } from "./map-editor-tools.ts";
 
@@ -221,11 +224,13 @@ export function ObjectFields({
 export function SpawnFields({
   party,
   npcs,
+  tokens,
   spawn,
   change,
 }: {
   party: Seat[];
-  npcs: string[];
+  npcs: MapNpcs;
+  tokens: MapToken[];
   spawn: Spawn;
   change: (spawn: Spawn) => void;
 }) {
@@ -257,23 +262,20 @@ export function SpawnFields({
           </select>
         </label>
       )}
-      {spawn.kind !== "player" && npcs.length > 0 && (
-        <label>
-          Campaign NPC
-          <select
-            value=""
-            onChange={(e) => change({ ...spawn, name: e.target.value })}
-          >
-            <option value="" disabled>
-              Use a card’s name…
-            </option>
-            {npcs.map((name, i) => (
-              <option value={name.slice(0, 80)} key={i}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
+      {spawn.kind === "player" ? (
+        <MiniaturePicker
+          label="Player token art"
+          art={spawn.art ?? "adventurer"}
+          suggestion="adventurer"
+          choose={(art) => change({ ...spawn, art })}
+        />
+      ) : (
+        <MapNpcFields
+          npcs={npcs}
+          tokens={tokens}
+          spawn={spawn}
+          change={change}
+        />
       )}
       <label>
         Token name

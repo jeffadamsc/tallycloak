@@ -1,3 +1,10 @@
+import type { MapMiniature } from "./map-miniatures.ts";
+export {
+  mapMiniatures,
+  miniatureGroups,
+  type MapMiniature,
+} from "./map-miniatures.ts";
+
 export const mapThemes = [
   "Dungeon",
   "Forest",
@@ -108,6 +115,8 @@ export type MapToken = MapPosition & {
   name: string;
   kind: "player" | "npc" | "creature";
   seat?: string;
+  npc?: string; // GM-only campaign card. Name and art are public snapshots.
+  art?: MapMiniature;
   reserve: boolean;
 };
 export type MapPlan = {
@@ -150,6 +159,7 @@ export type SeenTile = {
 export type SeenToken = Point & {
   name: string;
   kind: MapToken["kind"];
+  art?: MapMiniature;
   self?: boolean;
 };
 // Only the current layer. Missing tiles are fog, shadow tiles are snapshots.

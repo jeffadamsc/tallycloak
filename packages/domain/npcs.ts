@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { mapMiniatures, type MapMiniature } from "./maps.ts";
 import { storyText } from "./story.ts";
 import { alignments } from "../content/alignments.ts";
 import {
@@ -213,6 +214,7 @@ export const npcSchema = z
     id: name,
     name,
     role: z.enum(npcRoles),
+    art: z.enum(mapMiniatures).optional(),
     level,
     adjustment: z
       .object({ kind: z.enum(["weak", "elite"]), from: level })
@@ -318,6 +320,75 @@ export function npcBenchmarks(n: number) {
   };
 }
 
+const roleArt: Record<NpcRole, MapMiniature> = {
+  guard: "guard",
+  archer: "archer",
+  caster: "mage",
+  brute: "brute",
+  scout: "scout",
+  specialist: "merchant",
+  "magical striker": "magus",
+};
+
+// Class and ancestry names match the catalog. Examples and creature traits
+// can describe the same figure in different terms.
+const artNames = new Map<string, MapMiniature>([
+  ...mapMiniatures.map((art) => [art, art] as const),
+  ["cloistered cleric", "cleric"],
+  ["simple creature", "beast"],
+  ["hunting animal", "wolf"],
+  ["flying dragon", "dragon"],
+  ["clockwork sentinel", "clockwork"],
+  ["restless dead", "zombie"],
+  ["cave ooze", "ooze"],
+  ["river elemental", "water elemental"],
+  ["biting swarm", "swarm"],
+  ["animal", "wolf"],
+  ["construct", "golem"],
+  ["undead", "skeleton"],
+]);
+
+export function buildArt(build: string, ancestry = "Human") {
+  return artNames.get((ancestry === "Human" ? build : ancestry).toLowerCase());
+}
+
+// Match complete words, including the numbered names from batch creation.
+export function artFromName(name: string) {
+  const words = name.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  for (const [i, word] of words.entries()) {
+    const art = artNames.get(word + " " + words[i + 1]) ?? artNames.get(word);
+    if (art) return art;
+  }
+}
+
+export function npcArt(
+  npc: Pick<Npc, "role" | "art" | "name" | "traits">,
+): MapMiniature {
+  if (npc.art) return npc.art;
+  // Older cards only have a role, a name and creature traits. Never infer an
+  // image from the GM's private story, notes or tactics.
+  if (npc.name.trim().toLowerCase() !== npc.role) {
+    const art = artFromName(npc.name);
+    if (art) return art;
+  }
+  const traits = npc.traits
+    .toLowerCase()
+    .trim()
+    .split(/\s*,\s*/);
+  if (traits.includes("swarm")) return "swarm";
+  if (traits.includes("elemental")) {
+    for (const trait of traits) {
+      const elemental = artNames.get(trait + " elemental");
+      if (elemental) return elemental;
+    }
+  }
+  for (const trait of traits) {
+    const art = artNames.get(trait);
+    if (art && trait !== "human") return art;
+  }
+  return roleArt[npc.role];
+}
+
 export function createNpc(
   role: NpcRole,
   level: number,
@@ -414,6 +485,7 @@ export function rebuildNpc(npc: Npc, role: NpcRole, level: number): Npc {
     location,
     ...(npc.alignment && { alignment: npc.alignment }),
     ...(npc.story && { story: npc.story }),
+    ...(npc.art && { art: npc.art }),
     allegiance,
     orders,
     motive,

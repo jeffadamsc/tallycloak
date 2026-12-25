@@ -1,6 +1,10 @@
 import { logoPath, logoStrokeWidth } from "./logo.ts";
 
 const paths = {
+  pointer: "M4 3l16 10-7 1 4 7-3 1-4-7-5 5Z",
+  pan: "M7 12V5a1.6 1.6 0 0 1 3.2 0v5-7a1.6 1.6 0 0 1 3.2 0v7-6a1.6 1.6 0 0 1 3.2 0v7-4a1.6 1.6 0 0 1 3.2 0v8q0 7-7 7h-1q-3 0-5-3L2 12q1-3 5 0Z",
+  expand: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+  contract: "M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6",
   camera:
     "M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z",
   logo: logoPath,

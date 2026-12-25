@@ -11,7 +11,10 @@ import {
 } from "../../packages/domain/maps.ts";
 
 export type Seat = { id: string; name: string };
-export type Spawn = Pick<MapToken, "kind" | "name" | "seat" | "reserve">;
+export type Spawn = Pick<
+  MapToken,
+  "kind" | "name" | "seat" | "reserve" | "npc" | "art"
+>;
 export type Stroke = "Line" | "Area" | "Outline";
 export type Brush =
   | { floor: MapFloor }
@@ -29,11 +32,16 @@ export function newLayer(name: string): MapLayer {
   };
 }
 
+export const mapSizes = {
+  Small: { width: 16, height: 10 },
+  Medium: { width: 32, height: 24 },
+  Large: { width: 48, height: 36 },
+};
+
 export function blankMap(): MapPlan {
   return {
     name: "New map",
-    width: 16,
-    height: 10,
+    ...mapSizes.Medium,
     feet: 5,
     sight: 60,
     layers: [newLayer("Ground floor")],
@@ -75,7 +83,7 @@ export function center(p: Point) {
   return { x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5 };
 }
 
-function* stroke(from: Point, to: Point, shape: Stroke) {
+export function* stroke(from: Point, to: Point, shape: Stroke) {
   const ax = Math.floor(from.x),
     ay = Math.floor(from.y),
     bx = Math.floor(to.x),
@@ -128,6 +136,10 @@ export function paint(
 }
 
 export function placeSpawn(plan: MapPlan, at: MapPosition, spawn: Spawn) {
+  if (spawn.npc && plan.tokens.some((t) => t.npc === spawn.npc))
+    throw Error(
+      "This NPC is already on the map. Use Select to move the token.",
+    );
   const previous = spawn.seat && plan.tokens.find((t) => t.seat === spawn.seat);
   if (previous) Object.assign(previous, at, spawn);
   else {
@@ -177,29 +189,174 @@ export function placeLink(
     );
 }
 
-export function fitsMap(plan: MapPlan, width: number, height: number) {
-  const inside = (point: Point) => point.x < width && point.y < height;
-  return (
-    plan.tokens.every(inside) &&
-    plan.layers.every((l) =>
-      l.looks.every((v) =>
-        Object.entries(v.tiles).every(([key, tile]) => {
-          const [x, y] = key.split(",").map(Number);
-          return (
-            inside({ x, y }) &&
-            (!tile.object?.destination || inside(tile.object.destination))
-          );
-        }),
-      ),
-    )
+// Objects are unique per tile and look. A token needs its own identity since
+// several tokens can share a tile, including one with an object underneath.
+export type MapPick = Point & { tokenId?: string };
+
+export function pickKey(p: MapPick) {
+  return p.tokenId ?? tileKey(p);
+}
+
+export function itemsIn(
+  look: MapLook,
+  tokens: MapToken[],
+  from: Point,
+  to = from,
+): MapPick[] {
+  const cells = Array.from(stroke(from, to, "Area"));
+  const keys = new Set(cells.map(tileKey));
+  // The last token in drawing order is on top.
+  const hits: MapPick[] = tokens
+    .filter((t) => keys.has(tileKey(t)))
+    .reverse()
+    .map((t) => ({ ...center(t), tokenId: t.id }));
+  for (const cell of cells)
+    if (look.tiles[tileKey(cell)]?.object) hits.push(center(cell));
+  return hits;
+}
+
+function clearObject(look: MapLook, key: string) {
+  const tile = look.tiles[key];
+  if (tile.floor) delete tile.object;
+  else delete look.tiles[key];
+}
+
+export function deleteSelection(
+  plan: MapPlan,
+  look: MapLook,
+  selection: MapPick[],
+) {
+  const selected = new Set(selection.map(pickKey));
+  plan.tokens = plan.tokens.filter((t) => !selected.has(t.id));
+  for (const item of selection)
+    if (!item.tokenId) clearObject(look, tileKey(item));
+}
+
+// A return is identified by both endpoints. Other one-way passages may land
+// on this tile and must keep their own destinations.
+function returnLinks(
+  plan: MapPlan,
+  layer: MapLayer,
+  look: MapLook,
+  key: string,
+  destination: MapPosition,
+) {
+  const target = plan.layers.find((l) => l.id === destination.layer)!;
+  const landing = tileKey(destination);
+  const returns: MapPosition[] = [];
+  for (const v of target === layer ? [look] : target.looks) {
+    const back = v.tiles[landing]?.object?.destination;
+    if (back?.layer === layer.id && tileKey(back) === key) returns.push(back);
+  }
+  if (returns.length && target !== layer) {
+    const shared = layer.looks.find((other) => {
+      const end = other.tiles[key]?.object?.destination;
+      return (
+        other !== look && end?.layer === target.id && tileKey(end) === landing
+      );
+    });
+    if (shared)
+      throw Error(
+        `This link shares its return with “${shared.name}”. Remove that copy first or move the other end.`,
+      );
+  }
+  return returns;
+}
+
+export function moveSelection(
+  plan: MapPlan,
+  layer: MapLayer,
+  look: MapLook,
+  selection: MapPick[],
+  from: Point,
+  to: Point,
+) {
+  const dx = Math.floor(to.x) - Math.floor(from.x),
+    dy = Math.floor(to.y) - Math.floor(from.y);
+  const selected = new Set(selection.map(pickKey));
+  const occupied = new Set(
+    plan.tokens
+      .filter((t) => t.layer === layer.id && !selected.has(t.id))
+      .map(tileKey),
   );
+  const moves: { key: string; target: string; object: MapObject }[] = [];
+  const returns: MapPosition[] = [];
+  const moved = selection.map((item) => {
+    const next = { ...item, x: item.x + dx, y: item.y + dy };
+    if (
+      next.x < 0 ||
+      next.y < 0 ||
+      next.x >= plan.width ||
+      next.y >= plan.height
+    )
+      throw Error("Keep the whole selection inside the map.");
+    const key = tileKey(item),
+      target = tileKey(next),
+      tile = look.tiles[target];
+    if (occupied.has(target) || (tile?.object && !selected.has(target)))
+      throw Error(
+        "Move to a clear tile. Another object or token is in the way.",
+      );
+    const object = item.tokenId ? undefined : look.tiles[key]?.object;
+    if (tile?.floor === "void" && (item.tokenId || object?.destination))
+      throw Error("Tokens and links need solid ground.");
+    if (object) moves.push({ key, target, object });
+    const dest = object?.destination;
+    if (dest) {
+      const back = returnLinks(plan, layer, look, key, dest);
+      if (dest.layer === layer.id && tileKey(dest) === target && !back.length)
+        throw Error("Keep the link separate from its landing.");
+      returns.push(...back);
+    }
+    return next;
+  });
+  // Validate the complete drag before changing any tiles. Removing all
+  // originals first allows a wall to move one tile along its own length.
+  for (const move of moves) clearObject(look, move.key);
+  for (const move of moves)
+    (look.tiles[move.target] ??= {}).object = move.object;
+  for (const t of plan.tokens)
+    if (selected.has(t.id)) {
+      t.x += dx;
+      t.y += dy;
+    }
+  for (const back of returns) {
+    back.x += dx;
+    back.y += dy;
+  }
+  return moved;
+}
+
+export function minimumMapSize(plan: MapPlan) {
+  let width = 4,
+    height = 4;
+  function include(p: Point) {
+    width = Math.max(width, Math.floor(p.x) + 1);
+    height = Math.max(height, Math.floor(p.y) + 1);
+  }
+  plan.tokens.forEach(include);
+  for (const layer of plan.layers)
+    for (const look of layer.looks)
+      for (const [key, tile] of Object.entries(look.tiles)) {
+        const [x, y] = key.split(",").map(Number);
+        include({ x, y });
+        if (tile.object?.destination) include(tile.object.destination);
+      }
+  return { width, height };
+}
+
+export function fitsMap(plan: MapPlan, width: number, height: number) {
+  if (![width, height].every((n) => Number.isInteger(n) && n >= 4 && n <= 48))
+    return false;
+  const min = minimumMapSize(plan);
+  return width >= min.width && height >= min.height;
 }
 
 export function archiveExample(party: Seat[]): MapPlan {
   const plan = blankMap(),
     hall = plan.layers[0],
     vault = newLayer("Flooded vault");
-  plan.name = "The Sunken Archive";
+  Object.assign(plan, mapSizes.Small, { name: "The Sunken Archive" });
   hall.name = "Hall of echoes";
   hall.theme = "Palace";
   vault.theme = "Crypt";
@@ -294,12 +451,17 @@ export function archiveExample(party: Seat[]): MapPlan {
   placeSpawn(
     plan,
     { layer: hall.id, x: 7.5, y: 6.5 },
-    { kind: "npc", name: "Archivist", reserve: false },
+    { kind: "npc", name: "Archivist", art: "scholar", reserve: false },
   );
   placeSpawn(
     plan,
     { layer: vault.id, x: 8.5, y: 4.5 },
-    { kind: "creature", name: "Vault sentinel", reserve: true },
+    {
+      kind: "creature",
+      name: "Vault sentinel",
+      art: "clockwork",
+      reserve: true,
+    },
   );
   return plan;
 }

@@ -17,6 +17,7 @@ import {
 import { Icon } from "./icons.tsx";
 import { MapBoard } from "./map-board.tsx";
 import { center, tileKey } from "./map-editor-tools.ts";
+import { Miniature, miniatureArt } from "./map-miniature.tsx";
 import "./map-play.css";
 
 function distance(from: Point, to: Point, feet: number) {
@@ -469,11 +470,16 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
             tokens={here}
             selected={target}
             origin={origin}
-            onPoint={select}
+            onPoint={(p) => {
+              const figure = here.findLast((t) => tileKey(t) === tileKey(p));
+              if (figure) focus(figure);
+              else select(p);
+            }}
           />
           <small className="map-play-hint">
             GM view includes hidden objects, reserves and unassigned tokens.
-            Select a point to inspect it or place a token.
+            Click a figure to select it, then choose a destination and Place
+            here.
           </small>
         </div>
         <div className="map-panel">
@@ -501,6 +507,7 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
                 </select>
               </label>
               <div className="map-tools">
+                <Miniature art={miniatureArt(token)} />
                 <small>
                   {token.kind === "npc" ? "NPC" : token.kind} ·{" "}
                   {layerName(token.layer)} · {tileLabel(token)}

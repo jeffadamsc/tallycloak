@@ -1,337 +1,304 @@
-import type {
-  MapFloor,
-  MapKind,
-  MapTheme,
+import { memo } from "react";
+import {
+  mapFloors,
+  mapKinds,
+  type MapTheme,
+  type MapFloor,
+  type MapKind,
 } from "../../packages/domain/maps.ts";
-import { mapFloors, mapKinds } from "../../packages/domain/maps.ts";
+import { AtlasCell } from "./map-miniature.tsx";
 
-// Paper, ink and the repeating surface. These are deliberately independent of
-// the movement rules. Painting a water texture needn't make it impassable.
-export const themes: Record<MapTheme, [string, string, MapFloor]> = {
-  Dungeon: ["#565754", "#242934", "stone"],
-  Forest: ["#487059", "#153d31", "grass"],
-  Tavern: ["#995e39", "#4c2822", "wood"],
-  Coast: ["#358899", "#185473", "water"],
-  Desert: ["#deb172", "#975531", "sand"],
-  Tundra: ["#b8d7d9", "#637c93", "ice"],
-  Volcano: ["#8d453c", "#3b2230", "lava"],
-  Marsh: ["#68704a", "#283c33", "mud"],
-  Crypt: ["#494556", "#1d2031", "stone"],
-  Palace: ["#969497", "#595363", "marble"],
-  Underdark: ["#533f74", "#221f44", "dirt"],
-  Meadow: ["#98a45d", "#4f6a35", "grass"],
+const backgrounds: Record<MapTheme, number> = {
+  Dungeon: 0,
+  Forest: 1,
+  Tavern: 2,
+  Coast: 3,
+  Desert: 4,
+  Tundra: 5,
+  Volcano: 6,
+  Marsh: 7,
+  Crypt: 8,
+  Palace: 9,
+  Underdark: 10,
+  Meadow: 11,
 };
-const floors: Record<MapFloor, string> = {
-  stone: "#777a7d",
-  wood: "#b0794e",
-  grass: "#69884d",
-  sand: "#d6b782",
-  water: "#337495",
-  ice: "#99cbd6",
-  lava: "#c34c26",
-  mud: "#806048",
-  marble: "#bbb49e",
-  dirt: "#9b795b",
-  void: "#11141d",
+const materials: Record<MapFloor, number> = {
+  stone: 12,
+  wood: 2,
+  grass: 11,
+  sand: 4,
+  water: 3,
+  ice: 5,
+  lava: 6,
+  mud: 7,
+  marble: 9,
+  dirt: 13,
+  void: -1,
 };
-const surfaces: Record<MapFloor, string> = {
-  stone: "M0 1H32M0 17H32M8 1V17M24 17V33M10 3l3 2h6",
-  marble: "M0 11L9 8l5-6 7-2M10 8l5 3 2-1M18 32l2-7 8-4 4-7",
-  wood: "M0 0V32M10 0V32M21 0V32M0 6h10M10 25h11M21 14h11M4 11v7l3 4M15 5v8M26 18v9",
-  grass: "M4 9l3 5 2-8M18 22l4 5 1-8M23 26l4-4M21 6l1 3 2-2M7 26l2 2",
-  sand: "M-1 10Q7 4 17 9T35 10M4 20q5-3 12-1M18 28q4 2 9 1",
-  water:
-    "M-1 5Q4 1 8 5T16 5T24 5T33 5M-1 21Q4 17 8 21T16 21T24 21T33 21M8 12q4 3 8 0M21 28q3 2 7-1",
-  lava: "M0 4l12 5 3 9 12 5 5-1M15 18l-9 7-2 7M12 9l9-2 3-7",
-  mud: "M4 7q-3 6 7 5t7-5q-4-3-14 0M14 26q5-7 13-2M1 20l4 1",
-  dirt: "M4 5l3 1M9 18l-3 4M16 9l5-3M24 17l3 2M19 30l5-2",
-  ice: "M4 0L8 9 2 22 18 27 21 32M8 9l9 5 15-9M2 22l-2 1M18 27l-1-13",
-  void: "",
+const props: Record<Exclude<MapKind, "wall" | "rope" | "stairs">, number> = {
+  door: 0,
+  chest: 1,
+  crate: 2,
+  boulder: 3,
+  tree: 4,
+  pillar: 5,
+  fence: 6,
+  pit: 7,
+  rubble: 8,
+  table: 9,
+  statue: 10,
+  rune: 11,
+  lever: 12,
+  trap: 13,
+  ladder: 14,
+  portal: 15,
 };
-function Surface({
-  color,
-  ink,
-  floor,
+
+// Mirror each edge so the four-tile swatches repeat continuously. All
+// painted paths use the same world origin, even across separate strokes.
+function Texture({
+  id,
+  index,
+  size = 128,
 }: {
-  color: string;
-  ink: string;
-  floor: MapFloor;
+  id: string;
+  index: number;
+  size?: number;
 }) {
+  if (index < 0)
+    return (
+      <pattern id={id} width="32" height="32" patternUnits="userSpaceOnUse">
+        <rect width="32" height="32" fill="#090b11" />
+      </pattern>
+    );
   return (
     <>
-      <rect width="32" height="32" fill={color} />
-      <path
-        d={surfaces[floor]}
-        stroke={ink}
-        opacity=".5"
-        strokeWidth="1.25"
-        fill="none"
-      />
-      <path
-        d={surfaces[floor]}
-        transform="translate(0 1.3)"
-        stroke={floor === "lava" ? "#ffc343" : "#fff5df"}
-        opacity={floor === "lava" ? 0.85 : 0.23}
-        fill="none"
-      />
-      <path d="M1 31V1H31" fill="none" stroke="#fdf0d5" opacity=".14" />
-      <path
-        d="M0 32H32V0"
-        fill="none"
-        stroke="#191824"
-        strokeWidth="1.6"
-        opacity=".45"
-      />
+      <g id={id + "-cell"}>
+        <AtlasCell sheet="map-terrain" index={index} size={size} inset={1.3} />
+      </g>
+      <pattern
+        id={id}
+        width={size * 2}
+        height={size * 2}
+        patternUnits="userSpaceOnUse"
+      >
+        <rect width={size * 2} height={size * 2} fill="#424149" />
+        {[1, -1].flatMap((x) =>
+          [1, -1].map((y) => (
+            <use
+              key={x + "," + y}
+              href={"#" + id + "-cell"}
+              transform={`translate(${x < 0 ? size * 2 : 0} ${y < 0 ? size * 2 : 0}) scale(${x} ${y})`}
+            />
+          )),
+        )}
+        <rect
+          width={size * 2}
+          height={size * 2}
+          fill="#131828"
+          opacity={index === 15 ? 0.19 : 0.14}
+        />
+      </pattern>
     </>
   );
 }
 
-// Top-down silhouettes share a 32-unit tile, so doors remain readable at fit zoom.
-function SymbolArt({ kind }: { kind: MapKind }) {
-  switch (kind) {
-    case "wall":
-      return (
-        <>
-          <rect width="32" height="32" fill="#262530" />
-          <path
-            d="M1 1H31V16H1ZM1 17H13V30H1ZM14 17H31V30H14Z"
-            fill="#6f7178"
-          />
-          <path
-            d="M2 14V3H30M2 28V19H12M15 28V19H30"
-            stroke="#bdb5a5"
-            fill="none"
-          />
-        </>
-      );
-    case "door":
-      return (
-        <>
-          <path
-            d="M5 28V13a11 11 0 0 1 22 0v15Z"
-            fill="#a36534"
-            stroke="#362420"
-            strokeWidth="3"
-          />
-          <path d="M12 6V28M19 6V28M6 11H26M6 24H26" stroke="#4f3529" />
-          <circle cx="22" cy="18" r="2.5" fill="#ffdd84" />
-        </>
-      );
-    case "chest":
-      return (
-        <>
-          <rect x="3" y="6" width="26" height="21" rx="4" fill="#9e5129" />
-          <path d="M8 6V27M24 6V27M3 15H29" strokeWidth="3" stroke="#ffc760" />
-          <rect x="13" y="13" width="6" height="7" fill="#ffdc83" />
-        </>
-      );
-    case "crate":
-      return (
-        <>
-          <rect x="3" y="3" width="26" height="26" fill="#884e30" />
-          <path
-            d="M6 6H26V26H6ZM6 6L26 26M6 26L26 6"
-            fill="none"
-            stroke="#d19c5e"
-            strokeWidth="3"
-          />
-        </>
-      );
-    case "boulder":
-      return (
-        <>
-          <path d="M2 19L7 6 18 3 28 10 30 22 21 29 8 26Z" fill="#73717a" />
-          <path d="M3 18L10 7 18 5 24 11 12 13Z" fill="#a9a5a0" stroke="none" />
-        </>
-      );
-    case "tree":
-      return (
-        <>
-          <path
-            d="M4 18Q-1 7 9 7Q14-3 22 6Q32 5 29 16Q34 26 23 26Q16 34 10 27Q0 27 4 18Z"
-            fill="#254e38"
-          />
-          <path
-            d="M6 15Q6 7 12 9Q16 2 22 9Q29 7 26 17Q19 14 17 22L13 15Z"
-            fill="#6c9b51"
-            stroke="#356039"
-          />
-        </>
-      );
-    case "pillar":
-      return (
-        <>
-          <circle cx="16" cy="16" r="13" fill="#77716e" />
-          <circle cx="16" cy="15" r="10" fill="#d3c4a8" />
-          <circle cx="16" cy="15" r="7" fill="#97918b" />
-        </>
-      );
-    case "fence":
-      return (
+function Prop({ kind, prefix }: { kind: MapKind; prefix: string }) {
+  if (kind === "wall") return <Wall prefix={prefix} />;
+  if (kind === "stairs")
+    return (
+      <g>
+        <rect x="1" width="30" height="32" rx="2" fill="#221f20" />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <g key={i} transform={`translate(0 ${i * 6})`}>
+            <rect
+              x="3"
+              y="1"
+              width="26"
+              height="4"
+              fill={"url(#" + prefix + "masonry)"}
+            />
+            <path d="M3 1h26" stroke="#f6e1bc" strokeOpacity=".8" />
+            <path d="M3 5h26" stroke="#49444a" strokeWidth="2" />
+            <rect x="2" width="28" height="6" opacity={(4 - i) * 0.13} />
+          </g>
+        ))}
         <path
-          d="M6 4V28M16 4V28M26 4V28M2 10H30M2 22H30"
-          stroke="#d3a16a"
-          strokeWidth="4"
-        />
-      );
-    case "pit":
-      return (
-        <path
-          d="M3 5L11 2 18 6 26 3 30 12 27 27 22 25 15 31 5 25Z"
-          fill="#161620"
-          stroke="#b08260"
-          strokeWidth="3"
-        />
-      );
-    case "rubble":
-      return (
-        <path
-          d="M3 20L9 12 16 18 13 26 5 26ZM15 13L18 4 26 6 27 13 21 17ZM18 26L23 19 31 22 27 28Z"
-          fill="#999497"
-        />
-      );
-    case "table":
-      return (
-        <>
-          <rect x="2" y="7" width="28" height="18" rx="4" fill="#9d5736" />
-          <path d="M5 11H27M5 20H27" stroke="#613727" />
-          <circle cx="21" cy="15" r="4" fill="#eddaba" />
-        </>
-      );
-    case "statue":
-      return (
-        <path
-          d="M5 28H27L24 23 22 15 28 11 21 9 20 3H12L11 9 4 11 10 15 8 23Z"
-          fill="#e3d5b1"
-        />
-      );
-    case "rune":
-      return (
-        <path
-          d="M16 2L28 16 16 30 4 16ZM16 9V23M10 14L22 18"
-          stroke="#b5fffa"
-          strokeWidth="2.5"
-          fill="#384875"
-        />
-      );
-    case "lever":
-      return (
-        <>
-          <ellipse cx="13" cy="24" rx="10" ry="5" fill="#625449" />
-          <path d="M13 23L23 7" stroke="#e4d5ba" strokeWidth="4" />
-          <circle cx="23" cy="7" r="5" fill="#e35343" />
-        </>
-      );
-    case "trap":
-      return (
-        <path
-          d="M16 2L31 28H1Z M16 10V19M16 21V24"
-          fill="#ffbd60"
-          strokeWidth="2.5"
-        />
-      );
-    case "stairs":
-      return (
-        <path
-          d="M2 28H30V4H22V10H15V16H9V22H2ZM9 22H30M15 16H30M22 10H30"
-          fill="#f1dab5"
-        />
-      );
-    case "ladder":
-      return (
-        <path
-          d="M8 2V30M24 2V30M8 6H24M8 13H24M8 20H24M8 27H24"
-          stroke="#ffcc89"
-          strokeWidth="3"
-        />
-      );
-    case "rope":
-      return (
-        <path
-          d="M3 20C3 0 29 0 29 16S9 32 9 17 28 11 22 18 15 16 16 29"
+          d="m11 15 5-6 5 6m-5-5v13"
           fill="none"
-          stroke="#ffd589"
-          strokeWidth="3"
+          stroke="#ffe8b5"
+          strokeWidth="2.6"
         />
-      );
-    case "portal":
-      return (
-        <>
-          <ellipse
-            cx="16"
-            cy="16"
-            rx="11"
-            ry="14"
-            fill="#423475"
-            stroke="#d5adff"
-            strokeWidth="3"
+      </g>
+    );
+  if (kind === "rope")
+    return (
+      <g>
+        {["#382218", "#d89a50", "#ffe498"].map((color, i) => (
+          <path
+            key={i}
+            d="M4 27C0 17 17 4 26 9S19 32 9 26 17 7 21 14 9 22 16 14L25 2"
+            fill="none"
+            stroke={color}
+            strokeLinecap="round"
+            strokeDasharray={i === 2 ? "1 2" : undefined}
+            strokeWidth={5 - i * 1.6}
           />
-          <ellipse
-            cx="16"
-            cy="16"
-            rx="5"
-            ry="9"
-            fill="#9358c0"
-            stroke="#83f3ef"
-          />
-        </>
-      );
-  }
+        ))}
+      </g>
+    );
+  const flat = kind === "pit" || kind === "rune" || kind === "trap";
+  const tall =
+    kind === "pillar" ||
+    kind === "statue" ||
+    kind === "portal" ||
+    kind === "door" ||
+    kind === "tree";
+  return (
+    <>
+      <ellipse
+        cx="17"
+        cy={flat ? 19 : 25}
+        rx="16"
+        ry={flat ? 12 : 8}
+        fill={"url(#" + prefix + "shade)"}
+      />
+      <g
+        transform={
+          flat
+            ? "translate(0 2) scale(1 .87)"
+            : tall
+              ? "translate(0 -5) scale(1 1.15)"
+              : "translate(1 0) scale(.94)"
+        }
+      >
+        <AtlasCell sheet="map-props" index={props[kind]} />
+      </g>
+    </>
+  );
 }
 
-export function MapArt({ prefix, theme }: { prefix: string; theme: MapTheme }) {
-  const [color, ink, floor] = themes[theme];
+// Each exposed south edge has a vertical face. Neighbours share the cap
+// and outer bevel so a row of wall tiles reads as one solid structure.
+export function Wall({
+  prefix,
+  south = false,
+  north = false,
+  east = false,
+  west = false,
+}: {
+  prefix: string;
+  south?: boolean;
+  north?: boolean;
+  east?: boolean;
+  west?: boolean;
+}) {
+  const bottom = south ? 32 : 21;
+  return (
+    <g>
+      {!south && (
+        <>
+          <rect
+            width="32"
+            y="21"
+            height="11"
+            fill={"url(#" + prefix + "masonry)"}
+          />
+          <rect
+            width="32"
+            y="21"
+            height="11"
+            fill={"url(#" + prefix + "face)"}
+          />
+          <path
+            d="M0 26h32m-11-5v5M9 26v6M0 31h32"
+            stroke="#14121a"
+            strokeWidth="1"
+            opacity=".8"
+          />
+          <path d="M0 32h32v3H0z" fill="#141421" opacity=".38" />
+        </>
+      )}
+      <rect width="32" height={bottom} fill={"url(#" + prefix + "masonry)"} />
+      <rect width="32" height={bottom} fill="#17141e" opacity=".26" />
+      <path
+        d={`M0 .6 H32 M.6 0V${bottom}`}
+        fill="none"
+        stroke="#fff1ce"
+        opacity=".24"
+      />
+      {!north && (
+        <path d="M0 1h32" stroke="#f0dbc1" strokeWidth="1.7" opacity=".7" />
+      )}
+      {!west && (
+        <path d={`M1 0V${bottom}`} stroke="#b4aca1" strokeWidth="1.8" />
+      )}
+      {!east && <path d={`M31 0V${bottom}`} stroke="#201e26" strokeWidth="2" />}
+      {!south && <path d="M0 20h32" stroke="#e1d6ba" strokeOpacity=".85" />}
+    </g>
+  );
+}
+
+export const MapArt = memo(function MapArt({
+  prefix,
+  theme,
+}: {
+  prefix: string;
+  theme: MapTheme;
+}) {
   return (
     <defs>
+      <Texture id={prefix + "base"} index={backgrounds[theme]} />
+      <Texture id={prefix + "masonry"} index={14} size={44} />
+      <Texture id={prefix + "fog"} index={15} size={180} />
+      <linearGradient id={prefix + "face"} x2="0" y2="1">
+        <stop stopColor="#191a24" stopOpacity=".64" />
+        <stop offset=".32" stopColor="#21181b" stopOpacity=".47" />
+        <stop offset="1" stopColor="#100f19" stopOpacity=".88" />
+      </linearGradient>
+      <radialGradient id={prefix + "shade"}>
+        <stop stopColor="#080910" stopOpacity=".9" />
+        <stop offset=".65" stopColor="#090810" stopOpacity=".6" />
+        <stop offset="1" stopColor="#080910" stopOpacity="0" />
+      </radialGradient>
       <pattern
-        id={prefix + "base"}
+        id={prefix + "grid"}
         patternUnits="userSpaceOnUse"
         width="32"
         height="32"
       >
-        <Surface color={color} ink={ink} floor={floor} />
+        <path
+          d="M0 32V0H32"
+          fill="none"
+          stroke="#0c0e15"
+          strokeOpacity=".7"
+          strokeWidth="1.3"
+        />
+        <path
+          d="M.7 32V.7H32"
+          fill="none"
+          stroke="#fff3cb"
+          strokeOpacity=".27"
+          strokeWidth=".6"
+        />
       </pattern>
       {mapFloors.map((f) => (
-        <g id={prefix + f} key={f}>
-          <Surface color={floors[f]} ink="#1c1728" floor={f} />
+        <g key={f}>
+          <Texture id={prefix + "fill-" + f} index={materials[f]} />
+          <g id={prefix + f}>
+            {f === "void" ? (
+              <rect width="32" height="32" fill="#090b11" />
+            ) : (
+              <AtlasCell sheet="map-terrain" index={materials[f]} />
+            )}
+          </g>
         </g>
       ))}
-      {mapKinds.map((k) => (
-        <g
-          id={prefix + k}
-          key={k}
-          stroke="#282128"
-          strokeWidth="1.75"
-          strokeLinejoin="round"
-        >
-          <SymbolArt kind={k} />
+      {mapKinds.map((kind) => (
+        <g key={kind} id={prefix + kind}>
+          <Prop kind={kind} prefix={prefix} />
         </g>
       ))}
-      <filter
-        id={prefix + "mist"}
-        x="0"
-        y="0"
-        width="100%"
-        height="100%"
-        colorInterpolationFilters="sRGB"
-      >
-        <feTurbulence
-          type="fractalNoise"
-          baseFrequency=".017 .027"
-          numOctaves="5"
-          stitchTiles="stitch"
-        />
-        <feColorMatrix values="0 0 0 0 .87 0 0 0 0 .91 0 0 0 0 1 1.1 0 0 0 -.22" />
-      </filter>
-      <pattern
-        id={prefix + "fog"}
-        width="216"
-        height="216"
-        patternUnits="userSpaceOnUse"
-      >
-        <rect width="216" height="216" fill="#313949" />
-        <rect width="216" height="216" filter={"url(#" + prefix + "mist)"} />
-      </pattern>
     </defs>
   );
-}
+});

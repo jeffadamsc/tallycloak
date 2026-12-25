@@ -53,6 +53,12 @@ test("A GM builds linked floors while a second account explores and interacts", 
     await expect(page.getByText(/No active map/)).toBeVisible();
     await guide.click("Maps");
     await guide.click("New map");
+    await gm
+      .getByRole("combobox", { name: "Map size", exact: true })
+      .selectOption("Small");
+    await guide.click("Apply size");
+    await guide.click("Wall");
+    await guide.click("Fit map");
     const board = (p: Page) =>
       p.getByRole("application", { name: "Map board" });
     async function point(p: Page, x: number, y = 4.5) {
@@ -78,7 +84,7 @@ test("A GM builds linked floors while a second account explores and interacts", 
       { steps: 6 },
     );
     await gm.mouse.up();
-    await guide.click("Inspect");
+    await guide.click("Select");
     await point(gm, 6.5, 1.5);
     await expect(gm.getByLabel("Object name")).toHaveValue("Wall");
     await guide.click("Spawn");

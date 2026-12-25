@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { MapDraft, MapLibrary, PlayerMapState } from "../api/maps.ts";
 import type { GmSession } from "../api/gm-session.ts";
+import type { Npc } from "../../packages/domain/npcs.ts";
+import {
+  prepare,
+  updateLibrary,
+} from "../../packages/domain/encounter-plan.ts";
 import { api } from "./shared.tsx";
 import { MapEditor } from "./map-editor.tsx";
 import { GmMapPlay, PlayerMapPlay } from "./map-play.tsx";
@@ -83,10 +88,11 @@ function useMapFeed<T>(id: string, actor?: string) {
   return { data, task, send, status, busy, edit };
 }
 
-export function GmMaps({ id }: { id: string }) {
+export function GmMaps({ id, level }: { id: string; level: number }) {
   const { data, task, send, status, busy, edit } = useMapFeed<MapLibrary>(id);
   const [draft, setDraft] = useState<MapDraft>();
-  const [npcs, list] = useState<string[]>([]);
+  const [cards, list] = useState<Npc[]>([]);
+  const [partyLevel, setLevel] = useState(level);
   const [confirm, ask] = useState("");
   function startEditing(map?: string, copy = false) {
     void task(async () => {
@@ -94,7 +100,8 @@ export function GmMaps({ id }: { id: string }) {
         api<GmSession>("gm-session", { id, action: "read" }),
         map ? api<MapDraft>("maps", { id, map, action: "edit" }) : undefined,
       ]);
-      list(session.state.npcs.map((n) => n.name));
+      list(session.state.npcs);
+      setLevel(prepare(session.state, session.party, level).level);
       setDraft(
         copy && source?.plan
           ? {
@@ -110,8 +117,31 @@ export function GmMaps({ id }: { id: string }) {
       ask("");
     });
   }
+  async function create(card: Npc) {
+    // The encounter may have changed while drawing the map. Append to the
+    // latest library without adding the new NPC to any encounter.
+    const { state, revision } = await api<GmSession>("gm-session", {
+      id,
+      action: "read",
+    });
+    const next = await api<GmSession>("gm-session", {
+      id,
+      action: "save",
+      revision,
+      reason: "Create NPC for map",
+      state: updateLibrary(
+        state,
+        [...state.npcs, card],
+        state.templates,
+        false,
+      ),
+    });
+    list(next.state.npcs);
+    return next.state.npcs.find((n) => n.id === card.id)!;
+  }
   function close() {
     setDraft(undefined);
+    list([]);
     edit(false);
   }
   if (!data) return status;
@@ -123,7 +153,7 @@ export function GmMaps({ id }: { id: string }) {
         <MapEditor
           initial={draft.plan}
           party={party}
-          npcs={npcs}
+          npcs={{ cards, partyLevel, create }}
           busy={busy}
           onCancel={close}
           onSave={(plan) =>

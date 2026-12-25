@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classes } from "../packages/content/creation.ts";
+import { ancestries, classes } from "../packages/content/creation.ts";
 import { createClassNpc } from "../packages/domain/npc-builder.ts";
 import {
   adjustNpc,
@@ -17,6 +17,8 @@ test("Each PC class yields independent editable cards at both ends of the advanc
     const first = createClassNpc({ role }, 1, "first");
     const last = createClassNpc({ role, automaticBonus: true }, 20, "last");
     assert.equal(last.level, 20);
+    assert.equal(last.art, role.toLowerCase());
+    assert.equal(first.art, last.art);
     assert.ok(last.hp > first.hp && last.ac > first.ac, role);
     assert.ok(last.actions.length <= maxNpcActions);
     assert.equal(
@@ -229,5 +231,20 @@ test("Reject invalid combinations before attempting progression", () => {
   assert.throws(
     () => createClassNpc({ role: "Cleric", path: "Fury" }, 1, "id"),
     /path/,
+  );
+});
+
+test("PC-based NPCs keep ancestry and class artwork when named by the GM", () => {
+  for (const ancestry of Object.keys(ancestries)) {
+    const card = createClassNpc({ ancestry, role: "Fighter" }, 1, "soldier");
+    card.name = "Reed";
+    assert.equal(
+      card.art,
+      ancestry === "Human" ? "fighter" : ancestry.toLowerCase(),
+    );
+  }
+  assert.equal(
+    createClassNpc({ role: "Cleric", path: "Warpriest" }, 1, "priest").art,
+    "warpriest",
   );
 });

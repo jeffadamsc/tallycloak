@@ -16,7 +16,9 @@ Choose **Create encounter**, give it a name and save. The list shows the party a
 
 **Encounter list** includes the selected roster. Click a save or skill for a private check. Use **More checks** for a physical die, DC or custom modifier. Select multiple cards, name the group and choose **Group selected** to give them a shared initiative die. Reserve the group together, or use **Groups** for routes, signals and conditional arrivals.
 
-For a fight involving just some of the people present, open **Combat** or go to **Turn-based combat** below the roster. Drag an individual or a group to **Combatants**, or use the add buttons. Controlled companions follow their controller. Remove anyone who stays out. **Start initiative** saves the chosen lineup. Roll NPCs, review PC totals and choose **Begin initiative**. **Deployment → Set initiative** uses the entire eligible plan. Check the names under **Joining combat** before confirming reinforcements later.
+Use **Attach map** for [starting positions and return visits](maps.md#return-to-a-location). While the plan is active there, the combat selector includes participants from other active encounters at the same location. **Deployment** uses the same selector for reinforcements. Choose only the new arrivals.
+
+For a fight involving just some of the people present, open **Combat** or go to **Turn-based combat** below the roster. Drag an individual or a group to **Combatants**, or use the add buttons. Controlled companions follow their controller. Remove anyone who stays out. **Start initiative** saves the chosen lineup. Roll NPCs, review PC totals and choose **Begin initiative**. Without an active location, **Deployment → Set initiative** uses the entire eligible plan. Check the names under **Joining combat** before confirming reinforcements later.
 
 A campaign runs one battle at a time. Return to **Combat** to resume, or use **History** to cancel initiative before turns begin. Finish the current battle before switching plans. Named plans keep their assignments after review. Old working drafts keep their earlier cleanup behavior until you name them with **Rename encounter**.
 

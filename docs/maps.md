@@ -68,14 +68,14 @@ The entire rectangle must be clear on every occupied story. **Replace painted fl
 
 The map works out which spaces are outside by tracing inward from its edges. A room enclosed by walls and doors keeps the layer’s background inside, even while the door is open. The ground marker determines what fills the space outside.
 
-| Level                        | Default outside rooms   | Effect in play                                |
-| ---------------------------- | ----------------------- | --------------------------------------------- |
-| Above ground (+1 and higher) | Void                    | Blocks movement. Players can see across gaps. |
-| Ground (G)                   | The selected background | Open terrain.                                 |
-| Below ground (−1 and lower)  | Solid wall              | Blocks movement and sight.                    |
+| Level | Default outside rooms | Effect in play |
+| --- | --- | --- |
+| Above ground (+1 and higher) | Void | Blocks movement. Players can see across gaps. |
+| Ground (G) | The selected background | Open terrain. |
+| Below ground (−1 and lower) | Solid wall | Blocks movement and sight. |
 
-| Wine cellar (−1)                                           | Sleeping loft (+1)                                    |
-| ---------------------------------------------------------- | ----------------------------------------------------- |
+| Wine cellar (−1) | Sleeping loft (+1) |
+| --- | --- |
 | ![Masonry surrounds the wine cellar.](map-inn-cellar.webp) | ![Void surrounds the guest rooms.](map-inn-loft.webp) |
 
 Paint **Floor → Stone** to dig a tunnel or **Floor → Wood** to build a walkway between towers. Use **Erase → Floor** to restore the default on an empty tile. You can place a preset over the default surface without enabling **Replace painted floors**. Growing the map extends the exterior on every layer. Painted floors, roofs and scenery stay in place.

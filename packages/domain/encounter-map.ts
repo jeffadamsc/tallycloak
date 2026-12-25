@@ -57,6 +57,24 @@ export function namedPlan(state: GmState, id: string) {
   if (!plan) throw Error("Choose a saved encounter.");
   return plan;
 }
+// A hazard ID belongs to one plan. Fight IDs also distinguish two copies
+// of the same alarm when multiple plans are active.
+export function hazardSource(state: GmState, fighter: string) {
+  const record = state.battleSource?.participants.find(
+    (p) => p.fighter === fighter,
+  );
+  if (!record) return;
+  const entry = state.battle?.fighters.find((f) => f.id === fighter);
+  if (entry && (entry.kind === "simple" || entry.kind === "complex"))
+    return { plan: record.plan, hazard: record.participant };
+}
+export function hazardCredited(state: GmState, fighter: string) {
+  const ref = hazardSource(state, fighter);
+  const plan = ref ? namedPlan(state, ref.plan) : state;
+  return plan.hazards.some(
+    (h) => h.id === (ref?.hazard ?? fighter) && h.credited,
+  );
+}
 export function planLinks(state: GmState) {
   const result = new Map<string, string | undefined>();
   if (state.activeEncounter)

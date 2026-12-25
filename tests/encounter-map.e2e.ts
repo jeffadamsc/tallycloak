@@ -158,6 +158,45 @@ test("Business hours to midnight", async ({ page, browser, baseURL }, info) => {
   expect(
     live.occurrences.filter((o: { status: string }) => o.status === "active"),
   ).toHaveLength(2);
+  const beforeFight = await view();
+  await click("Add guard to combat");
+  await click("Add one to combat");
+  await click("Start initiative");
+  await expect(
+    page.getByRole("button", { name: "Review outcome" }),
+  ).toBeVisible();
+  const { state: started } = await session("read", {});
+  expect(started.battle.fighters).toHaveLength(2);
+  expect(
+    started.battle.fighters.find((f: { id: string }) => f.id === "guard"),
+  ).toMatchObject({ alias: "Porter", visibility: "hidden" });
+  await click("Roll NPCs");
+  await click("Table");
+  const visibility = page.getByRole("combobox", {
+    name: "guard visibility",
+    exact: true,
+  });
+  await visibility.selectOption("anonymous");
+  await visibility
+    .locator("xpath=ancestor::form")
+    .getByRole("button", { name: "Update visibility" })
+    .click();
+  await expect(page.getByText("Porter", { exact: true }).first()).toBeVisible();
+  expect(await view()).toEqual(beforeFight);
+  await click("History");
+  await click("Finish without initiative");
+  await page.getByLabel("XP per character", { exact: true }).fill("0");
+  await click("Finish encounter");
+  await expect
+    .poll(
+      async () => (await session("read", {})).state.aftermath.history.length,
+    )
+    .toBe(1);
+  await reload(page);
+  const ended = await session("read", {});
+  expect(ended.state.battleSource).toBeUndefined();
+  expect(ended.state.aftermath.history).toHaveLength(1);
+  expect(await view()).toEqual(beforeFight);
   await maps("order", {
     revision: live.revision,
     order: { action: "unlock", layer: b.at(1).layer, x: 8, y: 4 },

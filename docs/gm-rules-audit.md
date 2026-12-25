@@ -16,6 +16,8 @@ The [NPC, creature and combat audit](gm-ability-audit.md) covers 76,980 action e
 
 [Maps](maps.md) use continuous distances and server-checked sight, range and barriers. Search checks use the owner's sheet modifier and the shared degree calculation. A success still needs a GM reveal. The GM decides movement eligibility, action costs, senses and combat consequences. [Map engine cases](../tests/map-play.test.ts) and [campaign access tests](../tests/maps.test.ts) cover those boundaries.
 
+[Shift previews](../tests/map-transition.test.ts) resolve shared assignments, blocked posts and changes to the scenery. Only a confirmed shift can change the location. The GM decides when to activate, suspend or replace encounters. [Location combat](../tests/location-combat.test.ts) keeps a single order, checks signals and credits each hazard against its own encounter. An armed trap does not start a fight or award XP automatically.
+
 ## Findings and changes
 
 | Audit finding | What changed | Regression evidence |

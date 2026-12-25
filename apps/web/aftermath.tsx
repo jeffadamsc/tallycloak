@@ -1,3 +1,4 @@
+import { hazardCredited } from "../../packages/domain/encounter-map.ts";
 import { healthText } from "./combat-stats.tsx";
 import { useState } from "react";
 import {
@@ -180,9 +181,7 @@ function Outcome({ state, save }: Props) {
                 <span>{healthText(f)}</span>
               )}
               {f.hazardResult && <span>{f.hazardResult}</span>}
-              {state.hazards.some((h) => h.id === f.id && h.credited) && (
-                <small>Already credited</small>
-              )}
+              {hazardCredited(state, f.id) && <small>Already credited</small>}
               {review.challenges.has(f.id) && (
                 <>
                   <span>

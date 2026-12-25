@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hazardSource, hazardCredited } from "./encounter-map.ts";
 import { combatantSchema, type Combatant } from "./battle.ts";
 import { budget, cost, partyProfile, threats } from "./encounters.ts";
 import { resetEngagement } from "./engagement.ts";
@@ -236,6 +237,7 @@ export function cancelEncounter(state: GmState): GmState {
   return {
     ...state,
     battle: undefined,
+    battleSource: undefined,
     original: undefined,
     encounterAnnouncements: [],
   };
@@ -322,9 +324,6 @@ export function reviewEncounter(
   const level = state.original?.level ?? state.partyLevel ?? profile.level;
   const pwl = state.original?.pwl ?? state.pwl;
   const extra = level === profile.level ? profile.extra : 0;
-  const credited = new Set(
-    state.hazards.filter((h) => h.credited).map((h) => h.id),
-  );
   const skilled = new Set(specialties);
   for (const id of skilled) {
     if (
@@ -343,7 +342,7 @@ export function reviewEncounter(
       .filter((f) => f.side === "opposition" && f.kind !== "pc")
       .map((f) => [
         f.id,
-        credited.has(f.id)
+        f.kind !== "npc" && hazardCredited(state, f.id)
           ? 0
           : cost(
               skilled.has(f.id) ? f.noncombatLevel! : f.level,
@@ -495,6 +494,20 @@ export function finishEncounter(
     alerts,
     log: b.log.slice(-60).map((line) => line.slice(0, 500)),
   });
+  const awards = new Map<string | undefined, Set<string>>();
+  for (const f of result.arrivals) {
+    if (!selected.has(f.id) || (f.kind !== "simple" && f.kind !== "complex"))
+      continue;
+    const ref = hazardSource(state, f.id);
+    const key = ref?.plan ?? state.activeEncounter;
+    const credited = awards.get(key) ?? new Set<string>();
+    credited.add(ref?.hazard ?? f.id);
+    awards.set(key, credited);
+  }
+  const credit = (hazards: GmState["hazards"], plan?: string) =>
+    hazards.map((h) =>
+      awards.get(plan)?.has(h.id) ? { ...h, credited: true } : h,
+    );
   const reset = resetEngagement(state.engagement);
   const assigned = new Set([
     ...cards.keys(),
@@ -503,6 +516,7 @@ export function finishEncounter(
   return {
     ...state,
     battle: undefined,
+    battleSource: undefined,
     encounterAnnouncements: [],
     original: undefined,
     latestRosterCheck: undefined,
@@ -534,9 +548,12 @@ export function finishEncounter(
             exclusive: "",
             reason: "",
           })),
-    hazards: state.hazards.map((h) =>
-      selected.has(h.id) ? { ...h, credited: true } : h,
-    ),
+    hazards: credit(state.hazards, state.activeEncounter),
+    ...(state.savedEncounters && {
+      savedEncounters: state.savedEncounters.map((p) =>
+        awards.has(p.id) ? { ...p, hazards: credit(p.hazards, p.id) } : p,
+      ),
+    }),
     npcs: [...cards.values()],
     engagement: state.activeEncounter
       ? { ...state.engagement, routes: reset.routes, signals: reset.signals }

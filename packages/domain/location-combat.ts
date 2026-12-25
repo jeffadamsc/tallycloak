@@ -7,6 +7,7 @@ import {
   combatPlan,
 } from "./combat-staging.ts";
 import { namedPlan } from "./encounter-map.ts";
+export { hazardSource } from "./encounter-map.ts";
 
 type Origin = NonNullable<GmState["battleSource"]>["participants"][number];
 
@@ -156,6 +157,16 @@ export function stageLocation(
   const participants = next.battle!.fighters.map(
     (f) => origins.get(f.id) ?? view.sources.get(f.id)!,
   );
+  for (const f of next.battle!.fighters) {
+    if (f.kind !== "npc" || origins.has(f.id)) continue;
+    const assignment = location.occurrences.find(
+      (o) => o.plan === view.sources.get(f.id)?.plan && o.status === "active",
+    );
+    const alias = assignment?.setup.placements.find(
+      (p) => p.kind === "npc" && p.participant === f.id,
+    )?.alias;
+    if (alias) f.alias = alias;
+  }
   if (participants.length > 500) throw Error("Choose at most 500 combatants.");
   return {
     ...next,

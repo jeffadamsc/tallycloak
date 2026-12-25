@@ -274,24 +274,24 @@ Continue the player automation work from the [rulebook handoff](docs/rulebook-ha
 
 The [core book comparison](docs/core-index.md) lists source counts, name matches and exceptions. The [chapter audit](docs/player-rules-audit.md) separates automation from prompts and table rulings. Use `npm run rules:gaps` for the itemized [rules review queue](docs/rules-gaps.md). It writes `test-results/rules-review.json` and a readable `test-results/rules-review.md` with tables of affliction outcomes, manual spell defaults, consumables, shared actions, feature prompts, weapon loading, feat guidance and granted actions. The JSON also lists spell costs, variants, default formulas and individual source status. The [chapter audit](docs/player-rules-audit.md) separates installed content checks from missing options and player-facing GM rules.
 
-| Command                                           | Purpose                                                                                                                                                                                                        |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                                     | Watch frontend and server source. Refresh the browser after changes.                                                                                                                                           |
-| `npm run build`                                   | Bundle the UI and local artwork into `dist/` and copy the license and third-party notices.                                                                                                                     |
-| `npm run check`                                   | Strict TypeScript and Prettier checks.                                                                                                                                                                         |
-| `npm run format`                                  | Apply Prettier.                                                                                                                                                                                                |
-| `npm test`                                        | Run domain, importer, SQLite, HTTP handler and fake-provider tests.                                                                                                                                            |
-| `npm run test:coverage`                           | Run the Node suite with API and package coverage. CI checks minimums of 97% lines, 90% branches and 94% functions.                                                                                             |
-| `node tools/audit-actions.mjs`                    | Check timing and resources for shared actions, class progression, feats, conditions, prepared and spontaneous casting, cantrips and item use.                                                                  |
-| `node tools/audit-player-rules.mjs`               | Reproduce the [single-character audit](docs/single-character-audit.md) on generated builds. Review feat suggestions, spells without guides and sample sheet values in `test-results/player-rules-review.json`. |
-| `npm run coverage`                                | Check catalog paging, starting attributes, builds through level 20, equipment and spell defaults in memory.                                                                                                    |
-| `npm run compare -- backup.json pathbuilder.json` | Read two local files and list supported field differences.                                                                                                                                                     |
-| `npm run test:ui`                                 | Test the built React bundle against isolated in-memory rosters using jsdom.                                                                                                                                    |
-| `node tools/audit-gm-rules.mjs`                   | Check generated NPCs, opening actions, party budgets and XP with synthetic encounters.                                                                                                                         |
-| `node tools/audit-gm-abilities.mjs`               | Replay every listed action on the [audited GM cards](docs/gm-ability-audit.md). Add `--list` for a tab-separated ability inventory.                                                                            |
-| `node tools/probe-gm-combat.mjs`                  | Compare expected and observed results for specific GM combat decisions. A mismatch prints `review` and fails the check.                                                                                        |
-| `npm run e2e`                                     | Run Chromium at desktop and phone viewport sizes against an in-memory server on port 4182.                                                                                                                     |
-| `npm run e2e:coverage`                            | After the full browser run, check all declared tabs and dialogs in both viewports and report mapped UI line coverage.                                                                                          |
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Watch frontend and server source. Refresh the browser after changes. |
+| `npm run build` | Bundle the UI and local artwork into `dist/` and copy the license and third-party notices. |
+| `npm run check` | Strict TypeScript and Prettier checks. |
+| `npm run format` | Apply Prettier. |
+| `npm test` | Run domain, importer, SQLite, HTTP handler and fake-provider tests. |
+| `npm run test:coverage` | Run the Node suite with API and package coverage. CI checks minimums of 97% lines, 90% branches and 94% functions. |
+| `node tools/audit-actions.mjs` | Check timing and resources for shared actions, class progression, feats, conditions, prepared and spontaneous casting, cantrips and item use. |
+| `node tools/audit-player-rules.mjs` | Reproduce the [single-character audit](docs/single-character-audit.md) on generated builds. Review feat suggestions, spells without guides and sample sheet values in `test-results/player-rules-review.json`. |
+| `npm run coverage` | Check catalog paging, starting attributes, builds through level 20, equipment and spell defaults in memory. |
+| `npm run compare -- backup.json pathbuilder.json` | Read two local files and list supported field differences. |
+| `npm run test:ui` | Test the built React bundle against isolated in-memory rosters using jsdom. |
+| `node tools/audit-gm-rules.mjs` | Check generated NPCs, opening actions, party budgets and XP with synthetic encounters. |
+| `node tools/audit-gm-abilities.mjs` | Replay every listed action on the [audited GM cards](docs/gm-ability-audit.md). Add `--list` for a tab-separated ability inventory. |
+| `node tools/probe-gm-combat.mjs` | Compare expected and observed results for specific GM combat decisions. A mismatch prints `review` and fails the check. |
+| `npm run e2e` | Run Chromium at desktop and phone viewport sizes against an in-memory server on port 4182. |
+| `npm run e2e:coverage` | After the full browser run, check all declared tabs and dialogs in both viewports and report mapped UI line coverage. |
 
 ### Running Chromium
 

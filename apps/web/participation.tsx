@@ -159,7 +159,9 @@ export function Publish({ state, save, id }: PlannerProps & { id: string }) {
       <Card title="Player display" icon="users">
         <small>
           Players see this order, public objectives and announcements. Hidden
-          combatants and reserves remain private.
+          combatants and reserves remain private.{" "}
+          {state.battleSource &&
+            "Showing a name here leaves the map disguise and line of sight unchanged."}
         </small>
         <PublicOrder display={playerDisplay(state)} />
         <a href={"#display=" + id} rel="noopener noreferrer" target="_blank">

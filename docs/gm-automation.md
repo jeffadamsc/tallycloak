@@ -6,6 +6,14 @@ Open **Encounters**. You can play both sides on one account or add a guest for a
 
 Choose **Maps** for an optional [exploration board](maps.md). It keeps live positions, room changes and search rolls separate from combat. Review a successful discovery to reveal it or leave it hidden. The GM decides when a reserve enters each system.
 
+## Run a shift at a shared location
+
+Use [encounter maps](maps.md#return-to-a-location) to stage one visit or several overlapping encounters. **Activate** previews who will enter or leave and which scenery will change. During play, raise signals from that shift's map controls. A warning can make someone eligible for initiative. The GM decides when to deploy them on the board and when to admit them to the fight.
+
+From an active plan, add participants from any active encounter at this location. Each individual gets one assignment and controlled companions follow their controller. The initiating plan supplies the objective and budget settings. Use **Deployment** to select and confirm reinforcements. Showing another location leaves the fight at its original location.
+
+Record the outcome in **History**. Resolved hazards receive credit in their source plans. A hidden trap on the map has its own state. The GM decides when it triggers, whether the party overcame it and when to reset it. Combat undo leaves movement, discoveries and door changes in place.
+
 ## Check an NPC before combat
 
 Open **Encounter list** and select a plan. NPC cards show level, current HP, AC, Speed and available checks. Click a check to roll now, or use **More checks** to supply a physical d20, adjustment or optional DC. The GM can also choose **Custom check** and enter the modifier. Results use the live combat card when available and otherwise include tracked injuries and conditions. Read the latest result on the roster or review the private log in **History**. A check does not advance a turn, spend actions or update a player sheet.
@@ -48,7 +56,7 @@ Under **Table**, select a character and choose XP, then **Combine XP awards**. S
 
 Under **NPCs**, use a role for a quick stat block from level −1 through 24. For a rival with class abilities, select **Build with PC rules**, pick a level from 1 through 20, choose a class, ancestry and available class options, then open **Preview combat card**. Both methods support numbered copies and reusable templates.
 
-Open **NPC art** to browse the [miniatures](map-art.md) or search by name. **Use automatic art** returns to the suggested figure. A GM working in **Maps → Spawn** can create a new campaign card without leaving the map. The new card stays in the library until the GM adds it to an encounter. Assigning that card to a map token copies its public name and art. Use **Token art** and **Token name** for a disguise or alias.
+Open **NPC art** to browse the [miniatures](map-art.md) or search by name. **Use automatic art** returns to the suggested figure. In **Encounters**, select a campaign card in **Map setup**. Choose **Miniature** and **Public name** for a disguise. An anonymous initiative entry starts with that alias. Only **Show name** publishes the real name on the turn list. The map continues to use the disguise.
 
 Open **NPC alignment** to choose an optional roleplay prompt. Select it again to clear it. Add a personal motive and a surrender threshold under **Customize card → Identity, orders and private notes**. The saved card keeps its alignment through copying and rebuilding. When you deploy the NPC, its alignment and motive appear in private tactics. Editing the library leaves the current encounter's tactics intact. Revealing a name keeps these details private. Use what the NPC has witnessed to decide how they respond.
 

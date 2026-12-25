@@ -147,9 +147,30 @@ test("Retry after players open the vault", (t) => {
       }),
     /source/,
   );
+  call("order", {
+    revision: after.revision,
+    order: {
+      action: "place",
+      token: token.id,
+      to: { layer: token.layer, x: 2.5, y: 6.5 },
+    },
+  });
+  const afterMove = library();
+  const east = call("createInstance", {
+    map: design.id,
+    name: "Elsewhere",
+    revision: 1,
+  }) as MapInstance;
+  call("showInstance", {
+    instance: east.id,
+    revision: east.revision,
+    visit: afterMove.visit,
+  });
   assert.equal(
     session({ action: "undo", revision: 3 }).state.battle,
     undefined,
   );
-  assert.deepEqual(library(), after);
+  const afterUndo = call("inspectInstance", { instance }) as MapInstance;
+  assert.deepEqual(afterUndo.run, afterMove.run);
+  assert.equal(library().current, east.id);
 });

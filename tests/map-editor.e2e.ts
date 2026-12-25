@@ -94,17 +94,24 @@ test("A GM builds linked floors while a second account explores and interacts", 
     await guide.click("Object");
     await guide.click("Paint pit");
     await point(gm, 3.5);
-    await guide.click("Add layer");
+    await guide.click("Add above");
     await guide.click("Paint chest");
     await gm.getByRole("checkbox", { name: "Locked" }).check();
     await point(gm, 7.5);
-    await guide.click("Link");
+    await guide.click("Stairs & links");
     await guide.click("Paint ladder");
+    await gm.getByLabel("Pick a different landing tile").check();
     await point(gm, 6.5);
     await expect(
       gm.getByText(/Choose a landing on Ground floor/),
     ).toBeVisible();
     await point(gm, 5.5);
+    await guide.click("Stairs & links");
+    await guide.click("Paint stairs");
+    await point(gm, 5.5, 3.5);
+    await expect(
+      board(gm).locator('[data-direction="down"] use[href$="stairs-down"]'),
+    ).toBeVisible();
     await guide.click("Save map");
     await guide.click("Start map");
     await expect(board(page)).toBeVisible({ timeout: 12000 });
@@ -129,15 +136,15 @@ test("A GM builds linked floors while a second account explores and interacts", 
     );
     await point(page, 5.5);
     await click("Use Ladder");
-    await expect(page.getByText(/The orchard · Layer 2/)).toBeVisible();
+    await expect(page.getByText(/The orchard · Upper floor/)).toBeVisible();
     await point(page, 7.5);
     await expect(button("Open Chest")).toBeDisabled();
     // The GM must see the new position before issuing a revision-checked order.
     const gmPosition = gm.locator(".map-panel");
-    await expect(gmPosition).toContainText("player · Layer 2 · Tile 7, 5", {
+    await expect(gmPosition).toContainText("player · Upper floor · Tile 7, 5", {
       timeout: 12000,
     });
-    await gm.getByLabel("View layer").selectOption({ label: "Layer 2" });
+    await gm.getByLabel("View layer").selectOption({ label: "Upper floor" });
     await point(gm, 7.5);
     await guide.click("Unlock Chest");
     await expect(button("Open Chest")).toBeEnabled({ timeout: 12000 });
@@ -148,6 +155,24 @@ test("A GM builds linked floors while a second account explores and interacts", 
     await expect(page.getByText(/The orchard · Ground floor/)).toBeVisible();
     await expect(gmPosition).toContainText(
       "player · Ground floor · Tile 6, 5",
+      { timeout: 12000 },
+    );
+    await point(page, 5.5, 3.5);
+    await expect(button("Use Stairs")).toHaveAccessibleDescription("Leads up");
+    await expect(page.locator(".map-panel")).not.toContainText("Upper floor");
+    await click("Use Stairs");
+    await expect(page.getByText(/The orchard · Upper floor/)).toBeVisible();
+    await expect(button("Use Stairs")).toHaveAccessibleDescription(
+      "Leads down",
+    );
+    await expect(
+      board(page).locator('[data-direction="down"] use[href$="stairs-down"]'),
+    ).toBeVisible();
+    await click("Use Stairs");
+    await expect(page.getByText(/The orchard · Ground floor/)).toBeVisible();
+    await expect(button("Use Stairs")).toHaveAccessibleDescription("Leads up");
+    await expect(gmPosition).toContainText(
+      "player · Ground floor · Tile 6, 4",
       { timeout: 12000 },
     );
     await guide.click("Pause map");

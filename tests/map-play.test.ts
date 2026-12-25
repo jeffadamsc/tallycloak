@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { directMap, mapView, playMap } from "../packages/domain/map-play.ts";
+import { linkDirection, passageDirection } from "../packages/domain/maps.ts";
 import type {
   MapMemory,
   MapMove,
@@ -279,6 +280,69 @@ test("Interactions use actual reach, line of sight and lock state", () => {
   assert.equal(view().tiles["3,1"].object?.open, false);
 });
 
+test("Passage markers use layer order and stay neutral for same-level or incomplete links", () => {
+  const { layer } = game();
+  const layers = [{ ...layer, id: "z" }, layer, { ...layer, id: "a" }];
+  assert.equal(linkDirection(layers, "z", "a"), "up");
+  assert.equal(linkDirection(layers, "a", "z"), "down");
+  assert.equal(linkDirection(layers, "a", "a"), undefined);
+  assert.equal(linkDirection(layers, "unknown", "z"), undefined);
+  assert.equal(linkDirection(layers, "z", "unknown"), undefined);
+  const level = { layers, current: layer.id };
+  const stairs = object("stairs").object!;
+  assert.equal(passageDirection(stairs, level), undefined);
+  stairs.destination = start;
+  assert.equal(passageDirection(stairs, level), undefined);
+  stairs.destination = { ...start, layer: "z" };
+  assert.equal(passageDirection(stairs, level), "down");
+  assert.equal(passageDirection(stairs), undefined);
+  assert.equal(
+    passageDirection({ ...stairs, kind: "portal" }, level),
+    undefined,
+  );
+});
+
+test("Players see and remember the direction of a visible stairway without its destination", () => {
+  const destination = { layer: "private-id", x: 7.25, y: 6.75 };
+  const { run, view, layer, memory } = game({
+    "2,1": object("door", { open: true }),
+    "3,1": object("stairs", { destination, name: "Spiral stair" }),
+    "1,2": object("stairs", { destination, hidden: true }),
+    "0,1": object("stairs", { destination: start }),
+  });
+  run.plan.layers.push({
+    ...layer,
+    id: destination.layer,
+    name: "Private loft",
+  });
+  const first = view();
+  const stair = first.tiles["3,1"].object!;
+  assert.deepEqual(stair, {
+    kind: "stairs",
+    name: "Spiral stair",
+    passage: "blocked",
+    opaque: true,
+    direction: "up",
+  });
+  assert.equal(passageDirection(stair), "up");
+  assert.deepEqual(first.tiles["1,2"], {});
+  assert.equal("direction" in first.tiles["0,1"].object!, false);
+  const forbidden =
+    /destination|private-id|secret-id|vault-id|Private loft|7\.25|6\.75/;
+  assert.doesNotMatch(JSON.stringify(first), forbidden);
+  assert.doesNotMatch(JSON.stringify(memory[layer.id]), forbidden);
+
+  const door = { action: "toggle", layer: layer.id, x: 2, y: 1 } as const;
+  directMap(run, door);
+  run.plan.layers.reverse();
+  const shadow = mapView(run, "seat1", structuredClone(memory))!.tiles["3,1"];
+  assert.equal(shadow.shadow, true);
+  assert.equal(passageDirection(shadow.object!), "up");
+  assert.deepEqual(shadow.object, stair);
+  directMap(run, door);
+  assert.equal(view().tiles["3,1"].object?.direction, "down");
+});
+
 test("Travel links use their exact destination on the active layer appearance", () => {
   for (const kind of ["stairs", "rope", "ladder", "portal"] as const) {
     const destination = { layer: "tower", x: 3.18, y: 6.6 };
@@ -294,6 +358,9 @@ test("Travel links use their exact destination on the active layer appearance", 
         { id: "clear", name: "Clear", tiles: {} },
       ],
     });
+    const seen = view().tiles["1,2"].object!;
+    assert.equal(seen.direction, kind === "portal" ? undefined : "up");
+    assert.equal("destination" in seen, false);
     const travel = { action: "travel", x: 1, y: 2 } as const;
     assert.throws(() => play(travel));
     assert.equal(actor.layer, start.layer);

@@ -1,6 +1,8 @@
 import { memo } from "react";
 import {
   mapMiniatures,
+  passageDirection,
+  type LayerOrder,
   type MapFloor,
   type MapTile,
   type SeenTile,
@@ -8,7 +10,7 @@ import {
   type SeenToken,
   type Point,
 } from "../../packages/domain/maps.ts";
-import { Wall } from "./map-art.tsx";
+import { Wall, propHref } from "./map-art.tsx";
 import { AtlasCell, miniatureArt } from "./map-miniature.tsx";
 import { tileKey } from "./map-editor-tools.ts";
 
@@ -67,6 +69,7 @@ function Details({
 export const Terrain = memo(function Terrain({
   prefix,
   tiles,
+  level,
   fog,
   grid,
   preview,
@@ -74,6 +77,7 @@ export const Terrain = memo(function Terrain({
 }: {
   prefix: string;
   tiles: BoardTiles;
+  level?: LayerOrder;
   fog?: boolean;
   grid: boolean;
   preview?: string;
@@ -92,7 +96,14 @@ export const Terrain = memo(function Terrain({
     if (tile.floor)
       floors.set(tile.floor, (floors.get(tile.floor) ?? "") + square);
     if ("shadow" in tile && tile.shadow) shadows += square;
-    if (tile.object) objects.push({ key, x, y, o: tile.object });
+    if (tile.object)
+      objects.push({
+        key,
+        x,
+        y,
+        o: tile.object,
+        direction: passageDirection(tile.object, level),
+      });
   }
   return (
     <>
@@ -127,10 +138,11 @@ export const Terrain = memo(function Terrain({
         ))}
       {objects
         .sort((a, b) => a.y - b.y)
-        .map(({ key, x, y, o }) => (
+        .map(({ key, x, y, o, direction }) => (
           <g
             key={key}
             data-map-row={y}
+            data-direction={direction}
             transform={`translate(${x * 32} ${y * 32})`}
           >
             {o.kind === "wall" ? (
@@ -143,7 +155,7 @@ export const Terrain = memo(function Terrain({
               />
             ) : (
               <use
-                href={"#" + prefix + o.kind}
+                href={propHref(prefix, o.kind, direction)}
                 opacity={o.open ? 0.45 : 1}
                 transform={
                   y === 0 &&

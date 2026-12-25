@@ -139,6 +139,8 @@ export type MapCheck = {
   matches: { layer: string; look: string; object: string; success: boolean }[];
 };
 export type MapRun = { plan: MapPlan; checks: MapCheck[] };
+export type LinkDirection = "up" | "down";
+export type LayerOrder = { layers: MapLayer[]; current: string };
 export type SeenObject = Pick<
   MapObject,
   | "kind"
@@ -150,7 +152,30 @@ export type SeenObject = Pick<
   | "skill"
   | "range"
   | "clue"
->; // NO IDs or destination.
+> & { direction?: LinkDirection }; // NO IDs or destination.
+
+// Layers are in order from lowest to highest. A same-layer link has no rise.
+export function linkDirection(
+  layers: MapLayer[],
+  sourceId: string,
+  destinationId: string,
+): LinkDirection | undefined {
+  const from = layers.findIndex((l) => l.id === sourceId);
+  const to = layers.findIndex((l) => l.id === destinationId);
+  if (from < 0 || to < 0 || from === to) return;
+  return to > from ? "up" : "down";
+}
+
+export function passageDirection(
+  object: MapObject | SeenObject,
+  level?: LayerOrder,
+) {
+  // Player tiles carry only what was seen, including in shadow memory.
+  if (!("id" in object)) return object.direction;
+  if (!level || !object.destination || object.kind === "portal") return;
+  return linkDirection(level.layers, level.current, object.destination.layer);
+}
+
 export type SeenTile = {
   floor?: MapFloor;
   object?: SeenObject;

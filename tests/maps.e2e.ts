@@ -108,7 +108,7 @@ test("Map creation and private play stay optional across campaign mode switches"
   );
   await click("Undo");
   await expect(water).toHaveAttribute("d", /M192 160/);
-  await click("Add layer");
+  await click("Add below");
   await click("Copy look");
   await click("Use example");
   await expect(page.getByLabel("Map name")).toHaveValue("The Sunken Archive");

@@ -10,6 +10,14 @@ import {
   type Point,
 } from "../../packages/domain/maps.ts";
 import { Icon, type IconName } from "./icons.tsx";
+import {
+  LayerStack,
+  Destination,
+  addFloor,
+  neighbour,
+  type Direction,
+  type Landing,
+} from "./map-layers.tsx";
 import { MapResize } from "./map-resize.tsx";
 import { MapBoard } from "./map-board.tsx";
 import type { MapNpcs } from "./map-npcs.tsx";
@@ -29,7 +37,9 @@ import {
   resizeMap,
   itemsIn,
   moveSelection,
-  newLayer,
+  retargetLink,
+  removeLook as removeLayerLook,
+  isPairedLink,
   objectPreset,
   paint,
   pickKey,
@@ -70,7 +80,9 @@ function coordinates(p: Point) {
 type Draft = { plan: MapPlan; layer: MapLayer; look: MapLook };
 function draft(
   plan: MapPlan,
-  layer = plan.layers[0],
+  layer = plan.layers.find(
+    (l) => l.id === plan.tokens.find((t) => t.kind === "player")?.layer,
+  ) ?? plan.layers[0],
   look = startingLook(layer),
 ): Draft {
   return { plan, layer, look };
@@ -105,9 +117,14 @@ export function MapEditor({
     [wall, setWall] = useState(() => objectPreset("wall")),
     [object, setObject] = useState(() => objectPreset("door")),
     [link, setLink] = useState(() => objectPreset("stairs")),
-    [target, setTarget] = useState(""),
+    [target, setTarget] = useState<Landing>(),
     [paired, setPaired] = useState(true),
-    [origin, setOrigin] = useState<Point>(),
+    [custom, setCustom] = useState(false),
+    [pending, setPending] = useState<{
+      at: Point;
+      layer: string;
+      paired: boolean;
+    }>(),
     [erase, setErase] = useState<(typeof erasers)[number]>("Object"),
     [spawn, setSpawn] = useState<Spawn>({
       kind: "player",
@@ -117,26 +134,44 @@ export function MapEditor({
     [marked, setMarked] = useState<Point>(),
     [selection, setSelection] = useState<MapPick[]>([]),
     [notice, setNotice] = useState("");
-  const destination =
-      plan.layers.find((l) => l.id === target) ??
-      plan.layers.find((l) => l !== layer) ??
-      layer,
-    shown = origin ? destination : layer,
+  const linkKind = links.find((k) => k === link.kind)!,
+    portal = linkKind === "portal",
+    destination =
+      typeof target === "string"
+        ? target
+        : (plan.layers.find(
+            (l) => l.id === target?.id && (portal || l !== layer),
+          ) ??
+          (portal
+            ? layer
+            : neighbour(
+                plan.layers,
+                layer,
+                plan.layers.at(-1) === layer && plan.layers.length > 1
+                  ? "down"
+                  : "up",
+              ))),
+    shown = plan.layers.find((l) => l.id === pending?.layer) ?? layer,
     shownLook = shown === layer ? look : startingLook(shown),
     tokens = plan.tokens.filter((t) => t.layer === shown.id),
-    selecting = tool === "Select",
+    selecting = tool === "Select" && !pending,
     single = selection.length === 1 ? selection[0] : undefined,
-    selected = selecting ? single : marked,
+    selected = single ?? marked,
     key = selected ? tileKey(selected) : "",
     stack = single ? itemsIn(look, tokens, single) : [],
     item = single && !single.tokenId ? look.tiles[key]?.object : undefined,
+    landing = plan.layers.find((l) => l.id === item?.destination?.layer),
+    hasReturn =
+      !!single && !!landing && isPairedLink(plan, layer, look, single),
     token = tokens.find((t) => t.id === single?.tokenId),
     canPaint = paintTools.includes(tool);
 
   function clearSelection() {
     setMarked(undefined);
     setSelection([]);
-    setOrigin(undefined);
+    setPending(undefined);
+    setTarget(undefined);
+    setCustom(false);
     setNotice("");
     history.group = undefined;
   }
@@ -185,12 +220,28 @@ export function MapEditor({
     edit((d) => resizeMap(d.plan, width, height, crop));
   }
 
-  function addLayer() {
+  function switchLayer(next: MapLayer, nextLook = startingLook(next)) {
+    clearSelection();
+    pan(false);
+    setView(draft(plan, next, nextLook));
+  }
+
+  function addLayer(direction: Direction) {
+    clearSelection();
+    pan(false);
+    edit((d) => {
+      d.layer = addFloor(d.plan, d.layer, direction);
+      d.look = startingLook(d.layer);
+    });
+  }
+
+  function reorder(direction: Direction) {
     clearSelection();
     edit((d) => {
-      d.layer = newLayer("Layer " + (d.plan.layers.length + 1));
-      d.look = startingLook(d.layer);
-      d.plan.layers.push(d.layer);
+      const layers = d.plan.layers,
+        at = layers.indexOf(d.layer);
+      layers.splice(at, 1);
+      layers.splice(at + (direction === "up" ? 1 : -1), 0, d.layer);
     });
   }
 
@@ -214,7 +265,7 @@ export function MapEditor({
               );
             }
       d.plan.tokens = d.plan.tokens.filter((t) => t.layer !== layer.id);
-      d.layer = d.plan.layers[0];
+      d.layer = d.plan.layers[Math.max(0, plan.layers.indexOf(layer) - 1)];
       d.look = startingLook(d.layer);
     });
   }
@@ -234,9 +285,7 @@ export function MapEditor({
   function removeLook() {
     clearSelection();
     edit((d) => {
-      d.layer.looks = d.layer.looks.filter((v) => v !== d.look);
-      if (d.layer.active === d.look.id) d.layer.active = d.layer.looks[0].id;
-      d.look = startingLook(d.layer);
+      d.look = removeLayerLook(d.plan, d.layer, d.look);
     });
   }
 
@@ -244,6 +293,7 @@ export function MapEditor({
     pan(false);
     clearSelection();
     if (spawn.npc && next !== "Spawn") resetNpc();
+    if (next === "Link") setPaired(true);
     setTool(next);
     setShape(next === "Floor" ? "Area" : "Line");
   }
@@ -313,49 +363,77 @@ export function MapEditor({
       if (key === "y" || e.shiftKey) back(history.future, history.past);
       else back(history.past, history.future);
     } else if (key === "escape" || key === "v") chooseTool("Select");
-    else if ((key === "backspace" || key === "delete") && selection.length)
+    else if (
+      !pending &&
+      (key === "backspace" || key === "delete") &&
+      selection.length
+    )
       removeSelection();
     else return;
     e.preventDefault();
     e.stopPropagation();
   }
 
+  function connect(at: Point, to: Landing, end: Point, twoWay: boolean) {
+    const editing = tool === "Select";
+    const ok = edit((d) => {
+      const target =
+        typeof to === "string" ? addFloor(d.plan, d.layer, to) : to;
+      const dest = { layer: target.id, ...center(end) };
+      if (editing) retargetLink(d.plan, d.layer, d.look, at, dest, twoWay);
+      else placeLink(d.plan, d.layer, d.look, at, link, dest, twoWay);
+    });
+    if (ok) {
+      chooseTool("Select");
+      setSelection([center(at)]);
+    }
+  }
+
+  function visitLanding() {
+    if (!landing || !item?.destination) return;
+    const at = center(item.destination),
+      coord = tileKey(at);
+    // A copied look can have the return even if the starting look does not.
+    const matches = (v: MapLook) => {
+      const obj = v.tiles[coord]?.object;
+      if (obj?.kind !== item.kind) return false;
+      const back = obj.destination;
+      return back?.layer === layer.id && tileKey(back) === key;
+    };
+    const start = landing === layer ? look : startingLook(landing);
+    const other =
+      hasReturn && !matches(start)
+        ? (landing.looks.find(matches) ?? start)
+        : start;
+    switchLayer(landing, other);
+    if (other.tiles[coord]?.object) setSelection([at]);
+    else setMarked(at);
+  }
+
+  function chooseLink(kind: (typeof links)[number]) {
+    setLink(objectPreset(kind));
+    setTarget(undefined);
+    setCustom(false);
+    setPaired(true);
+  }
+
   function mark(from: Point, to = from, additive = false) {
     if (busy) return;
     setNotice("");
     if (selecting) {
+      setMarked(undefined);
       select(from, to, additive);
       return;
     }
     const at = center(to);
+    if (pending) {
+      connect(pending.at, shown, at, pending.paired);
+      return;
+    }
     if (tool === "Link") {
-      if (!origin) {
-        setOrigin(at);
-        setMarked(undefined);
-      } else if (
-        edit((d) =>
-          placeLink(
-            d.plan,
-            d.layer,
-            d.look,
-            origin,
-            link,
-            { layer: destination.id, ...at },
-            paired,
-          ),
-        )
-      ) {
-        setMarked(origin);
-        setOrigin(undefined);
-        setNotice(
-          link.name +
-            " linked to " +
-            destination.name +
-            " (" +
-            coordinates(at) +
-            ").",
-        );
-      }
+      if (typeof destination !== "string" && (custom || portal)) {
+        setPending({ at, layer: destination.id, paired });
+      } else connect(at, destination, at, paired);
       return;
     }
     setMarked(at);
@@ -414,7 +492,11 @@ export function MapEditor({
           </>
         )}
         <button onClick={onCancel}>Cancel</button>
-        <button className="primary" onClick={() => onSave(plan)}>
+        <button
+          className="primary"
+          disabled={!!pending}
+          onClick={() => onSave(plan)}
+        >
           Save map
         </button>
       </div>
@@ -425,63 +507,55 @@ export function MapEditor({
           cancel={() => showResize(false)}
         />
       )}
-      <div className="map-tools map-editor-head">
-        <label>
-          Layer
-          <select
-            value={layer.id}
-            onChange={(e) => {
-              clearSelection();
-              setView(
-                draft(plan, plan.layers.find((l) => l.id === e.target.value)!),
-              );
-            }}
-          >
-            {plan.layers.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button disabled={plan.layers.length >= 8} onClick={addLayer}>
-          <Icon name="plus" size={14} />
-          Add layer
-        </button>
-        <Choice
-          label="Background"
-          value={layer.theme}
-          options={mapThemes}
-          change={(theme) => edit((d) => (d.layer.theme = theme))}
+      <fieldset className="map-layer-head" disabled={!!pending}>
+        <LayerStack
+          layers={plan.layers}
+          current={shown}
+          add={addLayer}
+          change={switchLayer}
         />
-        <label>
-          Look
-          <select
-            value={look.id}
-            onChange={(e) => {
-              clearSelection();
-              setView(
-                draft(
-                  plan,
-                  layer,
-                  layer.looks.find((v) => v.id === e.target.value)!,
-                ),
-              );
-            }}
-          >
-            {layer.looks.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name}
-                {v.id === layer.active ? " · start" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button disabled={layer.looks.length >= 8} onClick={copyLook}>
-          <Icon name="layers" size={15} />
-          Copy look
-        </button>
-      </div>
+        <div className="map-tools map-editor-head">
+          <NameField
+            label="Layer name"
+            value={shown.name}
+            fallback="Layer"
+            change={(name) => edit((d) => (d.layer.name = name), "layer")}
+          />
+          <Choice
+            label="Background"
+            value={shown.theme}
+            options={mapThemes}
+            change={(theme) => edit((d) => (d.layer.theme = theme))}
+          />
+          <label>
+            Look
+            <select
+              value={shownLook.id}
+              onChange={(e) => {
+                clearSelection();
+                setView(
+                  draft(
+                    plan,
+                    layer,
+                    layer.looks.find((v) => v.id === e.target.value)!,
+                  ),
+                );
+              }}
+            >
+              {shown.looks.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                  {v.id === shown.active ? " · start" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button disabled={layer.looks.length >= 8} onClick={copyLook}>
+            <Icon name="layers" size={15} />
+            Copy look
+          </button>
+        </div>
+      </fieldset>
       <details className="map-editor-settings">
         <summary>
           Map settings · {plan.feet} ft per tile · {plan.sight} ft sight
@@ -502,13 +576,22 @@ export function MapEditor({
             change={(n) => edit((d) => (d.plan.sight = n))}
           />
         </div>
-        <div className="map-tools map-editor-head">
-          <NameField
-            label="Layer name"
-            value={layer.name}
-            fallback="Layer"
-            change={(name) => edit((d) => (d.layer.name = name), "layer")}
-          />
+        <fieldset
+          className="map-tools map-editor-head map-layer-settings"
+          disabled={!!pending}
+        >
+          <button
+            disabled={layer === plan.layers.at(-1)}
+            onClick={() => reorder("up")}
+          >
+            Move layer up
+          </button>
+          <button
+            disabled={layer === plan.layers[0]}
+            onClick={() => reorder("down")}
+          >
+            Move layer down
+          </button>
           <button disabled={plan.layers.length === 1} onClick={removeLayer}>
             Remove layer
           </button>
@@ -527,11 +610,11 @@ export function MapEditor({
           <button disabled={layer.looks.length === 1} onClick={removeLook}>
             Remove look
           </button>
-        </div>
+        </fieldset>
         <small>
-          Each layer has its own background. Copy a look to paint an illusion or
-          alternate layout. All looks on a layer share tokens. Removing a layer
-          also removes its tokens.
+          Moving a layer keeps its links and updates their arrows. Copy a look
+          to paint an illusion or alternate layout. All looks on a layer share
+          tokens. Removing a layer also removes its tokens.
         </small>
       </details>
       <div className="map-tools map-editor-bar">
@@ -543,7 +626,7 @@ export function MapEditor({
             onClick={() => chooseTool(t)}
           >
             <Icon name={toolIcons[t]} size={16} />
-            {t}
+            {t === "Link" ? "Stairs & links" : t}
           </button>
         ))}
         <button
@@ -568,12 +651,19 @@ export function MapEditor({
           {notice}
         </small>
       )}
-      {origin && (
+      {pending && (
         <div className="map-tools map-editor-message">
           <b>
             Choose a landing on {shown.name} · {shownLook.name}
           </b>
-          <button onClick={clearSelection}>Cancel link</button>
+          <button
+            onClick={() => {
+              setPending(undefined);
+              setNotice("");
+            }}
+          >
+            Cancel link
+          </button>
         </div>
       )}
       <div className="map-layout">
@@ -588,11 +678,12 @@ export function MapEditor({
             width={plan.width}
             height={plan.height}
             feet={plan.feet}
+            level={{ layers: plan.layers, current: shown.id }}
             theme={shown.theme}
             tiles={shownLook.tiles}
             tokens={tokens}
-            selected={origin && shown === layer ? origin : marked}
-            selection={selection}
+            selected={pending ? pending.at : marked}
+            selection={pending ? [] : selection}
             selecting={selecting}
             shape={canPaint ? shape : undefined}
             onPoint={(point, additive) => mark(point, point, additive)}
@@ -605,13 +696,15 @@ export function MapEditor({
           onChangeCapture={() => pan(false)}
         >
           <b>
-            {hand
-              ? "Pan"
-              : selection.length > 1
-                ? selection.length + " selected"
-                : tool === "Floor"
-                  ? "Floor · " + floor
-                  : tool}
+            {pending
+              ? "Choose a landing"
+              : hand
+                ? "Pan"
+                : selection.length > 1
+                  ? selection.length + " selected"
+                  : tool === "Floor"
+                    ? "Floor · " + floor
+                    : tool}
             {selected ? " · " + coordinates(selected) : ""}
           </b>
           {tool === "Floor" && (
@@ -636,12 +729,12 @@ export function MapEditor({
               }}
             />
           )}
-          {tool === "Link" && !origin && (
+          {tool === "Link" && !pending && (
             <Palette
               theme={layer.theme}
               options={links}
-              value={link.kind}
-              choose={(kind) => setLink(objectPreset(kind))}
+              value={linkKind}
+              choose={chooseLink}
             />
           )}
           {canPaint && (
@@ -696,39 +789,52 @@ export function MapEditor({
               <ObjectFields object={object} change={setObject} />
             </>
           )}
-          {tool === "Link" && (
+          {tool === "Link" && !pending && (
             <>
-              <small>
-                Pick a starting tile, then a landing tile. Links to other layers
-                use their starting look.
-              </small>
-              <Choice
-                label="Link type"
-                value={link.kind}
-                options={links}
-                change={(kind) => setLink(objectPreset(kind))}
-              />
-              <label>
-                Destination layer
-                <select
-                  value={destination.id}
-                  onChange={(e) => setTarget(e.target.value)}
-                >
-                  {plan.layers.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="row">
-                <input
-                  type="checkbox"
-                  checked={paired}
-                  onChange={(e) => setPaired(e.target.checked)}
+              <div className="map-link-paint">
+                <Choice
+                  label="Link type"
+                  value={linkKind}
+                  options={links}
+                  change={chooseLink}
                 />
-                Add a return link
-              </label>
+                <Destination
+                  layers={plan.layers}
+                  layer={layer}
+                  landing={destination}
+                  change={(to) => {
+                    setTarget(to);
+                    setCustom(false);
+                  }}
+                  portal={portal}
+                  paired={paired}
+                  pair={setPaired}
+                />
+                {!portal && typeof destination !== "string" && (
+                  <label className="row">
+                    <input
+                      type="checkbox"
+                      checked={custom}
+                      onChange={(e) => setCustom(e.target.checked)}
+                    />
+                    Pick a different landing tile
+                  </label>
+                )}
+                <small>
+                  {portal || custom ? (
+                    "Tap the start, then tap the landing tile."
+                  ) : (
+                    <>
+                      Tap once to place {link.kind}.{" "}
+                      {typeof destination === "string" &&
+                        "A new layer will be created. "}
+                      {paired
+                        ? "A return appears on the same tile on the other floor."
+                        : "The landing is on the same tile on the other floor."}
+                    </>
+                  )}
+                </small>
+              </div>
               <ObjectFields object={link} change={setLink} />
             </>
           )}
@@ -858,17 +964,51 @@ export function MapEditor({
               {item && (
                 <div className="map-editor-detail" key={item.id}>
                   <b>{item.kind}</b>
-                  {item.destination && (
-                    <small>
-                      Leads to{" "}
-                      {
-                        plan.layers.find(
-                          (l) => l.id === item.destination!.layer,
-                        )?.name
-                      }{" "}
-                      ({coordinates(item.destination)}). Moving a link updates
-                      its return. Removing it leaves the other end in place.
-                    </small>
+                  {single && item.destination && landing && (
+                    <>
+                      <Destination
+                        layers={plan.layers}
+                        layer={layer}
+                        landing={landing}
+                        portal={item.kind === "portal"}
+                        change={(to) => {
+                          if (item.kind === "portal") {
+                            if (typeof to !== "string")
+                              setPending({
+                                at: single,
+                                layer: to.id,
+                                paired: hasReturn,
+                              });
+                          } else connect(single, to, single, hasReturn);
+                        }}
+                        paired={hasReturn}
+                        pair={(twoWay) =>
+                          connect(single, landing, item.destination!, twoWay)
+                        }
+                      />
+                      <small>
+                        {landing.name} · Tile {coordinates(item.destination)}.
+                        {hasReturn &&
+                          item.kind !== "portal" &&
+                          landing !== layer &&
+                          key === tileKey(item.destination) &&
+                          " Drag or remove this link to change both ends together."}
+                      </small>
+                      <div className="map-editor-pair">
+                        <button onClick={visitLanding}>View landing</button>
+                        <button
+                          onClick={() =>
+                            setPending({
+                              at: single,
+                              layer: landing.id,
+                              paired: hasReturn,
+                            })
+                          }
+                        >
+                          Change landing
+                        </button>
+                      </div>
+                    </>
                   )}
                   <ObjectFields
                     object={item}

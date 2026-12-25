@@ -54,7 +54,7 @@ test("Map drafts enforce coordinate, destination, discovery, identity and size l
   check((p) => (p.layers[0].id = "constructor"));
   check((p) => p.layers.push(p.layers[1]));
   check((p) => (p.layers[0].active = "absent"));
-  check((p) => (p.layers[0].looks[0].tiles["3,4"].object!.dc = undefined));
+  check((p) => (p.layers[1].looks[0].tiles["3,4"].object!.dc = undefined));
   check(
     (p) =>
       (p.layers[0].looks[0].tiles["13,4"].object!.destination!.layer =
@@ -122,7 +122,7 @@ test("Only the GM edits or runs a map. Seats see independent, durable observatio
   assert.deepEqual(await view(), { view: null, stamp: "" });
   const party = (await library()).party;
   const plan = archiveExample(party);
-  const [hall, vault] = plan.layers;
+  const [vault, hall] = plan.layers;
   const [scout, mage, , sentinel] = plan.tokens;
   mage.layer = vault.id;
   const save = { action: "save", plan, revision: 0 };
@@ -261,7 +261,7 @@ test("Only the GM edits or runs a map. Seats see independent, durable observatio
   assert.equal((await viewB()).view, null);
   assert.equal((await library()).run, null);
   assert.equal(
-    (await asGM(edit)).plan.layers[0].looks[0].tiles["3,4"].object.hidden,
+    (await asGM(edit)).plan.layers[1].looks[0].tiles["3,4"].object.hidden,
     true,
   );
   await conflict({ action: "delete", map, revision: 1 });

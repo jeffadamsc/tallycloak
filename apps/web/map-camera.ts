@@ -10,6 +10,7 @@ export function useMapCamera(
   height: number,
   editor: boolean,
   origin?: Point,
+  selection?: Point,
 ) {
   const scroll = useRef<HTMLDivElement>(null);
   const canvas = useRef<SVGSVGElement>(null);
@@ -98,6 +99,23 @@ export function useMapCamera(
       pending.current = undefined;
     }
   }, [size, tile, zoom, origin, editor]);
+  // Following a link can jump to an offset landing beyond the viewport.
+  // Keep the camera still when the selected tile is already in view.
+  useLayoutEffect(() => {
+    if (!selection) return;
+    const frame = scroll.current!;
+    const rect = frame.getBoundingClientRect(),
+      pos = canvas.current!.getBoundingClientRect();
+    const x = pos.left + selection.x * tile,
+      y = pos.top + selection.y * tile * depth;
+    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) {
+      frame.scrollTo(
+        selection.x * tile - frame.clientWidth / 2,
+        selection.y * tile * depth - frame.clientHeight / 2,
+      );
+    }
+  }, [selection, tile]);
+
   useEffect(() => {
     const frame = scroll.current!;
     function wheel(e: WheelEvent) {

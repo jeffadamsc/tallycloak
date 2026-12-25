@@ -118,11 +118,14 @@ export function paint(
     const key = tileKey(point),
       tile = look.tiles[key] ?? {};
     if ("floor" in brush) tile.floor = brush.floor;
-    else if ("object" in brush)
+    else if ("object" in brush) {
+      removeAlignedReturns(plan, layer, look, key);
       tile.object = { ...brush.object, id: crypto.randomUUID() };
-    else {
-      if (brush.erase === "Everything" || brush.erase === "Object")
+    } else {
+      if (brush.erase === "Everything" || brush.erase === "Object") {
+        removeAlignedReturns(plan, layer, look, key);
         delete tile.object;
+      }
       if (brush.erase === "Everything" || brush.erase === "Floor")
         delete tile.floor;
       if (brush.erase === "Everything" || brush.erase === "Tokens")
@@ -149,6 +152,117 @@ export function placeSpawn(plan: MapPlan, at: MapPosition, spawn: Spawn) {
   }
 }
 
+// Links use layer and tile coordinates, not look IDs. A copied look can
+// therefore share a return with the original even after other edits.
+function linkAt(
+  plan: MapPlan,
+  layer: MapLayer,
+  look: MapLook,
+  key: string,
+  proposed?: MapPosition,
+) {
+  const object = look.tiles[key]?.object;
+  if (!object?.destination) return;
+  const destination = proposed ?? object.destination;
+  const target = plan.layers.find((l) => l.id === destination.layer)!;
+  const landing = tileKey(destination);
+  const copies =
+    target === layer
+      ? []
+      : layer.looks.filter((v) => {
+          const copy = v.tiles[key]?.object;
+          return (
+            v !== look &&
+            copy?.kind === object.kind &&
+            copy.destination?.layer === target.id &&
+            tileKey(copy.destination) === landing
+          );
+        });
+  const returns = (target === layer ? [look] : target.looks).filter((v) => {
+    const back = v.tiles[landing]?.object;
+    return (
+      back?.kind === object.kind &&
+      back.destination?.layer === layer.id &&
+      tileKey(back.destination) === key
+    );
+  });
+  const aligned =
+    target !== layer &&
+    key === landing &&
+    object.kind !== "portal" &&
+    returns.length > 0;
+  return { object, target, landing, copies, returns, aligned };
+}
+
+export function isPairedLink(
+  plan: MapPlan,
+  layer: MapLayer,
+  look: MapLook,
+  at: Point,
+) {
+  return !!linkAt(plan, layer, look, tileKey(at))?.returns.length;
+}
+
+function removeAlignedReturns(
+  plan: MapPlan,
+  layer: MapLayer,
+  look: MapLook,
+  key: string,
+) {
+  const link = linkAt(plan, layer, look, key);
+  if (link?.aligned && !link.copies.length)
+    for (const v of link.returns) clearObject(v, key);
+}
+
+export function removeLook(plan: MapPlan, layer: MapLayer, look: MapLook) {
+  if (layer.looks.length <= 1)
+    throw Error("Keep at least one look on each layer.");
+  for (const key of Object.keys(look.tiles))
+    removeAlignedReturns(plan, layer, look, key);
+  layer.looks = layer.looks.filter((v) => v !== look);
+  if (layer.active === look.id) layer.active = layer.looks[0].id;
+  return layer.looks.find((v) => v.id === layer.active)!;
+}
+
+function checkLink(
+  plan: MapPlan,
+  layer: MapLayer,
+  look: MapLook,
+  at: Point,
+  destination: MapPosition,
+) {
+  const target = plan.layers.find((l) => l.id === destination.layer);
+  if (
+    !target ||
+    ![at, destination].every(
+      (p) => p.x >= 0 && p.y >= 0 && p.x < plan.width && p.y < plan.height,
+    )
+  )
+    throw Error("Keep both ends of the link inside the map.");
+  const landing =
+    target === layer ? look : target.looks.find((v) => v.id === target.active)!;
+  const key = tileKey(at),
+    end = tileKey(destination);
+  if (target === layer && key === end)
+    throw Error("Choose a different landing tile.");
+  if (
+    look.tiles[key]?.floor === "void" ||
+    landing.tiles[end]?.floor === "void"
+  ) {
+    const blocked = look.tiles[key]?.floor === "void" ? layer : target;
+    throw Error(`Choose a clear tile with solid ground on “${blocked.name}”.`);
+  }
+  return { target, landing, key, end };
+}
+
+function newReturn(object: MapObject, layer: MapLayer, at: Point) {
+  return {
+    ...object,
+    id: crypto.randomUUID(),
+    destination: { layer: layer.id, ...center(at) },
+  };
+}
+
 export function placeLink(
   plan: MapPlan,
   layer: MapLayer,
@@ -158,35 +272,93 @@ export function placeLink(
   destination: MapPosition,
   paired: boolean,
 ) {
-  const target = plan.layers.find((l) => l.id === destination.layer)!;
-  const landing =
-    target === layer ? look : target.looks.find((v) => v.id === target.active)!;
-  const tile = landing.tiles[tileKey(destination)];
-  if (target === layer && tileKey(at) === tileKey(destination))
-    throw Error("Choose a different landing tile.");
-  if (tile?.floor === "void" || (tile?.object && paired))
-    throw Error("Choose a clear landing tile for this link.");
-  paint(
+  const { target, landing, key, end } = checkLink(
     plan,
     layer,
     look,
-    { object: { ...object, destination } },
     at,
-    at,
-    "Line",
+    destination,
   );
-  if (paired)
-    paint(
-      plan,
-      target,
-      landing,
-      {
-        object: { ...object, destination: { layer: layer.id, ...center(at) } },
-      },
-      destination,
-      destination,
-      "Line",
+  if (look.tiles[key]?.object)
+    throw Error("Choose a clear starting tile for this link.");
+  if (paired && landing.tiles[end]?.object)
+    throw Error(
+      `Choose a clear landing tile on “${target.name}”. That tile is occupied.`,
     );
+  (look.tiles[key] ??= {}).object = {
+    ...object,
+    id: crypto.randomUUID(),
+    destination: { ...destination },
+  };
+  if (paired) (landing.tiles[end] ??= {}).object = newReturn(object, layer, at);
+}
+
+function sharedReturn(copy: MapLook) {
+  return Error(
+    `This link shares its return with “${copy.name}”. Remove that copy first or move the other end.`,
+  );
+}
+
+export function retargetLink(
+  plan: MapPlan,
+  layer: MapLayer,
+  look: MapLook,
+  at: Point,
+  destination: MapPosition,
+  paired: boolean,
+) {
+  const { target, landing, key, end } = checkLink(
+    plan,
+    layer,
+    look,
+    at,
+    destination,
+  );
+  const old = linkAt(plan, layer, look, key);
+  if (!old) throw Error("Select a link first.");
+  const same = old.target === target && old.landing === end;
+  const next = same ? old : linkAt(plan, layer, look, key, destination)!;
+  const shared = old.copies.length > 0 && old.returns.length > 0;
+  if (same && shared && !paired) throw sharedReturn(old.copies[0]);
+  // A copy can rejoin an existing pair. Never claim an unrelated one-way
+  // passage just because it happens to lead back to the selected tile.
+  if (
+    (!same && next.returns.length && (!paired || !next.copies.length)) ||
+    (paired && landing.tiles[end]?.object && !next.returns.includes(landing))
+  )
+    throw Error(
+      `Choose a clear landing tile on “${target.name}”. That tile is occupied.`,
+    );
+
+  // Keep each return's own properties when changing tiles on the same
+  // layer. When switching layers, carry the starting look's return over.
+  const replacements = new Map<MapLook, MapObject>();
+  if (paired && !next.returns.length) {
+    if (old.target === target && !shared)
+      for (const v of old.returns)
+        replacements.set(v, v.tiles[old.landing].object!);
+    if (!replacements.size) {
+      const primary =
+        old.returns.find((v) => v.id === old.target.active) ?? old.returns[0];
+      const back = primary?.tiles[old.landing].object;
+      const replacement = back
+        ? structuredClone(back)
+        : newReturn(old.object, layer, at);
+      if (shared) replacement.id = crypto.randomUUID();
+      replacements.set(landing, replacement);
+    }
+    for (const v of replacements.keys()) {
+      const tile = v.tiles[end];
+      if (tile?.floor === "void" || tile?.object)
+        throw Error(
+          `Choose a clear landing tile for this link in “${v.name}”.`,
+        );
+    }
+  }
+  if (!shared && (!same || !paired))
+    for (const v of old.returns) clearObject(v, old.landing);
+  old.object.destination = { ...destination };
+  for (const [v, back] of replacements) (v.tiles[end] ??= {}).object = back;
 }
 
 // Objects are unique per tile and look. A token needs its own identity since
@@ -226,41 +398,15 @@ export function deleteSelection(
   look: MapLook,
   selection: MapPick[],
 ) {
+  const layer = plan.layers.find((l) => l.looks.includes(look))!;
   const selected = new Set(selection.map(pickKey));
   plan.tokens = plan.tokens.filter((t) => !selected.has(t.id));
   for (const item of selection)
-    if (!item.tokenId) clearObject(look, tileKey(item));
-}
-
-// A return is identified by both endpoints. Other one-way passages may land
-// on this tile and must keep their own destinations.
-function returnLinks(
-  plan: MapPlan,
-  layer: MapLayer,
-  look: MapLook,
-  key: string,
-  destination: MapPosition,
-) {
-  const target = plan.layers.find((l) => l.id === destination.layer)!;
-  const landing = tileKey(destination);
-  const returns: MapPosition[] = [];
-  for (const v of target === layer ? [look] : target.looks) {
-    const back = v.tiles[landing]?.object?.destination;
-    if (back?.layer === layer.id && tileKey(back) === key) returns.push(back);
-  }
-  if (returns.length && target !== layer) {
-    const shared = layer.looks.find((other) => {
-      const end = other.tiles[key]?.object?.destination;
-      return (
-        other !== look && end?.layer === target.id && tileKey(end) === landing
-      );
-    });
-    if (shared)
-      throw Error(
-        `This link shares its return with “${shared.name}”. Remove that copy first or move the other end.`,
-      );
-  }
-  return returns;
+    if (!item.tokenId) {
+      const key = tileKey(item);
+      removeAlignedReturns(plan, layer, look, key);
+      clearObject(look, key);
+    }
 }
 
 export function moveSelection(
@@ -279,7 +425,12 @@ export function moveSelection(
       .filter((t) => t.layer === layer.id && !selected.has(t.id))
       .map(tileKey),
   );
-  const moves: { key: string; target: string; object: MapObject }[] = [];
+  const moves: {
+    look: MapLook;
+    key: string;
+    target: string;
+    object: MapObject;
+  }[] = [];
   const returns: MapPosition[] = [];
   const moved = selection.map((item) => {
     const next = { ...item, x: item.x + dx, y: item.y + dy };
@@ -300,21 +451,47 @@ export function moveSelection(
     const object = item.tokenId ? undefined : look.tiles[key]?.object;
     if (tile?.floor === "void" && (item.tokenId || object?.destination))
       throw Error("Tokens and links need solid ground.");
-    if (object) moves.push({ key, target, object });
-    const dest = object?.destination;
-    if (dest) {
-      const back = returnLinks(plan, layer, look, key, dest);
-      if (dest.layer === layer.id && tileKey(dest) === target && !back.length)
+    if (object) moves.push({ look, key, target, object });
+    const link = object?.destination && linkAt(plan, layer, look, key);
+    if (link?.aligned) {
+      if (
+        plan.tokens.some(
+          (t) => t.layer === link.target.id && tileKey(t) === target,
+        )
+      )
+        throw Error("Move to a clear tile. A token is on the landing.");
+      returns.push(link.object.destination!);
+      for (const v of [...link.copies, ...link.returns]) {
+        const other = v.tiles[key].object!;
+        moves.push({ look: v, key, target, object: other });
+        returns.push(other.destination!);
+      }
+    } else if (link) {
+      if (link.returns.length && link.copies.length)
+        throw sharedReturn(link.copies[0]);
+      if (
+        link.target === layer &&
+        link.landing === target &&
+        !link.returns.length
+      )
         throw Error("Keep the link separate from its landing.");
-      returns.push(...back);
+      for (const v of link.returns)
+        returns.push(v.tiles[link.landing].object!.destination!);
     }
     return next;
   });
   // Validate the complete drag before changing any tiles. Removing all
   // originals first allows a wall to move one tile along its own length.
-  for (const move of moves) clearObject(look, move.key);
+  const moving = new Set(moves.map((m) => m.object));
+  for (const move of moves) {
+    if (move.look === look) continue;
+    const tile = move.look.tiles[move.target];
+    if (tile?.floor === "void" || (tile?.object && !moving.has(tile.object)))
+      throw Error(`Move to a clear landing tile in “${move.look.name}”.`);
+  }
+  for (const move of moves) clearObject(move.look, move.key);
   for (const move of moves)
-    (look.tiles[move.target] ??= {}).object = move.object;
+    (move.look.tiles[move.target] ??= {}).object = move.object;
   for (const t of plan.tokens)
     if (selected.has(t.id)) {
       t.x += dx;
@@ -409,7 +586,7 @@ export function archiveExample(party: Seat[]): MapPlan {
   hall.name = "Hall of echoes";
   hall.theme = "Palace";
   vault.theme = "Crypt";
-  plan.layers.push(vault);
+  plan.layers.unshift(vault);
   const illusion = hall.looks[0],
     cellar = vault.looks[0];
   illusion.name = "False wall";

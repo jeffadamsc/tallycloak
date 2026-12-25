@@ -2,6 +2,8 @@ import { useState } from "react";
 import {
   mapPassages,
   mapSkills,
+  passageDirection,
+  type LayerOrder,
   type MapCheck,
   type MapMove,
   type MapOrder,
@@ -42,8 +44,17 @@ function switchAction(o: SeenObject) {
   if (o.kind === "door" || o.kind === "chest") return o.open ? "Close" : "Open";
 }
 
-function TileInfo({ point, tile }: { point: Point; tile?: SeenTile }) {
+function TileInfo({
+  point,
+  tile,
+  level,
+}: {
+  point: Point;
+  tile?: SeenTile;
+  level?: LayerOrder;
+}) {
   const o = tile?.object;
+  const direction = o && passageDirection(o, level);
   const openDoor = o?.kind === "door" && o.open;
   const passage = o?.kind === "door" ? "blocked" : o?.passage;
   return (
@@ -59,6 +70,7 @@ function TileInfo({ point, tile }: { point: Point; tile?: SeenTile }) {
           <b>{o.name}</b>
           <small>
             {o.kind}
+            {direction && " " + direction}
             {o.locked
               ? " · locked"
               : o.kind === "lever"
@@ -199,6 +211,7 @@ export function PlayerMapPlay({
             {o && interact && !tile.shadow && (
               <>
                 <button
+                  aria-description={o.direction && "Leads " + o.direction}
                   disabled={busy || !!o.locked || reach > limit}
                   onClick={() => {
                     if (travel) select(undefined);
@@ -406,6 +419,7 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
   const token = plan.tokens.find((t) => t.id === tokenId) ?? plan.tokens[0];
   const [layerId, chooseLayer] = useState(token?.layer ?? plan.layers[0].id);
   const layer = plan.layers.find((l) => l.id === layerId) ?? plan.layers[0];
+  const level = { layers: plan.layers, current: layer.id };
   const look = layer.looks.find((l) => l.id === layer.active)!;
   const [next, chooseLook] = useState(look.id);
   const [point, select] = useState<Point>();
@@ -466,6 +480,7 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
             height={plan.height}
             feet={plan.feet}
             theme={layer.theme}
+            level={level}
             tiles={look.tiles}
             tokens={here}
             selected={target}
@@ -591,7 +606,7 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
           )}
           {target && (
             <div className="map-play-section">
-              <TileInfo point={target} tile={tile ?? {}} />
+              <TileInfo point={target} tile={tile ?? {}} level={level} />
               {o && (
                 <>
                   {o.skill && (

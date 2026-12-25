@@ -1,5 +1,7 @@
 import { degreeFromTotal } from "./dice.ts";
+import { passageDirection } from "./maps.ts";
 import type {
+  LayerOrder,
   MapCheck,
   MapLook,
   MapMemory,
@@ -102,13 +104,15 @@ function visible(
   );
 }
 
-function observation(tile?: MapTile): SeenTile {
+function observation(level: LayerOrder, tile?: MapTile): SeenTile {
   const seen: SeenTile = {};
   if (tile?.floor) seen.floor = tile.floor;
   const o = tile?.object;
   if (o && !o.hidden) {
     const { kind, name, open, locked, passage, opaque, skill, range, clue } = o;
     seen.object = { kind, name, passage, opaque };
+    const direction = passageDirection(o, level);
+    if (direction) seen.object.direction = direction;
     if (open !== undefined) seen.object.open = open;
     if (locked !== undefined) seen.object.locked = locked;
     if (skill) Object.assign(seen.object, { skill, range });
@@ -125,6 +129,7 @@ export function mapView(
   const self = player(plan, seat);
   if (!self) return null;
   const { layer, look } = activeLayer(plan, self.layer);
+  const level = { layers: plan.layers, current: layer.id };
   const { name, width, height, feet, sight } = plan;
   // Only the observed, public static state goes into this seat's memory.
   const prior = (memory[layer.id] ??= {});
@@ -136,7 +141,7 @@ export function mapView(
         sameTile(self, x, y) ||
         visible(plan, look, self, { x: x + 0.5, y: y + 0.5 })
       ) {
-        tiles[key] = prior[key] = observation(look.tiles[key]);
+        tiles[key] = prior[key] = observation(level, look.tiles[key]);
       } else if (prior[key]) tiles[key] = { ...prior[key], shadow: true };
     }
   }

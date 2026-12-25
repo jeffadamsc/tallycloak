@@ -6,9 +6,9 @@ import {
   center,
   deleteSelection,
   fitsMap,
-  mapCrop,
-  resizeMap,
+  isPairedLink,
   itemsIn,
+  mapCrop,
   minimumMapSize,
   moveSelection,
   newLayer,
@@ -16,6 +16,9 @@ import {
   paint,
   placeLink,
   placeSpawn,
+  removeLook,
+  resizeMap,
+  retargetLink,
   tileKey,
 } from "../apps/web/map-editor-tools.ts";
 import { validateMap } from "../apps/api/map-schema.ts";
@@ -298,10 +301,279 @@ test("Moving paired links updates both ends together and protects a return share
   validateMap(plan);
 });
 
+function stackedMap() {
+  const plan = blankMap(),
+    lower = plan.layers[0],
+    upper = newLayer("Tower"),
+    base = lower.looks[0],
+    top = upper.looks[0],
+    at = { x: 3.5, y: 5.5 },
+    destination = { layer: upper.id, ...at };
+  plan.layers.push(upper);
+  return { plan, lower, upper, base, top, at, destination };
+}
+
+test("Both endpoints of a new pair need solid, unoccupied tiles", () => {
+  const { plan, lower, base, top, at, destination } = stackedMap();
+  const add = () =>
+    placeLink(plan, lower, base, at, objectPreset("stairs"), destination, true);
+  for (const look of [base, top]) {
+    for (const obstacle of [
+      { floor: "void" } as const,
+      { object: objectPreset("rune") },
+    ]) {
+      look.tiles["3,5"] = obstacle;
+      const before = structuredClone(plan);
+      assert.throws(add, /clear/);
+      assert.deepEqual(plan, before);
+      delete look.tiles["3,5"];
+    }
+  }
+  add();
+  assert.ok(isPairedLink(plan, lower, base, at));
+  assert.equal(isPairedLink(plan, lower, base, { x: 0, y: 0 }), false);
+  validateMap(plan);
+});
+
+test("Editing a landing preserves both ends' details and can switch between paired and one-way", () => {
+  const { plan, lower, upper, base, top, at, destination } = stackedMap();
+  const roof = newLayer("Roof");
+  plan.layers.push(roof);
+  top.tiles["3,5"] = { floor: "wood" };
+  placeLink(
+    plan,
+    lower,
+    base,
+    at,
+    { ...objectPreset("stairs"), name: "Spiral" },
+    destination,
+    true,
+  );
+  const source = structuredClone(base.tiles["3,5"].object!);
+  top.tiles["3,5"].object!.name = "Secret spiral";
+  const back = structuredClone(top.tiles["3,5"].object!);
+  const next = { layer: roof.id, x: 6.25, y: 1.75 };
+  const landing = roof.looks[0];
+  landing.tiles["6,1"] = { floor: "stone", object: objectPreset("wall") };
+  const before = structuredClone(plan);
+  for (const blocked of [
+    next,
+    { ...at, layer: lower.id },
+    { ...next, x: -1 },
+    { ...next, layer: "missing" },
+  ]) {
+    assert.throws(
+      () => retargetLink(plan, lower, base, at, blocked, true),
+      /clear|different|inside/,
+    );
+    assert.deepEqual(plan, before);
+  }
+  delete landing.tiles["6,1"].object;
+  retargetLink(plan, lower, base, at, next, true);
+  assert.deepEqual(base.tiles["3,5"].object, { ...source, destination: next });
+  assert.deepEqual(top.tiles["3,5"], { floor: "wood" });
+  assert.deepEqual(landing.tiles["6,1"].object, back);
+  assert.equal(isPairedLink(plan, upper, top, at), false);
+  assert.ok(isPairedLink(plan, roof, landing, next));
+  retargetLink(plan, lower, base, at, next, true);
+  assert.deepEqual(landing.tiles["6,1"].object, back);
+  retargetLink(plan, lower, base, at, next, false);
+  assert.deepEqual(landing.tiles["6,1"], { floor: "stone" });
+  assert.equal(isPairedLink(plan, lower, base, at), false);
+  retargetLink(plan, lower, base, at, destination, true);
+  assert.deepEqual(top.tiles["3,5"].object?.destination, {
+    ...at,
+    layer: lower.id,
+  });
+  assert.deepEqual(base.tiles["3,5"].object, source);
+  validateMap(plan);
+});
+
+test("A copied departure can be retargeted without disconnecting another look", () => {
+  const { plan, lower, upper, base, top, at, destination } = stackedMap();
+  placeLink(plan, lower, base, at, objectPreset("ladder"), destination, true);
+  const night = { ...structuredClone(base), id: "night", name: "Night" };
+  lower.looks.push(night);
+  const old = structuredClone(top.tiles["3,5"]);
+  const other = { layer: upper.id, x: 6.5, y: 5.5 };
+  assert.throws(
+    () => retargetLink(plan, lower, night, at, destination, false),
+    /shares its return/,
+  );
+  retargetLink(plan, lower, night, at, other, true);
+  assert.deepEqual(top.tiles["3,5"], old);
+  assert.notEqual(top.tiles["6,5"].object?.id, old.object?.id);
+  assert.deepEqual(top.tiles["6,5"].object?.destination, {
+    ...at,
+    layer: lower.id,
+  });
+  assert.deepEqual(base.tiles["3,5"].object?.destination, destination);
+  assert.deepEqual(night.tiles["3,5"].object?.destination, other);
+  assert.ok(isPairedLink(plan, lower, night, at));
+  assert.ok(isPairedLink(plan, lower, base, at));
+  retargetLink(plan, lower, night, at, destination, true);
+  assert.deepEqual(top.tiles, { "3,5": old });
+  assert.ok(isPairedLink(plan, lower, night, at));
+  validateMap(plan);
+});
+
+test("Removing a look keeps returns only while another matching departure remains", () => {
+  const { plan, lower, base, top, at, destination } = stackedMap();
+  placeLink(plan, lower, base, at, objectPreset("stairs"), destination, true);
+  const original = structuredClone(plan);
+  assert.throws(() => removeLook(plan, lower, base), /one look/);
+  assert.deepEqual(plan, original);
+  const night = { ...structuredClone(base), id: "night" };
+  const winter = { id: "winter", name: "Winter", tiles: {} };
+  lower.looks.push(night, winter);
+  assert.equal(removeLook(plan, lower, base), night);
+  assert.equal(lower.active, night.id);
+  assert.ok(isPairedLink(plan, lower, night, at));
+  assert.equal(removeLook(plan, lower, night), winter);
+  assert.deepEqual(top.tiles, {});
+  validateMap(plan);
+});
+
+test("Retargeting a link with a return only in another look keeps that layout intact", () => {
+  const { plan, lower, upper, base, top, at, destination } = stackedMap();
+  placeLink(plan, lower, base, at, objectPreset("rope"), destination, true);
+  const summer = { id: "summer", name: "Summer", tiles: {} };
+  upper.looks.push(summer);
+  upper.active = summer.id;
+  const next = { ...destination, x: 5.5 };
+  const back = structuredClone(top.tiles["3,5"]);
+  retargetLink(plan, lower, base, at, next, true);
+  assert.deepEqual(top.tiles, { "5,5": back });
+  assert.deepEqual(summer.tiles, {});
+  assert.ok(isPairedLink(plan, lower, base, at));
+  validateMap(plan);
+});
+
+test("A group can slide overlapping stair pairs without overwriting a blocked landing", () => {
+  const { plan, lower, upper, base, top, at, destination } = stackedMap();
+  const second = { ...at, x: 4.5 };
+  for (const start of [at, second])
+    placeLink(
+      plan,
+      lower,
+      base,
+      start,
+      objectPreset("stairs"),
+      { ...destination, ...start },
+      true,
+    );
+  placeSpawn(
+    plan,
+    { layer: upper.id, x: 5.5, y: 5.5 },
+    { kind: "npc", name: "Guard", reserve: false },
+  );
+  const before = structuredClone(plan);
+  const slide = () =>
+    moveSelection(plan, lower, base, [at, second], at, second);
+  assert.throws(slide, /token/);
+  assert.deepEqual(plan, before);
+  plan.tokens = [];
+  slide();
+  for (const look of [base, top]) {
+    assert.equal(look.tiles["3,5"], undefined);
+    assert.equal(look.tiles["4,5"].object?.destination?.x, 4.5);
+    assert.equal(look.tiles["5,5"].object?.destination?.x, 5.5);
+  }
+  validateMap(plan);
+});
+
+test("Dragging stairs, ropes or ladders moves both ends in matching looks and checks every landing first", () => {
+  for (const kind of ["stairs", "rope", "ladder"] as const) {
+    const { plan, lower, upper, base, top, at, destination } = stackedMap();
+    placeLink(plan, lower, base, at, objectPreset(kind), destination, true);
+    const night = { ...structuredClone(base), id: "night", name: "Night" };
+    const winter = { ...structuredClone(top), id: "winter", name: "Winter" };
+    lower.looks.push(night);
+    upper.looks.push(winter);
+    const to = { x: 8.5, y: 4.5 };
+    for (const obstacle of [
+      { floor: "void" } as const,
+      { object: objectPreset("chest") },
+    ]) {
+      winter.tiles["8,4"] = obstacle;
+      const before = structuredClone(plan);
+      assert.throws(
+        () => moveSelection(plan, lower, base, [at], at, to),
+        /clear|solid/,
+      );
+      assert.deepEqual(plan, before);
+    }
+    winter.tiles["8,4"] = { floor: "ice" };
+    night.tiles["3,5"].floor = "wood";
+    const original = structuredClone(plan);
+    moveSelection(plan, upper, top, [at], at, to);
+    for (const look of [base, night, top, winter]) {
+      const other = lower.looks.includes(look) ? upper : lower;
+      assert.deepEqual(look.tiles["8,4"].object?.destination, {
+        layer: other.id,
+        ...to,
+      });
+      assert.equal(look.tiles["3,5"]?.object, undefined);
+    }
+    assert.deepEqual(night.tiles["3,5"], { floor: "wood" });
+    moveSelection(plan, lower, night, [to], to, at);
+    assert.deepEqual(plan, original);
+    validateMap(plan);
+  }
+});
+
+test("Deleting, erasing or replacing the last aligned departure clears only its reciprocal", () => {
+  for (const brush of [
+    { erase: "Object" },
+    { erase: "Everything" },
+    { object: objectPreset("wall") },
+  ] as const) {
+    const { plan, lower, upper, base, top, at, destination } = stackedMap();
+    top.tiles["3,5"] = { floor: "sand" };
+    placeLink(plan, lower, base, at, objectPreset("stairs"), destination, true);
+    const other = { ...structuredClone(base), id: "other" };
+    lower.looks.push(other);
+    const reverse = { ...structuredClone(top), id: "reverse" };
+    upper.looks.push(reverse);
+    const unrelated = { ...structuredClone(top), id: "unrelated" };
+    unrelated.tiles["3,5"].object!.destination!.x = 4.5;
+    upper.looks.push(unrelated);
+    deleteSelection(plan, other, [at]);
+    assert.ok(isPairedLink(plan, lower, base, at));
+    paint(plan, lower, base, brush, at, at, "Line");
+    assert.deepEqual(top.tiles["3,5"], { floor: "sand" });
+    assert.deepEqual(reverse.tiles["3,5"], { floor: "sand" });
+    assert.equal(unrelated.tiles["3,5"].object?.destination?.x, 4.5);
+    assert.equal(
+      base.tiles["3,5"]?.object?.kind,
+      "object" in brush ? "wall" : undefined,
+    );
+    validateMap(plan);
+  }
+});
+
+test("A portal keeps its landing when dragged or removed, even on matching coordinates", () => {
+  const { plan, lower, base, top, at, destination } = stackedMap();
+  placeLink(plan, lower, base, at, objectPreset("portal"), destination, true);
+  const to = { x: 8.5, y: 5.5 };
+  moveSelection(plan, lower, base, [at], at, to);
+  assert.deepEqual(base.tiles["8,5"].object?.destination, destination);
+  assert.deepEqual(top.tiles["3,5"].object?.destination, {
+    layer: lower.id,
+    ...to,
+  });
+  moveSelection(plan, lower, base, [to], to, at);
+  deleteSelection(plan, base, [at]);
+  assert.equal(top.tiles["3,5"].object?.kind, "portal");
+  validateMap(plan);
+});
+
 test("The archive example can be saved and played through from either end of the stairs", () => {
   const plan = validateMap(archiveExample([{ id: seat, name: "Ari" }]));
   const run: MapRun = { plan, checks: [] },
-    [hall, vault] = plan.layers;
+    [vault, hall] = plan.layers;
+  assert.equal(vault.name, "Flooded vault");
+  assert.equal(hall.name, "Hall of echoes");
   const view = () => mapView(run, seat, {})!;
   const roll = () => ({ id: "roll", die: 10, total: 12 });
   assert.equal(view().tiles["3,4"].object, undefined);

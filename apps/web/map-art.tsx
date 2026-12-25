@@ -2,6 +2,7 @@ import { memo } from "react";
 import {
   mapFloors,
   mapKinds,
+  type LinkDirection,
   type MapTheme,
   type MapFloor,
   type MapKind,
@@ -103,34 +104,105 @@ function Texture({
   );
 }
 
+function Arrow({ direction }: { direction: LinkDirection }) {
+  return (
+    <path
+      d="M16 4 25 15H19V28H13V15H7Z"
+      transform={direction === "down" ? "rotate(180 16 16)" : undefined}
+      fill={direction === "up" ? "#ffe590" : "#a4edff"}
+      stroke="#14131e"
+      strokeLinejoin="round"
+      strokeWidth="2.2"
+    />
+  );
+}
+
+function Stairs({
+  prefix,
+  direction,
+}: {
+  prefix: string;
+  direction?: LinkDirection;
+}) {
+  const down = direction === "down";
+  // Raised steps flare out towards the viewer. A descending flight recedes
+  // into a recessed stone opening and loses light with each step.
+  return (
+    <>
+      {down && (
+        <>
+          <rect
+            x="1"
+            y="1"
+            width="30"
+            height="30"
+            rx="3"
+            fill="#0b101e"
+            stroke="#b2bfd0"
+            strokeWidth="1.5"
+          />
+          <path d="M2 3 9 24V29H2ZM30 3 23 24V29H30Z" fill="#293548" />
+          <path d="M3 29H29" stroke="#53627a" strokeWidth="1.5" />
+        </>
+      )}
+      <g transform={down ? "translate(0 26) scale(1 -.8)" : undefined}>
+        {[0, 1, 2, 3, 4].map((i) => {
+          const x = direction ? 2 + (4 - i) * 1.5 : 3;
+          const width = 32 - x * 2;
+          return (
+            <g key={i} transform={`translate(${x} ${1 + i * 6})`}>
+              <rect
+                x="-1"
+                width={width + 2}
+                height="6.5"
+                rx=".8"
+                fill="#201d24"
+              />
+              <rect
+                width={width}
+                height="4"
+                fill={"url(#" + prefix + "masonry)"}
+              />
+              <rect
+                width={width}
+                height="4"
+                fill={down ? "#658299" : "#efbf7f"}
+                opacity=".45"
+              />
+              <path
+                d={`M0 .6h${width}`}
+                stroke={down ? "#d0eaff" : "#fff0c9"}
+                strokeWidth="1.2"
+              />
+              {down && (
+                <rect
+                  x="-1"
+                  width={width + 2}
+                  height="6.5"
+                  fill="#080e1e"
+                  opacity={(4 - i) * 0.21}
+                />
+              )}
+            </g>
+          );
+        })}
+      </g>
+      {direction && <Arrow direction={direction} />}
+    </>
+  );
+}
+
+export function propHref(
+  prefix: string,
+  kind: MapKind,
+  direction?: LinkDirection,
+) {
+  return "#" + prefix + kind + (direction ? "-" + direction : "");
+}
+
 function Prop({ kind, prefix }: { kind: MapKind; prefix: string }) {
   if (kind === "wall") return <Wall prefix={prefix} />;
-  if (kind === "stairs")
-    return (
-      <g>
-        <rect x="1" width="30" height="32" rx="2" fill="#221f20" />
-        {[0, 1, 2, 3, 4].map((i) => (
-          <g key={i} transform={`translate(0 ${i * 6})`}>
-            <rect
-              x="3"
-              y="1"
-              width="26"
-              height="4"
-              fill={"url(#" + prefix + "masonry)"}
-            />
-            <path d="M3 1h26" stroke="#f6e1bc" strokeOpacity=".8" />
-            <path d="M3 5h26" stroke="#49444a" strokeWidth="2" />
-            <rect x="2" width="28" height="6" opacity={(4 - i) * 0.13} />
-          </g>
-        ))}
-        <path
-          d="m11 15 5-6 5 6m-5-5v13"
-          fill="none"
-          stroke="#ffe8b5"
-          strokeWidth="2.6"
-        />
-      </g>
-    );
+  if (kind === "stairs") return <Stairs prefix={prefix} />;
   if (kind === "rope")
     return (
       <g>
@@ -297,6 +369,21 @@ export const MapArt = memo(function MapArt({
       {mapKinds.map((kind) => (
         <g key={kind} id={prefix + kind}>
           <Prop kind={kind} prefix={prefix} />
+        </g>
+      ))}
+      {(["up", "down"] as const).map((direction) => (
+        <g key={direction}>
+          <g id={prefix + "stairs-" + direction}>
+            <Stairs prefix={prefix} direction={direction} />
+          </g>
+          {(["ladder", "rope"] as const).map((kind) => (
+            <g key={kind} id={prefix + kind + "-" + direction}>
+              <use href={propHref(prefix, kind)} />
+              <g transform="translate(16 -1) scale(.54)">
+                <Arrow direction={direction} />
+              </g>
+            </g>
+          ))}
         </g>
       ))}
     </defs>

@@ -1,7 +1,13 @@
 import { useId, useRef, useState, type PointerEvent } from "react";
-import type { MapFloor, MapTheme, Point } from "../../packages/domain/maps.ts";
+import {
+  passageDirection,
+  type LayerOrder,
+  type MapFloor,
+  type MapTheme,
+  type Point,
+} from "../../packages/domain/maps.ts";
 import { Icon } from "./icons.tsx";
-import { MapArt } from "./map-art.tsx";
+import { MapArt, propHref } from "./map-art.tsx";
 import { depth, useMapCamera } from "./map-camera.ts";
 import {
   center,
@@ -23,6 +29,7 @@ type BoardProps = {
   height: number;
   feet: number;
   theme: MapTheme;
+  level?: LayerOrder;
   tiles: BoardTiles;
   tokens: Figure[];
   fog?: boolean;
@@ -76,7 +83,7 @@ function hit(e: PointerEvent<SVGSVGElement>, board: BoardProps, lift?: number) {
   return { point, lift: lift ?? 0 };
 }
 
-function describe(p: Point, { tiles, tokens, fog }: BoardProps) {
+function describe(p: Point, { tiles, tokens, fog, level }: BoardProps) {
   const key = tileKey(p),
     tile = tiles[key],
     o = tile?.object;
@@ -85,6 +92,7 @@ function describe(p: Point, { tiles, tokens, fog }: BoardProps) {
     !tile && fog && "Fog",
     tile?.floor,
     o?.name,
+    o && passageDirection(o, level),
     o?.open && "open",
     o?.locked && "locked",
     o && "hidden" in o && o.hidden && "hidden",
@@ -128,16 +136,23 @@ function Preview({
         {picks.map((p, i) => {
           const token =
             p.tokenId && tokens.find((t) => "id" in t && t.id === p.tokenId);
+          const object = tiles[tileKey(p)]?.object;
           return (
             <g key={i}>
               {token ? (
                 <Token token={token} prefix={prefix} />
               ) : (
-                <use
-                  x={Math.floor(p.x) * 32}
-                  y={Math.floor(p.y) * 32}
-                  href={"#" + prefix + tiles[tileKey(p)]?.object?.kind}
-                />
+                object && (
+                  <use
+                    x={Math.floor(p.x) * 32}
+                    y={Math.floor(p.y) * 32}
+                    href={propHref(
+                      prefix,
+                      object.kind,
+                      passageDirection(object, board.level),
+                    )}
+                  />
+                )
               )}
               <Outline point={p} />
             </g>
@@ -209,6 +224,7 @@ export function MapBoard(board: BoardProps) {
     height,
     !!editor,
     editor ? tokens[0] : origin,
+    editor && selecting ? (selection[0] ?? selected) : undefined,
   );
   const { hand, pan } = editor ?? camera;
   const { scroll, canvas, tile, fit, change, expanded, grid, names } = camera;
@@ -474,6 +490,7 @@ export function MapBoard(board: BoardProps) {
             <Terrain
               prefix={prefix}
               tiles={tiles}
+              level={board.level}
               fog={fog}
               grid={grid}
               material={editor?.floor}

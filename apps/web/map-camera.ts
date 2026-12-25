@@ -28,6 +28,18 @@ export function useMapCamera(
   const max = Math.max(160, fit * 2);
   const pending = useRef<{ point: Point; offset: Point }>();
   const first = useRef(true);
+  const dimensions = useRef({ width, height });
+  useLayoutEffect(() => {
+    if (
+      editor &&
+      (width !== dimensions.current.width ||
+        height !== dimensions.current.height)
+    ) {
+      dimensions.current = { width, height };
+      pending.current = undefined;
+      setZoom("fit");
+    }
+  }, [editor, width, height]);
 
   useLayoutEffect(() => {
     const frame = scroll.current!;

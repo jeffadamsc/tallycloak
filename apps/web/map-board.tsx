@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type PointerEvent } from "react";
-import type { MapTheme, Point } from "../../packages/domain/maps.ts";
+import type { MapFloor, MapTheme, Point } from "../../packages/domain/maps.ts";
 import { Icon } from "./icons.tsx";
 import { MapArt } from "./map-art.tsx";
 import { depth, useMapCamera } from "./map-camera.ts";
@@ -26,7 +26,12 @@ type BoardProps = {
   tiles: BoardTiles;
   tokens: Figure[];
   fog?: boolean;
-  editor?: boolean;
+  editor?: {
+    hand: boolean;
+    pan: (panning: boolean) => void;
+    resize: () => void;
+    floor?: MapFloor;
+  };
   selecting?: boolean;
   shape?: Stroke;
   selection?: MapPick[];
@@ -189,7 +194,8 @@ export function MapBoard(board: BoardProps) {
     tiles,
     tokens,
     fog,
-    editor = false,
+    editor,
+    shape,
     selecting,
     selection = [],
     selected,
@@ -201,11 +207,11 @@ export function MapBoard(board: BoardProps) {
   const camera = useMapCamera(
     width,
     height,
-    editor,
+    !!editor,
     editor ? tokens[0] : origin,
   );
-  const { scroll, canvas, tile, fit, change, hand, expanded, grid, names } =
-    camera;
+  const { hand, pan } = editor ?? camera;
+  const { scroll, canvas, tile, fit, change, expanded, grid, names } = camera;
   const [cursor, hover] = useState<Point>();
   const [holding, hold] = useState(false);
   const gesture = useRef<Gesture>();
@@ -213,6 +219,15 @@ export function MapBoard(board: BoardProps) {
   const start = gesture.current?.start;
   const from = start ?? origin;
   const panning = holding || hand || !!gesture.current?.pan;
+  // Preview on pointer down. The editor commits just once, on release,
+  // so cancelling a drag never leaves a stray tile in the undo history.
+  const floorPreview =
+    editor?.floor && shape && !panning && start && cursor
+      ? Array.from(
+          stroke(start, cursor, shape),
+          (p) => "M" + p.x * 32 + " " + p.y * 32 + "h32v32h-32Z",
+        ).join("")
+      : undefined;
   const moving = target && tileKey(target);
   const overItem =
     selecting &&
@@ -225,6 +240,22 @@ export function MapBoard(board: BoardProps) {
   return (
     <div className={"map-board" + (expanded ? " map-focus" : "")}>
       <div className="map-viewport-tools">
+        {editor && (
+          <div className="map-size-tools">
+            <button
+              type="button"
+              onClick={editor.resize}
+              aria-haspopup="dialog"
+            >
+              <Icon name="edit" size={15} />
+              Resize map
+            </button>
+            <strong>
+              {width} × {height} tiles
+            </strong>
+          </div>
+        )}
+        {editor && <span className="map-zoom-title">Zoom</span>}
         <button
           type="button"
           aria-label="Zoom out"
@@ -256,7 +287,7 @@ export function MapBoard(board: BoardProps) {
           aria-label="Pan map"
           title="Pan map · Space + drag"
           aria-pressed={hand}
-          onClick={() => camera.pan(!hand)}
+          onClick={() => pan(!hand)}
         >
           <Icon name="pan" size={17} />
         </button>
@@ -278,9 +309,11 @@ export function MapBoard(board: BoardProps) {
         >
           Aa
         </button>
-        <small>
-          {width} × {height} · {feet} ft / tile
-        </small>
+        {!editor && (
+          <small>
+            {width} × {height} · {feet} ft / tile
+          </small>
+        )}
         <b className="map-distance">
           {from &&
             target &&
@@ -329,9 +362,12 @@ export function MapBoard(board: BoardProps) {
             preserveAspectRatio="none"
             onKeyDown={(e) => {
               if (e.key === "Escape") {
+                // Cancel an in-progress stroke without also invoking the
+                // editor's Escape shortcut to switch to Select.
+                if (gesture.current || panning) e.preventDefault();
                 stop();
                 hold(false);
-                camera.pan(false);
+                pan(false);
                 return;
               }
               if (e.key === " ") {
@@ -386,7 +422,7 @@ export function MapBoard(board: BoardProps) {
               stop();
             }}
             onPointerDown={(e) => {
-              if (!e.isPrimary || e.button > 1) return;
+              if (!e.isPrimary || e.button > 1 || gesture.current) return;
               e.preventDefault();
               e.currentTarget.focus({ preventScroll: true });
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -417,9 +453,11 @@ export function MapBoard(board: BoardProps) {
             onPointerLeave={() => {
               if (!gesture.current) hover(undefined);
             }}
-            onPointerCancel={stop}
-            onLostPointerCapture={() => {
-              if (gesture.current) stop();
+            onPointerCancel={(e) => {
+              if (gesture.current?.id === e.pointerId) stop();
+            }}
+            onLostPointerCapture={(e) => {
+              if (gesture.current?.id === e.pointerId) stop();
             }}
             onPointerUp={(e) => {
               const g = gesture.current;
@@ -433,7 +471,14 @@ export function MapBoard(board: BoardProps) {
             }}
           >
             <MapArt prefix={prefix} theme={theme} />
-            <Terrain prefix={prefix} tiles={tiles} fog={fog} grid={grid} />
+            <Terrain
+              prefix={prefix}
+              tiles={tiles}
+              fog={fog}
+              grid={grid}
+              material={editor?.floor}
+              preview={floorPreview}
+            />
             <Figures
               prefix={prefix}
               tokens={tokens}
@@ -451,6 +496,7 @@ export function MapBoard(board: BoardProps) {
               start &&
               cursor &&
               onDrag &&
+              !floorPreview &&
               tileKey(start) !== tileKey(cursor) ? (
                 <Preview
                   board={board}
@@ -462,6 +508,7 @@ export function MapBoard(board: BoardProps) {
               ) : (
                 !panning &&
                 from &&
+                !floorPreview &&
                 target && (
                   <line
                     x1={from.x * 32}
@@ -505,12 +552,16 @@ export function MapBoard(board: BoardProps) {
       </div>
       <small aria-live="polite" className="map-hint">
         {hand
-          ? "Drag to pan. Turn Pan off to select or paint."
-          : target
-            ? describe(target, board)
-            : editor
-              ? "Space + drag to pan · Ctrl or ⌘ + scroll to zoom"
-              : "Point to a tile or use the arrow keys and Enter."}
+          ? editor
+            ? "Drag to pan. Select a tool or brush to resume editing."
+            : "Drag to pan. Turn Pan off to select a point."
+          : floorPreview && cursor
+            ? "Painting " + editor?.floor + " · " + label(cursor)
+            : target
+              ? describe(target, board)
+              : editor
+                ? "Space + drag to pan · Ctrl or ⌘ + scroll to zoom"
+                : "Point to a tile or use the arrow keys and Enter."}
       </small>
     </div>
   );

@@ -10,6 +10,7 @@ import {
   type Point,
 } from "../../packages/domain/maps.ts";
 import { Icon, type IconName } from "./icons.tsx";
+import { MapResize } from "./map-resize.tsx";
 import { MapBoard } from "./map-board.tsx";
 import type { MapNpcs } from "./map-npcs.tsx";
 import {
@@ -25,10 +26,8 @@ import {
   blankMap,
   center,
   deleteSelection,
-  fitsMap,
+  resizeMap,
   itemsIn,
-  mapSizes,
-  minimumMapSize,
   moveSelection,
   newLayer,
   objectPreset,
@@ -99,7 +98,8 @@ export function MapEditor({
       future: [],
     }).current,
     [tool, setTool] = useState<Tool>("Select"),
-    [size, setSize] = useState<{ width: string; height: string }>(),
+    [resizing, showResize] = useState(false),
+    [hand, pan] = useState(false),
     [shape, setShape] = useState<Stroke>("Line"),
     [floor, setFloor] = useState<MapFloor>("stone"),
     [wall, setWall] = useState(() => objectPreset("wall")),
@@ -117,16 +117,6 @@ export function MapEditor({
     [marked, setMarked] = useState<Point>(),
     [selection, setSelection] = useState<MapPick[]>([]),
     [notice, setNotice] = useState("");
-  const dimensions = size ?? {
-      width: String(plan.width),
-      height: String(plan.height),
-    },
-    width = Number(dimensions.width),
-    height = Number(dimensions.height),
-    resizing = width !== plan.width || height !== plan.height,
-    preset = Object.entries(mapSizes).find(
-      ([, s]) => s.width === width && s.height === height,
-    )?.[0];
   const destination =
       plan.layers.find((l) => l.id === target) ??
       plan.layers.find((l) => l !== layer) ??
@@ -186,29 +176,13 @@ export function MapEditor({
     if (!next) return;
     to.push(view);
     clearSelection();
-    setSize(undefined);
     setView(next);
   }
 
-  function resize() {
-    if (!resizing) return;
-    if (!fitsMap(plan, width, height)) {
-      const min = minimumMapSize(plan);
-      setNotice(
-        [width, height].some((n) => !Number.isInteger(n) || n < 4 || n > 48)
-          ? "Enter a whole number from 4 to 48 for both columns and rows."
-          : `Use at least ${min.width} × ${min.height} to keep all tiles, tokens and link destinations across every layer and look.`,
-      );
-      return;
-    }
+  function resize(width: number, height: number, crop: boolean) {
     clearSelection();
-    if (edit((d) => Object.assign(d.plan, { width, height })))
-      setSize(undefined);
-  }
-
-  function cancelResize() {
-    setSize(undefined);
-    setNotice("");
+    showResize(false);
+    edit((d) => resizeMap(d.plan, width, height, crop));
   }
 
   function addLayer() {
@@ -267,6 +241,7 @@ export function MapEditor({
   }
 
   function chooseTool(next: Tool) {
+    pan(false);
     clearSelection();
     if (spawn.npc && next !== "Spawn") resetNpc();
     setTool(next);
@@ -418,62 +393,10 @@ export function MapEditor({
           fallback="New map"
           change={(name) => edit((d) => (d.plan.name = name), "map")}
         />
-        <div
-          className="map-editor-size"
-          role="group"
-          aria-label="Map dimensions"
-        >
-          <label>
-            Map size
-            <select
-              value={preset ?? "Custom"}
-              onChange={(e) => {
-                const next = mapSizes[e.target.value as keyof typeof mapSizes];
-                setSize({
-                  width: String(next.width),
-                  height: String(next.height),
-                });
-                setNotice("");
-              }}
-            >
-              {Object.keys(mapSizes).map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-              {!preset && <option disabled>Custom</option>}
-            </select>
-          </label>
-          {(["width", "height"] as const).map((axis) => (
-            <label key={axis}>
-              {axis === "width" ? "Columns" : "Rows"}
-              <input
-                type="number"
-                min={4}
-                max={48}
-                required
-                value={dimensions[axis]}
-                onChange={(e) => {
-                  setSize({ ...dimensions, [axis]: e.target.value });
-                  setNotice("");
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    resize();
-                  }
-                  if (e.key === "Escape") cancelResize();
-                }}
-              />
-            </label>
-          ))}
-          <button type="button" disabled={!resizing} onClick={resize}>
-            Apply size
-          </button>
-        </div>
         {!initial && (
           <>
             <button
               onClick={() => {
-                setSize(undefined);
                 chooseTool("Select");
                 record(draft(archiveExample(party)));
               }}
@@ -482,7 +405,6 @@ export function MapEditor({
             </button>
             <button
               onClick={() => {
-                setSize(undefined);
                 chooseTool("Select");
                 record(draft(blankMap()));
               }}
@@ -492,24 +414,16 @@ export function MapEditor({
           </>
         )}
         <button onClick={onCancel}>Cancel</button>
-        <button
-          className="primary"
-          disabled={resizing}
-          title={resizing ? "Apply the new size before saving" : undefined}
-          onClick={() => onSave(plan)}
-        >
+        <button className="primary" onClick={() => onSave(plan)}>
           Save map
         </button>
       </div>
       {resizing && (
-        <div className="map-tools">
-          <small>
-            Choose 4–48 columns and rows. Apply the new size before saving.
-          </small>
-          <button type="button" onClick={cancelResize}>
-            Keep {plan.width} × {plan.height}
-          </button>
-        </div>
+        <MapResize
+          plan={plan}
+          apply={resize}
+          cancel={() => showResize(false)}
+        />
       )}
       <div className="map-tools map-editor-head">
         <label>
@@ -625,7 +539,7 @@ export function MapEditor({
           <button
             key={t}
             title={t === "Select" ? "Select (V)" : undefined}
-            aria-pressed={tool === t}
+            aria-pressed={!hand && tool === t}
             onClick={() => chooseTool(t)}
           >
             <Icon name={toolIcons[t]} size={16} />
@@ -665,7 +579,12 @@ export function MapEditor({
       <div className="map-layout">
         <div className="map-editor-board">
           <MapBoard
-            editor
+            editor={{
+              hand,
+              pan,
+              resize: () => showResize(true),
+              floor: tool === "Floor" ? floor : undefined,
+            }}
             width={plan.width}
             height={plan.height}
             feet={plan.feet}
@@ -680,9 +599,19 @@ export function MapEditor({
             onDrag={canPaint || selecting ? mark : undefined}
           />
         </div>
-        <div className="map-panel">
+        <div
+          className="map-panel"
+          onClickCapture={() => pan(false)}
+          onChangeCapture={() => pan(false)}
+        >
           <b>
-            {selection.length > 1 ? selection.length + " selected" : tool}
+            {hand
+              ? "Pan"
+              : selection.length > 1
+                ? selection.length + " selected"
+                : tool === "Floor"
+                  ? "Floor · " + floor
+                  : tool}
             {selected ? " · " + coordinates(selected) : ""}
           </b>
           {tool === "Floor" && (

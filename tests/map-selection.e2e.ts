@@ -31,8 +31,8 @@ test("A GM resizes a map and moves, edits, and deletes selected items", async ({
   const panel = page.locator(".map-editor .map-panel");
   await click("New map");
   await expect(button("Select")).toHaveAttribute("aria-pressed", "true");
-  await expect(cols).toHaveValue("32");
-  await expect(rows).toHaveValue("24");
+  const dimensions = page.locator(".map-size-tools");
+  await expect(dimensions).toContainText("32 × 24 tiles");
   const viewport = page.locator(".map-scroll");
   const width = async () => (await board.boundingBox())!.width;
   const initialWidth = await width();
@@ -63,28 +63,41 @@ test("A GM resizes a map and moves, edits, and deletes selected items", async ({
   await click("Pan map");
   await click("Exit focus mode");
   await click("Show grid");
+  await click("Resize map");
+  await expect(cols).toHaveValue("32");
+  await expect(rows).toHaveValue("24");
   await cols.fill("3");
-  await click("Apply size");
+  await expect(button("Apply size")).toBeDisabled();
   await expect(
     page.getByText(/Enter a whole number from 4 to 48/),
   ).toBeVisible();
-  await click("Keep 32 × 24");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cancel" })
+    .click();
+  await click("Resize map");
   await expect(cols).toHaveValue("32");
+  await click("Add column");
+  await click("Remove row");
+  await expect(cols).toHaveValue("33");
+  await expect(rows).toHaveValue("23");
   await cols.fill("40");
   await rows.fill("28");
-  await expect(button("Save map")).toBeDisabled();
+  await expect(page.getByRole("dialog")).toContainText("200 × 140 ft");
+  await capture("map-resize");
   await click("Apply size");
+  await expect(dimensions).toContainText("40 × 28 tiles");
+  await expect
+    .poll(width)
+    .toBeLessThanOrEqual((await viewport.boundingBox())!.width + 1);
   await click("Undo");
-  await expect(cols).toHaveValue("32");
-  await expect(rows).toHaveValue("24");
+  await expect(dimensions).toContainText("32 × 24 tiles");
   await click("Redo");
-  await expect(cols).toHaveValue("40");
-  await expect(rows).toHaveValue("28");
+  await expect(dimensions).toContainText("40 × 28 tiles");
+  await click("Resize map");
   await page.getByRole("combobox", { name: "Map size" }).selectOption("Small");
   await click("Apply size");
-  await click("Fit map");
-  await expect(cols).toHaveValue("16");
-  await expect(rows).toHaveValue("10");
+  await expect(dimensions).toContainText("16 × 10 tiles");
 
   async function tile(x: number, y: number, shift = false) {
     await board.scrollIntoViewIfNeeded();
@@ -175,13 +188,27 @@ test("A GM resizes a map and moves, edits, and deletes selected items", async ({
   await page.keyboard.press("Control+Shift+z");
   await tile(8, 5);
   await expect(token).toHaveCount(0);
+  await click("Resize map");
   await cols.fill("6");
   await rows.fill("6");
-  await click("Apply size");
   await expect(page.getByText(/Use at least 11 × 8/)).toBeVisible();
+  await expect(button("Crop and resize")).toBeDisabled();
   await cols.press("Escape");
-  await expect(cols).toHaveValue("16");
-  await expect(rows).toHaveValue("10");
+  await expect(dimensions).toContainText("16 × 10 tiles");
+  await click("Resize map");
+  await cols.fill("10");
+  await expect(page.getByRole("dialog")).toContainText("1 object");
+  const agree = page.getByRole("checkbox", {
+    name: "Remove these items from the map",
+  });
+  await agree.check();
+  await click("Remove row");
+  await expect(agree).not.toBeChecked();
+  await agree.check();
+  await click("Crop and resize");
+  await expect(dimensions).toContainText("10 × 9 tiles");
+  await click("Undo");
+  await expect(dimensions).toContainText("16 × 10 tiles");
   await click("Save map");
   await expect(button("Edit map")).toBeVisible();
   const {

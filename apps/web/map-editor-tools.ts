@@ -345,11 +345,60 @@ export function minimumMapSize(plan: MapPlan) {
   return { width, height };
 }
 
+export function validMapSize(width: number, height: number) {
+  return [width, height].every((n) => Number.isInteger(n) && n >= 4 && n <= 48);
+}
+
 export function fitsMap(plan: MapPlan, width: number, height: number) {
-  if (![width, height].every((n) => Number.isInteger(n) && n >= 4 && n <= 48))
-    return false;
+  if (!validMapSize(width, height)) return false;
   const min = minimumMapSize(plan);
   return width >= min.width && height >= min.height;
+}
+
+// Resizing keeps the northwest corner fixed. A link can be cut at either
+// end, including a one-way destination on a different layer.
+function* clippedTiles(plan: MapPlan, width: number, height: number) {
+  for (const layer of plan.layers)
+    for (const look of layer.looks)
+      for (const [key, tile] of Object.entries(look.tiles)) {
+        const [x, y] = key.split(",").map(Number);
+        const outside = x >= width || y >= height;
+        const end = tile.object?.destination;
+        if (outside || (end && (end.x >= width || end.y >= height)))
+          yield { look, key, tile, outside };
+      }
+}
+
+export function mapCrop(plan: MapPlan, width: number, height: number) {
+  const loss = { floors: 0, objects: 0, links: 0, tokens: 0 };
+  for (const { tile, outside } of clippedTiles(plan, width, height)) {
+    if (outside && tile.floor) loss.floors++;
+    if (tile.object?.destination) loss.links++;
+    else if (tile.object) loss.objects++;
+  }
+  loss.tokens = plan.tokens.filter((t) => t.x >= width || t.y >= height).length;
+  return loss;
+}
+
+export function resizeMap(
+  plan: MapPlan,
+  width: number,
+  height: number,
+  allowCrop = false,
+) {
+  if (!validMapSize(width, height))
+    throw Error("Use 4 to 48 columns and rows.");
+  if (!allowCrop && !fitsMap(plan, width, height))
+    throw Error("Confirm the crop before resizing.");
+  if (allowCrop) {
+    for (const { look, key, outside } of clippedTiles(plan, width, height)) {
+      if (outside) delete look.tiles[key];
+      else clearObject(look, key);
+    }
+    plan.tokens = plan.tokens.filter((t) => t.x < width && t.y < height);
+  }
+  plan.width = width;
+  plan.height = height;
 }
 
 export function archiveExample(party: Seat[]): MapPlan {

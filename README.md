@@ -81,7 +81,7 @@ Select **Backstory** beside your character’s name or open **Build → Edit det
 
 ### Optional maps
 
-Open **Maps → New map** to paint a scene or choose **Use example** for the Sunken Archive. Set the dimensions at the top, choose **Spawn** to place figures, and use **Select** to move them. The [art library](docs/map-art.md) includes 128 miniatures for player starts, NPCs and creatures. Assign player starts, save and choose **Start map**. Players open **View map** in Player mode. Each character sees only their line of sight and a shadow of the places they remember. Use **Pause map** to save positions and continue without the board. Campaigns and encounters work with or without a map.
+Open **Maps → New map** to paint a scene or choose **Use example** for the Sunken Archive. Use **Resize map** above the board to change the number of tiles, choose **Spawn** to place figures, and use **Select** to move them. The [art library](docs/map-art.md) includes 128 miniatures for player starts, NPCs and creatures. Assign player starts, save and choose **Start map**. Players open **View map** in Player mode. Each character sees only their line of sight and a shadow of the places they remember. Use **Pause map** to save positions and continue without the board. Campaigns and encounters work with or without a map.
 
 See the [map guide](docs/maps.md) for doors, discoveries, layers and room changes, and the [map tools comparison](docs/map-tools.md) for the design research.
 

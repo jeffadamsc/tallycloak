@@ -1,6 +1,7 @@
 import { memo } from "react";
 import {
   mapMiniatures,
+  type MapFloor,
   type MapTile,
   type SeenTile,
   type MapToken,
@@ -68,11 +69,15 @@ export const Terrain = memo(function Terrain({
   tiles,
   fog,
   grid,
+  preview,
+  material,
 }: {
   prefix: string;
   tiles: BoardTiles;
   fog?: boolean;
   grid: boolean;
+  preview?: string;
+  material?: MapFloor;
 }) {
   const floors = new Map<string, string>();
   let shadows = "",
@@ -100,10 +105,20 @@ export const Terrain = memo(function Terrain({
       {[...floors].map(([material, d]) => (
         <path
           key={material}
+          data-floor={material}
           d={d}
           fill={"url(#" + prefix + "fill-" + material + ")"}
         />
       ))}
+      {preview && (
+        <path
+          data-floor-preview={material}
+          d={preview}
+          fill={"url(#" + prefix + "fill-" + material + ")"}
+          stroke="#ffe198"
+          strokeWidth=".65"
+        />
+      )}
       {grid &&
         (fog ? (
           <path d={revealed} fill={"url(#" + prefix + "grid)"} />

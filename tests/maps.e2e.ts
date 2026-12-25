@@ -38,6 +38,7 @@ test("Map creation and private play stay optional across campaign mode switches"
   }
   await click("Maps");
   await click("New map");
+  await click("Resize map");
   await page
     .getByRole("combobox", { name: "Map size", exact: true })
     .selectOption("Small");
@@ -50,9 +51,63 @@ test("Map creation and private play stay optional across campaign mode switches"
   await at(3.5, 3.5);
   await click("Undo");
   await click("Redo");
+  // Switching tools or choosing a swatch must leave Pan, even when
+  // the same brush was already selected before panning.
+  await click("Pan map");
   await click("Floor");
+  await expect(button("Pan map")).toHaveAttribute("aria-pressed", "false");
+  await click("Pan map");
   await click("Paint water");
-  await at(5.5, 5.5);
+  await expect(button("Pan map")).toHaveAttribute("aria-pressed", "false");
+  await board.scrollIntoViewIfNeeded();
+  const rect = (await board.boundingBox())!;
+  const x = rect.x + (rect.width * 5.5) / 16,
+    y = rect.y + (rect.height * 5.5) / 10;
+  if (info.project.name === "phone") await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  const water = board.locator('[data-floor="water"]');
+  await expect(water).toHaveAttribute("d", "M160 160h32v32h-32Z");
+  await click("Pan map");
+  await click("Paint water");
+  await at(6.5, 5.5);
+  await expect(water).toHaveAttribute("d", /M192 160/);
+  await click("Pan map");
+  await page.getByLabel("Floor material").selectOption("wood");
+  await expect(button("Pan map")).toHaveAttribute("aria-pressed", "false");
+  await board.scrollIntoViewIfNeeded();
+  const box = (await board.boundingBox())!;
+  await page.mouse.move(
+    box.x + (box.width * 5.5) / 16,
+    box.y + (box.height * 5.5) / 10,
+  );
+  await page.mouse.down();
+  const preview = board.locator('[data-floor-preview="wood"]');
+  await expect(preview).toBeVisible();
+  const endX = box.x + (box.width * 7.5) / 16;
+  const endY = box.y + (box.height * 6.5) / 10;
+  await page.mouse.move(endX, endY, { steps: 4 });
+  await expect(preview).toHaveAttribute("d", /M224 192/);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(preview).toHaveCount(0);
+  await expect(button("Floor")).toHaveAttribute("aria-pressed", "true");
+  await expect(water).toHaveAttribute("d", /M192 160/);
+  await expect(board.locator('[data-floor="wood"]')).toHaveCount(0);
+  // One completed drag replaces water and one undo restores it.
+  await page.mouse.down();
+  await page.mouse.move(
+    box.x + (box.width * 5.5) / 16,
+    box.y + (box.height * 5.5) / 10,
+    { steps: 4 },
+  );
+  await page.mouse.up();
+  await expect(water).toHaveCount(0);
+  await expect(board.locator('[data-floor="wood"]')).toHaveAttribute(
+    "d",
+    /M160 160/,
+  );
+  await click("Undo");
+  await expect(water).toHaveAttribute("d", /M192 160/);
   await click("Add layer");
   await click("Copy look");
   await click("Use example");

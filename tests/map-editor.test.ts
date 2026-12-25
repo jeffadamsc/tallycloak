@@ -6,6 +6,8 @@ import {
   center,
   deleteSelection,
   fitsMap,
+  mapCrop,
+  resizeMap,
   itemsIn,
   minimumMapSize,
   moveSelection,
@@ -57,6 +59,57 @@ test("New maps have room for a party and resizing preserves every look and landi
     example.tokens.map((t) => t.art),
     [undefined, "scholar", "clockwork"],
   );
+});
+
+test("A confirmed crop removes only outlying tiles, tokens and broken passages across every look", () => {
+  const plan = blankMap(),
+    main = plan.layers[0],
+    base = main.looks[0],
+    cellar = newLayer("Cellar");
+  plan.layers.push(cellar);
+  placeLink(
+    plan,
+    main,
+    base,
+    { x: 1, y: 1 },
+    objectPreset("ladder"),
+    { layer: cellar.id, x: 10.5, y: 4.5 },
+    true,
+  );
+  base.tiles["1,1"].floor = "wood";
+  base.tiles["7,6"] = { floor: "stone", object: objectPreset("chest") };
+  base.tiles["9,7"] = { object: objectPreset("door") };
+  cellar.looks.push({
+    id: "cold",
+    name: "Frozen",
+    tiles: { "0,8": { floor: "ice" } },
+  });
+  for (const x of [7.95, 8])
+    placeSpawn(
+      plan,
+      { x, y: 3.5, layer: main.id },
+      { kind: "npc", name: "Guard", reserve: false },
+    );
+  const original = structuredClone(plan);
+  assert.deepEqual(mapCrop(plan, 8, 8), {
+    floors: 1,
+    objects: 1,
+    links: 2,
+    tokens: 1,
+  });
+  assert.throws(() => resizeMap(plan, 8, 8), /crop/i);
+  assert.throws(() => resizeMap(plan, 3, 75, true), /4.*48/);
+  assert.deepEqual(plan, original);
+  resizeMap(plan, 8, 8, true);
+  assert.deepEqual(base.tiles["1,1"], { floor: "wood" });
+  assert.deepEqual(base.tiles["7,6"], original.layers[0].looks[0].tiles["7,6"]);
+  assert.equal(base.tiles["9,7"], undefined);
+  assert.deepEqual(plan.tokens, original.tokens.slice(0, 1));
+  assert.ok(cellar.looks.every((v) => !Object.keys(v.tiles).length));
+  validateMap(plan);
+  resizeMap(plan, 48, 48);
+  assert.deepEqual(minimumMapSize(plan), { width: 8, height: 7 });
+  validateMap(plan);
 });
 
 test("A stacked token can move and be deleted without disturbing the floor or object beneath it", () => {

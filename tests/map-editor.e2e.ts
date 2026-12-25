@@ -53,6 +53,7 @@ test("A GM builds linked floors while a second account explores and interacts", 
     await expect(page.getByText(/No active map/)).toBeVisible();
     await guide.click("Maps");
     await guide.click("New map");
+    await guide.click("Resize map");
     await gm
       .getByRole("combobox", { name: "Map size", exact: true })
       .selectOption("Small");

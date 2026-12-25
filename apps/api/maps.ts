@@ -22,6 +22,7 @@ import {
 } from "./map-instances.ts";
 import { setupPlacements, readSetup } from "./encounter-maps.ts";
 import type { EncounterSetup } from "../../packages/domain/encounter-map.ts";
+import { transition, type Review, type Receipt } from "./map-transitions.ts";
 export function setupMaps(store: Store) {
   store.db.exec(`
     CREATE TABLE IF NOT EXISTS campaign_maps(
@@ -72,6 +73,8 @@ export function campaignMap(
   store: Store,
   value: unknown,
 ):
+  | Review
+  | Receipt
   | EncounterSetup
   | null
   | MapInstance
@@ -167,6 +170,18 @@ export function campaignMap(
           if (token.seat) observe(run, token.seat, true);
     }
 
+    if (
+      op.action === "previewTransition" ||
+      op.action === "confirmTransition"
+    ) {
+      return transition(store, op, visit, (next) => {
+        if (next.id === instance) {
+          location = next;
+          run = next.run;
+          persist();
+        } else writeLocation(store, id, next);
+      });
+    }
     if ("actor" in op) {
       if (
         !player ||
@@ -359,6 +374,16 @@ export function campaignMap(
     } else {
       if (!run || op.revision !== revision) stale();
       if (op.action === "finish") {
+        if (
+          db
+            .prepare(
+              "SELECT 1 FROM encounter_setups WHERE campaign=? AND instance=?",
+            )
+            .get(id, instance)
+        )
+          throw Error(
+            "This location has saved encounter setups. Pause it or switch locations.",
+          );
         paused = false;
         run = null;
       } else if (op.action === "order") {
@@ -370,6 +395,19 @@ export function campaignMap(
           !seats.has(order.seat)
         )
           stale();
+        if ("token" in order) {
+          const t = run.plan.tokens.find((t) => t.id === order.token);
+          if (t?.guest && order.action === "assign")
+            throw Error("Guests do not control player seats.");
+          if (
+            t?.npc &&
+            location?.occurrences.some(
+              (o) => o.status === "active" && o.leads.includes(t.npc!),
+            ) &&
+            order.action !== "place"
+          )
+            throw Error("Deploy this participant from their encounter.");
+        }
         directMap(run, order);
       } else paused = op.action === "pause";
     }

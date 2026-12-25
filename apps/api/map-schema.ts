@@ -176,7 +176,23 @@ const order = z.discriminatedUnion("action", [
 ]);
 const id = uuid;
 const revision = z.number().int().nonnegative();
+import { transitionSchema } from "../../packages/domain/map-transition.ts";
+const transitionFields = {
+  id,
+  instance: uuid,
+  command: transitionSchema,
+  requestId: uuid,
+  gmRevision: revision,
+  instanceRevision: revision,
+  visit: revision,
+};
 export const mapRequest = z.discriminatedUnion("action", [
+  z.object({ ...transitionFields, action: z.literal("previewTransition") }),
+  z.object({
+    ...transitionFields,
+    action: z.literal("confirmTransition"),
+    review: z.string().length(64),
+  }),
   z.object({
     action: z.literal("readSetup"),
     id,

@@ -21,7 +21,12 @@ import type { onTableChange } from "./table.ts";
 const id = z.string().uuid(),
   revision = z.number().int().nonnegative();
 const seatId = /^[0-9a-f]{32}$/;
-import { saveSetupSchema, saveSetup, checkLinks } from "./encounter-maps.ts";
+import {
+  protectOccurrences,
+  saveSetupSchema,
+  saveSetup,
+  checkLinks,
+} from "./encounter-maps.ts";
 const change = z.discriminatedUnion("action", [
   saveSetupSchema,
   z.object({ action: z.literal("read"), id }),
@@ -322,6 +327,7 @@ export function gmSession(
       ({ state: next, lineup } = unpack(String(undo.state)));
       next = currentRosters(next, actors);
     }
+    protectOccurrences(store, op.id, state, next);
     updateTable(
       store,
       op.id,

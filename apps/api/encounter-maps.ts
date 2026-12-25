@@ -55,6 +55,27 @@ export function checkLinks(before: GmState, next: GmState) {
       throw Error("Use Map setup to change placements.");
   }
 }
+export function protectOccurrences(
+  store: Store,
+  id: string,
+  before: GmState,
+  next: GmState,
+) {
+  const refs = planLinks(next);
+  for (const [plan, old] of planLinks(before)) {
+    const ref = refs.get(plan);
+    if (!old || old === ref) continue;
+    const removed = store.db
+      .prepare(
+        `SELECT 1 FROM encounter_setups s JOIN map_cast c ON s.instance=c.instance, json_each(c.data) o WHERE s.campaign=? AND s.id=? AND json_extract(o.value,'$.plan')=? AND json_extract(o.value,'$.status')!='completed' AND NOT EXISTS (SELECT 1 FROM encounter_setups n WHERE n.campaign=s.campaign AND n.id=? AND n.instance=s.instance)`,
+      )
+      .get(id, old, plan, ref ?? null);
+    if (removed)
+      throw Error(
+        "Complete the encounter at its location before removing the setup.",
+      );
+  }
+}
 export function saveSetup(
   store: Store,
   state: GmState,

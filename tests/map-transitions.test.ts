@@ -1,0 +1,110 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Store } from "../packages/storage/store.ts";
+import { Accounts } from "../apps/api/accounts.ts";
+import { changeCampaign, setupCampaigns } from "../apps/api/campaigns.ts";
+import { setupGmSessions, gmSession } from "../apps/api/gm-session.ts";
+import { campaignMap, setupMaps, type MapLibrary } from "../apps/api/maps.ts";
+import { bank } from "./bank-fixture.ts";
+import { selectEncounter } from "../packages/domain/encounter-book.ts";
+import type { MapInstance } from "../packages/domain/maps.ts";
+import { rangerSample } from "../packages/test-fixtures/ranger.ts";
+test("Retry after players open the vault", (t) => {
+  const root = new Store(":memory:");
+  t.after(() => root.close());
+  const accounts = new Accounts(root);
+  const gm = root.forOwner(accounts.google("bank", "gm@example.invalid").id);
+  const other = root.forOwner(
+    accounts.google("customer", "visitor@example.invalid").id,
+  );
+  setupCampaigns(root);
+  setupGmSessions(root);
+  setupMaps(root);
+  const {
+    managed: [{ id }],
+  } = changeCampaign(gm, { action: "create", name: "Bank", level: 5 });
+  const { state, setup, shifts, location } = bank();
+  const call = (action: string, extra: object = {}) =>
+    campaignMap(gm, { id, action, ...extra });
+  const library = () => call("library") as MapLibrary;
+  const session = (op: object) => gmSession(gm, { id, ...op }, () => {});
+  const design = (
+    call("save", { revision: 0, plan: location.run.plan }) as MapLibrary
+  ).maps[0];
+  const instance = (
+    call("createInstance", {
+      revision: 1,
+      map: design.id,
+      name: "Night bank",
+    }) as MapInstance
+  ).id;
+  call("showInstance", { instance, revision: 1, visit: 0 });
+  const plan = shifts[1];
+  session({
+    action: "save",
+    revision: 0,
+    state: selectEncounter(state, plan),
+    reason: "Night",
+  });
+  const night = setup(1);
+  night.instance = instance;
+  night.placements = night.placements.filter((p) => p.kind !== "seat");
+  session({ action: "saveSetup", revision: 1, setup: night, plan });
+  const draft = {
+    id,
+    instance,
+    visit: library().visit,
+    gmRevision: 2,
+    instanceRevision: library().revision,
+    command: { plan, action: "start" },
+    requestId: crypto.randomUUID(),
+  };
+  const preview = () => call("previewTransition", draft) as { review: string };
+  const confirm = (review: string) => ({
+    action: "confirmTransition",
+    ...draft,
+    review,
+  });
+  const stale = confirm(preview().review);
+  assert.throws(() => campaignMap(other, stale), /GM/);
+  assert.equal(library().run!.plan.tokens.length, 0);
+  changeCampaign(gm, { id, action: "play" });
+  const actor = gm.create(rangerSample(), "").id;
+  changeCampaign(gm, { id, action: "choose", actor });
+  assert.throws(() => campaignMap(gm, stale), /changed/);
+  const op = confirm(preview().review);
+  const receipt = campaignMap(gm, op);
+  const active = library();
+  assert.equal(
+    active.run!.plan.layers[0].looks[0].tiles["8,4"].object!.locked,
+    true,
+  );
+  const token = active.run!.plan.tokens.find((t) => t.npc)!;
+  assert.throws(() =>
+    call("order", {
+      revision: active.revision,
+      order: { action: "withdraw", token: token.id },
+    }),
+  );
+  assert.throws(() => session({ action: "undo", revision: 2 }));
+  call("order", {
+    revision: active.revision,
+    order: { action: "unlock", layer: token.layer, x: 8, y: 4 },
+  });
+  const after = library();
+  assert.deepEqual(campaignMap(gm, op), receipt);
+  assert.equal(library().revision, after.revision);
+  assert.equal(
+    library().run!.plan.layers[0].looks[0].tiles["8,4"].object!.locked,
+    false,
+  );
+  assert.throws(
+    () => campaignMap(gm, { ...op, command: { plan, action: "suspend" } }),
+    /changed/,
+  );
+  assert.throws(
+    () => campaignMap(gm, { ...op, requestId: crypto.randomUUID() }),
+    /changed/,
+  );
+  assert.throws(() => call("finish", { revision: after.revision }));
+});

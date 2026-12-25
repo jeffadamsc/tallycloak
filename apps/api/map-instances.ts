@@ -12,6 +12,8 @@ export function migrateLocations(store: Store) {
  id TEXT PRIMARY KEY,campaign TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
  name TEXT NOT NULL,revision INTEGER NOT NULL,paused INTEGER NOT NULL,run TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS location_campaign ON map_instances(campaign);
+ CREATE TABLE IF NOT EXISTS map_receipts(campaign TEXT REFERENCES campaigns(id) ON DELETE CASCADE,
+ request TEXT NOT NULL, fingerprint TEXT NOT NULL,revision INTEGER NOT NULL,PRIMARY KEY(campaign,request));
  CREATE TABLE IF NOT EXISTS map_cast(instance TEXT PRIMARY KEY REFERENCES map_instances(id) ON DELETE CASCADE, data TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS map_focus(
  campaign TEXT PRIMARY KEY REFERENCES campaigns(id) ON DELETE CASCADE,

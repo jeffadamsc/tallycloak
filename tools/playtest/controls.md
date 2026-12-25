@@ -2,6 +2,8 @@
 
 Run the client for your own seat. Start with `brief`. Keep your private instructions out of chat. Enter one line at a time. A dot on a line by itself ends each response. When several controls stay in place you can issue several actions on one line separated by `;;`. Use `pass` for the password manager. Bracketed numbers identify controls on the current page. A trailing exclamation mark means a disabled control. A pressed button shows `(selected)`.
 
+A changed option list gets a new control number. Use `opts ID` again after changing level, ancestry or party. After `look` within a batch, use an expected button label or select by text. If the batch stops, check the completed controls, server acknowledgements and refreshed page before continuing. A pending registration is still in progress. Wait and use `look` to check the result.
+
 ```text
 brief                    read the shared hook and your private instructions again
 scene 1                  GM only, mark the next encounter in all logs

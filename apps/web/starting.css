@@ -1,0 +1,38 @@
+.startingfilters,
+.loadout,
+.gearsummary {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 10px;
+}
+.loadout {
+  border-top: 1px solid var(--stroke);
+  padding-top: 14px;
+}
+.loadout .pickgrid {
+  align-items: end;
+}
+.gearsummary {
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.startingfilters label,
+.startingfilters select {
+  min-width: 0;
+}
+.startinglist .choicepair span {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.startinglist .choicepair {
+  align-items: center;
+  justify-content: space-between;
+}
+.fieldblock .startinglist button[aria-disabled="true"] {
+  opacity: 1;
+  background: transparent;
+  border-style: dashed;
+}

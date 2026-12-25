@@ -34,12 +34,39 @@
 .map-play-section .map-tools {
   justify-content: space-between;
 }
+.map-play-section form.map-tools {
+  flex-direction: row;
+  align-items: end;
+  min-width: 0;
+}
+@container (max-width: 560px) {
+  .map-play-section input:not([type="checkbox"]) {
+    font-size: 16px;
+  }
+  .map-history form.map-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+  }
+}
 .map-play-section output {
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
 }
 .map-play-section output:empty {
   display: none;
+}
+.map-panel details > .map-play-section {
+  margin-top: 0.6rem;
+}
+.map-panel summary {
+  cursor: pointer;
+  color: var(--gold);
+}
+.map-panel fieldset.map-play-section {
+  border: 0;
+  margin: 0;
+  padding: 0;
 }
 .map-play-section button {
   max-width: 100%;

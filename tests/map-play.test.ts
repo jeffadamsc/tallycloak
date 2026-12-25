@@ -7,6 +7,7 @@ import type {
   MapMove,
   MapObject,
   MapRun,
+  MapSkill,
   MapTile,
 } from "../packages/domain/maps.ts";
 
@@ -60,6 +61,24 @@ function game(tiles: Record<string, MapTile> = {}) {
   };
   const memory: MapMemory = {};
   const view = () => mapView(run, "seat1", memory)!;
+  const request = (skill: MapSkill) => {
+    const current = view().check;
+    if (current?.status === "rolled")
+      directMap(run, {
+        action: "ruleCheck",
+        request: current.id,
+        ruling: "Done.",
+      });
+    directMap(run, {
+      action: "requestCheck",
+      seat: "seat1",
+      skill,
+      area: start,
+      radius: 40,
+      secret: false,
+    });
+    return { action: "check", request: view().check!.id } as const;
+  };
   const play = (move: MapMove, die = 10, total = 20) =>
     playMap(run, "seat1", move, () => ({
       id: "roll-" + run.checks.length,
@@ -71,6 +90,7 @@ function game(tiles: Record<string, MapTile> = {}) {
     memory,
     view,
     play,
+    request,
     actor: run.plan.tokens[0],
     layer: run.plan.layers[0],
   };
@@ -245,7 +265,7 @@ test("Player views hide private IDs, secret objects, unseen tokens and off-cente
   assert.equal(mapView(run, "", {}), null);
   assert.equal(mapView(run, "missing", {}), null);
   assert.throws(() =>
-    playMap(run, "missing", { action: "check", skill: "Nature" }, () =>
+    playMap(run, "missing", { action: "check", request: "missing" }, () =>
       assert.fail(),
     ),
   );
@@ -422,7 +442,7 @@ test("Nearby mysteries share one PF2e roll and require explicit GM revelation fo
     dc: 18,
     clue: "Hidden text",
   } as const;
-  const { run, view, play, layer } = game({
+  const { run, view, play, layer, request } = game({
     "1,2": object("trap", secret),
     "1,3": object("rune", secret),
     "0,1": object("lever", { ...secret, hidden: false, dc: 26 }),
@@ -430,20 +450,19 @@ test("Nearby mysteries share one PF2e roll and require explicit GM revelation fo
     "2,1": object("wall"),
     "3,1": object("chest", { ...secret, range: 20 }),
   });
-  const check = { action: "check", skill: "Perception" } as const;
   const reveal = {
     action: "reveal",
     check: "roll-0",
     object: "trap-secret-id",
   } as const;
   assert.throws(() => play({ action: "interact", x: 1, y: 2 }));
-  play(check, 1, 18);
+  play(request("Perception"), 1, 18);
   assert.deepEqual(
     run.checks[0].matches.map((m) => m.success),
     [false, false],
   );
   assert.throws(() => directMap(run, reveal));
-  play(check, 20, 17);
+  play(request("Perception"), 20, 17);
   assert.deepEqual(
     run.checks[0].matches.map((m) => m.success),
     [true, true],
@@ -461,7 +480,7 @@ test("Nearby mysteries share one PF2e roll and require explicit GM revelation fo
   directMap(run, { ...success, object: "lever-secret-id" });
   assert.equal(view().tiles["0,1"].object?.skill, undefined);
   assert.equal(view().tiles["0,1"].object?.clue, "Hidden text");
-  for (let i = 0; i < 51; i++) play(check);
+  for (let i = 0; i < 51; i++) play(request("Perception"));
   assert.equal(run.checks.length, 50);
   assert.deepEqual(run.checks[0].matches, []);
 });
@@ -511,7 +530,7 @@ test("GM orders preserve one active token per player and control reserves and lo
 });
 
 test("A door closing or wall appearing under a token blocks movement and sight until cleared", () => {
-  const { run, play, view, layer } = game({
+  const { run, play, view, layer, request } = game({
     "1,1": object("door", { open: true }),
     "2,1": object("rune", {
       skill: "Arcana",
@@ -526,7 +545,7 @@ test("A door closing or wall appearing under a token blocks movement and sight u
   directMap(run, close);
   assert.equal(view().tiles["2,1"], undefined);
   assert.throws(() => play(step));
-  play({ action: "check", skill: "Arcana" });
+  play(request("Arcana"));
   assert.deepEqual(run.checks[0].matches, []);
   play({ action: "interact", x: 1, y: 1 });
   assert.equal(view().tiles["2,1"].object?.kind, "rune");
@@ -624,7 +643,7 @@ test("A wide gate blocks each tile and can be unlocked and opened at its far edg
 });
 
 test("Discovery checks any part once, and each observed slice retains only its last public state", () => {
-  const { view, play, run, actor, layer } = game({
+  const { view, play, run, actor, layer, request } = game({
     "2,0": object("feast-table", {
       facing: "right",
       width: 3,
@@ -638,7 +657,7 @@ test("Discovery checks any part once, and each observed slice retains only its l
     }),
   });
   assert.deepEqual(view().tiles["3,1"], {});
-  play({ action: "check", skill: "Perception" });
+  play(request("Perception"));
   const check = run.checks[0];
   assert.equal(check.matches.length, 1);
   directMap(run, {
@@ -668,4 +687,151 @@ test("Discovery checks any part once, and each observed slice retains only its l
   assert.equal(changed.tiles["2,1"].shadow, true);
   assert.equal(changed.tiles["4,1"].object!.name, "New table");
   assert.deepEqual(changed.tiles["4,1"].offset, { x: 2, y: 1 });
+});
+
+test("A search request limits the skill, area and player and ends on a floor or assignment change", () => {
+  const secret = {
+    hidden: true,
+    skill: "Perception",
+    dc: 15,
+    range: 20,
+  } as const;
+  const { run, play, view, actor, layer } = game({
+    "2,1": object("trap", secret),
+    "1,2": object("statue", secret),
+  });
+  run.plan.tokens.push({ ...actor, id: "p2", seat: "seat2" });
+  const request = {
+    action: "requestCheck",
+    seat: "seat1",
+    skill: "Perception",
+    area: { ...start, x: 2.1 },
+    radius: 0,
+    secret: true,
+  } as const;
+  assert.throws(
+    () => directMap(run, { ...request, area: { ...start, x: 10 } }),
+    /area/,
+  );
+  directMap(run, request);
+  assert.throws(() => directMap(run, request), /Finish/);
+  const move = { action: "check", request: view().check!.id } as const;
+  assert.equal(mapView(run, "seat2", {})?.check, undefined);
+  assert.throws(
+    () => playMap(run, "seat2", move, () => assert.fail()),
+    /current/,
+  );
+  assert.throws(() =>
+    directMap(run, {
+      action: "ruleCheck",
+      request: move.request,
+      ruling: "Too early",
+    }),
+  );
+  play(move);
+  assert.deepEqual(
+    run.checks[0].matches.map((m) => m.object),
+    ["trap-secret-id"],
+  );
+  assert.equal(view().check!.status, "rolled");
+  assert.ok(!("roll" in view().check!));
+  assert.throws(() => play(move), /current/);
+  assert.throws(() =>
+    directMap(run, { action: "cancelCheck", request: move.request }),
+  );
+  directMap(run, {
+    action: "ruleCheck",
+    request: move.request,
+    ruling: "Loose stone.",
+  });
+  directMap(run, request);
+  layer.looks.push({ ...layer.looks[0], id: "rain" });
+  directMap(run, { action: "look", layer: layer.id, look: "rain" });
+  assert.equal(view().check!.status, "cancelled");
+  directMap(run, request);
+  run.plan.layers.push({ ...layer, id: "cellar" });
+  directMap(run, {
+    action: "place",
+    token: actor.id,
+    to: { ...start, layer: "cellar" },
+  });
+  assert.equal(view().check!.status, "cancelled");
+  directMap(run, { action: "assign", token: actor.id, seat: "seat3" });
+  assert.equal(mapView(run, "seat3", {})?.check, undefined);
+});
+
+test("A moving light only illuminates visible surfaces and never refreshes unseen memory", () => {
+  const { run, view, play, actor, layer, request } = game({
+    "3,1": object("chest", { opaque: false, open: false }),
+    "1,2": object("lever", { opaque: false, open: false }),
+    "2,1": object("trap", {
+      hidden: true,
+      skill: "Perception",
+      range: 5,
+      dc: 10,
+    }),
+    "4,1": object("wall"),
+  });
+  directMap(run, { action: "lighting", layer: layer.id, light: "dark" });
+  const target = { ...start, x: 2.5 };
+  assert.deepEqual(view().tiles, {});
+  assert.deepEqual(
+    view().tokens.map((t) => t.self),
+    [true],
+  );
+  assert.throws(
+    () => play({ action: "move", passage: "free", x: 2.5, y: 1.5 }),
+    /visible/,
+  );
+  assert.throws(() => play({ action: "interact", x: 1, y: 2 }), /visible/);
+  play(request("Perception"));
+  assert.deepEqual(run.checks[0].matches, []);
+  directMap(run, { action: "placeNpc", name: "Watchman", to: start });
+  const light = run.plan.tokens[1];
+  directMap(run, {
+    action: "senses",
+    token: light.id,
+    vision: "ordinary",
+    light: 5,
+  });
+  assert.equal(view().tiles["3,1"].dim, true);
+  assert.equal(view().tiles["2,1"].dim, undefined);
+  assert.equal(view().tiles["4,1"], undefined);
+  play(request("Perception"));
+  assert.equal(run.checks[0].matches.length, 1);
+  directMap(run, {
+    action: "senses",
+    token: actor.id,
+    vision: "low-light",
+    light: 0,
+  });
+  assert.equal(view().tiles["3,1"].dim, undefined);
+  directMap(run, {
+    action: "place",
+    token: light.id,
+    to: { ...target, x: 5.5 },
+  });
+  directMap(run, { action: "toggle", layer: layer.id, x: 3, y: 1 });
+  assert.equal(view().tiles["3,1"].shadow, true);
+  assert.equal(view().tiles["3,1"].object!.open, false);
+  assert.ok(!view().tokens.some((t) => t.name === "Watchman"));
+  directMap(run, {
+    action: "senses",
+    token: actor.id,
+    vision: "darkvision",
+    light: 0,
+  });
+  assert.equal(view().tiles["3,1"].object!.open, true);
+  assert.equal(view().tiles["5,1"], undefined);
+  directMap(run, {
+    action: "senses",
+    token: actor.id,
+    vision: "ordinary",
+    light: 0,
+  });
+  directMap(run, { action: "place", token: light.id, to: start });
+  directMap(run, { action: "withdraw", token: light.id });
+  assert.equal(view().tiles["1,1"].shadow, true);
+  directMap(run, { action: "lighting", layer: layer.id, light: "dim" });
+  assert.equal(view().tiles["1,1"].dim, true);
 });

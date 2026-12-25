@@ -1,4 +1,5 @@
 import { wildFeatures } from "./wild.ts";
+import { domainSpell } from "../content/domains.ts";
 import { otherState } from "./dual.ts";
 import { reconcilePets, familiarLoad } from "./companions.ts";
 import { qiSpells } from "./qi.ts";
@@ -160,6 +161,28 @@ export function grants(
       innate("Fly", magiphage, 4);
   }
   const oldLevel = previous?.build.level ?? 0;
+  if (!secondary && feats.has("Domain Initiate")) {
+    const domain =
+      d.features?.Domain ??
+      p.journal.find((j) => j.selection?.features?.Domain)?.selection?.features
+        ?.Domain;
+    const spell = domain && domainSpell.get(domain);
+    // Older clerics may already have added the spell and a custom Refocus
+    // resource by hand. Keep those records and the points already spent.
+    if (
+      spell &&
+      !s.spells.some(
+        (x) =>
+          !x.grant &&
+          x.label.trim().replaceAll("’", "'").toLowerCase() ===
+            spell.toLowerCase() &&
+          s.pools.some(
+            (pool) => pool.label === x.cost && pool.recovery === "Refocus",
+          ),
+      )
+    )
+      focus(spell, "Cleric");
+  }
   if (role === "Cleric") {
     const size = (n: number) => (n >= 15 ? 6 : n >= 5 ? 5 : 4);
     daily("Divine font", size(level), size(oldLevel));

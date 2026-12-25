@@ -243,8 +243,8 @@ add("Magic", [
   ["Spacious pouch (type II)", 30000, 10, 7],
   ["Spacious pouch (type III)", 120000, 10, 11],
   ["Spacious pouch (type IV)", 240000, 10, 13],
-  ["Handwraps of mighty blows (+1)", 3500, 1, 2],
-  ["Handwraps of mighty blows (+1 striking)", 10000, 1, 4],
+  ["Handwraps of mighty blows (+1)", 3500, 0, 2],
+  ["Handwraps of mighty blows (+1 striking)", 10000, 0, 4],
 ]);
 [4, 12, 30, 70, 150, 300, 600, 1300, 3000, 8000].forEach((gp, i) =>
   add("Scrolls", [["Scroll · rank " + (i + 1), gp * 100, 1, i * 2 + 1]]),
@@ -388,6 +388,30 @@ stock.push({
 });
 stock.push(...coreEquipment);
 export const stockByName = new Map(stock.map((x) => [x.label, x]));
+// GM Core p. 290. Preserve the stock IDs, including the older capitalization.
+export const handwrapRunes = new Map<string, string[]>([
+  ["Handwraps of mighty blows (+1)", ["Weapon potency +1"]],
+  [
+    "Handwraps of mighty blows (+1 striking)",
+    ["Weapon potency +1", "Striking"],
+  ],
+  [
+    "Handwraps of Mighty Blows (+2 striking)",
+    ["Weapon potency +2", "Striking"],
+  ],
+  [
+    "Handwraps of Mighty Blows (+2 greater striking)",
+    ["Weapon potency +2", "Striking (greater)"],
+  ],
+  [
+    "Handwraps of Mighty Blows (+3 greater striking)",
+    ["Weapon potency +3", "Striking (greater)"],
+  ],
+  [
+    "Handwraps of Mighty Blows (+3 major striking)",
+    ["Weapon potency +3", "Striking (major)"],
+  ],
+]);
 // Player Core p. 268. These supplies are part of the pack’s listed Bulk.
 export function bundledContents(item: Pick<Item, "stockId" | "label">) {
   if (/^adventurer[’']s pack$/i.test((item.stockId ?? item.label).trim()))

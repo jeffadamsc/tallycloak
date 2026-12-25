@@ -81,29 +81,67 @@ export function suggestedLanguages(ancestry: string) {
     options.get(ancestry)?.[1].split(" ") ?? options.get("Human")![1].split(" ")
   );
 }
+export function languagePlan(s: State, custom = s.profile?.languages) {
+  const p = s.progress,
+    d = p?.origin;
+  if (!d || !p || p.source !== "guided") return;
+  const { ancestry, role } = s.build;
+  const base = [
+    "Common",
+    ...(options.get(ancestry)?.[0].split(" ") ?? []),
+  ].filter(Boolean);
+  const learned = p.journal.flatMap((j) =>
+    j.selection?.language ? [j.selection.language] : [],
+  );
+  const druid = role === "Druid" || d.dual?.role === "Druid";
+  const granted = [
+    ...new Set([...base, ...learned, ...(druid ? ["Wildsong"] : [])]),
+  ];
+  const nomadic = p.heritage === "Nomadic Halfling";
+  const polyglot = p.feats.some((x) => x.label === "Gnome Polyglot");
+  const multilingual = p.feats.filter((x) => x.label === "Multilingual").length;
+  const sources = Object.entries({
+    Human: Number(ancestry === "Human"),
+    Intelligence: Math.max(0, p.attributes.Int - learned.length),
+    "Nomadic Halfling": nomadic ? 2 : 0,
+    "Gnome Polyglot": polyglot ? 3 : 0,
+    [p.background === "Emissary" ? "Emissary · Multilingual" : "Multilingual"]:
+      multilingual *
+      ((nomadic || polyglot ? 3 : 2) +
+        Math.max(0, (p.skills.Society ?? 0) - 2)),
+  }).filter(([, n]) => n > 0);
+  const known = new Set(
+    custom
+      ?.toLowerCase()
+      .split(/[,\n]/)
+      .map((x) => x.trim())
+      .filter(Boolean),
+  );
+  const has = (name: string) => known.has(name.toLowerCase());
+  const selected = known.size - granted.filter(has).length;
+  const remaining = Math.max(
+    0,
+    sources.reduce((n, [, count]) => n + count, 0) - selected,
+  );
+  const suggestions = suggestedLanguages(ancestry).filter(
+    (x) => !granted.includes(x) && !has(x),
+  );
+  return {
+    base,
+    learned,
+    druid,
+    granted,
+    sources,
+    remaining,
+    suggestions,
+    omitted: known.size ? granted.filter((x) => !has(x)) : [],
+  };
+}
 export function profileDefaults(s: State): Profile {
   const p = s.progress,
     d = p?.origin;
   if (!d || !p || p.source !== "guided") return {};
-  const { ancestry, role } = s.build;
-  const base = options.get(ancestry)?.[0].split(" ") ?? [];
-  const learned = p.journal.flatMap((j) =>
-    j.selection?.language ? [j.selection.language] : [],
-  );
-  const count =
-    Math.max(0, p.attributes.Int - learned.length) +
-    Number(ancestry === "Human");
-  const languages = [
-    ...new Set(
-      [
-        "Common",
-        ...base,
-        ...suggestedLanguages(ancestry).slice(0, count),
-        ...learned,
-        role === "Druid" || d.dual?.role === "Druid" ? "Wildsong" : "",
-      ].filter(Boolean),
-    ),
-  ];
+  const { ancestry } = s.build;
   const features = wildFeatures(p);
   const extraSenses = Object.entries(features)
     .filter(([k]) => k.startsWith("Natural sense "))
@@ -237,7 +275,7 @@ export function profileDefaults(s: State): Profile {
         (x) => !["Low-light vision", "Darkvision"].includes(x),
       ),
     ].join(", "),
-    languages: languages.join(", "),
+    languages: languagePlan(s)!.granted.join(", "),
     ...(d.deity ? { deity: d.deity } : {}),
   };
 }

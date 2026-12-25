@@ -299,6 +299,7 @@ export function recommend(input: Partial<Creation> = {}): Creation {
   );
   const d: Creation = {
     name: input.name ?? "",
+    deity: input.deity,
     freeArchetype: input.freeArchetype,
     gradual: input.gradual,
     paragon: input.paragon,
@@ -332,6 +333,7 @@ export function recommend(input: Partial<Creation> = {}): Creation {
           role,
           path,
           key,
+          deity: input.deity,
           mythic: input.mythic,
           dual: input.dual,
           ancestry,

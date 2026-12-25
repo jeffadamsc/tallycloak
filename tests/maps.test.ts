@@ -170,7 +170,7 @@ test("Only the GM edits or runs a map. Seats see independent, durable observatio
   const conflict = async (op: object) =>
     assert.equal((await gm.send("maps", { id, ...op })).status, 409);
   const view = async () => (await a.send("maps", read)).body;
-  assert.deepEqual(await view(), { view: null, stamp: "" });
+  assert.deepEqual(await view(), { view: null, stamp: "", status: "waiting" });
   const party = (await library()).party;
   const plan = archiveExample(party);
   const [vault, hall] = plan.layers;
@@ -250,11 +250,52 @@ test("Only the GM edits or runs a map. Seats see independent, durable observatio
   };
   await play({ ...move, x: 8.75 }, undefined, 400);
   await play({ action: "interact", x: 3, y: 4 }, undefined, 400);
-  const arcana = await play({ action: "check", skill: "Arcana" });
-  assert.ok(arcana.roll.die >= 1);
+  await play({ action: "check", skill: "Arcana" }, undefined, 400);
+  const request = {
+    action: "requestCheck",
+    seat: scout.seat,
+    area: scout,
+    radius: 10,
+    skill: "Arcana",
+    secret: true,
+  };
+  await order(request);
+  const first = (await view()).view.check;
+  assert.equal((await viewB()).view.check, undefined);
+  await order({ action: "cancelCheck", request: first.id });
+  assert.equal((await view()).view.check.status, "cancelled");
+  await play({ action: "check", request: first.id }, undefined, 400);
+  await order(request);
+  const pending = await view();
+  const secret = { action: "check", request: pending.view.check.id };
+  await play({ ...secret, die: 20 }, undefined, 400);
+  const arcana = await play(secret);
+  assert.equal(arcana.view.check.status, "rolled");
+  assert.doesNotMatch(
+    JSON.stringify(arcana),
+    /"die"|"total"|"roll"|"matches"|success|failure/i,
+  );
+  assert.ok((await library()).run.checks[0].die >= 1);
   assert.equal((await library()).run.checks[0].matches.length, 0);
+  await play(secret, pending.stamp, 409);
+  await play(secret, undefined, 400);
+  assert.equal((await library()).run.checks.length, 1);
+  await order({
+    action: "ruleCheck",
+    request: secret.request,
+    ruling: "You hear only waves.",
+  });
+  assert.equal((await view()).view.check.ruling, "You hear only waves.");
+  assert.doesNotMatch(JSON.stringify(await viewB()), /waves/);
   await play(move, initial.stamp, 409);
-  const checked = await play({ action: "check", skill: "Perception" });
+  await order({ ...request, skill: "Perception", secret: false });
+  const checked = await play({
+    action: "check",
+    request: (await view()).view.check.id,
+    die: 17,
+  });
+  assert.equal(checked.roll.die, 17);
+  assert.deepEqual((await view()).view.check.roll, checked.roll);
   assert.doesNotMatch(JSON.stringify(checked), privateInfo);
   assert.equal(
     checked.roll.total,
@@ -287,6 +328,7 @@ test("Only the GM edits or runs a map. Seats see independent, durable observatio
   assert.doesNotMatch(JSON.stringify(await view()), /Archivist/);
   await asGM({ action: "pause", revision: (await library()).revision });
   assert.equal((await view()).view, null);
+  assert.equal((await view()).status, "paused");
   await play(move, remembered.stamp, 409);
   await conflict({
     action: "order",
@@ -305,6 +347,10 @@ test("Only the GM edits or runs a map. Seats see independent, durable observatio
   assert.deepEqual((await asGM(edit)).plan.tokens, []);
   const newSeat = (await library()).party[0].id;
   await order({ action: "assign", token: scout.id, seat: newSeat });
+  assert.equal(
+    (await a.send("maps", { ...read, actor: next })).body.view.check,
+    undefined,
+  );
   assert.equal(
     (await a.send("maps", { ...read, actor: next })).body.view.tiles["7,4"],
     undefined,
@@ -374,7 +420,18 @@ test("A saved map, live search and last observations survive a server restart. R
       to: plan.tokens[0],
     },
   });
-  const search = { action: "check", skill: "Perception" };
+  gm("order", {
+    revision: gm("library").revision,
+    order: {
+      action: "requestCheck",
+      seat: plan.tokens[0].seat,
+      skill: "Perception",
+      area: plan.tokens[0],
+      radius: 10,
+      secret: false,
+    },
+  });
+  const search = { action: "check", request: view().view!.check!.id };
   const checked = play(view().stamp, search);
   const moved = play(checked.stamp, {
     action: "move",
@@ -410,7 +467,8 @@ test("A saved map, live search and last observations survive a server restart. R
     revision: revision + 1,
     order: { action: "assign", token: token.id, seat: token.seat },
   });
-  assert.deepEqual(view().view, old.view);
+  assert.equal(view().view?.check, undefined);
+  assert.equal(view().view?.layer, old.view?.layer);
   assert.throws(() => play(old.stamp, search), /changed/);
   assert.equal(gm("library").run?.checks.length, 1);
 });
@@ -556,4 +614,141 @@ test("Map NPCs use distinct campaign cards and keep a public alias and art after
     map: entry.id,
     revision: entry.revision,
   });
+});
+
+test("Garden to cellar keeps three distinct heroes, chosen art, seat vision and private location memory", async () => {
+  const gm = await account("GardenHost");
+  const { id, invite } = (
+    await gm.send("campaign", { action: "create", name: "Garden", level: 5 })
+  ).body.managed[0];
+  const party = [];
+  for (const name of ["Fern", "Reed", "Pine"]) {
+    const pc = await account(name);
+    const actor = await restoreCharacter(pc);
+    await pc.send("campaign", { action: "join", invite });
+    const member = (await gm.send("campaigns")).body.managed[0].members.find(
+      (m: { active: boolean }) => !m.active,
+    );
+    await gm.send("campaign", { action: "add", id, member: member.id });
+    await pc.send("campaign", { action: "choose", id, actor });
+    const view = async () =>
+      (await pc.send("maps", { id, actor, action: "view" }))
+        .body as PlayerMapState;
+    party.push({ pc, actor, view });
+  }
+  const send = async (action: string, fields: object = {}) => {
+    const result = await gm.send("maps", { id, action, ...fields });
+    assert.equal(result.status, 200, JSON.stringify(result.body.error));
+    return result.body;
+  };
+  const order = async (order: object) =>
+    (await send("order", {
+      revision: (await send("library")).revision,
+      order,
+    })) as MapLibrary;
+  const plan = blankMap();
+  const layer = plan.layers[0];
+  layer.looks[0].tiles["3,2"] = { object: objectPreset("wall") };
+  const map = (await send("save", { plan, revision: 0 })).maps[0].id;
+  const create = async (name: string) =>
+    (await send("createInstance", { map, revision: 1, name })).id;
+  const garden = await create("Garden");
+  layer.light = "dark";
+  await send("save", { plan, revision: 1, map });
+  const cellar = (
+    await send("createInstance", { map, revision: 2, name: "Cellar" })
+  ).id;
+  const entry = { x: 1.5, y: 2.5, layer: layer.id };
+  const show = async (instance: string) => {
+    const library = (await send("library")) as MapLibrary;
+    return (await send("showInstance", {
+      instance,
+      entry,
+      revision: library.locations.find((l) => l.id === instance)!.revision,
+      visit: library.visit,
+    })) as MapLibrary;
+  };
+  const initial = await show(garden);
+  const [first, second, third] = party;
+  const view = (await first.view()).view!;
+  assert.equal(new Set(view.tokens.map((t) => t.art)).size, 3);
+  for (const [i, hero] of party.entries()) {
+    const self = (await hero.view()).view!.tokens.filter((t) => t.self);
+    assert.equal(self.length, 1);
+    assert.equal(self[0].art, view.tokens[i].art);
+  }
+  const before = await first.view();
+  const choose = {
+    action: "play",
+    id,
+    actor: first.actor,
+    stamp: before.stamp,
+    move: { action: "miniature", art: "bard" },
+  };
+  assert.equal((await first.pc.send("maps", choose)).status, 200);
+  assert.equal((await second.view()).view!.tokens[0].art, "bard");
+  const place = {
+    action: "placeNpc",
+    name: "Guest",
+    art: "scholar",
+    to: { ...entry, x: 2.5 },
+  };
+  assert.equal(
+    (
+      await gm.send("maps", {
+        id,
+        action: "order",
+        order: place,
+        revision: initial.revision,
+      })
+    ).status,
+    409,
+  );
+  const guest = (await order(place)).run!.plan.tokens.at(-1)!;
+  assert.ok((await second.view()).view!.tokens.some((t) => t.name === "Guest"));
+  await order({ action: "withdraw", token: guest.id });
+  assert.ok(
+    !(await second.view()).view!.tokens.some((t) => t.name === "Guest"),
+  );
+  const dark = await show(cellar);
+  assert.equal((await first.view()).view!.name, "Cellar");
+  assert.deepEqual((await first.view()).view!.tiles, {});
+  const [ordinary, low, darkvision] = dark.run!.plan.tokens;
+  await order({
+    action: "senses",
+    token: low.id,
+    vision: "low-light",
+    light: 0,
+  });
+  await order({
+    action: "senses",
+    token: darkvision.id,
+    vision: "darkvision",
+    light: 0,
+  });
+  assert.deepEqual((await second.view()).view!.tiles, {});
+  assert.ok((await third.view()).view!.tiles["3,2"]);
+  assert.equal((await third.view()).view!.tiles["4,2"], undefined);
+  await order({
+    action: "senses",
+    token: ordinary.id,
+    vision: "ordinary",
+    light: 5,
+  });
+  assert.equal((await first.view()).view!.tiles["3,2"].dim, true);
+  assert.equal((await second.view()).view!.tiles["3,2"].dim, undefined);
+  await order({
+    action: "place",
+    token: ordinary.id,
+    to: { ...entry, x: 6.5 },
+  });
+  assert.equal((await second.view()).view!.tiles["2,2"].shadow, true);
+  assert.equal((await second.view()).view!.tokens.length, 1);
+  await show(garden);
+  const returned = await first.view();
+  assert.equal(returned.view!.name, "Garden");
+  assert.equal(returned.view!.tokens.length, 3);
+  assert.equal(returned.view!.tokens.find((t) => t.self)!.art, "bard");
+  assert.equal(returned.view!.tokens.find((t) => t.self)!.x, entry.x);
+  assert.equal((await first.pc.send("maps", choose)).status, 409);
 });

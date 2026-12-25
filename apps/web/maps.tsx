@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import type { MapDraft, MapLibrary, PlayerMapState } from "../api/maps.ts";
-import type { MapSkill } from "../../packages/domain/maps.ts";
 import { api } from "./shared.tsx";
 import { useAccount } from "./accounts.tsx";
 import { mapBackups, recoverBackup, type EditorDraft } from "./map-autosave.ts";
@@ -10,9 +9,19 @@ import "./maps.css";
 
 // Poll only while someone is actually looking at a map. Discard a late
 // observation if an action has since started, even after the action completes.
-function useMapFeed<T>(id: string, actor?: string) {
+function version(data: MapLibrary | PlayerMapState) {
+  return "stamp" in data ? data.stamp : data.revision;
+}
+function useMapFeed<T extends MapLibrary | PlayerMapState>(
+  id: string,
+  actor?: string,
+) {
   const [data, set] = useState<T>();
   const [error, fail] = useState("");
+  const [recovering, recover] = useState(false);
+  const pendingVersion = useRef<number | string>();
+  const pollFailure = useRef(false);
+  const [notice, report] = useState("");
   const [busy, saving] = useState(false);
   const [attempt, refresh] = useState(0);
   const generation = useRef(0);
@@ -24,11 +33,44 @@ function useMapFeed<T>(id: string, actor?: string) {
         "maps",
         actor ? { id, actor, action: "view" } : { id, action: "library" },
       );
-      if (ticket === generation.current) set(next);
+      if (ticket === generation.current) {
+        set(next);
+        recover(false);
+        if (pollFailure.current) {
+          pollFailure.current = false;
+          fail("");
+        }
+        if (pendingVersion.current !== undefined) {
+          report(
+            version(next) !== pendingVersion.current
+              ? "Map refreshed after an interrupted save. The board changed. Check the latest positions and results before trying again."
+              : "Map refreshed after an interrupted save. The board is unchanged. You can try again.",
+          );
+          pendingVersion.current = undefined;
+          fail("");
+        }
+      }
     } catch (e) {
       if (ticket === generation.current) {
-        set(undefined);
-        fail((e as Error).message);
+        const status = (e as { status?: number }).status;
+        pollFailure.current = true;
+        if (
+          status &&
+          status >= 400 &&
+          status < 500 &&
+          status !== 408 &&
+          status !== 429
+        ) {
+          set(undefined);
+          pendingVersion.current = undefined;
+          fail((e as Error).message);
+        } else {
+          recover(true);
+          fail(
+            (e as Error).message +
+              " Waiting for a fresh map before allowing changes.",
+          );
+        }
       }
     }
   };
@@ -48,9 +90,10 @@ function useMapFeed<T>(id: string, actor?: string) {
     };
   }, [id, actor, busy, editing, attempt]);
   async function task(work: () => Promise<void>) {
-    if (busy) return;
+    if (busy || recovering) return;
     generation.current++;
     fail("");
+    report("");
     saving(true);
     try {
       await work();
@@ -62,7 +105,28 @@ function useMapFeed<T>(id: string, actor?: string) {
   }
   function send(op: object, done?: (next: T) => void) {
     return task(async () => {
-      const next = await api<T>("maps", { id, actor, ...op });
+      let next: T;
+      try {
+        next = await api<T>("maps", { id, actor, ...op });
+      } catch (e) {
+        const status = (e as { status?: number }).status;
+        if (
+          data &&
+          (!status ||
+            status >= 500 ||
+            status < 400 ||
+            status === 408 ||
+            status === 429)
+        ) {
+          pendingVersion.current = version(data);
+          recover(true);
+          throw Error(
+            (e as Error).message +
+              " Checking the saved map before allowing another change.",
+          );
+        }
+        throw e;
+      }
       set(next);
       done?.(next);
     });
@@ -79,10 +143,23 @@ function useMapFeed<T>(id: string, actor?: string) {
         {editing ? "Dismiss" : "Refresh map"}
       </button>
     </div>
+  ) : notice ? (
+    <div className="notice map-tools" role="status">
+      {notice}
+      <button onClick={() => report("")}>Dismiss</button>
+    </div>
   ) : !data ? (
     <small>Loading map…</small>
   ) : null;
-  return { data, task, send, status, busy, edit, clear: () => set(undefined) };
+  return {
+    data,
+    task,
+    send,
+    status,
+    busy: busy || recovering,
+    edit,
+    clear: () => set(undefined),
+  };
 }
 
 export function GmMaps({ id }: { id: string }) {
@@ -379,9 +456,6 @@ export function GmMaps({ id }: { id: string }) {
 
 function LiveMap({ id, actor }: { id: string; actor: string }) {
   const { data, send, busy, status } = useMapFeed<PlayerMapState>(id, actor);
-  const [roll, show] = useState<
-    NonNullable<PlayerMapState["roll"]> & { skill: MapSkill; scene: string }
-  >();
   const scene = JSON.stringify([data?.view?.name, data?.view?.layer]);
   return (
     <section className="map-workspace" aria-label="Player map">
@@ -391,19 +465,19 @@ function LiveMap({ id, actor }: { id: string; actor: string }) {
           key={scene}
           view={data.view}
           busy={busy}
-          roll={roll?.scene === scene ? roll : undefined}
           onMove={(move) =>
-            void send({ action: "play", stamp: data.stamp, move }, (next) => {
-              if (next.roll && move.action === "check")
-                show({ ...next.roll, skill: move.skill, scene });
-            })
+            void send({ action: "play", stamp: data.stamp, move })
           }
         />
       ) : (
         data && (
           <p>
-            No active map for this character. The GM can start a map and assign
-            you a player token.
+            No active map for this character.{" "}
+            {data.status === "paused"
+              ? "The GM paused the board for narration. Your position and exploration are saved."
+              : data.status === "unplaced"
+                ? "The map is running. Wait for the GM to place your token."
+                : "Wait for the GM to start a map."}
           </p>
         )
       )}
@@ -418,7 +492,7 @@ export function PlayerMaps({ id, actor }: { id: string; actor: string }) {
       <button onClick={() => toggle(!open)} aria-expanded={open}>
         {open ? "Close map" : "View map"}
       </button>
-      {open && <LiveMap key={actor} id={id} actor={actor} />}
+      {open && <LiveMap key={id + actor} id={id} actor={actor} />}
     </>
   );
 }

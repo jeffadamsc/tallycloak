@@ -15,6 +15,233 @@ async function startEmptyRoster(page: Page, origin: string, username: string) {
   await page.goto("/");
 }
 
+test("Level 3 builder resumes through an invitation and account switch, and a discarded draft stays gone", async ({
+  page,
+  baseURL,
+}, info) => {
+  // Two fresh accounts, two session switches and three full page reloads.
+  test.slow();
+  const host = "HostDraft-" + info.project.name;
+  const hero = "PlayerDraft-" + info.project.name;
+  await startEmptyRoster(page, baseURL!, host);
+  const { user } = await (await page.request.get("/v1/session")).json();
+  const {
+    managed: [campaign],
+  } = await (
+    await page.request.post("/v1/campaign", {
+      headers: { Origin: baseURL!, "X-Tallycloak-Player": user.id },
+      data: { action: "create", name: "Sundial", level: 3 },
+    })
+  ).json();
+  const login = async (username: string) => {
+    await page.context().clearCookies();
+    const response = await page.request.post("/v1/login", {
+      headers: { Origin: baseURL! },
+      data: { username, password: "isolated builder test" },
+    });
+    expect(response.ok()).toBe(true);
+    await reload(page);
+  };
+  await startEmptyRoster(page, baseURL!, hero);
+  const { click, dialog, button, capture } = controls(page);
+  const field = (name: string) => dialog.getByLabel(name, { exact: true });
+  await click("Create character");
+  await field("Starting level").selectOption("3");
+  await field("Character name").fill("Pip");
+  await field("Class").selectOption("Cleric");
+  await field("Ancestry").selectOption("Halfling");
+  await field("Deity").fill("Sarenrae");
+  await expect(field("Domain").locator("option")).toHaveText([
+    "Fire",
+    "Healing",
+    "Sun",
+    "Truth",
+  ]);
+  await field("Domain").selectOption("Healing");
+  await expect(dialog).toContainText("Healer's Blessing");
+  await dialog
+    .getByRole("textbox", { name: "Backstory for the GM", exact: true })
+    .fill("I owe the ferry keeper.");
+  await dialog
+    .getByRole("textbox", { name: "Private backstory", exact: true })
+    .fill("I fear deep water.");
+  await dialog
+    .getByRole("textbox", { name: "Languages", exact: true })
+    .fill("Common, Halfling, Dock signs");
+  await field("Background").selectOption("Emissary");
+  await expect(
+    dialog.getByRole("textbox", { name: "Languages", exact: true }),
+  ).toHaveValue("Common, Halfling, Dock signs");
+  await expect(dialog).toContainText("Emissary · Multilingual");
+  await click("Choose spells");
+  await expect(dialog).toContainText(
+    "Healer's Blessing · Rank 2 · 1 Focus Point",
+  );
+  await expect(dialog).toContainText("Focus Points · 1 / 1");
+  await click("Clear spells");
+  await dialog
+    .locator(".spellpick summary")
+    .filter({ hasText: /^Rank 1/ })
+    .click();
+  await dialog
+    .getByRole("combobox", { name: "Rank 1 · 1", exact: true })
+    .selectOption("Fear");
+  await page.evaluate((invite) => {
+    location.hash = "invite=" + invite;
+  }, campaign.invite);
+  await click("Save & open invitation");
+  await expect(button("Request to join")).toBeVisible();
+  await click("Request to join");
+  await click("Back to characters");
+  await login(host);
+  await click("Create character");
+  await expect(field("Character name")).toHaveValue("");
+  await expect(button("Resume draft")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("textbox", { name: "Private backstory", exact: true }),
+  ).toHaveValue("");
+  await click("Close");
+  await login(hero);
+  await click("Create character");
+  await click("Resume draft");
+  await expect(field("Starting level")).toHaveValue("3");
+  await expect(field("Character name")).toHaveValue("Pip");
+  await expect(field("Domain")).toHaveValue("Healing");
+  await expect(
+    dialog.getByRole("textbox", { name: "Private backstory", exact: true }),
+  ).toHaveValue("I fear deep water.");
+  await click("Choose spells");
+  await expect(
+    dialog.locator(".spellpick summary").filter({ hasText: /^Rank 1/ }),
+  ).toContainText("Fear");
+  await click("Review build");
+  await expect(dialog).toContainText("Use Backstory");
+  expect((await (await page.request.get("/v1/roster")).json()).roster).toEqual(
+    [],
+  );
+  await capture("cleric-review");
+  await click("Confirm & create");
+  await expect(dialog).toBeHidden();
+  await reload(page);
+  await click("Backstory");
+  await expect(
+    dialog.getByRole("textbox", { name: "Backstory for the GM", exact: true }),
+  ).toHaveValue("I owe the ferry keeper.");
+  await expect(
+    dialog.getByRole("textbox", { name: "Private backstory", exact: true }),
+  ).toHaveValue("I fear deep water.");
+  await click("Close");
+  await click("Build");
+  await click("Character sheet");
+  await expect(dialog.locator(".printed")).not.toContainText(
+    /owe the ferry|deep water/,
+  );
+  await click("Close");
+  await click("Build character");
+  await field("Character name").fill("Temp");
+  await click("Close");
+  await click("Build character");
+  await click("Discard draft");
+  await expect(field("Character name")).toHaveValue("");
+  await click("Close");
+  await click("Build character");
+  await expect(field("Character name")).toHaveValue("");
+});
+
+test("Review blockers focus a missing name, an earlier feat and an overdrawn budget independently", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const { click, button, dialog } = controls(page);
+  const field = (name: string) => dialog.getByLabel(name, { exact: true });
+  await click("Build");
+  await click("Build character");
+  await expect(button("Review build")).toBeDisabled();
+  await click("Enter a character name.");
+  await expect(field("Character name")).toBeFocused();
+  await field("Character name").fill("Alder");
+  await field("Starting level").selectOption("3");
+  const step = (n: number) =>
+    dialog.getByRole("button", { name: "Level " + n, exact: true }).click();
+  await step(2);
+  await field("Class feat").selectOption("!");
+  await step(1);
+  await expect(button("Review build")).toBeDisabled();
+  await click("Level 2 · Choose a class feat.");
+  await expect(field("Class feat")).toBeFocused();
+  await field("Class feat").selectOption("Lunge");
+  await step(1);
+  await expect(button("Review build")).toBeEnabled();
+  await click("Equipment");
+  await dialog
+    .getByRole("combobox", { name: "Starting wealth", exact: true })
+    .selectOption("lump");
+  await dialog
+    .locator("summary")
+    .filter({ hasText: "Buy additional equipment" })
+    .click();
+  await field("Search starting gear").fill("Weapon potency +1");
+  await dialog.locator(".startinglist button").first().click();
+  await dialog
+    .getByRole("combobox", { name: "Starting wealth", exact: true })
+    .selectOption("base");
+  await expect(button("Review build")).toBeDisabled();
+  await dialog.getByRole("button", { name: /Over budget by/ }).click();
+  await expect(
+    dialog.getByRole("heading", { name: /Starting equipment/ }),
+  ).toBeFocused();
+});
+
+test("Spell choices explain cantrips and ranked spells before selection and survive going back", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  const { click, dialog, button } = controls(page);
+  await click("Build");
+  await click("Build character");
+  await dialog.getByLabel("Character name").fill("Wren");
+  await dialog.getByLabel("Class", { exact: true }).selectOption("Wizard");
+  await expect(button("Review build")).toHaveCount(0);
+  await click("Choose spells");
+  await expect(button("Confirm & create")).toHaveCount(0);
+  await click("Clear spells");
+  const menu = dialog.getByRole("listbox");
+  for (const [rank, name, detail] of [
+    [
+      "Cantrips",
+      "Electric Arc",
+      /Cantrip · at will.*2 actions.*30 feet.*2 targets.*Basic Reflex save.*damage/,
+    ],
+    [
+      "Rank 1",
+      "Fear",
+      /1 rank 1 slot.*2 actions.*30 feet.*1 target.*Will save.*frightened/,
+    ],
+  ] as const) {
+    await dialog
+      .locator(".spellpick summary")
+      .filter({ hasText: new RegExp("^" + rank) })
+      .click();
+    const picker = dialog.getByRole("combobox", {
+      name: rank + " · 1",
+      exact: true,
+    });
+    if (info.project.use.hasTouch) await picker.tap();
+    else await picker.press("Enter");
+    const option = menu.getByRole("option", { name, exact: true });
+    await expect(option).toContainText(detail);
+    await option.click();
+  }
+  await click("Review build");
+  await click("Choose spells");
+  await expect(dialog.locator(".spellpick summary").first()).toContainText(
+    "Electric Arc",
+  );
+  await expect(
+    dialog.locator(".spellpick summary").filter({ hasText: /^Rank 1/ }),
+  ).toContainText("Fear");
+});
+
 test("Build manages the active character, JSON imports and independent backup copies", async ({
   page,
   baseURL,
@@ -225,6 +452,7 @@ test("search all reference pages and prepare an archetype spell", async ({
   await modal
     .getByLabel("Archetype feat", { exact: true })
     .selectOption("Basic Wizard Spellcasting");
+  await click("Choose spells");
   await click("Review build");
   await click("Confirm & create");
   await click("Spells");
@@ -257,6 +485,7 @@ test("spellbook, resource expansion, character details and reversals", async ({
   const modal = page.getByRole("dialog");
   await modal.getByLabel("Character name").fill("Vela");
   await modal.getByLabel("Class", { exact: true }).selectOption("Wizard");
+  await click("Choose spells");
   await click("Review build");
   await click("Confirm & create");
   const control = page.locator('[aria-controls="all-resources"]');

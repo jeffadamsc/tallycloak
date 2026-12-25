@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   profileDefaults,
   nextLanguage,
+  languagePlan,
   sheetProfile,
   suggestedLanguages,
 } from "../packages/domain/profile.ts";
@@ -142,6 +143,43 @@ test("Unusual backgrounds preserve their own boost, skill, lore and spell rules"
 });
 
 import { propose, nextLevel } from "../packages/domain/planner.ts";
+test("Language suggestions stay optional, named grants and custom entries are distinct", () => {
+  const human = assemble(
+    recommend({ role: "Wizard", name: "Jo", background: "Emissary" }),
+    [],
+  );
+  assert.equal(profileDefaults(human).languages, "Common");
+  const plan = languagePlan(human)!;
+  assert.deepEqual(plan.sources, [
+    ["Human", 1],
+    ["Intelligence", 4],
+    ["Emissary · Multilingual", 2],
+  ]);
+  assert.equal(plan.remaining, 7);
+  assert.ok(plan.suggestions.includes("Elven"));
+  human.profile = { languages: "Common, Elven, elven, Dock signs" };
+  assert.equal(languagePlan(human)?.remaining, 5);
+  assert.equal(sheetProfile(human).languages, human.profile.languages);
+  const druid = assemble(
+    recommend({
+      role: "Druid",
+      ancestry: "Halfling",
+      heritage: "Nomadic Halfling",
+      name: "Nim",
+    }),
+    [],
+  );
+  assert.deepEqual(languagePlan(druid)?.granted, [
+    "Common",
+    "Halfling",
+    "Wildsong",
+  ]);
+  assert.deepEqual(languagePlan(druid, "Common, Dock signs")?.omitted, [
+    "Halfling",
+    "Wildsong",
+  ]);
+  assert.ok(languagePlan(druid)!.remaining >= 2);
+});
 test("Returned characters advance their Boneyard Lore automatically", () => {
   let s = assemble(
     recommend({ background: "Returned", role: "Wizard", name: "Mika" }),

@@ -1,3 +1,4 @@
+import { CampaignChat, RoomReadiness, BeforeBuild } from "./campaign-room.tsx";
 import { gmPage, gmPages } from "./campaign-nav.tsx";
 import { AskRules } from "./rules.tsx";
 import { useEffect, useRef, useState } from "react";
@@ -42,10 +43,14 @@ function InviteLink({
   }
   return (
     <Card title="Invite players" icon="compass">
+      <strong>
+        {location.host} · Level {campaign.level}
+      </strong>
+      <RoomReadiness id={campaign.id} />
       <p>
         Send this link to your players. Each person needs your approval to join.
       </p>
-      {location.hostname === "127.0.0.1" && (
+      {["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) && (
         <small>
           This local link works only on this device. Use a hosted game to invite
           players on other devices.
@@ -345,6 +350,7 @@ function Manage({
         </div>
       )}
       {current && settings}
+      {current && <CampaignChat key={current.id} id={current.id} />}
       <div
         className="campaign-destinations"
         role="group"
@@ -428,6 +434,7 @@ function PlayerCampaign({
 }) {
   const { dir, open, select, busy } = useRoster();
   const { id, name, level, active, actor } = campaign;
+  const chat = location.hash === "#campaigns/chat/" + id;
   const selected = dir.roster.find((r) => r.id === actor);
   const choices = dir.roster.filter((r) => r.level === level || r.id === actor);
   const [choice, pick] = useState(actor ?? "");
@@ -438,13 +445,24 @@ function PlayerCampaign({
         {own && " · You’re the GM"}
       </p>
       {!active ? (
-        <p>Waiting for GM approval. Refresh to check your request.</p>
+        <p>
+          Waiting for GM approval. We’ll check automatically. Then choose or
+          build a level {level} character and save it to play.
+        </p>
       ) : (
         <>
+          {!selected && (
+            <p>
+              Approved · Choose or build a level {level} character, then save it
+              to open the sheet, chat and map.
+            </p>
+          )}
+          {!selected && <BeforeBuild id={id} level={level} />}
           {selected && (
             <div className="campaign-member">
               <b className="grow">
-                {selected.name} · Level {selected.level} {selected.role}
+                Saved for play · {selected.name} · Level {selected.level}{" "}
+                {selected.role}
               </b>
               <button
                 disabled={busy}
@@ -459,6 +477,12 @@ function PlayerCampaign({
           )}
           {selected && (
             <>
+              <CampaignChat
+                key={"chat" + selected.id}
+                id={id}
+                actor={selected.id}
+                active={chat}
+              />
               <PlayerMaps id={id} actor={selected.id} />
               <PlayerTable key={selected.id} id={id} actor={selected.id} />
             </>
@@ -477,6 +501,15 @@ function PlayerCampaign({
                 </Select>
               </label>
               <small>
+                {(choice || null) !== actor && (
+                  <strong>
+                    Unsaved ·{" "}
+                    {choice
+                      ? dir.roster.find((r) => r.id === choice)?.name
+                      : "Remove selection"}
+                    .{" "}
+                  </strong>
+                )}
                 New selections must be level {level}.
                 {!own &&
                   " The GM sees your character’s name, class, level and anything you write in Backstory for the GM."}
@@ -522,7 +555,7 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
   const [preview, offer] = useState<CampaignInfo>();
   const [failure, fail] = useState("");
   const [refresh, reload] = useState(0);
-  const watching = gm?.id === "settings";
+  const watching = gm?.id === "settings" || (!gm && !invite);
   const paused = watching && busy;
   useEffect(() => {
     if (paused) return;
@@ -538,7 +571,13 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
           if (!current) return;
           show(list);
           offer(info);
-          if (watching && list.managed.length) timer = setTimeout(load, 4000);
+          if (
+            watching &&
+            (gm?.id === "settings"
+              ? list.managed.length
+              : list.joined.some((c) => !c.active))
+          )
+            timer = setTimeout(load, 4000);
         })
         .catch((e) => {
           if (current) fail(e.message);
@@ -549,7 +588,7 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
       current = false;
       clearTimeout(timer);
     };
-  }, [invite, refresh, watching, paused]);
+  }, [invite, refresh, watching, paused, gm?.id]);
   const change: Change = (op, done) =>
     task(async () => {
       const list = await api<CampaignList>("campaign", op);
@@ -631,7 +670,13 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
                 className="campaign-form"
                 title={preview.name}
               >
-                <p>Starting level {preview.level}</p>
+                <p>
+                  Starting level {preview.level} · {location.host}
+                </p>
+                <p>
+                  After approval, save your character in Player mode to open
+                  campaign chat and the shared map.
+                </p>
                 {own || already ? (
                   <button
                     onClick={() =>
@@ -678,7 +723,15 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
             />
           ) : data.joined.length || data.managed.length ? (
             <>
-              {!!data.managed.length && <ManagedCampaigns data={data} />}
+              {route.startsWith("#campaigns/chat/") &&
+                !data.joined.some(
+                  (c) => c.actor && route.endsWith("/" + c.id),
+                ) && (
+                  <p role="alert">
+                    Chat requires an approved membership and a saved character
+                    in this campaign.
+                  </p>
+                )}
               {!!data.joined.length && <h2>Campaigns you play in</h2>}
               <div className="campaign-columns">
                 {data.joined.map((c) => (
@@ -690,6 +743,7 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
                   />
                 ))}
               </div>
+              {!!data.managed.length && <ManagedCampaigns data={data} />}
             </>
           ) : (
             <Card

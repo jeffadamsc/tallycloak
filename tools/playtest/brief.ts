@@ -51,7 +51,7 @@ function assignment(role: string, name: Alignment) {
 
 const player = `Introduce yourself with name CHARACTER before building a new character in the guided UI. Agree on different strengths in chat. Mark your assigned alignment in Character details. Check it after reopening the sheet.
 
-Speak as your character. State your intent and method, then wait for the GM to call for a check or resolve the attempt. When asked to roll, report only the die, modifiers and total, even if the sheet labels the result. Leave success, failure and consequences to the GM. Stop there. After the GM narrates what changed, react in character before taking another action. Keep sheet confirmations and test commentary in your private log unless the GM needs the numbers.
+Speak as your character. Follow the human lead. Never speak for another player, treat a passing mention as a summons or use a clue you did not witness until someone shares it. Offer a brief personal reaction to a turning point, then leave the decision open. State your intent and method, then wait for the GM to call for a check or resolve the attempt. When asked to roll, report only the die, modifiers and total, even if the sheet labels the result. Leave success, failure and consequences to the GM. Stop there. After the GM narrates what changed, react in character before taking another action. Keep sheet confirmations and test commentary in your private log unless the GM needs the numbers.
 
 Occasionally propose an unexpected solution that fits your character. Look for a detail already established in play, an unlikely use of something you carry or a way to combine talents. Explain how it might work and what you would risk. Let the GM decide what is possible. Use straightforward tactics when they make sense.
 
@@ -62,6 +62,8 @@ Wait for the final Aid result before rolling as the lead. Check the applicable b
 Privately choose a promise, a line you won't cross and a reason to stay with this group. When the stakes change, use both your attitude to authority and whose welfare you put first. Make a concrete offer or objection and leave room to compromise. Use log to record a choice that cost you something and any exception to your usual approach. Never use the assignment as permission to sabotage another player.`;
 
 const gm = `Use these assignments for prep. Give different approaches a fair chance. Put a duty, a personal interest and someone at risk in tension. NPCs can react only to what they witness or learn in play. Never announce a private assignment or infer one from a class.
+
+Open with a place, a named person asking for help, the reason for the unusual situation and one immediate concern. Record who is present, what each NPC knows and wants, and their outstanding promises. Revisit a promised return or explain the delay at the next relevant beat. Advance only in response to play. Distinguish a friendly exchange from an uncertain request with real stakes. When the objective is met, say so, identify optional scenes and offer one short epilogue. End on a farewell without a new question.
 
 Describe what the characters can sense and what is at stake. Ask an open question and let the players devise a plan. Keep the prepared solutions and skill list in reserve. When someone suggests an unconventional approach, check the established facts and rules. Ask how it works if needed. Allow a sound plan to work without a roll when the outcome is certain. Explain real obstacles, costs or tradeoffs and give the player room to adapt.
 

@@ -3,12 +3,20 @@ import { die } from "../../packages/domain/dice.ts";
 import { skillCheck, stats } from "../../packages/domain/engine.ts";
 import type {
   MapInstance,
+  MapMiniature,
   MapMemory,
   MapPlan,
   MapRun,
   MapView,
 } from "../../packages/domain/maps.ts";
-import { directMap, mapView, playMap } from "../../packages/domain/map-play.ts";
+import { mapMiniatures, miniatureGroups } from "../../packages/domain/maps.ts";
+import {
+  clearStart,
+  directMap,
+  mapView,
+  playMap,
+  reconcileMapChecks,
+} from "../../packages/domain/map-play.ts";
 import type { Store } from "../../packages/storage/store.ts";
 import { AccountError } from "./accounts.ts";
 import {
@@ -41,6 +49,9 @@ export function setupMaps(store: Store) {
       seat TEXT PRIMARY KEY REFERENCES encounter_seats(id) ON DELETE CASCADE,
       campaign TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
       nonce TEXT NOT NULL, memory TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS map_miniatures(
+      seat TEXT PRIMARY KEY REFERENCES encounter_seats(id) ON DELETE CASCADE,
+      suggestion TEXT NOT NULL, art TEXT NOT NULL);
   `);
   migrateLocations(store);
   setupPlacements(store);
@@ -61,6 +72,7 @@ export type MapLibrary = {
   run: MapRun | null;
 };
 export type PlayerMapState = {
+  status?: "waiting" | "unplaced" | "paused";
   view: MapView | null;
   stamp: string;
   roll?: { die: number; total: number };
@@ -71,10 +83,28 @@ function stale(): never {
 }
 
 // Ignore retired seats even on a read between a selection change and the next GM update.
-function retire(plan: MapPlan, seats: Set<string>) {
-  for (const token of plan.tokens)
-    if (token.seat && !seats.has(token.seat)) delete token.seat;
+function retire(run: MapRun, seats: Set<string>) {
+  for (const token of run.plan.tokens)
+    if (token.seat && !seats.has(token.seat)) {
+      delete token.seat;
+      delete token.art;
+      delete token.suggestedArt;
+      delete token.vision;
+      delete token.light;
+    }
+  reconcileMapChecks(run);
 }
+
+const heroArt = [
+  ...new Set<MapMiniature>([
+    "adventurer",
+    "mage",
+    "healer",
+    ...miniatureGroups.Classes,
+    ...miniatureGroups.Peoples,
+    ...mapMiniatures,
+  ]),
+];
 
 export function campaignMap(
   store: Store,
@@ -93,7 +123,7 @@ export function campaignMap(
   const op = mapRequest.parse(value);
   const { db, owner } = store;
   const { id } = op;
-  return store.write(() => {
+  const apply = (): ReturnType<typeof campaignMap> => {
     const player =
       "actor" in op ? playerSeat(store, id, op.actor).id : undefined;
     if (
@@ -108,8 +138,9 @@ export function campaignMap(
     if (op.action === "readSetup") return readSetup(store, id, op.plan);
     const rows = db
       .prepare(
-        `SELECT s.id,m.actor,m.player FROM encounter_seats s
-      JOIN campaign_members m ON m.id=s.member WHERE m.active=1 AND m.campaign=? ORDER BY m.rowid`,
+        `SELECT s.id,m.actor,m.player,a.suggestion,a.art FROM encounter_seats s
+      JOIN campaign_members m ON m.id=s.member LEFT JOIN map_miniatures a ON a.seat=s.id
+      WHERE m.active=1 AND m.campaign=? ORDER BY m.rowid`,
       )
       .all(id);
     const seats = new Set(rows.map((r) => String(r.id)));
@@ -122,8 +153,31 @@ export function campaignMap(
     let revision = Number(focus?.revision ?? 0);
     let paused = location?.paused ?? false;
     let run: MapRun | null = location?.run ?? null;
-    if (run) retire(run.plan, seats);
+    if (run) retire(run, seats);
     const boundBefore = new Set(run?.plan.tokens.map((t) => t.seat));
+
+    // Keep the player's choice with this selection, across location visits.
+    // Allocate a different initial picture for each hero as they arrive.
+    function dressParty(active: MapRun) {
+      const used = new Set(rows.flatMap((r) => [r.art, r.suggestion]));
+      for (const token of active.plan.tokens) {
+        if (!token.seat) continue;
+        const row = rows.find((r) => r.id === token.seat);
+        if (!row) continue;
+        const suggestion = (row.suggestion ??
+          heroArt.find((a) => !used.has(a)) ??
+          "adventurer") as MapMiniature;
+        const art = (row.art ?? token.art ?? suggestion) as MapMiniature;
+        if (!row.art)
+          db.prepare(
+            "INSERT INTO map_miniatures(seat,suggestion,art) VALUES(?,?,?)",
+          ).run(token.seat, suggestion, art);
+        used.add(suggestion);
+        used.add(art);
+        token.suggestedArt = suggestion;
+        token.art = art;
+      }
+    }
 
     function observe(active: MapRun, seat: string, write: boolean) {
       const row = db
@@ -161,6 +215,8 @@ export function campaignMap(
     function persist() {
       if (!run || !location || op.action === "showInstance") visit++;
       if (run) {
+        reconcileMapChecks(run);
+        dressParty(run);
         if (!instance) instance = randomUUID();
         writeLocation(store, id, {
           id: instance,
@@ -205,13 +261,16 @@ export function campaignMap(
         !run.plan.tokens.some((t) => t.seat === player)
       ) {
         if (op.action === "play") stale();
-        return { view: null, stamp: "" };
+        return {
+          view: null,
+          stamp: "",
+          status: paused ? "paused" : run ? "unplaced" : "waiting",
+        };
       }
       const current = observe(run, player, false);
       if (op.action === "view") return current;
       if (current.stamp !== op.stamp) stale();
-      let roll: PlayerMapState["roll"];
-      playMap(run, player, op.move, (skill) => {
+      playMap(run, player, op.move, (skill, entered) => {
         const { state } = store.view(op.actor);
         const modifier = (
           skill === "Perception"
@@ -220,16 +279,29 @@ export function campaignMap(
         )?.total;
         if (modifier == null)
           throw Error("This sheet has no modifier for that check.");
-        const face = die(20);
-        roll = { die: face, total: face + modifier };
+        const face = entered ?? die(20);
         return {
           id: randomUUID(),
           name: store.characterSummary(op.actor).name,
-          ...roll,
+          die: face,
+          total: face + modifier,
         };
       });
+      if (op.move.action === "miniature") {
+        const row = rows.find((r) => r.id === player)!;
+        if (row.art) {
+          row.art = op.move.art;
+          db.prepare("UPDATE map_miniatures SET art=? WHERE seat=?").run(
+            op.move.art,
+            player,
+          );
+        }
+      }
       persist();
-      return { ...observe(run, player, false), roll };
+      const next = observe(run, player, false);
+      return op.move.action === "check" && next.view?.check?.roll
+        ? { ...next, roll: next.view.check.roll }
+        : next;
     }
 
     const party = rows.map((r) => ({
@@ -303,7 +375,7 @@ export function campaignMap(
     }
     if (op.action === "inspectInstance" || op.action === "showInstance") {
       const choice = readLocation(store, id, op.instance);
-      retire(choice.run.plan, seats);
+      retire(choice.run, seats);
       if (op.action === "inspectInstance") return choice;
       if (op.visit !== visit || choice.revision !== op.revision) stale();
       instance = op.instance;
@@ -311,6 +383,15 @@ export function campaignMap(
       revision = Math.max(revision, choice.revision);
       paused = false;
       run = choice.run;
+      if (op.entry) {
+        if (!clearStart(run.plan, op.entry))
+          throw Error("Choose a clear party entry.");
+        for (const p of party) {
+          if (run.plan.tokens.some((t) => t.seat === p.id)) continue;
+          directMap(run, { action: "placePlayer", seat: p.id, to: op.entry });
+          run.plan.tokens.at(-1)!.name = p.name;
+        }
+      }
       persist();
       return library(revision + 1);
     }
@@ -399,7 +480,8 @@ export function campaignMap(
             location?.occurrences.some(
               (o) => o.status === "active" && o.leads.includes(t.npc!),
             ) &&
-            order.action !== "place"
+            order.action !== "place" &&
+            order.action !== "senses"
           )
             throw Error("Deploy this participant from their encounter.");
         }
@@ -412,5 +494,7 @@ export function campaignMap(
       }
     persist();
     return library(revision + 1);
-  });
+  };
+  // A GM may publish a scene update and change the board in one transaction.
+  return db.isTransaction ? apply() : store.write(apply);
 }

@@ -259,6 +259,32 @@ test("Vicious Swing upgrades only the weapon dice at 10 and 18, leaving deadly a
     assert.equal(a.dice, 3);
   }
 });
+test("All six handwrap grades give their exact unarmed bonuses only while invested", () => {
+  const s = create("Monk");
+  const base = strikes(s)[0].attacks[0];
+  const wraps = stock.filter((x) =>
+    /^handwraps of mighty blows/i.test(x.label),
+  );
+  assert.equal(wraps.length, 6);
+  for (const [i, item] of wraps.entries()) {
+    s.items = [
+      {
+        label: "Gloves",
+        stockId: item.label,
+        category: "Magic",
+        quantity: 1,
+        equipped: true,
+      },
+    ];
+    assert.equal(strikes(s)[0].attacks[0], base);
+    s.items[0].invested = true;
+    const [attack] = strikes(s);
+    assert.equal(attack.attacks[0], base + [1, 1, 2, 2, 3, 3][i], item.label);
+    assert.equal(attack.dice, [1, 2, 2, 3, 3, 4][i], item.label);
+    assert.equal(item.bulk, 0);
+  }
+});
+
 test("Unarmed Strikes use ancestry, heritage, feats and invested handwraps", () => {
   const s = wield("Shortbow", "Wizard");
   s.build.ancestry = "Ratfolk";

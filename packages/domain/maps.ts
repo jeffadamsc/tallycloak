@@ -160,12 +160,17 @@ export type MapLook = {
   name: string;
   tiles: Record<string, MapTile>;
 };
+export const lightLevels = ["bright", "dim", "dark"] as const;
+export const visionTypes = ["ordinary", "low-light", "darkvision"] as const;
+export type MapLight = (typeof lightLevels)[number];
+export type MapVision = (typeof visionTypes)[number];
 export type MapLayer = {
   id: string;
   name: string;
   theme: MapTheme;
   looks: MapLook[];
   active: string;
+  light?: MapLight;
 };
 export type MapToken = MapPosition & {
   id: string;
@@ -175,6 +180,9 @@ export type MapToken = MapPosition & {
   guest?: string;
   npc?: string; // GM-only campaign card. Name and art are public snapshots.
   art?: MapMiniature;
+  suggestedArt?: MapMiniature;
+  vision?: MapVision;
+  light?: number; // Carried light, bright radius in feet.
   reserve: boolean;
 };
 export type MapPlan = {
@@ -250,6 +258,9 @@ export function layerTiles(plan: MapPlan, layer: MapLayer, look: MapLook) {
 // GM-only record, including the name at the time of the roll.
 export type MapCheck = {
   name?: string;
+  request?: string;
+  secret?: boolean;
+  entered?: boolean;
   id: string;
   token: string;
   skill: MapSkill;
@@ -257,7 +268,23 @@ export type MapCheck = {
   total: number;
   matches: { layer: string; look: string; object: string; success: boolean }[];
 };
-export type MapRun = { plan: MapPlan; checks: MapCheck[] };
+export type MapCheckRequest = {
+  id: string;
+  seat: string;
+  token: string;
+  area: MapPosition;
+  radius: number;
+  skill: MapSkill;
+  secret: boolean;
+  status: "pending" | "cancelled" | "rolled" | "ruled";
+  ruling?: string;
+  roll?: { die: number; total: number };
+};
+export type MapRun = {
+  plan: MapPlan;
+  checks: MapCheck[];
+  requests?: MapCheckRequest[];
+};
 export type LinkDirection = "up" | "down";
 export type LayerOrder = { layers: MapLayer[]; current: string };
 export type SeenObject = Pick<
@@ -299,6 +326,7 @@ export function passageDirection(
 }
 
 export type SeenTile = {
+  dim?: true;
   solid?: true;
   floor?: MapFloor;
   object?: SeenObject;
@@ -318,6 +346,11 @@ export type MapView = Pick<
 > & {
   layer: string;
   theme: MapTheme;
+  vision: MapVision;
+  light: MapLight;
+  carriedLight: number;
+  suggestedArt: MapMiniature;
+  check?: Omit<MapCheckRequest, "seat" | "token" | "area"> & { area: Point };
   tiles: Record<string, SeenTile>;
   tokens: SeenToken[];
 };
@@ -325,8 +358,18 @@ export type MapMemory = Record<string, Record<string, SeenTile>>; // seat-specif
 export type MapMove =
   | { action: "move"; x: number; y: number; passage: MapPassage }
   | { action: "interact" | "travel"; x: number; y: number }
-  | { action: "check"; skill: MapSkill };
+  | { action: "miniature"; art: MapMiniature }
+  | { action: "check"; request: string; die?: number };
 export type MapOrder =
+  | ({ action: "requestCheck" } & Pick<
+      MapCheckRequest,
+      "seat" | "skill" | "area" | "radius" | "secret"
+    >)
+  | { action: "cancelCheck"; request: string }
+  | { action: "ruleCheck"; request: string; ruling: string }
+  | { action: "lighting"; layer: string; light: MapLight }
+  | { action: "senses"; token: string; vision: MapVision; light: number }
+  | { action: "placeNpc"; name: string; art?: MapMiniature; to: MapPosition }
   | { action: "placePlayer"; seat: string; to: MapPosition }
   | { action: "place"; token: string; to: MapPosition }
   | { action: "assign"; token: string; seat: string }

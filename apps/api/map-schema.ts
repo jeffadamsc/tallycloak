@@ -10,6 +10,8 @@ import {
   mapPassages,
   mapSkills,
   mapThemes,
+  lightLevels,
+  visionTypes,
   type MapPlan,
   type MapPosition,
 } from "../../packages/domain/maps.ts";
@@ -75,6 +77,7 @@ const layer = z.object({
   name,
   theme: z.enum(mapThemes),
   active: key,
+  light: z.enum(lightLevels).optional(),
   looks: z.array(look).min(1).max(8),
 });
 const token = position
@@ -174,9 +177,47 @@ const move = z.discriminatedUnion("action", [
     passage: z.enum(mapPassages),
   }),
   z.object({ action: z.enum(["travel", "interact"]), ...tile }),
-  z.object({ action: z.literal("check"), skill: z.enum(mapSkills) }),
+  z.object({ action: z.literal("miniature"), art: z.enum(mapMiniatures) }),
+  z
+    .object({
+      action: z.literal("check"),
+      request: uuid,
+      die: z.number().int().min(1).max(20).optional(),
+    })
+    .strict(),
 ]);
 const order = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("requestCheck"),
+    seat,
+    skill: z.enum(mapSkills),
+    area: position,
+    radius: distance.max(500),
+    secret: z.boolean(),
+  }),
+  z.object({ action: z.literal("cancelCheck"), request: uuid }),
+  z.object({
+    action: z.literal("ruleCheck"),
+    request: uuid,
+    ruling: z.string().trim().min(1).max(400),
+  }),
+  z.object({
+    action: z.literal("lighting"),
+    layer: key,
+    light: z.enum(lightLevels),
+  }),
+  z.object({
+    action: z.literal("senses"),
+    token: key,
+    vision: z.enum(visionTypes),
+    light: distance.max(500),
+  }),
+  z.object({
+    action: z.literal("placeNpc"),
+    name,
+    to: position,
+    art: z.enum(mapMiniatures).optional(),
+  }),
   z.object({ action: z.literal("placePlayer"), seat, to: position }),
   z.object({ action: z.literal("place"), token: key, to: position }),
   z.object({
@@ -224,6 +265,7 @@ export const mapRequest = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("showInstance"),
+    entry: position.optional(),
     id,
     instance: uuid,
     revision,

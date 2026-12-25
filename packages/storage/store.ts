@@ -163,6 +163,9 @@ export class Store {
       version TEXT UNIQUE NOT NULL,
       image BLOB NOT NULL
     )`);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS build_drafts(
+      owner TEXT PRIMARY KEY, revision TEXT NOT NULL, data TEXT
+    )`);
   }
   forOwner(id: string) {
     return new Store(this, id);
@@ -282,14 +285,59 @@ export class Store {
       .prepare("INSERT INTO receipts VALUES(?,?,?,?)")
       .run(this.owner, key, id, seq);
   }
-  create(state: State, raw: string, receipt: string = randomUUID()) {
+  buildDraft() {
+    if (!this.owner) throw new Error("Sign in first");
+    const row = this.db
+      .prepare("SELECT revision,data FROM build_drafts WHERE owner=?")
+      .get(this.owner);
+    return {
+      revision: row ? String(row.revision) : null,
+      draft: row?.data ? JSON.parse(String(row.data)) : null,
+    };
+  }
+  saveBuildDraft(
+    previous: string | null,
+    writer: string,
+    sequence: number,
+    draft: object | null,
+  ) {
+    return this.write(() => {
+      const { revision: current } = this.buildDraft();
+      const revision = writer + "/" + sequence;
+      // Saves from this tab may arrive out of order. Another tab must have
+      // opened the current revision before it can take over the draft.
+      if (current !== previous && current?.split("/")[0] !== writer)
+        throw Error(
+          "Draft changed in another tab. Reopen the builder to resume the latest draft.",
+        );
+      if (
+        current &&
+        current.split("/")[0] === writer &&
+        Number(current.split("/")[1]) >= sequence
+      )
+        return { revision: current };
+      this.db
+        .prepare(
+          `INSERT INTO build_drafts VALUES(?,?,?)
+        ON CONFLICT(owner) DO UPDATE SET revision=excluded.revision,data=excluded.data`,
+        )
+        .run(this.owner, revision, draft && JSON.stringify(draft));
+      return { revision };
+    });
+  }
+  create(
+    state: State,
+    raw: string,
+    receipt: string = randomUUID(),
+    draftRevision?: string,
+  ) {
     const first = event("create", raw ? "import" : "system", {
       state,
       summary: raw ? "Imported character" : "Created character",
       changes: [],
       warnings: [],
     });
-    return this.insert([first], raw, receipt);
+    return this.insert([first], raw, receipt, undefined, draftRevision);
   }
   private savePortrait(actor: string, pixels: string) {
     // Encode only fixed-length pixels. Never parse an uploaded file as a server-side image.
@@ -328,10 +376,24 @@ export class Store {
     raw: string,
     receipt: string,
     portraitRGBA?: string,
+    draftRevision?: string,
   ) {
     return this.write(() => {
       const found = this.receipt(receipt);
       if (found) return found;
+      if (draftRevision) {
+        // Clear only the confirmed revision, in the same transaction. Keep
+        // a fresh revision so delayed autosaves cannot resurrect its text.
+        const cleared = this.db
+          .prepare(
+            "UPDATE build_drafts SET data=NULL,revision=? WHERE owner=? AND revision=? AND data IS NOT NULL",
+          )
+          .run(randomUUID() + "/0", this.owner, draftRevision);
+        if (!cleared.changes)
+          throw Error(
+            "Draft changed. Reopen it before creating your character.",
+          );
+      }
       const id = randomUUID();
       this.db
         .prepare("INSERT INTO actors VALUES(?,0,'{}',?,?)")

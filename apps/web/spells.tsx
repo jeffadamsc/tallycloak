@@ -1,4 +1,10 @@
 import { Select } from "./dropdown.tsx";
+import { spellGuide, spellModes } from "../../packages/content/spell-guides.ts";
+import {
+  describeLimits,
+  spellLimits,
+} from "../../packages/content/spell-limits.ts";
+import { actionCost } from "../../packages/domain/turn.ts";
 import { playSpells, type PlaySpell } from "../../packages/domain/gm-grants.ts";
 import { GrantRow } from "./gm-grants.tsx";
 import { classInfo, casting } from "../../packages/domain/builder.ts";
@@ -96,7 +102,7 @@ export function CastingStats({
 // substitute suggestions for the player's choices, including empty slots.
 export function revisedMagic(
   next: State,
-  prior: State | undefined,
+  prior: { first: string; second?: string } | undefined,
   picks: MagicRank[],
 ) {
   const rows = suggestMagic(next);
@@ -105,7 +111,7 @@ export function revisedMagic(
   const owner = (s: State, row: MagicRank) =>
     row.second ? s.progress?.origin?.dual?.role : s.build.role;
   for (const old of picks) {
-    const caster = owner(prior, old);
+    const caster = old.second ? prior.second : prior.first;
     const row = rows.find(
       (g) =>
         owner(next, g) === caster && g.mode === old.mode && g.rank === old.rank,
@@ -152,6 +158,51 @@ export function selectedMagic(rows: MagicRank[]) {
     .map((g) => ({ ...g, labels: g.labels.filter(Boolean) }))
     .filter((g) => g.labels.length);
 }
+function spellDetail(name: string, row: MagicRank, level: number) {
+  const key = name.toLowerCase();
+  const rank = row.rank || Math.max(1, Math.ceil(level / 2));
+  const guide = spellGuide(name, rank);
+  if (!guide)
+    return "No local spell guide. Check the spell entry with your GM.";
+  const mode = spellModes(key, rank)?.[0];
+  const limits = describeLimits(spellLimits(key, rank, guide.actions, mode));
+  const actions = actionCost(
+    guide.actions,
+    guide.minutes ? "Exploration" : undefined,
+    guide.minutes,
+  );
+  const cost = !row.rank
+    ? "Cantrip · at will"
+    : "1 rank " +
+      rank +
+      (row.mode === "curriculum" ? " curriculum" : "") +
+      " slot";
+  const defense = guide.attackDC
+    ? "Spell attack vs " + guide.attackDC + " DC"
+    : guide.defense === "None"
+      ? "No standard save"
+      : guide.defense === "AC"
+        ? "Spell attack vs AC"
+        : (guide.basic ? "Basic " : "") + guide.defense + " save";
+  return [
+    row.mode === "study" ? "Learn only · when cast, " + cost : cost,
+    guide.variable
+      ? guide.variable.join("/") + " actions (showing " + actions + ")"
+      : actions,
+    mode,
+    limits ||
+      (key === "shield"
+        ? "Self"
+        : "Check range and targets in the spell entry"),
+    defense,
+    guide.damage &&
+      [guide.damage, guide.type, "damage"].filter(Boolean).join(" "),
+    guide.healing && "Heal " + guide.healing,
+    guide.hint.split(/(?<=\.) /)[0],
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 export function SpellPicks({
   s,
   picks,
@@ -163,6 +214,7 @@ export function SpellPicks({
   defaults?: MagicRank[];
   set: (x: MagicRank[]) => void;
 }) {
+  const [expanded, expand] = useState<Record<string, boolean>>({});
   if (!picks.length) return null;
   if (s.progress?.origin?.dual) {
     const first = {
@@ -240,6 +292,13 @@ export function SpellPicks({
       {picks.map((row) => {
         const { rank, labels, mode } = row;
         const { options, capacity, assigned } = magicChoices(s, row);
+        const key = (mode ?? "slots") + rank;
+        const details = new Map(
+          (expanded[key] ? options : []).map((item) => [
+            item.label,
+            spellDetail(item.label, row, s.build.level),
+          ]),
+        );
         const title =
           (mode === "study"
             ? s.build.role === "Witch"
@@ -249,7 +308,14 @@ export function SpellPicks({
               ? "Curriculum · "
               : "") + (rank ? "Rank " + rank : "Cantrips");
         return (
-          <details className="spellpick" key={(mode ?? "slots") + rank}>
+          <details
+            className="spellpick"
+            key={key}
+            onToggle={(e) => {
+              const open = e.currentTarget.open;
+              expand((previous) => ({ ...previous, [key]: open }));
+            }}
+          >
             <summary>
               {title} · {assigned.length + labels.filter(Boolean).length}/
               {capacity}
@@ -257,62 +323,70 @@ export function SpellPicks({
                 {labels.filter(Boolean).join(" · ") || "No new selections"}
               </small>
             </summary>
-            <div className="pickgrid">
-              {labels.map((x, i) => (
-                <label key={i}>
-                  {title} · {i + 1}
-                  <Select
-                    value={x}
-                    onChange={(e) =>
-                      set(
-                        picks.map((g) =>
-                          g.rank === rank && g.mode === mode
-                            ? {
-                                ...g,
-                                labels: labels.map((v, j) =>
-                                  i === j ? e.target.value : v,
-                                ),
-                              }
-                            : g.mode === "study" && mode !== "study"
-                              ? {
-                                  ...g,
-                                  labels: g.labels.map((x) =>
-                                    x === e.target.value ? "" : x,
-                                  ),
-                                }
-                              : g,
-                        ),
-                      )
-                    }
-                  >
-                    <option value="">Leave open</option>
-                    {options.map((item) => (
-                      <option
-                        key={item.label}
-                        value={item.label}
-                        disabled={
-                          item.label !== x &&
-                          (((!prepared || !rank || mode === "study") &&
-                            labels.includes(item.label)) ||
-                            (mode === "study" &&
-                              picks.some(
-                                (g) =>
-                                  g !== row && g.labels.includes(item.label),
-                              )))
+            {expanded[key] && (
+              <div className="pickgrid">
+                {labels.map((x, i) => (
+                  <div key={i}>
+                    <label>
+                      {title} · {i + 1}
+                      <Select
+                        aria-label={title + " · " + (i + 1)}
+                        value={x}
+                        onChange={(e) =>
+                          set(
+                            picks.map((g) =>
+                              g.rank === rank && g.mode === mode
+                                ? {
+                                    ...g,
+                                    labels: labels.map((v, j) =>
+                                      i === j ? e.target.value : v,
+                                    ),
+                                  }
+                                : g.mode === "study" && mode !== "study"
+                                  ? {
+                                      ...g,
+                                      labels: g.labels.map((x) =>
+                                        x === e.target.value ? "" : x,
+                                      ),
+                                    }
+                                  : g,
+                            ),
+                          )
                         }
                       >
-                        {item.label}
-                        {item.rank < rank
-                          ? (mode === "study"
-                              ? " · rank "
-                              : " · heightened from ") + item.rank
-                          : ""}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-              ))}
-            </div>
+                        <option value="">Leave open</option>
+                        {options.map((item) => (
+                          <option
+                            key={item.label}
+                            value={item.label}
+                            data-detail={details.get(item.label)}
+                            disabled={
+                              item.label !== x &&
+                              (((!prepared || !rank || mode === "study") &&
+                                labels.includes(item.label)) ||
+                                (mode === "study" &&
+                                  picks.some(
+                                    (g) =>
+                                      g !== row &&
+                                      g.labels.includes(item.label),
+                                  )))
+                            }
+                          >
+                            {item.label}
+                            {item.rank < rank
+                              ? (mode === "study"
+                                  ? " · rank "
+                                  : " · heightened from ") + item.rank
+                              : ""}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                    {x && <small>{details.get(x)}</small>}
+                  </div>
+                ))}
+              </div>
+            )}
           </details>
         );
       })}

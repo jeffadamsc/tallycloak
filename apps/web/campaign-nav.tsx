@@ -25,7 +25,12 @@ export function gmPage(hash: string) {
 }
 
 export function campaignRoute(hash: string) {
-  return hash === "#campaigns" || hash.startsWith("#invite=") || !!gmPage(hash);
+  return (
+    hash === "#campaigns" ||
+    /^#campaigns\/chat\/[a-f0-9-]{36}$/.test(hash) ||
+    hash.startsWith("#invite=") ||
+    !!gmPage(hash)
+  );
 }
 
 export function CampaignShortcuts() {
@@ -45,6 +50,12 @@ export function CampaignShortcuts() {
       ).map(({ label, icon, hash }) => (
         <button
           key={hash}
+          aria-label={label}
+          title={
+            hash === "#campaigns"
+              ? "Player mode · character, chat and map"
+              : "GM tools · " + label
+          }
           disabled={busy}
           onClick={() => {
             close();
@@ -52,7 +63,11 @@ export function CampaignShortcuts() {
           }}
         >
           <Icon name={icon} size={17} />
-          {label}
+          {hash === "#campaigns"
+            ? "Campaigns · Play"
+            : hash === "#gm"
+              ? label
+              : "GM " + label}
         </button>
       ))}
     </div>

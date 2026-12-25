@@ -250,7 +250,7 @@ test("Rebinding a seat through an encounter invalidates an old view even in the 
       call("play", {
         actor,
         stamp: before.stamp,
-        move: { action: "check", skill: "Perception" },
+        move: { action: "check", request: crypto.randomUUID() },
       }),
     /changed/,
   );

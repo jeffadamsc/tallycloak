@@ -32,6 +32,7 @@ export function useApp() {
   return { ...context, v: context.v };
 }
 let activePlayer: string | undefined;
+export const currentPlayer = () => activePlayer;
 export function setPlayer(id: string | undefined) {
   activePlayer = id;
 }
@@ -55,7 +56,14 @@ export async function api<T>(
   });
   if (response.status === 401 && activePlayer)
     window.dispatchEvent(new Event("session-expired"));
-  const data = await response.json();
+  const data = await response.json().catch(() => {
+    throw Object.assign(
+      new Error(
+        `The server returned an unreadable response (HTTP ${response.status}). Refresh to check what was saved before trying again.`,
+      ),
+      { status: response.status },
+    );
+  });
   if (!response.ok)
     throw Object.assign(new Error(data.error || "Request failed"), {
       status: response.status,

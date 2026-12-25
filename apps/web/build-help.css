@@ -53,3 +53,26 @@
 .pick-label {
   padding-right: 28px;
 }
+.planfoot .draft-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-right: auto;
+}
+.draft-notice small {
+  margin: 0;
+}
+#build-blockers {
+  display: grid;
+  max-height: 18dvh;
+  overflow: auto;
+}
+#build-blockers .problem {
+  text-decoration: underline;
+  min-height: 30px;
+}
+.spellpick .pickgrid > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

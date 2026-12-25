@@ -58,6 +58,12 @@ for (const [role, ancestry, feature, hp, speed] of party) {
       const heritage = await dialog
         .getByLabel("Heritage", { exact: true })
         .inputValue();
+      if (
+        await dialog
+          .getByRole("button", { name: "Choose spells", exact: true })
+          .count()
+      )
+        await click("Choose spells");
       await click("Review build");
       const review = dialog.locator(".summaryplan");
       await expect(review).toContainText(heritage);
@@ -114,6 +120,7 @@ test("Imperial S14 · a guided sorcerer can heighten a signature using only the 
     .getByLabel("Heritage", { exact: true })
     .selectOption("Snaptongue Tripkee");
   await dialog.getByLabel("Starting level").selectOption("3");
+  await click("Choose spells");
   await click("Review build");
   await click("Confirm & create");
   await expect(dialog).toBeHidden();

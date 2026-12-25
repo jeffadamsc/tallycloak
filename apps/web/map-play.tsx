@@ -3,7 +3,8 @@ import {
   isDoor,
   layerTiles,
   mapPassages,
-  mapSkills,
+  lightLevels,
+  type MapLight,
   passageDirection,
   type LayerOrder,
   type MapCheck,
@@ -11,7 +12,6 @@ import {
   type MapOrder,
   type MapPassage,
   type MapRun,
-  type MapSkill,
   type MapToken,
   type MapView,
   type Point,
@@ -29,6 +29,14 @@ import {
   tileKey,
 } from "./map-editor-tools.ts";
 import { Miniature, miniatureArt } from "./map-miniature.tsx";
+import { MiniaturePicker } from "./miniature-picker.tsx";
+import {
+  PlayerCheck,
+  RequestCheck,
+  GmCheck,
+  PlaceNpc,
+  VisionControls,
+} from "./map-play-controls.tsx";
 import "./map-play.css";
 
 function distance(from: Point, to: Point, feet: number) {
@@ -78,6 +86,11 @@ function TileInfo({
       </small>
       {tile?.shadow && (
         <small className="map-memory">Last seen · may have changed</small>
+      )}
+      {tile?.dim && (
+        <small className="map-memory">
+          Dim light · check concealment with the GM
+        </small>
       )}
       {o && (
         <>
@@ -175,17 +188,14 @@ export function PlayerMapPlay({
   view,
   busy,
   onMove,
-  roll,
 }: {
   view: MapView;
   busy: boolean;
   onMove: (move: MapMove) => void;
-  roll?: { die: number; total: number; skill: MapSkill };
 }) {
   const [pick, select] = useState<{ point: Point; layer: string }>();
   const [snap, setSnap] = useState(false);
   const [passage, setPassage] = useState<MapPassage>("free");
-  const [skill, setSkill] = useState<MapSkill>("Perception");
   const self = view.tokens.find((t) => t.self)!;
   const point = pick?.layer === view.layer ? pick.point : undefined;
   const target = point && snap ? center(point) : point;
@@ -209,8 +219,21 @@ export function PlayerMapPlay({
         </b>
         <small>
           {self.name} · {view.sight} ft sight · {view.feet} ft per tile
+          {" · "}
+          {view.light} · {view.vision}{" "}
+          {view.vision !== "darkvision" && "vision"}
+          {view.carriedLight > 0 && " · Light " + view.carriedLight + " ft"}
         </small>
       </div>
+      {view.check && (
+        <PlayerCheck
+          key={view.check.id}
+          check={view.check}
+          name={self.name}
+          busy={busy}
+          onMove={onMove}
+        />
+      )}
       <div className="map-layout">
         <div>
           <MapBoard
@@ -226,9 +249,6 @@ export function PlayerMapPlay({
             origin={self}
             onPoint={(point) => {
               select({ point, layer: view.layer });
-              const tile = view.tiles[tileKey(point)];
-              if (tile?.object?.skill && !tile.shadow)
-                setSkill(tile.object.skill);
             }}
           />
           <small className="map-play-hint">
@@ -319,38 +339,22 @@ export function PlayerMapPlay({
                 : "Move in a straight line within sight. The GM decides special movement and costs."}
             </small>
           </div>
-          <div className="map-play-section">
-            <label>
-              Search skill
-              <select
-                value={skill}
-                onChange={(e) => setSkill(e.target.value as MapSkill)}
-              >
-                {mapSkills.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-            </label>
+          {!view.check && (
             <small>
-              Check all matching objects in range and line of sight, including
-              secrets. The GM sees your roll and total and decides what to
-              reveal.
+              Tell the GM where you want to search. Check requests appear above
+              the map.
             </small>
-            <button
-              disabled={busy}
-              onClick={() => onMove({ action: "check", skill })}
-            >
-              <Icon name="search" size={16} /> Roll {skill}
-            </button>
-            <output>
-              {roll && (
-                <>
-                  Last roll · {self.name} · {roll.skill} · d20 {roll.die} ·
-                  Total {roll.total}
-                </>
-              )}
-            </output>
-          </div>
+          )}
+          <fieldset className="map-play-section" disabled={busy}>
+            <MiniaturePicker
+              label="My miniature"
+              suggestion={view.suggestedArt}
+              art={miniatureArt(self)}
+              choose={(art) =>
+                onMove({ action: "miniature", art: art ?? view.suggestedArt })
+              }
+            />
+          </fieldset>
         </div>
       </div>
     </>
@@ -427,6 +431,8 @@ function CheckHistory({
         <b>{summary(check)}</b>
         <small>
           d20 {check.die}
+          {check.entered && " · Physical die"}
+          {check.secret && " · Secret"}
           {layer && look
             ? ` · ${layer.name} · ${look.name}`
             : " · No matching objects in reach"}
@@ -561,6 +567,24 @@ export function GmMapPlay({
           Change look
         </button>
         <small>Active · {look.name}</small>
+        <label>
+          Layer lighting
+          <select
+            value={layer.light ?? "bright"}
+            disabled={busy}
+            onChange={(e) =>
+              onOrder({
+                action: "lighting",
+                layer: layer.id,
+                light: e.target.value as MapLight,
+              })
+            }
+          >
+            {lightLevels.map((light) => (
+              <option key={light}>{light}</option>
+            ))}
+          </select>
+        </label>
       </div>
       <div className="map-layout">
         <div>
@@ -651,6 +675,20 @@ export function GmMapPlay({
               Place {p.name} here
             </button>
           ))}
+          <RequestCheck
+            key={layer.id}
+            layer={layer.id}
+            target={target}
+            token={token}
+            run={run}
+            onOrder={onOrder}
+            busy={busy}
+          />
+          <PlaceNpc
+            target={target && { ...target, layer: layer.id }}
+            onOrder={onOrder}
+            busy={busy}
+          />
           {token ? (
             <div className="map-play-section">
               <label>
@@ -765,6 +803,7 @@ export function GmMapPlay({
                 </output>
               </div>
               <small>Placement bypasses walls and movement limits.</small>
+              <VisionControls token={token} busy={busy} onOrder={onOrder} />
             </div>
           ) : (
             <small>No tokens on this map.</small>
@@ -828,6 +867,22 @@ export function GmMapPlay({
           )}
         </div>
       </div>
+      {run.requests?.map((request) => {
+        const player = plan.tokens.find(
+          (t) => t.id === request.token && t.seat === request.seat,
+        );
+        return (
+          player && (
+            <GmCheck
+              key={request.id}
+              request={request}
+              token={player}
+              busy={busy}
+              onOrder={onOrder}
+            />
+          )
+        );
+      })}
       <CheckHistory run={run} busy={busy} onOrder={onOrder} locate={browse} />
     </>
   );

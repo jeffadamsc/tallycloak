@@ -26,6 +26,7 @@ async function mount() {
   const w = dom.window,
     d = w.document;
   w.structuredClone = structuredClone;
+  const draftErrors = [];
   w.fetch = async (path, opts) => {
     const { pathname, searchParams } = new URL(path, w.location.href);
     try {
@@ -45,6 +46,7 @@ async function mount() {
             );
       return { ok: true, json: async () => JSON.parse(JSON.stringify(result)) };
     } catch (err) {
+      if (pathname === "/v1/build-draft") draftErrors.push(err.message);
       console.error("API error", err);
       return { ok: false, json: async () => ({ error: err.message }) };
     }
@@ -103,6 +105,8 @@ async function mount() {
       assert.ok(d.querySelector(ready), name + " did not finish");
     }
     const rendered = {
+      "Build character": () =>
+        scope().querySelector('[aria-label="Character name"]'),
       "Blank sheet": () => scope().querySelector("[name=maxHP]"),
       "Confirm damage": () => !d.querySelector("dialog"),
       Review: () =>
@@ -131,7 +135,7 @@ async function mount() {
         n++
       )
         await tick();
-    if (name === "Review build")
+    if (name === "Review build" || name === "Choose spells")
       for (
         let n = 0;
         n < 100 &&
@@ -140,8 +144,15 @@ async function mount() {
         n++
       )
         await tick();
-    if (name === "Confirm & create")
+    if (name === "Confirm & create") {
       for (let n = 0; n < 100 && d.querySelector("dialog"); n++) await tick();
+      await tick();
+      assert.deepEqual(
+        draftErrors,
+        [],
+        "A completed build must not resubmit the cleared draft",
+      );
+    }
   }
   function fill(selector, value) {
     const el = scope().querySelector(selector);
@@ -491,9 +502,10 @@ test("Change class, starting budgets and prepared spell copies", async (t) => {
   );
   await click("Select suggested gear");
   await select("Starting wealth", "lump");
-  await click("Review build");
+  await click("Choose spells");
   await click("Clear spells");
   assert.ok(scope().textContent.includes("260 gp 4 sp"));
+  await click("Review build");
   await click("Confirm & create");
   await click("Spells");
   await click("Add spell");
@@ -571,8 +583,9 @@ test("Filter catalog pages and learn an archetype spell", async (t) => {
   await select("Archetype feat", "Wizard Dedication");
   await click("Level 4");
   await select("Archetype feat", "Basic Wizard Spellcasting");
-  await click("Review build");
+  await click("Choose spells");
   assert.match(scope().textContent, /Daily spells/);
+  await click("Review build");
   await click("Confirm & create");
   await click("Spells");
 
@@ -596,6 +609,7 @@ test("Prepare and learn from a wizard spellbook", async (t) => {
   fill('[aria-label="Character name"]', "Talia");
   await tick();
   await select("Class", "Wizard");
+  await click("Choose spells");
   await click("Review build");
   await click("Confirm & create");
   const expand = d.querySelector('[aria-controls="all-resources"]');
@@ -743,6 +757,7 @@ test("Companion strikes and familiar limits", async (t) => {
   fill('[aria-label="Character name"]', "Test Druid");
   await tick();
   await select("Class", "Druid");
+  await click("Choose spells");
   await click("Review build");
   await click("Confirm & create");
   await click("Companions");
@@ -867,6 +882,12 @@ test("Create and reopen a level 20 character for each class", async (t) => {
     if (alert) throw Error(role + ": " + alert.textContent);
     await click("Select suggested gear");
     await click("Level 20");
+    if (
+      [...scope().querySelectorAll("button")].some(
+        (b) => b.textContent === "Choose spells",
+      )
+    )
+      await click("Choose spells");
     await click("Review build");
     for (let n = 0; n < 80 && !scope().querySelector(".summaryplan"); n++)
       await tick();
@@ -943,6 +964,7 @@ test("Effects, search and wand spells", async (t) => {
   await tick();
   fill('[aria-label="Character name"]', "Ryn");
   await tick();
+  await click("Choose spells");
   await click("Review build");
   await click("Confirm & create");
   await click("Inventory");
@@ -1078,9 +1100,10 @@ test("Dual class review shows both casters and gives independent slots", async (
   await tick();
   await select("Second class", "Wizard");
   await select("Starting level", "5");
-  await click("Review build");
+  await click("Choose spells");
   assert.match(scope().textContent, /Repertoire/);
   assert.match(scope().textContent, /Curriculum/);
+  await click("Review build");
   await click("Confirm & create");
   assert.match(d.querySelector(".meta").textContent, /Bard \/ Wizard/);
   await click("Switch character");
@@ -1123,6 +1146,7 @@ test("Buy a magical staff, prepare and cast from Inventory with undo", async (t)
   await tick();
   await select("Class", "Cleric");
   await select("Starting level", "5");
+  await click("Choose spells");
   await click("Review build");
   await click("Confirm & create");
   await click("Inventory");
@@ -1186,6 +1210,7 @@ test("Overview casts a prepared copy with its dice and restores the slot on undo
   fill('[aria-label="Character name"]', "Zola");
   await tick();
   await select("Class", "Wizard");
+  await click("Choose spells");
   await click("Review build");
   await click("Confirm & create");
   await click("Filter spells");
@@ -1475,8 +1500,9 @@ test("Spellstrike spends a prepared spell, two actions and two attack steps with
   fill('[aria-label="Character name"]', "Ren");
   await tick();
   await select("Class", "Magus");
-  await click("Review build");
+  await click("Choose spells");
   await click("Clear spells");
+  await click("Review build");
   await click("Confirm & create");
   await click("Spells");
   await click("Add spell");
@@ -1576,4 +1602,38 @@ test("Incoming poison uses the preset and commits one stage with reversible HP",
   assert.match(d.querySelector(".conditions").textContent, /Enfeebled 1/);
   await click("Undo");
   assert.equal(hp(), initial);
+});
+
+test("Controller separates adjacent values, rejects replaced options and waits for registration", async () => {
+  const { captureControls, acknowledgements } =
+    await import("../tools/playtest/capture.mjs");
+  const { EventEmitter } = await import("node:events");
+  const dom = new JSDOM(
+    '<div style="display:flex"><span>Rank 2</span><span>4 / 4</span></div><select aria-label="Skill"><option>Arcana</option></select>',
+    { runScripts: "outside-only" },
+  );
+  try {
+    const w = dom.window;
+    w.HTMLElement.prototype.getClientRects = () => [{}];
+    const capture = w.eval("(" + captureControls.toString() + ")");
+    const { snap, last } = capture(0);
+    assert.match(snap, /Rank 2 4 \/ 4/);
+    assert.equal(w.__tableControl(last).tagName, "SELECT");
+    w.document.querySelector("option").textContent = "Society";
+    assert.equal(w.__tableControl(last), null);
+    assert.ok(capture(last).last > last);
+    const p = new EventEmitter();
+    const a = acknowledgements(p);
+    const req = {
+      url: () => "https://example.invalid/v1/register",
+      method: () => "POST",
+    };
+    p.emit("request", req);
+    assert.throws(a.check, /register pending/);
+    p.emit("response", { request: () => req, ok: () => true });
+    a.check();
+    assert.deepEqual(a.read(), ["register acknowledged"]);
+  } finally {
+    dom.window.close();
+  }
 });

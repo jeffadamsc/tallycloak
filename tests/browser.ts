@@ -20,6 +20,7 @@ export async function reload(page: Page) {
 let cookies:
   | Awaited<ReturnType<ReturnType<Page["context"]>["cookies"]>>
   | undefined;
+let fixtureOwner: string;
 export const test = base.extend({
   page: async ({ page, baseURL }, use, info) => {
     if (!cookies) {
@@ -32,6 +33,7 @@ export const test = base.extend({
         response = await page.request.post("/v1/login", options);
       if (!response.ok()) throw Error("Could not sign in to the test server");
       const { user } = await response.json();
+      fixtureOwner = user.id;
       const { roster } = await (await page.request.get("/v1/roster")).json();
       if (!roster.length) {
         const headers = { ...options.headers, "X-Tallycloak-Player": user.id };
@@ -48,6 +50,19 @@ export const test = base.extend({
       }
       cookies = await page.context().cookies();
     } else await page.context().addCookies(cookies);
+    // The single-worker fixture reuses one synthetic account. A picker test
+    // can finish mid-build, so start each workflow with a clean draft slot.
+    const headers = { Origin: baseURL!, "X-Tallycloak-Player": fixtureOwner };
+    const draft = await page.request.post("/v1/build-draft", {
+      headers,
+      data: { action: "read" },
+    });
+    const saved = await draft.json();
+    if (saved.draft)
+      await page.request.post("/v1/build-draft", {
+        headers,
+        data: { action: "discard", previous: saved.revision },
+      });
     const pages = new Set<string>(),
       panels = new Set<string>();
     const errors: string[] = [];

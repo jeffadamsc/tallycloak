@@ -5,7 +5,7 @@ Use a map for a single room, a whole adventure or only those scenes where positi
 ## Try the Sunken Archive
 
 1. Open **Maps** from the character sheet, first-character screen or any GM campaign. Check the campaign name, then choose **New map → Use example**. Save and choose **Start map**. Click column 3, row 5 in the hall and choose **Place** for a selected character. Do the same for other party members on nearby tiles.
-2. In **Player mode**, select **View map** next to the chosen character. The first player starts in column 3, row 5. Roll Perception there. The GM can review the result under **Search rolls** and reveal the silver inscription on success. Selecting column 4, row 5 then shows the clue.
+2. As GM, open **Request a map check** with column 3, row 5 selected. Pick the first character, leave Perception and the 10-foot radius selected and choose **Request check**. In **Player mode**, select **View map** next to that character and choose **Roll Perception**. The GM can review the result under **Search rolls**, reveal the silver inscription on success and **Send ruling**. Selecting column 4, row 5 then shows the revealed clue.
 3. Turn on **Center on tile** and move to column 4, row 5. Select the door one tile east and open it. Close it again to see the room behind it in shadow. The warden statue is remembered, but a moving NPC is never drawn from memory.
 4. As GM, change **Room look** to **Illusion broken**. Each look has its own door states and discoveries. Open the door in this look. Move through it to column 6, row 5, step south one row and move east to column 14, row 6. Select the stairs one row north. Both ends are connected.
 5. To introduce the Archivist and a sentinel, create two campaign NPCs and include them in a named encounter. Choose **Attach map** and select the running Archive. Place the Archivist in the hall. Select the sentinel, choose **Hold in reserve** and give it a post in the flooded vault. Choose **Save map setup**, **Activate**, **Preview changes** and **Confirm changes**. Deploy the sentinel when the party reaches the vault. Players see only figures in sight.
@@ -13,6 +13,10 @@ Use a map for a single room, a whole adventure or only those scenes where positi
 ## Return to a location
 
 A design saves scenery. **New location** makes an independent copy with its own doors, discoveries, figures and player memories. Choose **Show location** to return to an existing copy. **Pause map** keeps everything in place while the group plays without a board.
+
+For a narrated visit, click a point and open **Add a visible NPC**. Choose a public name and miniature. **Add NPC here** places a figure without attaching a private campaign card. Use **Map token** to select that figure, then **Place here**, **Withdraw** or **Spawn**. Withdrawing the figure hides it from all players. Its last position stays with the GM.
+
+When the story moves from the garden to the cellar, choose the cellar under **Campaign locations** and **Show location**. Place any arriving heroes who have no position there. An automated GM can supply an entry point with a location change. This places unassigned heroes together and preserves existing positions. A player waiting for a token sees a message until the GM places it. If the scene needs no board, **Pause map** tells players to follow the narration and **Resume map** restores the scene.
 
 For a bank that changes shifts, prepare Day and Night as separate named encounters. Attach both to the same location. Select a roster member and click the board or drag their name to their post. Assign individual starts or choose **Add party entry** for a point you can assign on arrival. A reserve can wait without a post until you select a point during play. Add only the scenery changes that should happen at the start of this shift.
 
@@ -31,6 +35,8 @@ The editor saves completed edits to the campaign library in the background. You 
 - If the connection drops, keep the tab open. The editor retries automatically. **Retry save** sends the changes again right away.
 - When browser storage is available, the tab keeps a temporary draft until the server confirms the save. After a reload, open **Maps** for the same GM and campaign and choose **Resume draft** if it appears. Wait for **Autosaved** before closing the tab or switching devices.
 - If another tab changed or deleted the design, choose **Save as copy** to keep your version separately. Editing a library design never replaces the map currently in play.
+
+During live play, a connection failure leaves the last board on screen and disables changes until a fresh read. After an interrupted save, check the refreshed board for the placement or result before trying again. The browser compares the GM revision or the player's view stamp and never resubmits a move automatically. Losing permission to view the board clears it.
 
 ## Build and reuse a map
 
@@ -129,17 +135,31 @@ Choose an alias and miniature for a disguised NPC in encounter setup. Players se
 
 Use **Aa** to show names on the map. In a crowd, point to a tile to read the names together. In GM play, click a figure to select it or choose it under **Map token**. A dashed ring indicates a reserve or unassigned start.
 
+Players start with different miniature suggestions. The **YOU** marker identifies your own figure even with names off. Choose **My miniature** to pick public art or restore the automatic choice. The choice follows your current character selection between locations and reloads. Changing selection starts a new seat.
+
 ## Move and investigate
 
 Choose a point and review the distance before **Move here**. A warning names visible occupants and flags blocked destinations. A player sees only information available on the current layer in live sight. Ask the GM before sharing a tile. The GM can still place a token on a blocked or occupied tile.
 
 For mapped encounters, agree who will move each token and operate doors. Apply changes on the live map and verify them before ending the turn. If narration gets ahead of the map, update the position without spending the same action twice.
 
-The map measures the straight line between positions in feet. For example, 3 tiles east and 4 south at 5 feet per tile is 25 feet. Make another move to turn a corner. The server checks the path against the edges of every crossed tile and checks sight to the destination. A player can select Climb, Leap, Swim, Squeeze or Fly where the GM permits it. The GM adjudicates ability eligibility, costs, speed, terrain penalties, occupied spaces, lighting, senses and consequences. Movement uses a point for each token. The map never spends an action or edits a character sheet.
+The map measures the straight line between positions in feet. For example, 3 tiles east and 4 south at 5 feet per tile is 25 feet. Make another move to turn a corner. The server checks the path against the edges of every crossed tile and checks sight to the destination. A player can select Climb, Leap, Swim, Squeeze or Fly where the GM permits it. The GM adjudicates ability eligibility, costs, speed, terrain penalties, occupied spaces and consequences. Movement uses a point for each token. The map never spends an action or edits a character sheet.
 
 Select a visible door, gate, portcullis, chest, lever or link within one tile width of its center. The GM unlocks locked objects. The GM may toggle an object directly or move a token anywhere, including across layers. Player interaction requires line of sight.
 
-**Discovery** can be Public, Mystery or Hidden. A mystery shows the object but withholds its clue. A hidden object stays invisible and inactive. Set the skill, DC and range. Players choose a search skill without needing to target or guess a hidden object. The server rolls once with the owner's current sheet modifier, then tests all matching objects within both sight and range. The GM receives the face and total, and can review the latest 50 rolls. The player sees their own character name, search skill, die and total. Matches, DCs and results stay with the GM. A successful check enables an explicit GM reveal for that look. Revealing makes the object and clue available to anyone with sight. Unlocking is a separate decision.
+**Discovery** can be Public, Mystery or Hidden. A mystery shows the object but withholds its clue. A hidden object stays invisible and inactive. Set the skill, DC and range.
+
+1. The player describes where they search. As GM, select a tile, open **Request a map check** and choose the character on this floor, skill, search radius in feet and secrecy. Zero checks only the selected tile. The server tests each matching object once, only inside the search area, within the object's range and in sight. A nearby secret outside that area stays out of the roll.
+2. Only that character can respond. For an open check, choose **Roll** or type the face of a physical d20 and choose **Enter result**. The server adds the character's current modifier. For a secret check, **Roll** uses a server die. The player sees only that the result was sent and awaits a ruling.
+3. The GM can **Cancel check** until the roll arrives. A new floor, changed room look or reassignment ends the pending request. Reloading shows the current status. A retry cannot spend a second roll on the same request.
+4. As GM, review the die, total and matches under **Search rolls**. The last 50 rolls are available. Matches, DCs and degrees stay private. A successful check enables an explicit reveal for that room look. A revealed clue is public to everyone with sight. Unlocking is separate.
+5. Choose **Send ruling** to tell the requesting character what they notice, including when they discover nothing. Keep secret dice, degrees and undiscovered details out of this text. Finish the current request before asking that character for another. Ordinary checks on a solo sheet remain independent.
+
+## Lighting and sight
+
+Set **Map settings → Layer lighting** in the editor before placing figures to start a floor in darkness. During play, the GM can change **Layer lighting** for the current floor. Existing maps start in bright light. Select a figure and open **Vision and carried light** to set a player's vision or a figure's bright light radius in feet. A carried light moves with its figure, sheds dim light out to twice the bright radius and goes out at zero. Reserves and unassigned starts emit no light.
+
+The server marks dim tiles for ordinary vision. Low-light vision treats dim light as bright. Neither reveals unlit tiles. Darkvision reveals unlit tiles within sight. Walls and closed opaque doors still obstruct vision and light. Darkness can leave a player with only their own marker and remembered terrain. The GM handles special senses, magical darkness, concealment, light costs and movement without sight.
 
 ## Visibility and storage
 

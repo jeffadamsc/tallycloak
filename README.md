@@ -69,7 +69,7 @@ If you run several campaigns, use **Manage campaign** to switch. Your tab rememb
 2. For group play, choose **Copy link** and share it privately. Everyone needs an account on the same installation. A local `127.0.0.1` link works only on that device. Use a [hosted installation](deploy/README.md) to play across devices.
 3. Open the link, sign in or register, review the campaign and choose **Request to join**. The GM sees your account name, which is your email address for Google sign-in.
 4. In **GM mode → Campaign settings**, the **Players** list checks for requests every four seconds. Choose **Refresh players** to check immediately, then **Add player** or **Decline**. **Replace link** invalidates the previous link and keeps existing players and requests. **Remove player** disconnects that player’s character and leaves their save intact. Rejoining requires approval again.
-5. In **Player mode**, choose **Refresh** to check approval. Choose a character from your roster or use **Build at level** to start a new one. Choose **Save character**, then **Open character** to play. Each campaign has its own selection. You can switch characters or clear the selection.
+5. In **Player mode**, approval updates automatically. Choose **Refresh** to check immediately. Choose a character from your roster or use **Build at level** to start a new one. Choose **Save character**, then **Open character**, **Open chat** or **View map**. See [campaign chat and GM requests](docs/campaign-chat.md) for check receipts, scene presence, endings and optional automatic replies. Each campaign has its own selection. You can switch characters or clear the selection.
 
 The starting level applies when selecting a character. You can level up normally afterward. **Edit campaign** changes the name or starting level and keeps existing selections. The GM sees the selected character’s name, class, current level and any text you put in **Backstory for the GM**. Your sheet, history, portrait and other characters remain private. Campaign membership stays on the server and is separate from character backups.
 
@@ -118,7 +118,7 @@ See the [GM encounter guide](docs/gm-encounters.md) for the gate example. The [G
 ## First session
 
 1. New password and Google accounts start with an empty roster. On **Your first character**, choose **Create character** to open the builder or **Import Pathbuilder 2e JSON** to upload a file or paste an export. You can also restore a Tallycloak backup.
-2. Review your choices and select **Confirm & create** to save. For imports, check unknown fields and starting values from your sheet. Cancelling leaves your roster unchanged. To add another character, use **Build → Build character** or **Build → Import JSON**. Earlier saves, including any sample characters, remain available.
+2. The builder autosaves an unfinished draft for your account. Resume it after an invitation or a reload, or discard it. Choose spells when prompted, check [starting gear and loadout](docs/starting-gear-audit.md) and use **Review build**. Review your choices and select **Confirm & create** to save. For imports, check unknown fields and starting values from your sheet. Cancelling leaves your roster unchanged. To add another character, use **Build → Build character** or **Build → Import JSON**. Earlier saves, including any sample characters, remain available.
 3. Use **Overview** to play with current HP, defenses, attributes, conditions and resources. Choose **Build → Edit baseline** for permanent totals. Build also holds character creation, advancement and future plans.
 4. Click a resource name to edit its capacity or recovery policy. In **Spells → Add spell**, choose a rank to select its available pool. Check **Prepare one copy** for each daily preparation. Spontaneous casters can share a rank pool. Resolve eligibility and effects at the table.
 5. Click the clock for time and recovery. The clock never advances from real time. The app tracks individual timelines. Use **Short Rest** or **Long Rest** when the GM declares a break. Daily preparations are optional.
@@ -262,6 +262,8 @@ To back up the whole roster, stop the server and copy the entire `.data/` direct
 ## Rules lookup and gameplay testing
 
 Open **Ask about rules** in Reference, Assistant or Campaigns. Results include citations and an edition filter. Use `npm run rules:ask -- "Who wins an initiative tie?"` for the same lookup at the terminal. The [rules library guide](docs/rules-lookup.md) covers the optional private import, agent commands, local model summaries and measured gaps.
+
+For a human-led campaign with two agent companions and an agent GM, use the [Rill runbook and role prompts](docs/rill-playtest-method.md). It covers the hosted invitation, a rehearsal, turn handoffs, story pacing, a clear ending and a private debrief.
 
 The [gameplay testing guide](docs/gameplay-testing.md) covers the original Driftbell session and **The Salt Ledger**, a four-encounter chapter for three level 3 characters. It explains seat assignments, private roleplay prompts, browser controls, evidence by scene and cleanup. Follow the [GM guide](docs/gm-automation.md#checking-the-table-during-play) for late stat sharing, initiative proposals and corrected XP.
 

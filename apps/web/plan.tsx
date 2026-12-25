@@ -17,14 +17,32 @@ import {
 } from "../../packages/domain/apprentice.ts";
 import { prerequisiteSkills } from "../../packages/domain/skill-options.ts";
 import { Select } from "./dropdown.tsx";
+import { DraftGate, useBuildDraft } from "./build-draft.tsx";
+import { BuildDetails } from "./build-details.tsx";
+import type {
+  BuildDraft,
+  DraftRecord,
+} from "../../packages/domain/build-draft.ts";
+import {
+  profile as validProfile,
+  titles,
+  type Profile,
+} from "../../packages/domain/profile.ts";
+import {
+  domainOptions,
+  domainSpell,
+  deityDomains,
+} from "../../packages/content/domains.ts";
 import {
   versatile,
   heritageNote,
   localHeritages,
   mixed,
 } from "../../packages/content/heritages.ts";
-import { SpellItem } from "./inventory.tsx";
-import { stock, stockByName } from "../../packages/content/gear.ts";
+import { Treasure, Loadout, GearSummary } from "./starting.tsx";
+import { stockByName } from "../../packages/content/gear.ts";
+import { gearRating } from "../../packages/domain/gear-browser.ts";
+import { stats } from "../../packages/domain/engine.ts";
 import {
   variants,
   variantKeys,
@@ -112,6 +130,8 @@ import { Icon } from "./icons.tsx";
 import {
   allowance,
   outfit,
+  startingPrice,
+  startingCeiling,
   itemGrants,
   treasureSlots,
   permanentItem,
@@ -352,73 +372,117 @@ function Pick({
         />
       )}
       {reason && <small>{reason}</small>}
-      {!disabled && (options.length > 12 || locked.length > 0) && (
-        <details
-          className="findchoice"
-          ref={search}
-          onToggle={(e) => {
-            if (!e.currentTarget.open) setTerm("");
-          }}
-        >
-          <summary aria-label={"Browse " + label}>
-            Browse {options.length} choices
-            {locked.length > 0 ? " · " + locked.length + " unavailable" : ""}
-          </summary>
-          <input
-            type="search"
-            aria-label={"Find " + label}
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
-            placeholder={
-              byDescription
-                ? "Find by name or description"
-                : group
-                  ? "Find by name or group"
-                  : "Find by name"
-            }
-          />
-          <div>
-            {filtered.map((x) => (
-              <button
-                type="button"
-                aria-pressed={x === value}
-                aria-label={x}
-                aria-description={detail(x)}
-                key={x}
-                onClick={() => {
-                  setWrite(false);
-                  change(x);
-                  setTerm("");
-                  if (search.current) search.current.open = false;
-                  control.current?.focus();
-                }}
-              >
-                {x}
-                {group && <small>{group(x)}</small>}
-                {detail(x) && <small>{detail(x)}</small>}
-              </button>
-            ))}
-            {unavailable.map((x) => (
-              <p key={x.name}>
-                {x.name}
-                <small>{x.reason}</small>
-                {revisit && x.revisit && (
-                  <button type="button" className="link" onClick={revisit}>
-                    Review level 1
-                  </button>
-                )}
-              </p>
-            ))}
-            {!filtered.length && !unavailable.length && (
-              <small>
-                {byDescription
-                  ? "No matching classes. Try a different name or description."
-                  : "No matches for this level."}
-              </small>
-            )}
-          </div>
-        </details>
-      )}
+      {value &&
+        !reason &&
+        selectedHelp &&
+        (["Class", "Second class", "Ancestry", "Heritage", "Domain"].includes(
+          label,
+        ) ||
+          label.endsWith(" feat")) && <small>{selectedHelp}</small>}
+      {!disabled &&
+        (options.length > 12 ||
+          locked.length > 0 ||
+          label.endsWith(" feat")) && (
+          <details
+            className="findchoice"
+            ref={search}
+            onToggle={(e) => {
+              if (!e.currentTarget.open) setTerm("");
+            }}
+          >
+            <summary aria-label={"Browse " + label}>
+              Browse {options.length} choices
+              {locked.length > 0 ? " · " + locked.length + " unavailable" : ""}
+            </summary>
+            <input
+              type="search"
+              aria-label={"Find " + label}
+              value={term}
+              onChange={(e) => setTerm(e.target.value)}
+              placeholder={
+                byDescription
+                  ? "Find by name or description"
+                  : group
+                    ? "Find by name or group"
+                    : "Find by name"
+              }
+            />
+            <div>
+              {filtered.map((x) => (
+                <button
+                  type="button"
+                  aria-pressed={x === value}
+                  aria-label={x}
+                  aria-description={detail(x)}
+                  key={x}
+                  onClick={() => {
+                    setWrite(false);
+                    change(x);
+                    setTerm("");
+                    if (search.current) search.current.open = false;
+                    control.current?.focus();
+                  }}
+                >
+                  {x}
+                  {group && <small>{group(x)}</small>}
+                  {detail(x) && <small>{detail(x)}</small>}
+                </button>
+              ))}
+              {unavailable.map((x) => (
+                <p key={x.name}>
+                  {x.name}
+                  <small>{x.reason}</small>
+                  <small>{detail(x.name)}</small>
+                  {revisit && x.revisit && (
+                    <button type="button" className="link" onClick={revisit}>
+                      Review level 1
+                    </button>
+                  )}
+                </p>
+              ))}
+              {!filtered.length && !unavailable.length && (
+                <small>
+                  {byDescription
+                    ? "No matching classes. Try a different name or description."
+                    : "No matches for this level."}
+                </small>
+              )}
+            </div>
+          </details>
+        )}
+    </div>
+  );
+}
+function DomainPick({
+  deity,
+  value,
+  change,
+}: {
+  deity?: string;
+  value?: string;
+  change: (name: string) => void;
+}) {
+  const { known, options, missing } = domainOptions(deity);
+  return (
+    <div>
+      <Pick
+        label="Domain"
+        value={value && options.includes(value) ? value : ""}
+        options={options}
+        change={change}
+        describe={(name) =>
+          name
+            ? domainSpell.get(name) +
+              " · Spend 1 Focus Point. Refocus to recover it."
+            : "Choose a domain for Domain Initiate."
+        }
+      />
+      <small>
+        {known
+          ? "Domains granted by " + known + "."
+          : "Confirm your deity’s domains with your GM."}
+        {missing.length > 0 && " Outside this catalog · " + missing.join(", ")}
+      </small>
     </div>
   );
 }
@@ -821,8 +885,6 @@ function Origin({
     if (!active.includes("Wizard")) delete next.thesis;
     if (!active.includes("Champion")) delete next.devotion;
     if (!active.includes("Witch")) delete next.hex;
-    if (!active.includes("Champion") && !active.includes("Cleric"))
-      delete next.deity;
 
     set(
       firstChoices({
@@ -882,7 +944,6 @@ function Origin({
       devotion: r.devotion,
       thesis: r.thesis,
       hex: r.hex,
-      deity: fields.role ? undefined : d.deity,
       heritage: r.heritage,
       path: r.path,
       features: r.features,
@@ -1093,22 +1154,33 @@ function Origin({
           )}
           {decisions(d, 1, undefined, d.features)
             .filter((f) => f.label !== "Mythic Calling")
-            .map((f) => (
-              <Pick
-                key={f.label}
-                {...f}
-                change={(value) =>
-                  revise({
-                    features: selectionOf(
-                      decisions(d, 1, undefined, {
-                        ...d.features,
-                        [f.label]: value,
-                      }),
-                    ),
-                  })
-                }
-              />
-            ))}
+            .map((f) =>
+              f.label === "Domain" ? (
+                <DomainPick
+                  key={f.label}
+                  deity={d.deity}
+                  value={d.features?.Domain}
+                  change={(Domain) =>
+                    revise({ features: { ...d.features, Domain } })
+                  }
+                />
+              ) : (
+                <Pick
+                  key={f.label}
+                  {...f}
+                  change={(value) =>
+                    revise({
+                      features: selectionOf(
+                        decisions(d, 1, undefined, {
+                          ...d.features,
+                          [f.label]: value,
+                        }),
+                      ),
+                    })
+                  }
+                />
+              ),
+            )}
           {(d.role === "Wizard" || other?.role === "Wizard") && (
             <Pick
               label="Arcane thesis"
@@ -1124,10 +1196,24 @@ function Origin({
               Deity
               <input
                 maxLength={140}
+                list="deity-options"
                 value={d.deity ?? ""}
                 placeholder="Confirm deity and granted skill"
-                onChange={(e) => patch({ deity: e.target.value })}
+                onChange={(e) => {
+                  const next = { ...d, deity: e.target.value };
+                  set({
+                    ...next,
+                    features: selectionOf(
+                      decisions(next, 1, undefined, d.features),
+                    ),
+                  });
+                }}
               />
+              <datalist id="deity-options">
+                {[...deityDomains.keys()].map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
             </label>
           )}
           {(d.role === "Cleric" || other?.role === "Cleric") && (
@@ -1818,7 +1904,7 @@ function AdvanceFields({
         </div>
       )}
       {!!needs.boosts && (
-        <div className="fieldblock">
+        <div className="fieldblock" data-section="Attributes">
           <h3>
             Attribute boosts · {data.boosts.length}/{needs.boosts}
           </h3>
@@ -1884,7 +1970,7 @@ function AdvanceFields({
         </div>
       )}
       {(count > 0 || needs.perfection) && (
-        <div className="fieldblock">
+        <div className="fieldblock" data-section="Skills">
           <h3>Skill and save increases</h3>
           <div className="pickgrid">
             {range(count).map((n) => {
@@ -1929,7 +2015,7 @@ function AdvanceFields({
                     }
                   >
                     {options.map((k) => (
-                      <option key={k} value={k}>
+                      <option key={k} value={k} data-detail={skillHelp(k)}>
                         {k} → {ranks[(trained[k] ?? 0) + 1]}
                       </option>
                     ))}
@@ -1952,6 +2038,7 @@ function AdvanceFields({
               <label>
                 New language
                 <input
+                  aria-label="New language"
                   value={data.language ?? ""}
                   maxLength={140}
                   onChange={(e) => patch({ language: e.target.value })}
@@ -1974,7 +2061,7 @@ function AdvanceFields({
         </div>
       )}
       {!!needs.slots.length && (
-        <div className="fieldblock">
+        <div className="fieldblock" data-section="Feats">
           <h3>Level {level} feats</h3>
           <Picks
             origin={p.origin}
@@ -2058,22 +2145,33 @@ function AdvanceFields({
         </div>
       )}
       {p.source === "guided" &&
-        featureChoices(data.choices).map((f) => (
-          <Pick
-            key={f.label}
-            {...f}
-            change={(value) =>
-              patch({
-                features: selectionOf(
-                  featureChoices(data.choices, {
-                    ...data.features,
-                    [f.label]: value,
-                  }),
-                ),
-              })
-            }
-          />
-        ))}
+        featureChoices(data.choices).map((f) =>
+          f.label === "Domain" ? (
+            <DomainPick
+              key={f.label}
+              deity={p.origin?.deity}
+              value={data.features?.Domain}
+              change={(Domain) =>
+                patch({ features: { ...data.features, Domain } })
+              }
+            />
+          ) : (
+            <Pick
+              key={f.label}
+              {...f}
+              change={(value) =>
+                patch({
+                  features: selectionOf(
+                    featureChoices(data.choices, {
+                      ...data.features,
+                      [f.label]: value,
+                    }),
+                  ),
+                })
+              }
+            />
+          ),
+        )}
       <label>
         Class features and other notes
         <textarea
@@ -2418,174 +2516,6 @@ function explain(fn: () => void) {
       : "Finish the highlighted level and check required choices.";
   }
 }
-function Treasure({
-  target,
-  starting,
-  equip,
-  balance,
-}: {
-  target: number;
-  starting: Starting;
-  equip: (v: Starting) => void;
-  balance: number;
-}) {
-  const [term, setTerm] = useState("");
-  const extras = starting.extras ?? [];
-  const ceiling = Math.max(1, target - 1);
-  const options = stock.filter(
-    (x) =>
-      x.level <= ceiling &&
-      x.category !== "Services" &&
-      x.label.toLowerCase().includes(term.toLowerCase()),
-  );
-  return (
-    <>
-      {target > 1 && starting.funds === "standard" && (
-        <details>
-          <summary>
-            Choose permanent items ·{" "}
-            {starting.permanent?.filter(Boolean).length ?? 0}/
-            {treasureSlots(target).length}
-          </summary>
-          <small>
-            Choose up to the level shown for each slot. Leaving a slot empty
-            keeps your currency unchanged.
-          </small>
-          <div className="pickgrid">
-            {treasureSlots(target).map((cap, i) => (
-              <label key={i}>
-                Item {i + 1} · Level {cap} or lower
-                <Select
-                  aria-label={"Permanent item " + (i + 1)}
-                  value={starting.permanent?.[i] ?? ""}
-                  onChange={(e) => {
-                    const permanent = treasureSlots(target).map((_, j) =>
-                      i === j
-                        ? e.target.value
-                        : (starting.permanent?.[j] ?? ""),
-                    );
-                    equip({
-                      ...starting,
-                      permanent,
-                      spells: { ...starting.spells, ["gift" + i]: "" },
-                    });
-                  }}
-                >
-                  <option value="">Choose later</option>
-                  {stock
-                    .filter((x) => permanentItem(x, cap))
-                    .sort(
-                      (a, b) =>
-                        b.level - a.level || a.label.localeCompare(b.label),
-                    )
-                    .map((x) => (
-                      <option value={x.label} key={x.label}>
-                        L{x.level} · {x.label} · {moneyText(x.price)}
-                      </option>
-                    ))}
-                </Select>
-              </label>
-            ))}
-          </div>
-          {starting.permanent?.map((id, i) => (
-            <SpellItem
-              key={i}
-              id={id}
-              title={"Item " + (i + 1) + " spell"}
-              value={starting.spells?.["gift" + i] ?? ""}
-              set={(value) =>
-                equip({
-                  ...starting,
-                  spells: { ...starting.spells, ["gift" + i]: value },
-                })
-              }
-            />
-          ))}
-        </details>
-      )}
-      <details>
-        <summary>Buy additional equipment · {extras.length} lots</summary>
-        <small>
-          Carried items through level {ceiling}. Check access and rarity with
-          the GM. Equip or customize in Inventory.
-        </small>
-        {extras.map((item, i) => (
-          <div className="choicepair" key={i}>
-            <b>{item}</b>
-            <SpellItem
-              id={item}
-              title="Spell name"
-              value={starting.spells?.["buy" + i] ?? ""}
-              set={(value) =>
-                equip({
-                  ...starting,
-                  spells: { ...starting.spells, ["buy" + i]: value },
-                })
-              }
-            />
-            <button
-              className="link"
-              onClick={() =>
-                equip({
-                  ...starting,
-                  extras: extras.filter((_, j) => j !== i),
-                  spells: {
-                    ...starting.spells,
-                    ...Object.fromEntries(
-                      extras.map((_, j) => [
-                        "buy" + j,
-                        starting.spells?.["buy" + (j >= i ? j + 1 : j)] ?? "",
-                      ]),
-                    ),
-                  },
-                })
-              }
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-        <input
-          type="search"
-          placeholder="Search starting gear"
-          aria-label="Search starting gear"
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
-        />
-        <div className="startinglist">
-          {options.map((x) => (
-            <HintButton
-              hint={
-                extras.length >= 40
-                  ? "The 40-item limit is full. Remove an item first."
-                  : x.price > balance
-                    ? "You need " + moneyText(x.price - balance) + " more."
-                    : "Add this item to your starting equipment."
-              }
-              key={x.label}
-              className="choicepair"
-              disabled={x.price > balance || extras.length >= 40}
-              onClick={() =>
-                equip({
-                  ...starting,
-                  extras: [...extras, x.label],
-                  spells: { ...starting.spells, ["buy" + extras.length]: "" },
-                })
-              }
-            >
-              <span>
-                {x.label}
-                {x.pack > 1 ? " × " + x.pack : ""}
-              </span>
-              <b>{moneyText(x.price)}</b>
-            </HintButton>
-          ))}
-          {!options.length && <small>No matches for this level.</small>}
-        </div>
-      </details>
-    </>
-  );
-}
 function equipmentAdvice(s: State) {
   if (!s.progress?.feats.some((f) => f.label === "Hunted Shot")) return;
   const bows = strikes(s).filter((x) => x.ranged && x.reload === 0);
@@ -2605,23 +2535,52 @@ function equipmentAdvice(s: State) {
 }
 
 export function Planner({ edit, start }: { edit: boolean; start: number }) {
+  if (edit) return <Workshop edit start={start} />;
+  return (
+    <DraftGate start={start}>
+      {(saved) => <Workshop edit={false} start={start} saved={saved} />}
+    </DraftGate>
+  );
+}
+function Workshop({
+  edit,
+  start,
+  saved,
+}: {
+  edit: boolean;
+  start: number;
+  saved?: DraftRecord;
+}) {
+  const draft = saved?.draft;
   const { v, task, save, close, busy, run } = useRoster(),
     existing = edit ? v?.state : undefined,
     p = existing?.progress;
   const [origin, change] = useState<Creation>(() =>
     p?.origin && existing
       ? { ...p.origin, name: existing.build.name }
-      : recommend(start === 0 ? { levelZero: "Dagger" } : {}),
+      : (draft?.origin ??
+        recommend(start === 0 ? { levelZero: "Dagger" } : {})),
   );
   const [retrain, train] = useState(false),
     [days, duration] = useState("7"),
     [cost, fee] = useState("0");
-  const [target, select] = useState(existing?.build.level ?? start),
-    [focus, show] = useState(edit ? start : 1);
-  const [starting, equip] = useState<Starting>({
-    funds: "standard",
-    purchases: [],
-  });
+  const [target, select] = useState(
+      existing?.build.level ?? draft?.target ?? start,
+    ),
+    [focus, show] = useState(edit ? start : (draft?.focus ?? 1));
+  const [story, changeStory] = useState(
+    draft?.story ?? { shared: "", private: "" },
+  );
+  const [profile, changeProfile] = useState<Profile>(draft?.profile ?? {});
+  const details = Object.fromEntries(
+    Object.entries(profile).filter(([, text]) => text?.trim()),
+  );
+  const [starting, equip] = useState<Starting>(
+    draft?.starting ?? {
+      funds: "standard",
+      purchases: [],
+    },
+  );
   const gear = suggestions(origin, starting.purchases);
   const suggested = suggestions(origin).map((x) => x.label);
   const [changes, setChanges] = useState<string[]>([]);
@@ -2638,10 +2597,10 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
   const balance =
     allowance(target, starting.funds) * 100 -
     price -
-    (starting.extras ?? []).reduce(
-      (sum, x) => sum + (stockByName.get(x)?.price ?? 0),
-      0,
-    );
+    (starting.extras ?? []).reduce((sum, id) => {
+      const item = stockByName.get(id);
+      return sum + (item ? startingPrice(item, origin) : 0);
+    }, 0);
   function resize(n: number) {
     select(n);
     if ((target === 0) !== (n === 0)) {
@@ -2676,7 +2635,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
     const extras: string[] = [];
     starting.extras?.forEach((k, i) => {
       const item = stockByName.get(k);
-      if (!item || item.level > Math.max(1, n - 1)) return;
+      if (!item || item.level > startingCeiling(n)) return;
       const spell = starting.spells?.["buy" + i];
       if (spell) spells["buy" + extras.length] = spell;
       extras.push(k);
@@ -2689,18 +2648,38 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
     });
   }
 
-  const [steps, apply] = useState<Record<number, Advancement>>(() =>
-    Object.fromEntries(
-      (p?.journal ?? []).flatMap((j) =>
-        j.selection ? [[j.level, j.selection]] : [],
+  const [steps, apply] = useState<Record<number, Advancement>>(
+    () =>
+      draft?.steps ??
+      Object.fromEntries(
+        (p?.journal ?? []).flatMap((j) =>
+          j.selection ? [[j.level, j.selection]] : [],
+        ),
       ),
-    ),
   );
-  const [magic, setMagic] = useState<MagicRank[]>([]);
+  const [magic, setMagic] = useState<MagicRank[]>(draft?.magic ?? []);
+  const [casters, setCasters] = useState<BuildDraft["casters"]>(draft?.casters);
   const [removedSpells, setRemovedSpells] = useState<string[]>([]);
-  const [editing, setEditing] = useState(true);
-  const [key] = useState(() => crypto.randomUUID()),
+  const [stage, setStage] = useState<"build" | "spells" | "review">("build");
+  const [key] = useState(() => draft?.key ?? crypto.randomUUID()),
     [review, preview] = useState<State>();
+  const { flush, notice, finish } = useBuildDraft(
+    edit
+      ? undefined
+      : {
+          key,
+          origin,
+          target,
+          focus,
+          steps,
+          starting,
+          story,
+          profile,
+          magic,
+          casters,
+        },
+    saved,
+  );
   const rail = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   const jump = (n: number) => {
@@ -2738,17 +2717,99 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
   const current = states[Math.max(0, level - 1)],
     d = levels[level - 2],
     last = states.at(-1);
-  const displayed =
-    current && !edit && starting.purchases.length && balance >= 0
-      ? outfit(
-          current,
-          {
-            funds: starting.funds,
-            purchases: starting.purchases,
-          },
-          target,
-        )
-      : current;
+  let displayed = current;
+  let outfitted: State | undefined;
+  const gearError = explain(() => {
+    if (edit || !last || !hasGear || balance < 0) return;
+    outfitted = outfit(last, starting, target);
+    if (current)
+      displayed =
+        current === last ? outfitted : outfit(current, starting, target);
+  });
+  const chooseSpells =
+    !edit && caster && (!last || suggestMagic(last).length > 0);
+  const blockers: { reason: string; level: number; selector: string }[] = [];
+  const first = target === 0 ? 0 : 1;
+  if (!origin.name.trim())
+    blockers.push({
+      reason: "Enter a character name.",
+      level: first,
+      selector: '[aria-label="Character name"]',
+    });
+  if (issue) {
+    const level = Math.min(pending, target);
+    const step = levels[level - 2];
+    const slots = step
+      ? advanceNeeds(origin.role, level, step.choices, origin).slots
+      : creationSlots(origin);
+    const missing = slots.filter(
+      (slot) => !(step ?? origin).choices[slot]?.trim(),
+    );
+    const selector = /domain/i.test(issue)
+      ? '[aria-label="Domain"]'
+      : /boost|modifier/i.test(issue)
+        ? '[data-section="Attributes"]'
+        : /language/i.test(issue)
+          ? '[aria-label="New language"]'
+          : /feat/i.test(issue)
+            ? '[data-section="Feats"]'
+            : /skill|train|lore/i.test(issue)
+              ? '[data-section="Skills"]'
+              : '[data-section="Character"]';
+    if (missing.length)
+      for (const slot of missing)
+        blockers.push({
+          reason:
+            "Level " + level + " · Choose a " + slot.toLowerCase() + " feat.",
+          level,
+          selector: 'select[aria-label="' + slot + ' feat"]',
+        });
+    else
+      blockers.push({
+        reason: "Level " + level + " · " + issue,
+        level,
+        selector: step?.skills.includes("")
+          ? '[aria-label="Lore topic"]'
+          : selector,
+      });
+  }
+  if (!edit && (balance < 0 || gearError))
+    blockers.push({
+      reason: balance < 0 ? "Over budget by " + moneyText(-balance) : gearError,
+      level: first,
+      selector: '[data-section="Equipment"]',
+    });
+  const checked = validProfile.safeParse(details);
+  if (!checked.success)
+    for (const problem of checked.error.issues) {
+      const key = problem.path[0] as keyof Profile;
+      blockers.push({
+        reason: "Check " + titles[key] + " for invalid characters.",
+        level: first,
+        selector: 'textarea[name="' + key + '"]',
+      });
+    }
+  function visit(selector: string) {
+    const root = pane.current;
+    if (!root) return;
+    const header = root.querySelector<HTMLElement>(".pinned")!;
+    const field =
+      root.querySelector<HTMLElement>(selector) ??
+      root.querySelector<HTMLElement>(".stepfields");
+    if (!field) return;
+    const details = field.closest("details");
+    if (details) details.open = true;
+    const focus = field.querySelector<HTMLElement>("h3") ?? field;
+    if (focus.tabIndex < 0) focus.tabIndex = -1;
+    focus.focus({ preventScroll: true });
+    root.scrollTop +=
+      field.getBoundingClientRect().top -
+      root.getBoundingClientRect().top -
+      (window.getComputedStyle(header).position === "sticky"
+        ? header.offsetHeight
+        : 0) -
+      10;
+  }
   const update = (o: Creation) => {
     if (
       o.role !== origin.role ||
@@ -2820,7 +2881,7 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
     change(o);
   };
   function submit() {
-    if (!origin.name.trim() || issue) return;
+    if (blockers.length) return;
     if (edit)
       run({
         kind: "rebuild",
@@ -2835,15 +2896,18 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
       task(async () => {
         const proposed = await api<State>("build", {
           data: origin,
+          profile: details,
+          story,
           levels,
           starting,
         });
-        const { rows, removed } = revisedMagic(proposed, review, magic);
+        const { rows, removed } = revisedMagic(proposed, casters, magic);
+        setCasters({ first: origin.role, second: origin.dual?.role });
         setMagic(rows);
         setRemovedSpells(removed);
         preview(proposed);
-        setEditing(false);
-        jump(1);
+        setStage(rows.length ? "spells" : "review");
+        jump(first);
       });
   }
   const notices = changes.length > 0 && (
@@ -2854,22 +2918,26 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
       ))}
     </div>
   );
-  if (review && !editing) {
+  if (review && stage !== "build") {
     const advice = equipmentAdvice(review);
+    const focusPool = review.pools.find((x) => x.label === "Focus Points");
+    const selecting = stage === "spells";
     return (
-      <div className="summaryplan">
-        <h2>{review.build.name}</h2>
+      <div className="summaryplan" key={stage}>
+        <h2>
+          {selecting ? "Choose spells" : "Review build"} · {review.build.name}
+        </h2>
         <p>
           Level {review.build.level} · {origin.heritage} · {origin.background} ·{" "}
           {origin.role} {origin.path}{" "}
           {origin.dual && " / " + origin.dual.role + " " + origin.dual.path}
         </p>
         {notices}
-        <Modifiers data={review.progress} />
+        {!selecting && <Modifiers data={review.progress} />}
         <p>
           <b>
-            {review.hp} HP · AC {review.build.AC} · {review.build.Speed} ft ·{" "}
-            {moneyText(review.copper)}
+            {review.hp} HP · AC {stats(review, "AC").total} ·{" "}
+            {stats(review, "Speed").total} ft · {moneyText(review.copper)}
             {review.stamina &&
               " · " +
                 review.stamina.current +
@@ -2879,28 +2947,22 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                   : review.stamina.resolve + " Resolve")}
           </b>
         </p>
-        <p>
-          Trained or better · {Object.keys(review.progress!.skills).join(", ")}
-        </p>
-        {review.items.length > 0 && (
+        {!selecting && (
+          <p>
+            Trained or better ·{" "}
+            {Object.keys(review.progress!.skills).join(", ")}
+          </p>
+        )}
+        {!selecting && review.items.length > 0 && (
           <div className="grant">
             <b>
               Gear ·{" "}
               {moneyText(allowance(target, starting.funds) * 100 - balance)}
             </b>
-            <small>
-              {review.items
-                .map(
-                  (i) =>
-                    (i.quantity > 1 ? i.quantity + " × " : "") +
-                    i.label +
-                    (i.equipped ? " (equipped)" : ""),
-                )
-                .join(" · ")}
-            </small>
+            <GearSummary state={review} list />
           </div>
         )}
-        {target > 1 && starting.funds === "standard" && (
+        {!selecting && target > 1 && starting.funds === "standard" && (
           <small>
             Permanent item allowance ·{" "}
             {starting.permanent?.filter(Boolean).length ?? 0} chosen ·{" "}
@@ -2912,9 +2974,21 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
             <b>Class spells</b>
             <small>
               {review.spells
-                .map((sp) => sp.label + " · " + (sp.rank || "Cantrip"))
+                .map(
+                  (sp) =>
+                    sp.label +
+                    " · " +
+                    (sp.rank ? "Rank " + sp.rank : "Cantrip") +
+                    (sp.cost === "Focus Points" ? " · 1 Focus Point" : ""),
+                )
                 .join(", ")}
             </small>
+            {focusPool && (
+              <small>
+                Focus Points · {focusPool.current} / {focusPool.max} · Refocus
+                to recover a point.
+              </small>
+            )}
           </div>
         )}
         {advice && <p className="notice">{advice}</p>}
@@ -2930,36 +3004,83 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
             ))}
           </div>
         )}
-        <SpellPicks s={review} picks={magic} set={setMagic} />
-        <LevelList state={review} />
-        <small>
-          Check manual choices and class exceptions before saving. Add gear in
-          Inventory and manage additional spells in Spells.
-        </small>
+        {selecting ? (
+          <SpellPicks s={review} picks={magic} set={setMagic} />
+        ) : (
+          <>
+            {!!magic.length && (
+              <div className="grant">
+                <b>Selected spells</b>
+                {magic.map((row, i) => (
+                  <small key={i}>
+                    {origin.dual &&
+                      (row.second ? origin.dual.role : origin.role) + " · "}
+                    {row.mode === "curriculum"
+                      ? "Curriculum · "
+                      : row.mode === "study"
+                        ? "Study · "
+                        : ""}
+                    {row.rank ? "Rank " + row.rank : "Cantrips"} ·{" "}
+                    {row.labels.map((x) => x || "Open").join(", ")}
+                  </small>
+                ))}
+              </div>
+            )}
+            <small>
+              Use Backstory beside your name on the finished sheet.{" "}
+              {story.shared
+                ? "The GM of every campaign where you select this character will see your shared backstory."
+                : "You have no backstory to share with the GM."}
+              {story.private && " Your private backstory stays with you."}
+            </small>
+            <LevelList state={review} />
+            <small>
+              Check manual choices and class exceptions before saving. Add gear
+              in Inventory and manage additional spells in Spells.
+            </small>
+          </>
+        )}
         <footer className="planfoot">
-          <button onClick={() => setEditing(true)}>Edit</button>
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() =>
-              task(async () =>
-                save(
-                  await api<View>("build", {
-                    data: origin,
-                    starting,
-                    magic: selectedMagic(magic).length
-                      ? selectedMagic(magic)
-                      : undefined,
-                    levels,
-                    key,
-                    confirm: true,
-                  }),
-                ),
-              )
-            }
-          >
-            Confirm &amp; create
-          </button>
+          {notice}
+          <button onClick={() => setStage("build")}>Edit</button>
+          {selecting ? (
+            <button className="primary" onClick={() => setStage("review")}>
+              Review build
+            </button>
+          ) : (
+            <>
+              {!!magic.length && (
+                <button onClick={() => setStage("spells")}>
+                  Choose spells
+                </button>
+              )}
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() =>
+                  task(async () => {
+                    const created = await api<View>("build", {
+                      data: origin,
+                      profile: details,
+                      story,
+                      draftRevision: await flush(),
+                      starting,
+                      magic: selectedMagic(magic).length
+                        ? selectedMagic(magic)
+                        : undefined,
+                      levels,
+                      key,
+                      confirm: true,
+                    });
+                    finish();
+                    save(created);
+                  })
+                }
+              >
+                Confirm &amp; create
+              </button>
+            </>
+          )}
         </footer>
       </div>
     );
@@ -3037,9 +3158,9 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
               {displayed
                 ? displayed.hp +
                   " HP · AC " +
-                  displayed.build.AC +
+                  stats(displayed, "AC").total +
                   " · " +
-                  displayed.build.Speed +
+                  stats(displayed, "Speed").total +
                   " ft" +
                   (edit ? " · before gear" : "")
                 : "Check selections"}
@@ -3064,31 +3185,12 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                 "Attributes",
                 "Skills",
                 "Feats",
-                ...(!edit ? ["Equipment"] : []),
+                ...(!edit ? ["Equipment", "Backstory"] : []),
               ].map((section) => (
                 <button
                   type="button"
                   key={section}
-                  onClick={() => {
-                    const root = pane.current,
-                      child = root?.querySelector<HTMLElement>(
-                        '[data-section="' + section + '"]',
-                      ),
-                      header = root?.querySelector<HTMLElement>(".pinned");
-                    if (!root || !child || !header) return;
-                    root.scrollTop +=
-                      child.getBoundingClientRect().top -
-                      root.getBoundingClientRect().top -
-                      (window.getComputedStyle(header).position === "sticky"
-                        ? header.offsetHeight
-                        : 0) -
-                      10;
-                    const heading = child.querySelector("h3");
-                    if (heading) {
-                      heading.tabIndex = -1;
-                      heading.focus({ preventScroll: true });
-                    }
-                  }}
+                  onClick={() => visit('[data-section="' + section + '"]')}
                 >
                   {section === "Feats" ? "Rules & feats" : section}
                 </button>
@@ -3164,14 +3266,15 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                     </>
                   )}
                   <Treasure
+                    origin={origin}
                     target={target}
                     starting={starting}
                     equip={equip}
                     balance={balance}
                   />
                   <small>
-                    Suggested purchases · Weapons, armor and shields are
-                    equipped on creation. Shop for other gear in Inventory.
+                    Suggested purchases · Weapons, armor and shields start
+                    equipped. Adjust what you wear and carry below.
                     {gear.filter((x) => x.category === "Armor").length > 1 &&
                       " Selecting another armor replaces your current armor and refunds its price."}
                     {starting.purchases.length >= 8 &&
@@ -3206,7 +3309,8 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                           {x.label}
                           {x.pack > 1 ? " × " + x.pack : ""}
                           <small>
-                            {moneyText(x.price)}
+                            {moneyText(x.price)} · Item level {x.level}
+                            {gearRating(x) && " · " + gearRating(x)}
                             {!suggested.includes(x.label) &&
                               " · Kept from earlier kit"}
                           </small>
@@ -3214,7 +3318,24 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
                       </label>
                     ))}
                   </div>
+                  <Loadout
+                    base={last}
+                    target={target}
+                    state={outfitted}
+                    starting={starting}
+                    equip={equip}
+                    error={gearError}
+                  />
                 </div>
+              )}
+              {!edit && (
+                <BuildDetails
+                  s={last}
+                  story={story}
+                  changeStory={changeStory}
+                  profile={profile}
+                  changeProfile={changeProfile}
+                />
               )}
             </>
           ) : (
@@ -3278,27 +3399,34 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
       )}
       <footer className="planfoot">
         <div className="grow">
-          {issue ? (
-            <button className="link problem" onClick={() => jump(pending)}>
-              Level {pending} · {issue}
-            </button>
+          {notice}
+          {blockers.length ? (
+            <div id="build-blockers">
+              {blockers.map(({ reason, level, selector }) => (
+                <button
+                  key={reason}
+                  className="link problem"
+                  onClick={() => {
+                    jump(level);
+                    window.requestAnimationFrame?.(() => visit(selector));
+                  }}
+                >
+                  {reason}
+                </button>
+              ))}
+            </div>
           ) : (
             <small>
-              {!origin.name.trim()
-                ? "Enter a character name."
-                : edit
-                  ? "Review changes before applying."
-                  : "Level " +
-                    target +
-                    " · " +
-                    last?.hp +
-                    " HP · " +
-                    (balance < 0
-                      ? "Over budget by " + moneyText(-balance)
-                      : moneyText(balance)) +
-                    " · Remaster"}
+              {edit
+                ? "Review changes before applying."
+                : "Level " +
+                  target +
+                  " · " +
+                  last?.hp +
+                  " HP · " +
+                  moneyText(balance) +
+                  " · Remaster"}
               {!edit && !hasGear && " · No gear selected"}
-              {!edit && caster && " · Choose spells in review"}
             </small>
           )}
         </div>
@@ -3307,11 +3435,10 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
           <button onClick={() => jump(level + 1)}>Next level</button>
         )}
         <button
+          aria-describedby={blockers.length ? "build-blockers" : undefined}
           disabled={
             busy ||
-            !!issue ||
-            !origin.name.trim() ||
-            balance < 0 ||
+            blockers.length > 0 ||
             (retrain &&
               (!Number.isInteger(+days) ||
                 +days < 1 ||
@@ -3327,7 +3454,9 @@ export function Planner({ edit, start }: { edit: boolean; start: number }) {
             ? retrain
               ? "Review retraining"
               : "Review changes"
-            : "Review build"}
+            : chooseSpells
+              ? "Choose spells"
+              : "Review build"}
         </button>
       </footer>
     </div>

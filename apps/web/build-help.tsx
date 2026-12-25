@@ -13,6 +13,8 @@ import {
   backgroundInfo,
   classes,
   skillKey,
+  skillFeats,
+  ranks,
   type Attribute,
 } from "../../packages/content/creation.ts";
 import {
@@ -23,6 +25,7 @@ import {
 import { heritageNote, versatile } from "../../packages/content/heritages.ts";
 import { featReminder } from "../../packages/domain/feat-rules.ts";
 import { featFact } from "../../packages/content/feat-facts.ts";
+import { coreFeat } from "../../packages/content/core-feats.ts";
 import { optionsFor } from "../../packages/content/options.ts";
 import { classFeature } from "../../packages/content/features.ts";
 import type { Creation } from "../../packages/domain/progression.ts";
@@ -121,10 +124,14 @@ export function pathHelp(role: string, path: string) {
 }
 export function featHelp(name: string, role: string) {
   const fact = featFact(name, role);
+  const skill = skillFeats[name];
+  const requirement =
+    coreFeat(name)?.requires ?? (skill && ranks[skill[1]] + " in " + skill[0]);
+  const effect = featReminder(name);
   return [
     fact && "Level " + fact.level,
-    featReminder(name) ??
-      "Check the feat’s requirements and benefits with your GM.",
+    requirement && !effect?.includes(requirement) && "Requires " + requirement,
+    effect ?? "Check the feat’s requirements and benefits with your GM.",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -279,7 +286,7 @@ export function choiceHelp(label: string, value: string) {
     Object.hasOwn(attrName, value)
   )
     return attributeHelp(value as Attribute);
-  if (label.includes("skill") && Object.hasOwn(skillKey, value))
+  if (/skill/i.test(label) && Object.hasOwn(skillKey, value))
     return skillHelp(value);
   if (label.includes("Lore"))
     return (

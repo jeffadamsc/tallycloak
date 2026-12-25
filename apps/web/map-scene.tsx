@@ -87,6 +87,7 @@ export const Terrain = memo(function Terrain({
 }) {
   const floors = new Map<string, string>();
   let solid = "",
+    dim = "",
     shadows = "",
     revealed = "";
   // Only the current board can contribute neighbours, including the seat's
@@ -114,6 +115,7 @@ export const Terrain = memo(function Terrain({
     if (tile.floor)
       floors.set(tile.floor, (floors.get(tile.floor) ?? "") + square);
     if ("shadow" in tile && tile.shadow) shadows += square;
+    if ("dim" in tile && tile.dim) dim += square;
     if (tile.object && (fog || !tile.offset) && !fencePreview?.has(key))
       objects.push({
         key,
@@ -201,6 +203,7 @@ export const Terrain = memo(function Terrain({
             {!("preview" in o) && !tiles[key]?.offset && <Details object={o} />}
           </g>
         ))}
+      {dim && <path data-dim="" d={dim} fill="#262348" opacity=".36" />}
       {shadows && <path d={shadows} fill="#070e24" opacity=".65" />}
     </>
   );
@@ -210,6 +213,8 @@ export function Token({
   token: t,
   prefix,
   active = false,
+  tile = 32,
+  width = Infinity,
 
   stack = 0,
   index = 0,
@@ -217,6 +222,8 @@ export function Token({
   token: Figure;
   prefix: string;
   active?: boolean;
+  tile?: number;
+  width?: number;
 
   stack?: number;
   index?: number;
@@ -234,13 +241,23 @@ export function Token({
   // fit the art above its base without shifting the token's position.
   const northEdge = t.y < 23 / 32 && stack <= 1;
   const offset = stack > 1 ? (index / (stack - 1) - 0.5) * 13 : 0;
+  const scale = stack > 1 ? 0.73 : 1;
+  // Keep the self marker readable at Fit on a phone. Leave room for it
+  // below the figure instead when the north edge would clip its text.
+  const badge = Math.min(5, Math.max(1.1, 48 / tile)) / scale;
+  const below = t.y * 32 < 21 + 12 * badge * scale;
+  const x = t.x * 32 + offset;
+  const margin = 12 * badge * scale;
+  const shift =
+    (Math.max(margin, Math.min(width * 32 - margin, x)) - x) / scale;
   return (
     <g
-      aria-label={t.name}
+      aria-label={self ? t.name + " · You" : t.name}
       role="img"
       data-miniature={art}
+      data-self={self || undefined}
       data-map-row={Math.floor(t.y)}
-      transform={`translate(${t.x * 32 + offset} ${t.y * 32}) scale(${stack > 1 ? 0.73 : 1})`}
+      transform={`translate(${t.x * 32 + offset} ${t.y * 32}) scale(${scale})`}
     >
       <title>
         {t.name}
@@ -272,14 +289,38 @@ export function Token({
       >
         <AtlasCell sheet="miniatures" index={mapMiniatures.indexOf(art)} />
       </g>
-      {(self || reserve || active) && (
-        <path
-          d="M-4 -23H4L0 -18Z"
-          transform={northEdge ? "translate(0 7)" : undefined}
-          fill={color}
-          stroke="#13151a"
-          strokeWidth="1"
-        />
+      {self ? (
+        <g
+          pointerEvents="none"
+          transform={`translate(${shift} ${below ? 13 + 7 * badge : -20 - 6 * badge}) scale(${badge})`}
+        >
+          <path
+            transform={below ? "scale(1 -1)" : undefined}
+            fill="#10151c"
+            stroke="#ffdf92"
+            strokeWidth="1.2"
+            d="M-11 -6H11V4H3L0 8L-3 4H-11Z"
+          />
+          <text
+            y={below ? 3.75 : 1.8}
+            fontSize="7.5"
+            fontWeight="bold"
+            fill="white"
+            textAnchor="middle"
+          >
+            YOU
+          </text>
+        </g>
+      ) : (
+        (reserve || active) && (
+          <path
+            d="M-4 -23H4L0 -18Z"
+            transform={northEdge ? "translate(0 7)" : undefined}
+            fill={color}
+            stroke="#13151a"
+            strokeWidth="1"
+          />
+        )
       )}
     </g>
   );
@@ -366,16 +407,25 @@ export const Figures = memo(function Figures({
     <>
       {[...groups].map(([key, group]) => (
         <g key={key}>
-          {group.map((t, i) => (
-            <Token
-              key={i}
-              token={t}
-              prefix={prefix}
-              stack={group.length}
-              index={i}
-              active={origin === t}
-            />
-          ))}
+          {group
+            .map((t, i) => ({ t, i }))
+            .sort(
+              (a, b) =>
+                Number("self" in a.t && !!a.t.self) -
+                Number("self" in b.t && !!b.t.self),
+            )
+            .map(({ t, i }) => (
+              <Token
+                key={i}
+                token={t}
+                tile={tile}
+                width={width}
+                prefix={prefix}
+                stack={group.length}
+                index={i}
+                active={origin === t}
+              />
+            ))}
         </g>
       ))}
       {names && [...groups].map(caption)}

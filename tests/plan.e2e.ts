@@ -24,6 +24,12 @@ for (const role of Object.keys(classes)) {
         .getByRole("button", { name: "Level 20", exact: true })
         .click();
       await expect(dialog.getByRole("alert")).toHaveCount(0);
+      if (
+        await dialog
+          .getByRole("button", { name: "Choose spells", exact: true })
+          .count()
+      )
+        await click("Choose spells");
       await click("Review build");
       const review = dialog.locator(".summaryplan");
       await expect(review).toContainText("Level 20");
@@ -146,6 +152,7 @@ test("Dual class setup distinguishes shared boosts and separate training and pre
   await expect(choice("Second class")).toHaveCount(0);
   await dual.check();
   await choice("Starting level").selectOption("3");
+  await click("Choose spells");
   await click("Review build");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await click("Confirm & create");
@@ -473,7 +480,7 @@ test("Creation UX a name edit preserves wizard preparations, curriculum, spellbo
   const field = (name: string) =>
     dialog.getByRole("combobox", { name, exact: true });
   await field("Class").selectOption("Wizard");
-  await click("Review build");
+  await click("Choose spells");
   const row = (name: RegExp) =>
     dialog.locator(".spellpick summary").filter({ hasText: name });
   await row(/^Rank 1/).click();
@@ -488,11 +495,12 @@ test("Creation UX a name edit preserves wizard preparations, curriculum, spellbo
   await dialog
     .getByLabel("Character name")
     .fill("Quill Ash " + info.project.name);
-  await click("Review build");
+  await click("Choose spells");
   await expect(row(/^Rank 1/)).toContainText("Fear · Grease");
   await expect(row(/^Curriculum · Rank 1/)).toContainText("Force Barrage");
   await expect(row(/^Spellbook · Rank 1/)).toContainText("3/4");
   await expect(row(/^Spellbook · Rank 1/)).toContainText("Breathe Fire");
+  await click("Review build");
   await click("Confirm & create");
   await expect(dialog).toBeHidden();
   await reload(page);
@@ -520,7 +528,7 @@ test("Creation UX changing schools identifies lost curriculum choices and keeps 
   const field = (name: string) =>
     dialog.getByRole("combobox", { name, exact: true });
   await field("Class").selectOption("Wizard");
-  await click("Review build");
+  await click("Choose spells");
   const row = (name: RegExp) =>
     dialog.locator(".spellpick summary").filter({ hasText: name });
   await row(/^Rank 1/).click();
@@ -529,7 +537,7 @@ test("Creation UX changing schools identifies lost curriculum choices and keeps 
   await field("Curriculum · Rank 1 · 1").selectOption("Breathe Fire");
   await click("Edit");
   await field("Arcane school").selectOption("School of Mentalism");
-  await click("Review build");
+  await click("Choose spells");
   await expect(
     dialog
       .getByRole("status")
@@ -545,7 +553,7 @@ test("Creation UX labels individual copies of prepared spells on Overview", asyn
   const { dialog, click } = await build(page, "Echo " + info.project.name);
   await dialog.getByLabel("Class", { exact: true }).selectOption("Wizard");
   await expect(dialog).toContainText("Choose spells");
-  await click("Review build");
+  await click("Choose spells");
   await dialog
     .locator(".spellpick summary")
     .filter({ hasText: /^Rank 1/ })
@@ -553,6 +561,7 @@ test("Creation UX labels individual copies of prepared spells on Overview", asyn
   await dialog
     .getByRole("combobox", { name: "Rank 1 · 1", exact: true })
     .selectOption("Fear");
+  await click("Review build");
   await click("Confirm & create");
   await expect(dialog).toBeHidden();
   await reload(page);

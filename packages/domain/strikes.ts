@@ -7,7 +7,7 @@ import { coreWeapons, weaponProfile } from "../content/core-weapons.ts";
 import { unusable } from "./durability.ts";
 import { otherState, hasClass } from "./dual.ts";
 import { automatic } from "./variants.ts";
-import { stockByName, elements } from "../content/gear.ts";
+import { stockByName, elements, handwrapRunes } from "../content/gear.ts";
 import { proficiency } from "./builder.ts";
 import {
   traits,
@@ -359,7 +359,8 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
       x.equipped &&
       x.invested &&
       !unusable(x) &&
-      x.stockId?.startsWith("Handwraps of mighty blows"),
+      x.stockId &&
+      handwrapRunes.has(x.stockId),
   )?.stockId;
   const entries = s.items.filter(
     (item) =>
@@ -373,12 +374,7 @@ export function strikes(s: State, hunted = false, options: StrikeOptions = {}) {
     ...(exclusive ? [exclusive] : natural).map((label) => ({
       label,
       stockId: label,
-      runes: wraps
-        ? [
-            "Weapon potency +1",
-            ...(wraps.includes("striking") ? ["Striking"] : []),
-          ]
-        : [],
+      runes: wraps ? handwrapRunes.get(wraps)! : [],
     })),
   ].flatMap((item) => {
     const key =

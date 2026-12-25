@@ -1,3 +1,4 @@
+import { RecallHandoff } from "./campaign-room.tsx";
 import { spellLimits } from "../../packages/content/spell-limits.ts";
 import { checkOptions } from "../../packages/domain/skill-options.ts";
 import { JourneyForm } from "./travel.tsx";
@@ -2352,6 +2353,13 @@ function ResolveForm({
               />
               Diverse Lore · outside your specialty (−2)
             </label>
+          )}
+          {name === "Recall Knowledge" && (
+            <RecallHandoff
+              skill={check}
+              die={!gm && !roll.assured && roll.ready ? +roll.face : 0}
+              modifier={+roll.modifier}
+            />
           )}
           {secretOmen && (
             <small>

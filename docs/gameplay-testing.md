@@ -1,5 +1,7 @@
 # Gameplay testing on lurch
 
+For a human-led campaign, start with the [Rill runbook and role prompts](rill-playtest-method.md) and the [campaign room](campaign-chat.md). The separate controller below is for isolated UI testing. If a batch stops, read the acknowledgements and refreshed controls, then use `opts ID` again before selecting by index. A pending registration should finish before another submission.
+
 Run one private Pathfinder 2e Remaster chapter against the revision under review. Use a GM on `gpt-6.1-terra` and a separate `gpt-6-luna` session for each player. The model sessions control independent Chromium contexts on lurch. The controller provides chat, private notes, and evidence capture. It uses no model credentials. Assign the seats to separate sessions in the orchestrator.
 
 ## Choose a chapter and assign roles

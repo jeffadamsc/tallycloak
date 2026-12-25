@@ -1,5 +1,5 @@
 import { AskRules } from "./rules.tsx";
-import { storyLimit } from "../../packages/domain/story.ts";
+import { BackstoryFields, LanguageField } from "./build-details.tsx";
 import { ProfileAlignment } from "./alignment.tsx";
 import { curseValue } from "../../packages/domain/oracle.ts";
 import { KeepHeld, useFirmGrip } from "./grip.tsx";
@@ -1282,50 +1282,17 @@ export function ActionForm({ panel }: { panel: DialogState }) {
           </small>
           <details open={panel.label === "Backstory"}>
             <summary>Backstory &amp; play notes</summary>
-            <small>
-              Write freely about your past, people you know or how you want to
-              play. Each field holds up to {storyLimit.toLocaleString()}{" "}
-              characters.
-            </small>
-            <label>
-              Backstory for the GM
-              <textarea
-                name="sharedStory"
-                rows={5}
-                maxLength={storyLimit}
-                defaultValue={s.story?.shared}
-                placeholder="My sister vanished during the miners’ strike. I’d like to find out why."
-              />
-            </label>
-            <small>
-              Visible to the GM of every campaign where you select this
-              character. Leave blank to share nothing.
-            </small>
-            <label>
-              Private backstory
-              <textarea
-                name="privateStory"
-                rows={5}
-                maxLength={storyLimit}
-                defaultValue={s.story?.private}
-                placeholder="When I’m nervous, offer a bargain before drawing my sword."
-              />
-            </label>
-            <small>
-              Only you can read this in the app. Your character backup includes
-              both fields.
-            </small>
+            <BackstoryFields story={s.story} />
           </details>
           <ProfileAlignment initial={s.profile?.alignment} />
+          <LanguageField s={s} />
           {fields
-            .filter((k) => k !== "alignment")
+            .filter((k) => k !== "alignment" && k !== "languages")
             .map((k) => (
               <label key={k}>
                 {titles[k]}
                 <textarea
-                  rows={
-                    ["specials", "formulas", "languages"].includes(k) ? 2 : 1
-                  }
+                  rows={["specials", "formulas"].includes(k) ? 2 : 1}
                   name={k}
                   placeholder={defaults[k] ?? ""}
                   maxLength={4000}

@@ -267,6 +267,10 @@ test("each supported class can progress through all 19 transitions with reviewed
     d.choices = Object.fromEntries(
       creationSlots(d).map((slot) => [slot, slot + " choice 1"]),
     );
+    if (role === "Cleric" && path === "Cloistered Cleric") {
+      d.deity = "Sarenrae";
+      d.features = { Domain: "Healing" };
+    }
     let s = createHero(d);
     for (let level = 2; level <= 20; level++) {
       const needs = advanceNeeds(role, level);

@@ -147,6 +147,33 @@ export function GmConsole({ campaign }: { campaign: Campaign }) {
       live = false;
     };
   }, [id, attempt]);
+  const [partyRefresh, refreshParty] = useState(0);
+  useEffect(() => {
+    if (tab !== "Party" || busy) return;
+    let current = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const latest = await api<GmSession>("gm-session", {
+          action: "read",
+          id,
+        });
+        if (current)
+          update(
+            (previous) => previous && { ...previous, party: latest.party },
+          );
+      } catch (e) {
+        if (current) fail((e as Error).message);
+      } finally {
+        if (current) timer = setTimeout(poll, 4000);
+      }
+    }
+    void poll();
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [id, tab, busy, partyRefresh]);
   const refresh = () => {
     update(undefined);
     reload(attempt + 1);
@@ -474,7 +501,23 @@ export function GmConsole({ campaign }: { campaign: Campaign }) {
               select={selectChallenge}
             />
           )}
-          {tab === "Party" && <PartyPanel {...props} />}
+          {tab === "Party" && (
+            <>
+              <div className="wrap">
+                <small>
+                  Saved characters update every 4 seconds. Choose who attends
+                  this encounter below.
+                </small>
+                <button
+                  disabled={busy}
+                  onClick={() => refreshParty((n) => n + 1)}
+                >
+                  Refresh party
+                </button>
+              </div>
+              <PartyPanel {...props} />
+            </>
+          )}
           {tab === "NPCs" && (
             <>
               <label className="row">

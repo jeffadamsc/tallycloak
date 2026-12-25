@@ -1,4 +1,5 @@
 import { prerequisiteSkills } from "./skill-options.ts";
+import { domainOptions } from "../content/domains.ts";
 import { wildChoices } from "./wild-choices.ts";
 import { meetsWildRequirement } from "./wild.ts";
 import { gateChoices, kineticRequirement } from "./gates.ts";
@@ -68,7 +69,7 @@ const tactics = [
 ];
 export function decisions(
   d: Pick<Creation, "role" | "path" | "key" | "mythic" | "dual"> &
-    Partial<Pick<Creation, "choices" | "ancestry" | "heritage">>,
+    Partial<Pick<Creation, "choices" | "ancestry" | "heritage" | "deity">>,
   level: number,
   p?: Progress,
   selected: Selections = {},
@@ -99,6 +100,19 @@ export function decisions(
     return value;
   }
   if (!secondary) wildChoices(d, level, p, past, choice);
+  if (
+    !secondary &&
+    ((level === 1 &&
+      [d, d.dual].some(
+        (x) => x?.role === "Cleric" && x.path === "Cloistered Cleric",
+      )) ||
+      Object.values(d.choices ?? {}).includes("Domain Initiate"))
+  ) {
+    const { options } = domainOptions(d.deity ?? p?.origin?.deity);
+    // Keep the field visible if the deity grants no eligible domain.
+    if (!choice("Domain", options, true))
+      result.push({ label: "Domain", options, value: "" });
+  }
   // One shared tradition, even for two level-one feats or Monk Dedication.
   const qi = Object.entries(d.choices ?? {}).filter(([, feat]) =>
     qiChoices(feat),
@@ -232,6 +246,11 @@ export function selectionOf(fields: Field[]): Selections | undefined {
     return Object.fromEntries(fields.map((f) => [f.label, f.value]));
 }
 export function verifySelections(fields: Field[], selected?: Selections) {
+  const domain = fields.find((f) => f.label === "Domain");
+  if (domain && (!domain.value || domain.value !== selected?.Domain))
+    throw new Error(
+      "Choose a domain granted by your deity for Domain Initiate.",
+    );
   // Older journals and manual profiles may predate guided feature choices.
   if (!selected && fields.some((x) => x.label.startsWith("Qi ")))
     throw new Error("Choose your qi spell and confirm your tradition.");

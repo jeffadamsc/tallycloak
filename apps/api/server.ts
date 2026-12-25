@@ -5,6 +5,9 @@ import { act } from "../../packages/domain/engine.ts";
 import { outfit } from "../../packages/domain/starting.ts";
 import { assemble } from "../../packages/domain/planner.ts";
 import { creation, levels } from "../../packages/domain/progression.ts";
+import { buildDraft } from "../../packages/domain/build-draft.ts";
+import { characterStory } from "../../packages/domain/story.ts";
+import { profile } from "../../packages/domain/profile.ts";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, readFileSync, mkdirSync } from "node:fs";
@@ -39,6 +42,7 @@ import {
 } from "./campaigns.ts";
 import { table, onTableChange, setupTable } from "./table.ts";
 import { campaignMap, setupMaps } from "./maps.ts";
+import { campaignRoom, roomReadiness, setupRooms } from "./campaign-room.ts";
 import { participation } from "./participation.ts";
 import { readGmState, gmSession, setupGmSessions } from "./gm-session.ts";
 import { googleSignIn } from "./google.ts";
@@ -68,6 +72,7 @@ const accounts = new Accounts(root, !!publicOrigin);
 setupCampaigns(root);
 setupGmSessions(root);
 setupTable(root);
+setupRooms(root);
 setupMaps(root);
 const google = googleSignIn(origin, accounts);
 const catalog = new PlayerCatalog(root.db);
@@ -111,6 +116,10 @@ export async function api(
       return campaignMap(store, b);
     case "table":
       return table(store, b);
+    case "campaign-readiness":
+      return roomReadiness(store, b);
+    case "campaign-room":
+      return campaignRoom(store, b);
     case "participation":
       return participation(store, b, readGmState);
     case "gm-session":
@@ -157,6 +166,23 @@ export async function api(
       return b.raw
         ? readBuild(z.string().parse(b.raw))
         : { state: blank(), unknown: [], warnings: [], adapter: "manual" };
+    case "build-draft": {
+      if (b.action === "read") return store.buildDraft();
+      const previous = z.string().max(64).nullable().parse(b.previous);
+      if (b.action === "discard")
+        return store.saveBuildDraft(previous, randomUUID(), 0, null);
+      z.literal("save").parse(b.action);
+      const writer = id.parse(b.writer),
+        sequence = revision.safe().parse(b.sequence);
+      // Validate the shape, but preserve whitespace while editing.
+      buildDraft.parse(b.draft);
+      return store.saveBuildDraft(
+        previous,
+        writer,
+        sequence,
+        b.draft as object,
+      );
+    }
     case "build": {
       const built = assemble(
         creation.parse(b.data),
@@ -173,8 +199,18 @@ export async function api(
                 ranks: b.magic as { rank: number; labels: string[] }[],
               },
             ]).state;
+      if (b.profile !== undefined) state.profile = profile.parse(b.profile);
+      if (b.story !== undefined) {
+        const story = characterStory.parse(b.story);
+        if (story.shared || story.private) state.story = story;
+      }
       if (b.confirm !== true) return state;
-      return store.create(state, "", id.parse(b.key));
+      return store.create(
+        state,
+        "",
+        id.parse(b.key),
+        z.string().min(1).max(64).optional().parse(b.draftRevision),
+      );
     }
     case "create": {
       const raw = z.string().parse(b.raw);

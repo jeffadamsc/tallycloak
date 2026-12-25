@@ -450,6 +450,7 @@ function App() {
   };
   const modal = (panel || plan) && (
     <Modal
+      key="character-dialog"
       title={
         plan
           ? "Confirm changes"

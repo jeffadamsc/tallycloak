@@ -28,9 +28,10 @@ test("Find a class, choose a mixed heritage, review magical treasure and plan an
     .getByLabel("Permanent item 1", { exact: true })
     .selectOption("Magic wand · rank 1");
   await modal.getByLabel("Item 1 spell").fill("Fear");
-  await click("Review build");
+  await click("Choose spells");
   await expect(modal).toContainText("Curriculum");
   await expect(modal).toContainText("Spellbook");
+  await click("Review build");
   await click("Confirm & create");
   await click("Inventory");
   await expect(page.locator(".gear").filter({ hasText: "Fear" })).toBeVisible();

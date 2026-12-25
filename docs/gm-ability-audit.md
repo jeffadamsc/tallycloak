@@ -25,19 +25,23 @@ The [combat probe](../tools/probe-gm-combat.mjs) checks 16 outcomes. All 14 orig
 
 ### Driftbell additions
 
-The current census adds 26 **Simple creature** cards to the original comparison, one per supported level. Each has one editable Strike and no role-specific reaction. Across 4,472 cards there are 76,980 entries, 620 distinct ability or spell names, 4,858 reactions with trigger text and zero cards at the action limit. The full inventory contains 2,377 rows. The original sample below remains comparable across revisions.
+The Driftbell census added 26 **Simple creature** cards to the original comparison, one per supported level. Each has one editable Strike and no role-specific reaction. The original sample below remains comparable across revisions.
+
+### Rill domain grants
+
+The [Domain Initiate fix](../tests/domains.test.ts) adds Pushing Gust to the generated Cloistered Cleric sample at levels 1–20. Across 4,472 cards the new census counts 77,000 entries, 621 distinct ability or spell names, 4,858 reactions with trigger text and zero cards at the action limit. The full inventory contains 2,378 rows.
 
 ### Inventory after the fixes
 
 | Same 4,446 sample cards | Original | Current |
 | --- | ---: | ---: |
-| Listed action entries | 74,544 | 76,954 |
-| Distinct ability or spell names | 613 | 619 |
+| Listed action entries | 74,544 | 76,974 |
+| Distinct ability or spell names | 613 | 620 |
 | Cards at the action limit | 338 of 4,446 at 40 | 0 of 4,446 at 100 |
 | Reaction entries without trigger text | 4,672 | 0 |
 | Special entries leaving the test target’s HP and conditions unchanged | 41,456 | 43,393 |
 
-The larger cards expose 2,410 more choices, including utility magic. All 4,858 reaction entries now carry reminders. The GM decides whether a reaction qualifies. The inventory groups the entries into 2,376 rows. Its `Special (prompt)` label measures only the test target’s immediate HP and conditions. It includes useful effects on the actor such as Rage and Reload, and the manual choice for Spellstrike. See the [ability tests](../tests/gm-combat.test.ts) for the linked choices.
+The larger cards expose 2,430 more choices, including utility magic. All 4,858 reaction entries now carry reminders. The GM decides whether a reaction qualifies. The inventory groups the entries into 2,377 rows. Its `Special (prompt)` label measures only the test target’s immediate HP and conditions. It includes useful effects on the actor such as Rage and Reload, and the manual choice for Spellstrike. See the [ability tests](../tests/gm-combat.test.ts) for the linked choices.
 
 ### Other changes
 

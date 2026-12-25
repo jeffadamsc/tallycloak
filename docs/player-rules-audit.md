@@ -6,13 +6,21 @@ The [rulebook handoff](rulebook-handoff.md) collects the remaining work across t
 
 The goal is a sheet that tells the player what to roll, explains the modifiers, previews what will change and records the result. **Coverage is partial.** This review follows the [Archives of Nethys rules index](https://2e.aonprd.com/Rules.aspx) by topic, including GM chapters that change a player’s choices, checks, resources or state. Individual feats, items, class features, spells, adventures, errata and supplements still need entry-by-entry verification. There is no defensible percentage for the whole published game.
 
-The [optional map](maps.md) measures point-to-point movement and checks the route against tile barriers. The table decides whether a character can use a special movement type, what it costs and how lighting or unusual senses affect play. Searches use available sheet modifiers. Tokens do not consume sheet actions, change initiative or resolve hazards.
+The [optional map](maps.md) measures point-to-point movement and checks the route against tile barriers. The GM sets layer lighting, carried light and each token’s vision. The table decides special movement, action costs, magical darkness, concealment and unusual senses. Searches use available sheet modifiers. Tokens do not consume sheet actions, change initiative or resolve hazards.
 
 The default rules profile is Remaster. Legacy and Variant imports retain manual totals and have limited automation. Variant options in a guided Remaster build are a separate feature. The last column identifies work the app still leaves to the table. A rule can require a GM decision even when all the arithmetic is automatic.
 
 The [comparison with Player Core, Player Core 2 and GM Core](core-index.md) finds matches for the indexed spells, rituals, feats, backgrounds and class paths in the two player books. The match can be a name, source link and prompt. Check the scope of automation below.
 
 The [itemized review queue](rules-gaps.md) covers the built-in catalog, every supported class level and the shared and feature action lists. See [damage and reactions](damage-and-reactions.md), [saving throws](save-benefits.md), [spell coverage](spell-coverage.md) and [downtime](downtime.md), [feat guidance](feat-coverage.md), [weapon profiles](weapons.md) and [travel and hazards](environment.md) for the detailed rules and test paths.
+
+## Rill regression checks
+
+The [player audit](../tools/audit-player-rules.mjs) ran 4,004 recommended plans through level 20 and found no violations of the targeted prerequisites. All 228 distinct class-granted names in those plans returned a guide. Individual guide fields can still be incomplete.
+
+[Domain Initiate](../tests/domains.test.ts) uses the selected deity’s domains and 37 cataloged initial spells. Healing gives a level 3 Cleric a rank 2 Healer’s Blessing and one Focus Point with Refocus recovery. The Green Faith’s Metal and Wood choices lack initial spell entries in this catalog. Confirm custom deity eligibility and spell details that have no guide. See the [starting gear audit](starting-gear-audit.md) for source matches, prices, permanent item limits and remaining effect gaps.
+
+[Campaign checks](campaign-chat.md) preserve one original open roll or ask the server to roll with the owner’s current sheet modifier. The GM adjudicates the outcome and any adjustments, special rolls or effects. Resolve costs on the sheet. Neither a check response nor a closing message changes the character.
 
 ## Driftbell regression checks
 

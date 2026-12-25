@@ -127,6 +127,10 @@ test("Map creation and private play stay optional across campaign mode switches"
   await expect(page.getByText(/Blocked by Wall/)).toHaveCount(0);
   await page.getByRole("button", { name: /^Place .+ here$/ }).click();
   await expect(page.getByLabel("Assigned player")).not.toHaveValue("");
+  await page.getByText("Request a map check", { exact: true }).click();
+  await page.getByLabel("Secret check").uncheck();
+  await click("Request check");
+  await expect(button("Cancel check")).toBeVisible();
   await capture("map-gm");
   await click("Player mode");
   await click("View map");
@@ -136,12 +140,31 @@ test("Map creation and private play stay optional across campaign mode switches"
     /Silver inscription|Flooded vault|Vault sentinel|False wall/,
   );
   await capture("map-player");
-  await click("Roll Perception");
+  await expect(board.locator('[data-self="true"]')).toContainText("YOU");
+  await expect(button("Roll Perception")).toBeEnabled();
+  await page.getByLabel("Physical d20").fill("17");
+  await click("Enter result");
   await expect(panel).toContainText(/Last roll · .+ · Perception · d20/);
+  await expect(panel).toContainText("Awaiting a ruling");
+  await expect(button("Roll Perception")).toHaveCount(0);
+  await click("My miniature · Adventurer");
+  await click("Use rogue miniature");
+  await expect(board.locator('[data-self="true"]')).toHaveAttribute(
+    "data-miniature",
+    "rogue",
+  );
   await click("GM mode");
   await click("Maps");
   await click("Reveal Silver inscription");
   await expect(button("Reveal Silver inscription")).toHaveCount(0);
+  await page
+    .getByLabel(/^Ruling for /)
+    .fill("A silver glimmer catches your eye.");
+  await capture("map-ruling");
+  await click("Send ruling");
+  await expect(
+    page.getByText("Sent · A silver glimmer catches your eye."),
+  ).toBeVisible();
   await page.getByLabel("View layer").selectOption({ label: "Hall of echoes" });
   await page.getByLabel("Room look").selectOption({ label: "Illusion broken" });
   await click("Change look");
@@ -151,6 +174,9 @@ test("Map creation and private play stay optional across campaign mode switches"
   await expect(page.getByText("Active · False wall")).toBeVisible();
   await click("Player mode");
   await click("View map");
+  await expect(panel).toContainText(
+    "GM ruling · A silver glimmer catches your eye.",
+  );
   await page.getByLabel("Center on tile").check();
   await at(3.5, 4.5);
   await expect(panel).toContainText("The center wall casts no shadow.");
@@ -166,6 +192,10 @@ test("Map creation and private play stay optional across campaign mode switches"
   await reload(page);
   await click("View map");
   await expect(board).toBeVisible();
+  await expect(board.locator('[data-self="true"]')).toHaveAttribute(
+    "data-miniature",
+    "rogue",
+  );
   const offset = () =>
     board.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
   const top = await offset();
@@ -207,6 +237,51 @@ test("Place a player without an encounter", async ({ page, baseURL }, info) => {
     page.getByText("East branch", { exact: true }).first(),
   ).toBeVisible();
   await page.getByRole("application", { name: "Map board" }).click();
+  let lost = false;
+  let allowRead = false;
+  let placements = 0;
+  await page.route("**/v1/maps", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.order?.action === "placePlayer") {
+      placements++;
+      expect((await route.fetch()).ok()).toBeTruthy();
+      lost = true;
+    } else if (!lost || allowRead) return route.continue();
+    await route.fulfill({
+      status: 502,
+      contentType: "text/html",
+      body: "<h1>Bad Gateway</h1>",
+    });
+  });
   await page.getByRole("button", { name: /^Place .+ here$/ }).click();
+  await expect(page.getByRole("alert")).toContainText("502");
+  await expect(
+    page.getByRole("application", { name: "Map board" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Place .+ here$/ }),
+  ).toBeDisabled();
+  allowRead = true;
+  await click("Refresh map");
+  await expect(
+    page.getByText(/Map refreshed after an interrupted save/),
+  ).toBeVisible();
   await expect(page.getByLabel("Assigned player")).not.toHaveValue("");
+  await expect(page.locator("[data-miniature]")).toHaveCount(1);
+  expect(placements).toBe(1);
+  await page.getByText("Add a visible NPC", { exact: true }).click();
+  await page.getByLabel("Public name").fill("Stranger");
+  await click("Add NPC here");
+  await expect(page.locator("[data-miniature]")).toHaveCount(2);
+  await page.getByLabel("Map token").selectOption({ index: 1 });
+  await click("Withdraw");
+  await expect(
+    page.getByRole("button", { name: "Spawn", exact: true }),
+  ).toBeVisible();
+  await click("Player mode");
+  await click("View map");
+  await expect(page.locator("[data-miniature]")).toHaveCount(1);
+  await expect(
+    page.getByRole("button", { name: "Roll Perception" }),
+  ).toHaveCount(0);
 });

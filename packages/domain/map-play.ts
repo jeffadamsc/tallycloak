@@ -8,6 +8,8 @@ import {
 import type {
   LayerOrder,
   MapCheck,
+  MapCheckRequest,
+  MapLayer,
   MapLook,
   MapMemory,
   MapMove,
@@ -97,7 +99,7 @@ function clear(
   return true;
 }
 
-function visible(
+function lineOfSight(
   plan: MapPlan,
   look: MapLook,
   from: Point,
@@ -107,7 +109,7 @@ function visible(
   const distance = Math.hypot(to.x - from.x, to.y - from.y) * plan.feet;
   // The surface of an opaque destination is itself visible.
   return (
-    distance <= Math.min(range, plan.sight) &&
+    distance <= range &&
     clear(from, to, (x, y) => {
       const tile = look.tiles[x + "," + y];
       return (
@@ -117,6 +119,39 @@ function visible(
       );
     })
   );
+}
+
+// Use the same lighting and obstruction tests for the view, search and
+// movement. A carried light can illuminate a surface beyond its bearer's
+// sight, but it cannot shine through a closed door or a wall.
+function observer(
+  plan: MapPlan,
+  layer: MapLayer,
+  look: MapLook,
+  actor: MapToken,
+) {
+  const ambient = layer.light ?? "bright";
+  const sources = plan.tokens.filter(
+    (t) =>
+      t.layer === layer.id &&
+      t.light &&
+      !t.reserve &&
+      (t.kind !== "player" || t.seat || t.guest),
+  );
+  return (to: Point, range = plan.sight) => {
+    if (!lineOfSight(plan, look, actor, to, Math.min(range, plan.sight)))
+      return;
+    if (ambient === "bright" || actor.vision === "darkvision") return "bright";
+    let lit = ambient === "dim";
+    for (const source of sources) {
+      const radius = source.light!;
+      if (!lineOfSight(plan, look, source, to, 2 * radius)) continue;
+      if (Math.hypot(to.x - source.x, to.y - source.y) * plan.feet <= radius)
+        return "bright";
+      lit = true;
+    }
+    if (lit) return actor.vision === "low-light" ? "bright" : "dim";
+  };
 }
 
 function observation(level: LayerOrder, tile?: OccupiedTile): SeenTile {
@@ -142,13 +177,14 @@ function observation(level: LayerOrder, tile?: OccupiedTile): SeenTile {
 }
 
 export function mapView(
-  { plan }: MapRun,
+  { plan, requests }: MapRun,
   seat: string,
   memory: MapMemory,
 ): MapView | null {
   const self = player(plan, seat);
   if (!self) return null;
   const { layer, look } = activeLayer(plan, self.layer);
+  const visible = observer(plan, layer, look, self);
   const level = { layers: plan.layers, current: layer.id };
   const { name, width, height, feet, sight } = plan;
   // Only the observed, public static state goes into this seat's memory.
@@ -157,11 +193,12 @@ export function mapView(
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const key = x + "," + y;
-      if (
-        sameTile(self, x, y) ||
-        visible(plan, look, self, { x: x + 0.5, y: y + 0.5 })
-      ) {
-        tiles[key] = prior[key] = observation(level, look.tiles[key]);
+      const light = visible(
+        sameTile(self, x, y) ? self : { x: x + 0.5, y: y + 0.5 },
+      );
+      if (light) {
+        const seen = (prior[key] = observation(level, look.tiles[key]));
+        tiles[key] = light === "dim" ? { ...seen, dim: true } : seen;
       } else if (prior[key]) tiles[key] = { ...prior[key], shadow: true };
     }
   }
@@ -178,10 +215,11 @@ export function mapView(
       key = x + "," + y;
     // A visible tile center doesn't guarantee sight to an off-center token.
     if (
-      !tiles[key] ||
-      tiles[key].shadow ||
-      !visible(plan, look, self, t) ||
-      (!sameTile(self, x, y) && obstacle(look.tiles[key])?.opaque)
+      t !== self &&
+      (!tiles[key] ||
+        tiles[key].shadow ||
+        !visible(t) ||
+        (!sameTile(self, x, y) && obstacle(look.tiles[key])?.opaque))
     )
       continue;
     tokens.push({
@@ -193,6 +231,21 @@ export function mapView(
       ...(t === self && { self: true }),
     });
   }
+  const request = requests?.find((r) => r.seat === seat && r.token === self.id);
+  let check: MapView["check"];
+  if (request) {
+    const { id, skill, secret, status, ruling, radius, area, roll } = request;
+    check = {
+      id,
+      skill,
+      secret,
+      status,
+      radius,
+      area: { x: area.x, y: area.y },
+      ...(ruling && { ruling }),
+      ...(!secret && roll && { roll }),
+    };
+  }
   return {
     name,
     width,
@@ -200,6 +253,11 @@ export function mapView(
     feet,
     sight,
     layer: layer.name,
+    vision: self.vision ?? "ordinary",
+    carriedLight: self.light ?? 0,
+    suggestedArt: self.suggestedArt ?? "adventurer",
+    light: layer.light ?? "bright",
+    ...(check && { check }),
     theme: layer.theme,
     tiles,
     tokens,
@@ -211,13 +269,19 @@ function checkNearby(
   look: MapLook,
   actor: MapToken,
   check: MapCheck,
+  { area, radius }: MapCheckRequest,
+  visible: ReturnType<typeof observer>,
 ) {
   const matched = new Set<string>();
   for (const [key, { object: o }] of Object.entries(look.tiles)) {
     if (!o || matched.has(o.id) || o.skill !== check.skill || !o.range || !o.dc)
       continue;
     const [x, y] = key.split(",").map(Number);
-    if (!visible(plan, look, actor, { x: x + 0.5, y: y + 0.5 }, o.range))
+    const center = { x: x + 0.5, y: y + 0.5 };
+    if (
+      Math.hypot(center.x - area.x, center.y - area.y) * plan.feet > radius ||
+      !visible(center, o.range)
+    )
       continue;
     matched.add(o.id);
     const grade = degreeFromTotal(check.total, o.dc, check.die);
@@ -245,21 +309,45 @@ export function playMap(
   run: MapRun,
   seat: string,
   move: MapMove,
-  roll: (skill: MapSkill) => { id: string; die: number; total: number },
+  roll: (
+    skill: MapSkill,
+    die?: number,
+  ) => { id: string; die: number; total: number },
 ): void {
   const { plan } = run;
   const actor = player(plan, seat);
   if (!actor) throw Error("This character is not on the map.");
-  const { look } = activeLayer(plan, actor.layer);
+  const { layer, look } = activeLayer(plan, actor.layer);
+  const visible = observer(plan, layer, look, actor);
+  if (move.action === "miniature") {
+    actor.art = move.art;
+    return;
+  }
   if (move.action === "check") {
+    const request = run.requests?.find(
+      (r) => r.id === move.request && r.seat === seat && r.token === actor.id,
+    );
+    if (
+      !request ||
+      request.status !== "pending" ||
+      request.area.layer !== actor.layer
+    )
+      throw Error("Wait for a current map check from the GM.");
+    if (move.die !== undefined && request.secret)
+      throw Error("Secret map checks use the server die.");
     // Roll once even when nothing matches, without disclosing nearby secrets.
     const check: MapCheck = {
-      ...roll(move.skill),
+      ...roll(request.skill, move.die),
+      request: request.id,
+      secret: request.secret,
+      entered: move.die !== undefined,
       token: actor.id,
-      skill: move.skill,
+      skill: request.skill,
       matches: [],
     };
-    checkNearby(plan, look, actor, check);
+    checkNearby(plan, look, actor, check, request, visible);
+    request.status = "rolled";
+    request.roll = { die: check.die, total: check.total };
     run.checks.unshift(check);
     run.checks.splice(50);
     return;
@@ -268,7 +356,7 @@ export function playMap(
     if (
       move.passage === "blocked" ||
       !inside(plan, move) ||
-      !visible(plan, look, actor, move) ||
+      !visible(move) ||
       !clear(actor, move, (x, y) => {
         const required = passage(look.tiles[x + "," + y]);
         if (required === "blocked") return false;
@@ -290,7 +378,7 @@ export function playMap(
     !Number.isInteger(y) ||
     !o ||
     o.hidden ||
-    !visible(plan, look, actor, { x: x + 0.5, y: y + 0.5 }, plan.feet)
+    !visible({ x: x + 0.5, y: y + 0.5 }, plan.feet)
   )
     throw Error("Choose a visible object within reach.");
   if (move.action === "interact") return toggle(o);
@@ -311,6 +399,20 @@ export function playMap(
   actor.x = to.x;
   actor.y = to.y;
   actor.layer = to.layer;
+  reconcileMapChecks(run);
+}
+
+// A changed assignment or floor must never transfer a request to a
+// different character. Encounter starts can move figures too.
+export function reconcileMapChecks(run: MapRun) {
+  if (!run.requests) return;
+  run.requests = run.requests.filter((request) => {
+    const actor = player(run.plan, request.seat);
+    if (actor?.id !== request.token) return false;
+    if (request.status === "pending" && actor.layer !== request.area.layer)
+      request.status = "cancelled";
+    return true;
+  });
 }
 
 function reveal(run: MapRun, id: string, object: string) {
@@ -331,19 +433,90 @@ function reveal(run: MapRun, id: string, object: string) {
 
 export function directMap(run: MapRun, order: MapOrder): void {
   const { plan } = run;
+  if (order.action === "requestCheck") {
+    const { seat, area, radius, skill, secret } = order;
+    const actor = player(plan, seat);
+    if (!actor || actor.layer !== area.layer || !inside(plan, area))
+      throw Error("Pick a search area on this character’s floor.");
+    const requests = run.requests ?? [];
+    if (
+      requests.some(
+        (r) =>
+          r.seat === seat && (r.status === "pending" || r.status === "rolled"),
+      )
+    )
+      throw Error("Finish the current map check first.");
+    run.requests = [
+      {
+        id: crypto.randomUUID(),
+        seat,
+        token: actor.id,
+        area: {
+          layer: area.layer,
+          x: Math.floor(area.x) + 0.5,
+          y: Math.floor(area.y) + 0.5,
+        },
+        radius,
+        skill,
+        secret,
+        status: "pending",
+      },
+      ...requests.filter((r) => r.seat !== seat),
+    ];
+    return;
+  }
+  if (order.action === "cancelCheck" || order.action === "ruleCheck") {
+    const request = run.requests?.find((r) => r.id === order.request);
+    if (
+      !request ||
+      request.status !== (order.action === "cancelCheck" ? "pending" : "rolled")
+    )
+      throw Error("Choose a current map check.");
+    if (order.action === "cancelCheck") request.status = "cancelled";
+    else {
+      request.status = "ruled";
+      request.ruling = order.ruling;
+    }
+    return;
+  }
   if (order.action === "reveal") return reveal(run, order.check, order.object);
   if ("layer" in order) {
     const { layer, look } = activeLayer(plan, order.layer);
+    if (order.action === "lighting") {
+      layer.light = order.light;
+      return;
+    }
     if (order.action === "look") {
       if (!layer.looks.some((l) => l.id === order.look))
         throw Error("Choose an available appearance.");
-      layer.active = order.look;
+      if (layer.active !== order.look) {
+        for (const request of run.requests ?? [])
+          if (request.status === "pending" && request.area.layer === layer.id)
+            request.status = "cancelled";
+        layer.active = order.look;
+      }
       return;
     }
     const o = look.tiles[order.x + "," + order.y]?.object;
     if (order.action === "toggle") return toggle(o);
     if (!o?.locked) throw Error("Choose a locked object.");
     o.locked = false;
+    return;
+  }
+  if (order.action === "placeNpc") {
+    activeLayer(plan, order.to.layer);
+    if (!inside(plan, order.to) || plan.tokens.length >= 100)
+      throw Error(
+        "Choose a point inside the map and keep at most 100 figures.",
+      );
+    plan.tokens.push({
+      ...order.to,
+      kind: "npc",
+      name: order.name,
+      art: order.art,
+      id: crypto.randomUUID(),
+      reserve: false,
+    });
     return;
   }
   if (order.action === "placePlayer") {
@@ -366,11 +539,15 @@ export function directMap(run: MapRun, order: MapOrder): void {
   }
   const t = plan.tokens.find((t) => t.id === order.token);
   if (!t) throw Error("Choose an existing token.");
-  if (order.action === "place") {
+  if (order.action === "senses") {
+    t.vision = order.vision;
+    t.light = order.light;
+  } else if (order.action === "place") {
     const { x, y, layer } = order.to;
     activeLayer(plan, layer);
     if (!inside(plan, order.to)) throw Error("Place the token inside the map.");
     Object.assign(t, { x, y, layer });
+    reconcileMapChecks(run);
   } else if (order.action === "assign") {
     if (t.kind !== "player") throw Error("Choose a player token.");
     if (
@@ -378,8 +555,15 @@ export function directMap(run: MapRun, order: MapOrder): void {
       plan.tokens.some((other) => other !== t && other.seat === order.seat)
     )
       throw Error("That player already has a token.");
+    if (order.seat !== t.seat) {
+      delete t.art;
+      delete t.suggestedArt;
+      delete t.vision;
+      delete t.light;
+    }
     if (order.seat) t.seat = order.seat;
     else delete t.seat;
+    reconcileMapChecks(run);
   } else {
     if (t.kind === "player") throw Error("Choose an NPC or creature.");
     t.reserve = order.action === "withdraw";

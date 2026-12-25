@@ -1,3 +1,4 @@
+import { captureControls, acknowledgements } from "./capture.mjs";
 import { lookupRules } from "../../packages/ai/rules.ts";
 import { formatReferences } from "../ask-rules.mjs";
 import { issueCategory, tableBriefs } from "./brief.ts";
@@ -56,6 +57,7 @@ async function seat(role) {
   return {
     role,
     ctx,
+    ack: acknowledgements(p),
     p,
     step: 0,
     seen: 0,
@@ -76,128 +78,7 @@ function unread(s, all = false) {
 }
 async function screen(s, save = true) {
   const { p, role } = s;
-  const { snap, last } = await p.evaluate((last) => {
-    const activeRoot = () =>
-      document.querySelector("dialog[open]") ||
-      document.querySelector("[role=dialog][aria-modal=true]") ||
-      document.body;
-    const root = activeRoot();
-    const list = new Map(),
-      numbers = new WeakMap(),
-      out = [];
-    const label = (el) =>
-      (
-        el.getAttribute("aria-label") ||
-        (el.matches("input, textarea, select")
-          ? el.labels?.[0]?.innerText
-          : el.innerText) ||
-        el.getAttribute("title") ||
-        el.placeholder ||
-        el.type ||
-        ""
-      )
-        .replace(/\s+/g, " ")
-        .trim();
-    function walk(el) {
-      if (el.nodeType === 3) {
-        out.push(el.textContent);
-        return;
-      }
-      if (
-        el.nodeType !== 1 ||
-        ["SCRIPT", "STYLE", "SVG", "NOSCRIPT", "HEAD", "TEMPLATE"].includes(
-          el.tagName,
-        )
-      )
-        return;
-      const css = getComputedStyle(el);
-      if (css.display === "none" || css.visibility === "hidden" || el.hidden)
-        return;
-      if (el.tagName === "BR") {
-        out.push("\n");
-        return;
-      }
-      const block =
-        !css.display.startsWith("inline") &&
-        !["flex", "inline-flex"].includes(
-          getComputedStyle(el.parentElement || el).display,
-        );
-      if (block) out.push("\n");
-      if (
-        el.matches(
-          "button,a[href],select,textarea,input:not([type=hidden]),summary,[role=button],[role=tab]",
-        ) &&
-        el.getClientRects().length
-      ) {
-        // A React update can reuse a button for a different action. Never
-        // recycle its number for that action, even across page navigation.
-        const text = label(el);
-        const prior = window.__tableNumbers?.get(el);
-        const id = prior?.text === text ? prior.id : ++last;
-        numbers.set(el, { id, text });
-        list.set(id, el);
-        const tag = el.tagName,
-          name =
-            el.getAttribute("aria-label") || el.getAttribute("title") || "",
-          hint = el.placeholder || "";
-        const val =
-          tag === "SELECT"
-            ? "select " + (el.selectedOptions[0]?.textContent || "")
-            : "INPUT TEXTAREA".split(" ").includes(tag)
-              ? el.type +
-                " " +
-                (el.type === "password"
-                  ? "[private]"
-                  : el.type === "checkbox" || el.type === "radio"
-                    ? el.checked
-                      ? "checked"
-                      : "unchecked"
-                    : el.value || hint)
-              : el.innerText || "";
-        out.push(
-          " [" +
-            id +
-            (el.disabled ? "!" : "") +
-            "] " +
-            (el.getAttribute("aria-pressed") === "true" ? "(selected) " : "") +
-            (el.matches("button, a, summary, [role=button], [role=tab]")
-              ? text + "\n"
-              : (name && !val.includes(name) ? name + " " : "") +
-                val.replace(/\s+/g, " ").trim() +
-                " "),
-        );
-      } else
-        for (const child of el.childNodes) {
-          if (
-            el.tagName === "DETAILS" &&
-            !el.open &&
-            child.nodeName !== "SUMMARY"
-          )
-            continue;
-          walk(child);
-        }
-      if (block) out.push("\n");
-    }
-    walk(root);
-    // A background control can still be visible to Playwright beneath a dialog.
-    window.__tableNumbers = numbers;
-    window.__tableControl = (i) => {
-      const el = list.get(i);
-      return el &&
-        activeRoot() === root &&
-        root.contains(el) &&
-        label(el) === numbers.get(el).text
-        ? el
-        : null;
-    };
-    const snap = out
-      .join("")
-      .split("\n")
-      .map((x) => x.replace(/\s+/g, " ").trim())
-      .filter(Boolean)
-      .join("\n");
-    return { snap, last };
-  }, s.last ?? 0);
+  const { snap, last } = await p.evaluate(captureControls, s.last ?? 0);
   s.last = last;
   s.text = snap.replace(/#invite=[\w-]+/g, "[private invitation]");
   if (save) {
@@ -423,6 +304,7 @@ async function run(s, line) {
       say(role, "[Campaign invitation — open with join] " + arg);
       continue;
     }
+    s.ack.check();
     if (verb === "join" && role !== "dm") {
       if (!invite) throw Error("GM has not shared link");
       await p.goto(invite);
@@ -496,8 +378,13 @@ async function run(s, line) {
         await h.fill(verb === "pass" ? s.secret : value);
       }
       if (verb === "select") {
-        if (/^\d+$/.test(value)) await chooseOption(h, +value, p);
-        else {
+        if (/^\d+$/.test(value)) {
+          if (looked)
+            throw Error(
+              "After look in a batch, use select NUMBER OPTION TEXT. Refresh with opts before using an index.",
+            );
+          await chooseOption(h, +value, p);
+        } else {
           const index = await h.evaluate((e, v) => {
             const a = [...e.options].map((o) =>
               o.textContent.trim().toLowerCase(),
@@ -551,11 +438,21 @@ const server = createServer((sock) => {
               problem: e.message.slice(0, 300),
             });
             await screen(s, s.step !== startStep).catch(() => {});
-            res = [e.message.slice(0, 380), excerpt(s)];
+            res = [
+              "Stopped after " +
+                (s.step - startStep) +
+                " completed controls. " +
+                e.message.slice(0, 380),
+              "Refreshed controls · use opts ID to check option indices.",
+              excerpt(s),
+            ];
           } finally {
             s.lock = false;
           }
-          sock.write([...res, unread(s)].filter(Boolean).join("\n") + "\n.\n");
+          sock.write(
+            [...s.ack.read(), ...res, unread(s)].filter(Boolean).join("\n") +
+              "\n.\n",
+          );
         })
         .catch((e) => sock.write("Error " + String(e) + "\n.\n"))),
   );

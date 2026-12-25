@@ -6,11 +6,13 @@ Reviewed 24 December 2026. This audit follows a GM from selecting characters to 
 
 See the [GM helpers](gm-automation.md) for procedures and examples, including the split between automatic effects and table decisions.
 
-The [NPC, creature and combat audit](gm-ability-audit.md) covers 76,980 action entries on 4,472 generated cards. Its [regression tests](../tests/gm-combat.test.ts) exercise the effects of saved choices on HP, turns and available resources. The [GM guide](gm-automation.md) explains what remains under table control.
+The [NPC, creature and combat audit](gm-ability-audit.md) covers 77,000 action entries on 4,472 generated cards. Its [regression tests](../tests/gm-combat.test.ts) exercise the effects of saved choices on HP, turns and available resources. The [GM guide](gm-automation.md) explains what remains under table control.
 
 ## Encounter selection and checks
 
 [Saved plans](../tests/encounter-book.test.ts) keep per-encounter assignments, scenes and alerts in private GM state. [Combat selection](../tests/combat-staging.test.ts) recalculates the budget for the chosen participants and brings controlled minions with them. The GM decides who participates and when to admit reinforcements. [Roster checks](../tests/encounter-roster.test.ts) log the die and modifier privately. The GM supplies any unlisted modifiers, decides the DC and resolves consequences.
+
+[Campaign chat](campaign-chat.md) requests carry intent and stakes. The server preserves the original open die and modifier or rolls with the consenting player’s current modifier. Only the GM receives a secret result. The GM decides the DC, degree, consequence and any special effects. [Receipt tests](../tests/campaign-room.test.ts) cover retries, role boundaries and ending a scene.
 
 ## Optional map boundaries
 

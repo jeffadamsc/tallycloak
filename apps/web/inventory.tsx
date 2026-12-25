@@ -1,4 +1,9 @@
 import { TransferRune } from "./rune-transfer.tsx";
+import {
+  gearMatches,
+  gearRating,
+  itemLevel,
+} from "../../packages/domain/gear-browser.ts";
 import { ammoOptions, strikes } from "../../packages/domain/strikes.ts";
 import { activeRunes } from "../../packages/domain/market.ts";
 import { GripAction, gripItemName } from "./grip.tsx";
@@ -178,7 +183,12 @@ export function Inventory() {
     }
   }
   const entries = s.items
-    .map((x, i) => ({ x, i, contents: bundledContents(x) }))
+    .map((x, i) => ({
+      x,
+      i,
+      contents: bundledContents(x),
+      level: itemLevel(x),
+    }))
     .filter(
       ({ x, contents }) =>
         x.quantity > 0 &&
@@ -306,7 +316,7 @@ export function Inventory() {
             No matching gear. Buy from the shop or add a custom item.
           </p>
         )}
-        {entries.map(({ x, i, contents }) => (
+        {entries.map(({ x, i, contents, level }) => (
           <div className="row entry gear" key={i}>
             <button
               className="plain grow"
@@ -359,6 +369,14 @@ export function Inventory() {
                       (x.charges.daily ? " · daily" : "")
                     : "",
                   x.category,
+                  level === undefined ? "" : "Item level " + level,
+                  gearRating(x),
+                  x.category === "Runes"
+                    ? "Manage compatible gear to etch it"
+                    : "",
+                  s.progress?.origin?.automaticBonus && x.runes?.length
+                    ? "Automatic progression replaces fundamental bonuses"
+                    : "",
                   x.price === undefined
                     ? ""
                     : moneyText(x.price) +
@@ -475,13 +493,14 @@ function matches(
   q: string,
   contents?: string,
 ) {
-  const normalize = (s: string) => s.toLowerCase().replaceAll(/[’']/g, "");
-  const hay = normalize(
-    [item.label, item.category, item.location, item.notes, contents].join(" "),
+  return gearMatches(
+    q,
+    item.label,
+    item.category,
+    item.location,
+    item.notes,
+    contents,
   );
-  return normalize(q)
-    .split(/\s+/)
-    .every((word) => hay.includes(word));
 }
 function Wand({ item, index }: { item: Item; index: number }) {
   const { run } = useApp();
@@ -853,6 +872,7 @@ function Shop({ custom }: { custom: boolean }) {
                       {p.category} · Level {p.level} · Bulk{" "}
                       {p.bulk === 1 ? "L" : p.bulk / 10}
                       {p.daily ? " · " + p.daily + "/day" : ""}
+                      {gearRating(p) && " · " + gearRating(p)}
                     </small>
                   </div>
                   <span>{moneyText(p.price)}</span>
@@ -1264,9 +1284,18 @@ function Manage({ item, index }: { item: Item; index: number }) {
         return false;
       }
     });
-  const owned = v.state.items.findIndex(
-    (x) => x.stockId === rune && x.quantity > 0,
-  );
+  function ownedIndex(label: string) {
+    const i = v.state.items.findIndex(
+      (x) => x.stockId === label && x.quantity > 0,
+    );
+    return i >= 0 && !runeCost(item, label).old ? i : -1;
+  }
+  function selectRune(label: string) {
+    pick(label);
+    how(ownedIndex(label) >= 0 ? "owned" : "buy");
+  }
+  const owned = ownedIndex(rune);
+  const preferred = options.find((x) => ownedIndex(x.label) >= 0);
   if (rune)
     return (
       <form
@@ -1282,15 +1311,10 @@ function Manage({ item, index }: { item: Item; index: number }) {
         }}
       >
         <b>{item.label}</b>
+        <small>{gearRating(item)}</small>
         <label>
           Rune
-          <Select
-            value={rune}
-            onChange={(e) => {
-              pick(e.target.value);
-              how("buy");
-            }}
-          >
+          <Select value={rune} onChange={(e) => selectRune(e.target.value)}>
             {options.map((r) => (
               <option key={r.label}>{r.label}</option>
             ))}
@@ -1305,15 +1329,20 @@ function Manage({ item, index }: { item: Item; index: number }) {
             <option value="buy">
               Pay difference · {moneyText(runeCost(item, rune).cost)}
             </option>
-            <option
-              value="owned"
-              disabled={owned < 0 || !!runeCost(item, rune).old}
-            >
+            <option value="owned" disabled={owned < 0}>
               Use owned rune
             </option>
             <option value="free">Granted by GM</option>
           </Select>
         </label>
+        {owned >= 0 && (
+          <small>
+            {v.state.items[owned].quantity} loose ·{" "}
+            {mode === "owned"
+              ? "Uses one rune and keeps your coins."
+              : "You can use an owned rune instead."}
+          </small>
+        )}
         <Footer title="Review rune" />
       </form>
     );
@@ -1464,8 +1493,13 @@ function Manage({ item, index }: { item: Item; index: number }) {
         <textarea name="notes" defaultValue={item.notes} maxLength={800} />
       </label>
       {!!options.length && (
-        <button type="button" onClick={() => pick(options[0].label)}>
-          Buy or etch rune
+        <button
+          type="button"
+          onClick={() => selectRune((preferred ?? options[0]).label)}
+        >
+          {preferred
+            ? "Use owned rune · " + preferred.label
+            : "Buy or etch rune"}
         </button>
       )}
       {!!item.runes?.length && <TransferRune from={index} />}

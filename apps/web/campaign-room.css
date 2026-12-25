@@ -1,0 +1,82 @@
+.chat-entry,
+.campaign-chat,
+.room-readiness,
+.campaign-chat form,
+.room-check,
+.room-agents,
+.room-handoff {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.chat-entry {
+  scroll-margin-top: 16px;
+  margin-bottom: 12px;
+}
+.campaign-chat,
+.room-check,
+.room-handoff {
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  padding: 14px;
+  background: #11191ecc;
+  overflow-wrap: anywhere;
+}
+.campaign-chat [role="log"] {
+  max-height: min(48vh, 28rem);
+  overflow: auto;
+  display: grid;
+  gap: 14px;
+  padding: 12px;
+  border-block: 1px solid var(--stroke);
+  overscroll-behavior: contain;
+}
+.campaign-chat [role="log"] b,
+.campaign-chat > strong,
+.room-check b {
+  color: var(--gold);
+}
+.campaign-chat [role="log"] p {
+  white-space: pre-wrap;
+  margin: 3px 0 0;
+  line-height: 1.5;
+}
+.campaign-chat form .wrap {
+  align-items: flex-end;
+}
+.campaign-chat textarea,
+.campaign-chat label,
+.room-check input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+}
+.campaign-chat form .wrap label {
+  flex: 1;
+  min-width: 110px;
+}
+.campaign-chat summary {
+  cursor: pointer;
+  padding-block: 6px;
+}
+.room-direction form {
+  margin-top: 12px;
+}
+.room-agents {
+  gap: 4px;
+}
+.room-agents span {
+  font-size: 0.9em;
+}
+.campaign-columns + .managed-campaigns {
+  margin-top: 24px;
+}
+@media (max-width: 600px) {
+  .campaign-chat,
+  .room-handoff,
+  .room-check {
+    padding: 9px;
+  }
+  .sheet-campaigns .campaign-shortcuts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

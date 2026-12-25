@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   mapFloors,
+  lightLevels,
   isLarge,
   objectOrigin,
   layerTiles,
@@ -675,6 +676,12 @@ export function MapEditor({
             max={500}
             value={plan.sight}
             change={(n) => edit((d) => (d.plan.sight = n))}
+          />
+          <Choice
+            label="Layer lighting"
+            value={shown.light ?? "bright"}
+            options={lightLevels}
+            change={(light) => edit((d) => (d.layer.light = light))}
           />
         </div>
         <small>

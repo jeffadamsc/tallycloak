@@ -543,6 +543,7 @@ test("Character settings, advancement, level revision and spell selection", asyn
   await click("Build character");
   await dialog.getByLabel("Character name").fill("Morning");
   await dialog.getByLabel("Class", { exact: true }).selectOption("Wizard");
+  await click("Choose spells");
   await click("Review build");
   await click("Confirm & create");
   await click("Spells");
@@ -816,6 +817,7 @@ test("Buy, equip, prepare and cast from a staff, then expire it on a declared ne
   await dialog.getByLabel("Character name").fill("June");
   await dialog.getByLabel("Class", { exact: true }).selectOption("Cleric");
   await dialog.getByLabel("Starting level").selectOption("5");
+  await click("Choose spells");
   await click("Review build");
   await click("Confirm & create");
   await click("Inventory");
@@ -980,8 +982,9 @@ test("Spellstrike shares a single weapon roll, spends the prepared spell and rec
   await click("Build character");
   await dialog.getByLabel("Character name").fill("Ren");
   await dialog.getByLabel("Class", { exact: true }).selectOption("Magus");
-  await click("Review build");
+  await click("Choose spells");
   await click("Clear spells");
+  await click("Review build");
   await click("Confirm & create");
   await click("Spells");
   await click("Add spell");

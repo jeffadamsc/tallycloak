@@ -751,7 +751,15 @@ test("The archive example can be saved and played through from either end of the
   const view = () => mapView(run, seat, {})!;
   const roll = () => ({ id: "roll", die: 10, total: 12 });
   assert.equal(view().tiles["3,4"].object, undefined);
-  playMap(run, seat, { action: "check", skill: "Perception" }, roll);
+  directMap(run, {
+    action: "requestCheck",
+    seat,
+    area: plan.tokens[0],
+    radius: 10,
+    skill: "Perception",
+    secret: false,
+  });
+  playMap(run, seat, { action: "check", request: view().check!.id }, roll);
   const [match] = run.checks[0].matches;
   assert.equal(match.success, true);
   directMap(run, { action: "reveal", check: "roll", object: match.object });

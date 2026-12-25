@@ -3,7 +3,8 @@ import { z } from "zod";
 import { stockByName, type Stock } from "../content/gear.ts";
 import { classes, paths } from "../content/creation.ts";
 import { act } from "./engine.ts";
-import { change } from "./economy.ts";
+import { change, type Item } from "./economy.ts";
+import { heldBulk, quote } from "./market.ts";
 import type { State, Op } from "./model.ts";
 import type { Creation } from "./progression.ts";
 
@@ -38,6 +39,9 @@ export const starting = z
       .optional(),
     permanent: z.array(z.string()).max(6).optional(),
     extras: z.array(z.string().min(1)).max(40).optional(),
+    locations: z
+      .record(z.string().max(150), z.string().min(1).max(140))
+      .optional(),
     purchases: z
       .array(z.string())
       .max(8)
@@ -53,6 +57,42 @@ export function treasureSlots(level: number) {
   return [1, 2, 1, 2].flatMap((count, i) =>
     level > i + 1 ? Array<number>(count).fill(level - i - 1) : [],
   );
+}
+export function startingCeiling(level: number) {
+  return Math.max(1, level - 1);
+}
+function armorSize(id: string, d: Creation): "Tiny" | "Large" | undefined {
+  const size = wildSize(d);
+  return stockByName.get(id)?.category === "Armor" &&
+    (size === "Large" || size === "Tiny")
+    ? size
+    : undefined;
+}
+export function startingPrice(item: Stock, d: Creation) {
+  const size = armorSize(item.label, d);
+  return size
+    ? quote({ id: item.label, size, mode: "list", quantity: 1 }).cost
+    : item.price;
+}
+// The shop combines compatible lots. Identify each resulting stack independently
+// of its position among unrelated purchases, including identical weapons.
+export function loadoutKey(items: Item[], index: number) {
+  const label = items[index].label;
+  return (
+    items.slice(0, index).filter((x) => x.label === label).length + ":" + label
+  );
+}
+export function startingEquippable(item: Item) {
+  return [
+    "Weapons",
+    "Armor",
+    "Shields",
+    "Staves",
+    "Tools",
+    "Magic",
+    "Wands",
+    "Adventuring gear",
+  ].includes(item.category ?? "");
 }
 export function permanentItem(item: Stock, cap: number) {
   return (
@@ -174,8 +214,9 @@ export function outfit(s: State, raw: unknown, budgetLevel = s.build.level) {
     extras = [],
     permanent = [],
     spells = {},
+    locations = {},
   } = starting.parse(raw);
-  const caps = treasureSlots(s.build.level);
+  const caps = treasureSlots(budgetLevel);
   if (
     permanent.length &&
     (funds !== "standard" || permanent.length > caps.length)
@@ -195,7 +236,7 @@ export function outfit(s: State, raw: unknown, budgetLevel = s.build.level) {
     const x = stockByName.get(id);
     if (
       !x ||
-      x.level > Math.max(1, s.build.level - 1) ||
+      x.level > startingCeiling(budgetLevel) ||
       x.category === "Services"
     )
       throw new Error("Check the starting item level for " + id);
@@ -209,20 +250,17 @@ export function outfit(s: State, raw: unknown, budgetLevel = s.build.level) {
     ["Scrolls", "Wands"].includes(stockByName.get(id)?.category ?? "")
       ? spells[key] || undefined
       : undefined;
-  const size = wildSize(s.progress!.origin!);
-  const ops: Op[] = [
+  for (const id of purchases)
+    if (!gear.some((x) => x.label === id))
+      throw new Error("Choose gear from your class suggestions.");
+  const bought = act(base, [
     {
       kind: "shop",
       lines: [
         ...[...purchases, ...extras].map((id, i) => ({
           id,
           description: selectedSpell(id, "buy" + (i - purchases.length)),
-          size:
-            i < purchases.length &&
-            stockByName.get(id)?.category === "Armor" &&
-            (size === "Tiny" || size === "Large")
-              ? (size as "Tiny" | "Large")
-              : undefined,
+          size: armorSize(id, s.progress!.origin!),
           mode: "list" as const,
           quantity: 1,
         })),
@@ -231,6 +269,7 @@ export function outfit(s: State, raw: unknown, budgetLevel = s.build.level) {
             ? [
                 {
                   id,
+                  size: armorSize(id, s.progress!.origin!),
                   description: selectedSpell(id, "gift" + i),
                   mode: "free" as const,
                   quantity: 1,
@@ -240,12 +279,39 @@ export function outfit(s: State, raw: unknown, budgetLevel = s.build.level) {
         ),
       ],
     },
-  ];
-  purchases.forEach((id, index) => {
-    const item = gear.find((x) => x.label === id);
-    if (!item) throw new Error("Choose gear from your class suggestions.");
-    if (["Weapons", "Armor", "Shields"].includes(item.category))
+  ]).state;
+  const ops: Op[] = [];
+  const { storage } = heldBulk(bought);
+  const choseArmor = bought.items.some(
+    (item, index) =>
+      item.category === "Armor" &&
+      locations[loadoutKey(bought.items, index)] === "Equipped",
+  );
+  bought.items.forEach((item, index) => {
+    const location = locations[loadoutKey(bought.items, index)];
+    const suggested =
+      index < purchases.length &&
+      (item.category !== "Armor" || !choseArmor) &&
+      ["Weapons", "Armor", "Shields"].includes(item.category ?? "");
+    if (location === "Equipped" || (!location && suggested)) {
+      if (!startingEquippable(item))
+        throw Error("This item cannot be equipped.");
       ops.push({ kind: "equip", index });
+    } else if (location && location !== "Carried") {
+      if (!storage.some((bag) => bag.name === location))
+        throw Error("Choose a container in your starting equipment.");
+      ops.push({
+        kind: "manage",
+        index,
+        label: item.label,
+        category: item.category!,
+        price: item.price,
+        bulk: item.bulk,
+        location,
+        notes: "",
+        invested: false,
+      });
+    }
   });
-  return act(base, ops).state;
+  return ops.length ? act(bought, ops).state : bought;
 }

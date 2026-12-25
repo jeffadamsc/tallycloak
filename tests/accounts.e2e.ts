@@ -37,7 +37,8 @@ test("Registration, returning players and sign-out keep rosters private in the s
   await reload(page);
   await empty();
   await click("Create character");
-  await dialog.getByLabel("Character name").fill("River Knight");
+  await click("Resume draft");
+  await expect(dialog.getByLabel("Character name")).toHaveValue("River Knight");
   await click("Review build");
   expect(await roster()).toEqual([]);
   await click("Confirm & create");

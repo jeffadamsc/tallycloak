@@ -42,6 +42,7 @@ export function setupMaps(store: Store) {
 
 export type MapDraft = { map?: string; revision: number; plan?: MapPlan };
 export type MapLibrary = {
+  occurrences: MapInstance["occurrences"];
   locations: Pick<MapInstance, "id" | "name" | "paused" | "revision">[];
   current?: string;
   visit: number;
@@ -145,6 +146,7 @@ export function campaignMap(
         if (!instance) instance = randomUUID();
         writeLocation(store, id, {
           id: instance,
+          occurrences: location?.occurrences ?? [],
           name: location?.name ?? run.plan.name,
           revision: revision + 1,
           paused,
@@ -229,6 +231,7 @@ export function campaignMap(
         paused,
         run,
         locations,
+        occurrences: run ? (location?.occurrences ?? []) : [],
         current: run ? instance : undefined,
         visit,
       };
@@ -271,6 +274,7 @@ export function campaignMap(
       const fresh: MapInstance = {
         id: randomUUID(),
         name: op.name,
+        occurrences: [],
         revision: 1,
         paused: false,
         run: { plan, checks: [] },

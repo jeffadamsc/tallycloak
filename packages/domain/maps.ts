@@ -172,6 +172,7 @@ export type MapToken = MapPosition & {
   name: string;
   kind: "player" | "npc" | "creature";
   seat?: string;
+  guest?: string;
   npc?: string; // GM-only campaign card. Name and art are public snapshots.
   art?: MapMiniature;
   reserve: boolean;
@@ -324,6 +325,7 @@ export type MapOrder =
   | { action: "reveal"; check: string; object: string };
 
 export type MapInstance = {
+  occurrences: import("./map-transition.ts").Occurrence[];
   id: string;
   name: string;
   revision: number;

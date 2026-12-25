@@ -12,6 +12,7 @@ export function migrateLocations(store: Store) {
  id TEXT PRIMARY KEY,campaign TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
  name TEXT NOT NULL,revision INTEGER NOT NULL,paused INTEGER NOT NULL,run TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS location_campaign ON map_instances(campaign);
+ CREATE TABLE IF NOT EXISTS map_cast(instance TEXT PRIMARY KEY REFERENCES map_instances(id) ON DELETE CASCADE, data TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS map_focus(
  campaign TEXT PRIMARY KEY REFERENCES campaigns(id) ON DELETE CASCADE,
  instance TEXT REFERENCES map_instances(id) ON DELETE SET NULL, visit INTEGER NOT NULL,revision INTEGER NOT NULL);
@@ -34,6 +35,7 @@ export function migrateLocations(store: Store) {
           revision: Number(row.revision),
           paused: !!row.paused,
           run,
+          occurrences: [],
         });
         db.prepare(
           "INSERT INTO location_memory SELECT ?, seat, lower(hex(randomblob(16))), memory FROM map_observations WHERE campaign=?",
@@ -61,6 +63,13 @@ export function readLocation(
     name: String(row.name),
     revision: Number(row.revision),
     paused: !!row.paused,
+    occurrences: JSON.parse(
+      String(
+        store.db
+          .prepare("SELECT data FROM map_cast WHERE instance=?")
+          .get(instance)?.data ?? "[]",
+      ),
+    ),
     run: JSON.parse(String(row.run)),
   };
 }
@@ -77,4 +86,9 @@ export function writeLocation(
     )
     .run(id, campaign, name, revision, +paused, JSON.stringify(run));
   if (!result.changes) throw new AccountError(409, "Location changed.");
+  store.db
+    .prepare(
+      "INSERT INTO map_cast VALUES(?,?) ON CONFLICT(instance) DO UPDATE SET data=excluded.data",
+    )
+    .run(id, JSON.stringify(location.occurrences));
 }

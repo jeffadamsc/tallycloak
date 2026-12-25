@@ -69,7 +69,7 @@ test("Close the night entrance only", () => {
   assert.deepEqual(same, day);
   assert.equal(night.tiles["1,1"].object!.locked, true);
   assert.equal(night.tiles["3,1"].object!.locked, false);
-  assert.equal(mapView(next, "pc", {}).tiles["2,1"].object, undefined);
+  assert.equal(mapView(next, "pc", {})!.tiles["2,1"].object, undefined);
   assert.throws(
     () => directMap(next, { action: "reveal", check: "old", object: trap.id }),
     /successful/,
@@ -83,7 +83,7 @@ test("Close the night entrance only", () => {
       discovery: { mode: "public" },
     },
   ]);
-  assert.equal(mapView(shown, "pc", {}).tiles["2,1"].object!.kind, "trap");
+  assert.equal(mapView(shown, "pc", {})!.tiles["2,1"].object!.kind, "trap");
   assert.doesNotMatch(JSON.stringify(mapView(shown, "pc", {})), /armed/);
   assert.throws(() => changeEnvironment(next, [lock, lock]));
   assert.throws(() => changeEnvironment(next, [{ ...lock, open: true }]));

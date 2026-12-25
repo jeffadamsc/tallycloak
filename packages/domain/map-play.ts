@@ -13,6 +13,7 @@ import type {
   MapMove,
   MapObject,
   MapOrder,
+  MapPosition,
   MapPlan,
   MapRun,
   MapSkill,
@@ -54,6 +55,14 @@ function passage(tile?: MapTile) {
   return o?.passage ?? "free";
 }
 
+export function clearStart(plan: MapPlan, p: MapPosition) {
+  if (!inside(plan, p) || !plan.layers.some((l) => l.id === p.layer))
+    return false;
+  const { look } = activeLayer(plan, p.layer);
+  return (
+    passage(look.tiles[Math.floor(p.x) + "," + Math.floor(p.y)]) !== "blocked"
+  );
+}
 function sameTile(p: Point, x: number, y: number) {
   return Math.floor(p.x) === x && Math.floor(p.y) === y;
 }
@@ -159,7 +168,11 @@ export function mapView(
   }
   const tokens: MapView["tokens"] = [];
   for (const t of plan.tokens) {
-    if (t.layer !== layer.id || t.reserve || (t.kind === "player" && !t.seat))
+    if (
+      t.layer !== layer.id ||
+      t.reserve ||
+      (t.kind === "player" && !t.seat && !t.guest)
+    )
       continue;
     const x = Math.floor(t.x),
       y = Math.floor(t.y),

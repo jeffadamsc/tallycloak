@@ -391,3 +391,153 @@ test("Browse scenery and save a multi-tile feast table as a single movable objec
   await click("Edit map");
   await expect(table).toHaveAttribute("transform", "scale(4 2)");
 });
+
+test("Presets preview each floor and undo or redo the entire building as one edit", async ({
+  page,
+  baseURL,
+}) => {
+  const { board, down, move, up, point, post, id } = await openMap(
+    page,
+    baseURL!,
+    "Presets",
+  );
+  const { click, button } = controls(page);
+  const layers = page
+    .getByRole("group", { name: "Map layers" })
+    .getByRole("button");
+  const levels = page.getByRole("group", { name: "Preview floors" });
+  const type = page.getByRole("combobox", { name: "Building or scene" });
+  const variation = page.getByRole("combobox", { name: "Variation" });
+  const table = board.locator('g[data-map-row] use[href$="-feast-table"]');
+  await click("Presets");
+  await type.selectOption("Tavern");
+  await expect(levels).toContainText("1 floor");
+  await type.selectOption("Inn");
+  await variation.selectOption("The Stag and Star");
+  await expect(levels).toContainText("Wine cellar");
+  await expect(levels).toContainText("3 floors");
+  await variation.selectOption("The Copper Kettle");
+  await levels.getByRole("button", { name: /Guest rooms/ }).click();
+  await expect(
+    page.locator('.map-preset-art g[data-map-row] use[href$="-bed"]').first(),
+  ).toBeVisible();
+  await expect(layers).toHaveCount(1);
+  // Keep the screenshot from scrolling the board halfway through a drag.
+  await page.locator(".map-layout").scrollIntoViewIfNeeded();
+  const preview = board.locator("[data-preset-preview]");
+  const from = await point(1, 0),
+    to = await point(2, 0);
+  await down(from);
+  await move(to);
+  await expect(preview).toHaveAttribute("transform", "translate(64 0)");
+  await expect(preview).toHaveAttribute(
+    "data-preset-preview",
+    "The Copper Kettle",
+  );
+  await expect(layers).toHaveCount(1);
+  await expect(table).toHaveCount(1);
+  await page
+    .locator(".map-layout")
+    .screenshot({ path: test.info().outputPath("presets.png") });
+  await up();
+  await expect(preview).toHaveCount(0);
+  await expect(table).toHaveCount(1);
+  await expect(layers).toHaveCount(2);
+  await expect(button("Select")).toHaveAttribute("aria-pressed", "true");
+  await click("Guest rooms");
+  await expect(
+    board.locator('g[data-map-row] use[href$="-bed"]').first(),
+  ).toBeVisible();
+  await click("Undo");
+  await expect(layers).toHaveCount(1);
+  await expect(board.locator("g[data-map-row]")).toHaveCount(0);
+  await click("Erase");
+  await board.press("Enter");
+  await expect(button("Redo")).toBeEnabled();
+  await click("Presets");
+  await down(await point(9, 4));
+  await up();
+  await expect(page.locator(".map-editor-message")).toContainText(
+    "Move inward",
+  );
+  await expect(layers).toHaveCount(1);
+  await click("Redo");
+  await expect(layers).toHaveCount(2);
+  await click("Select");
+  await click("Ground floor");
+  await expect(table).toHaveCount(1);
+  await board.press("Control+z");
+  await expect(layers).toHaveCount(1);
+  await board.press("Control+Shift+z");
+  await expect(layers).toHaveCount(2);
+  await down(await point(5, 7));
+  await up();
+  await click("Remove object");
+  await expect(table).toHaveCount(0);
+  await click("Undo");
+  await expect(table).toHaveCount(1);
+  await click("Wall");
+  await down(await point(0, 0));
+  await up();
+  await expect(button("Redo")).toBeDisabled();
+  await click("Save map");
+  await expect(button("Edit map")).toBeVisible();
+  const {
+    maps: [map],
+  } = await post("maps", { id, action: "library" });
+  const { plan } = await post("maps", { id, action: "edit", map: map.id });
+  expect(plan.layers).toHaveLength(2);
+  expect(plan.layers[0].looks[0].tiles["12,1"].object.destination).toEqual({
+    layer: plan.layers[1].id,
+    x: 12.5,
+    y: 1.5,
+  });
+  await click("Edit map");
+  await expect(table).toHaveCount(1);
+  await expect(layers).toHaveCount(2);
+});
+
+test("A three-story inn can start upstairs and reuse the ground floor for its cellar", async ({
+  page,
+  baseURL,
+}) => {
+  const { board } = await openMap(page, baseURL!, "Loft");
+  const { click, button } = controls(page);
+  await click("Floor");
+  await click("Paint grass");
+  await board.press("Enter");
+  const grass = board.locator('[data-floor="grass"]');
+  await expect(grass).toHaveCount(1);
+  await click("Add above");
+  await click("Presets");
+  await page
+    .getByRole("combobox", { name: "Variation" })
+    .selectOption("The Stag and Star");
+  const preview = page.getByRole("group", { name: "Preview floors" });
+  await expect(
+    preview.getByRole("button", { name: /Wine cellar/ }),
+  ).toContainText("Ground floor");
+  await expect(
+    preview.getByRole("button", { name: /Common room/ }),
+  ).toContainText("Upper floor");
+  await board.press("Enter");
+  await expect(page.locator(".map-editor-message")).toContainText(
+    "Ground floor",
+  );
+  await expect(button("Sleeping loft")).toHaveCount(0);
+  await page.getByLabel("Replace painted floors").check();
+  await board.press("Enter");
+  await expect(button("Sleeping loft")).toBeVisible();
+  await expect(button("Upper floor")).toHaveAttribute("aria-pressed", "true");
+  await expect(board.locator('[data-floor="wood"]')).toHaveCount(1);
+  await click("Ground floor");
+  await expect(grass).toHaveCount(0);
+  await expect(board.locator('[data-floor="stone"]')).toHaveCount(1);
+  await click("Undo");
+  await expect(button("Sleeping loft")).toHaveCount(0);
+  await click("Ground floor");
+  await expect(grass).toHaveCount(1);
+  await board.press("Control+y");
+  await expect(grass).toHaveCount(0);
+  await expect(button("Sleeping loft")).toBeVisible();
+});

@@ -425,9 +425,6 @@
     padding-inline: 7px;
     gap: 4px;
   }
-  .map-editor .map-editor-bar button[aria-label] {
-    flex: 0 0 32px;
-  }
   .map-link-paint {
     grid-row: 2;
   }
@@ -475,5 +472,70 @@
   .map-prop-labels button svg {
     width: 30px;
     height: 30px;
+  }
+}
+
+.map-preset-picker,
+.map-preset-options,
+.map-preset-levels {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.map-preset-art {
+  justify-self: center;
+  width: min(100%, 226px);
+  border-radius: 6px;
+  overflow: hidden;
+  outline: 1px solid var(--stroke);
+}
+.map-preset-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.map-preset-levels {
+  gap: 4px;
+  font-size: 13px;
+}
+.map-preset-levels > b {
+  color: var(--gold);
+  margin-bottom: 2px;
+}
+.map-preset-levels button {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr);
+  text-align: left;
+  gap: 0 8px;
+  padding: 5px 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.map-preset-levels button > span {
+  grid-row: span 2;
+  text-align: center;
+  font-weight: bold;
+}
+.map-preset-levels button small {
+  color: inherit;
+  opacity: 0.85;
+}
+@container (max-width:760px) {
+  .map-preset-picker {
+    grid-row: 1;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    gap: 10px;
+  }
+  .map-preset-picker > :is(.map-preset-options, label, small) {
+    grid-column: 1/-1;
+  }
+  .map-preset-options {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .map-preset-options select {
+    padding-inline: 4px;
+    font-size: 13px;
   }
 }

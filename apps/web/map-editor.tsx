@@ -12,6 +12,12 @@ import {
   type MapPlan,
   type Point,
 } from "../../packages/domain/maps.ts";
+import {
+  presetGroups,
+  type MapPreset,
+} from "../../packages/domain/map-presets.ts";
+import { PresetPicker } from "./map-preset-picker.tsx";
+import { buildPreset, placePreset, presetSite } from "./map-preset-tools.ts";
 import { objectLabel } from "../../packages/domain/map-props.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import {
@@ -68,6 +74,7 @@ const toolIcons = {
   Floor: "grid",
   Wall: "fort",
   Object: "gem",
+  Presets: "book",
   Link: "layers",
   Spawn: "users",
   Erase: "minus",
@@ -123,6 +130,8 @@ export function MapEditor({
     [tool, setTool] = useState<Tool>("Select"),
     [resizing, showResize] = useState(false),
     [hand, pan] = useState(false),
+    [preset, setPreset] = useState<MapPreset>(presetGroups.Inn[0]),
+    [replaceFloors, allowReplacement] = useState(false),
     [shape, setShape] = useState<Stroke>("Line"),
     [floor, setFloor] = useState<MapFloor>("stone"),
     [wall, setWall] = useState(() => objectPreset("wall")),
@@ -165,6 +174,14 @@ export function MapEditor({
               ))),
     shown = plan.layers.find((l) => l.id === pending?.layer) ?? layer,
     shownLook = shown === layer ? look : startingLook(shown),
+    built = useMemo(
+      () => (tool === "Presets" ? buildPreset(preset) : undefined),
+      [tool, preset],
+    ),
+    site = useMemo(
+      () => built && presetSite(plan, layer, look, built, replaceFloors),
+      [plan, layer, look, built, replaceFloors],
+    ),
     tiles = useMemo(() => occupiedTiles(shownLook), [shownLook]),
     tokens = plan.tokens.filter((t) => t.layer === shown.id),
     selecting = tool === "Select" && !pending,
@@ -211,7 +228,10 @@ export function MapEditor({
       setNotice((error as Error).message);
       return false;
     }
-    if (new Blob([JSON.stringify(next.plan)]).size > 1024 * 1024) {
+    const serialized = JSON.stringify(next.plan);
+    // An empty eraser stroke should neither use an undo nor discard redo.
+    if (serialized === JSON.stringify(plan)) return false;
+    if (new Blob([serialized]).size > 1024 * 1024) {
       setNotice(
         "This change would exceed the 1 MiB map limit. Remove an unused look or simplify the design first.",
       );
@@ -311,6 +331,7 @@ export function MapEditor({
     clearSelection();
     if (spawn.npc && next !== "Spawn") resetNpc();
     if (next === "Link") setPaired(true);
+    if (next !== "Presets") allowReplacement(false);
     setTool(next);
     setShape(next === "Floor" ? "Area" : "Line");
   }
@@ -480,6 +501,19 @@ export function MapEditor({
     const at = center(to);
     if (pending) {
       connect(pending.at, shown, at, pending.paired);
+      return;
+    }
+    if (site) {
+      if (
+        edit((d) =>
+          placePreset(d.plan, d.layer, d.look, site.preset, at, replaceFloors),
+        )
+      ) {
+        chooseTool("Select");
+        setNotice(
+          `Placed ${preset.name}. Select any piece to edit it, or undo the whole layout.`,
+        );
+      }
       return;
     }
     if (tool === "Link") {
@@ -722,7 +756,7 @@ export function MapEditor({
           disabled={!history.past.length}
           onClick={() => back(history.past, history.future)}
         >
-          <Icon name="undo" size={17} />
+          <Icon name="undo" size={17} /> Undo
         </button>
         <button
           aria-label="Redo"
@@ -730,7 +764,7 @@ export function MapEditor({
           disabled={!history.future.length}
           onClick={() => back(history.future, history.past)}
         >
-          <Icon name="redo" size={17} />
+          <Icon name="redo" size={17} /> Redo
         </button>
       </div>
       {notice && (
@@ -759,6 +793,7 @@ export function MapEditor({
             editor={{
               hand,
               pan,
+              site,
               resize: () => showResize(true),
               floor: tool === "Floor" ? floor : undefined,
               object:
@@ -780,7 +815,7 @@ export function MapEditor({
             selecting={selecting}
             shape={canPaint ? shape : undefined}
             onPoint={(point, additive) => mark(point, point, additive)}
-            onDrag={canPaint || selecting ? mark : undefined}
+            onDrag={canPaint || selecting || site ? mark : undefined}
           />
         </div>
         <div
@@ -800,6 +835,22 @@ export function MapEditor({
                     : tool}
             {selected ? " · " + coordinates(selected) : ""}
           </b>
+          {site && (
+            <PresetPicker
+              key={preset.name}
+              site={site}
+              selected={preset}
+              choose={(value) => {
+                setPreset(value);
+                setNotice("");
+              }}
+              replaceFloors={replaceFloors}
+              replace={(value) => {
+                allowReplacement(value);
+                setNotice("");
+              }}
+            />
+          )}
           {tool === "Floor" && (
             <Palette
               theme={layer.theme}
@@ -1133,6 +1184,9 @@ export function MapEditor({
               )}
               <small className="map-editor-keys">
                 <kbd>V</kbd> Select <kbd>Esc</kbd> Clear <kbd>Del</kbd> Remove
+              </small>
+              <small className="map-editor-keys">
+                <kbd>Ctrl / ⌘ + Z</kbd> Undo <kbd>+ Shift</kbd> Redo
               </small>
             </>
           )}

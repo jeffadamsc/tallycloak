@@ -15,6 +15,8 @@ import {
   type MapTheme,
   type Point,
 } from "../../packages/domain/maps.ts";
+import { PresetDrawing } from "./map-preset-picker.tsx";
+import type { PresetSite } from "./map-preset-tools.ts";
 import { useMapPointer } from "./map-pointer.ts";
 import { Icon } from "./icons.tsx";
 import { objectLabel } from "../../packages/domain/map-props.ts";
@@ -49,6 +51,7 @@ type BoardProps = {
     pan: (panning: boolean) => void;
     resize: () => void;
     floor?: MapFloor;
+    site?: PresetSite;
     object?: PropStamp;
     stamp?: Point & PropStamp;
   };
@@ -282,6 +285,8 @@ export function MapBoard(board: BoardProps) {
   const panning = holding || hand || !!gesture.current?.pan;
   // Preview on pointer down. The editor commits just once, on release,
   // so cancelling a drag never leaves a stray tile in the undo history.
+  const site = !panning && cursor ? editor?.site : undefined;
+  const issue = cursor && site?.issue(cursor);
   const floorPreview =
     editor?.floor && shape && !panning && start && cursor
       ? Array.from(
@@ -315,6 +320,7 @@ export function MapBoard(board: BoardProps) {
     cursor &&
     onDrag &&
     !floorPreview &&
+    !site &&
     tileKey(start) !== tileKey(cursor);
   const drag =
     selecting && dragging
@@ -588,6 +594,30 @@ export function MapBoard(board: BoardProps) {
               preview={floorPreview}
               fencePreview={fencePreview.size ? fencePreview : undefined}
             />
+            {site && cursor && (
+              <g
+                data-preset-preview={site.preset.plan.name}
+                pointerEvents="none"
+                transform={`translate(${Math.floor(cursor.x) * 32} ${Math.floor(cursor.y) * 32})`}
+              >
+                <g opacity={issue ? 0.4 : 0.87}>
+                  <PresetDrawing
+                    preset={site.preset}
+                    index={site.preset.base}
+                    theme={theme}
+                  />
+                </g>
+                <rect
+                  x="1"
+                  y="1"
+                  width={site.preset.plan.width * 32 - 2}
+                  height={site.preset.plan.height * 32 - 2}
+                  fill={issue ? "#b22b2033" : "none"}
+                  stroke={issue ? "#ff775c" : "#ffe198"}
+                  strokeWidth="2"
+                />
+              </g>
+            )}
             {stamp && objectPreview !== "fence" && (
               <g
                 data-object-preview={objectPreview}
@@ -632,6 +662,7 @@ export function MapBoard(board: BoardProps) {
               ) : (
                 !panning &&
                 !large &&
+                !site &&
                 from &&
                 !floorPreview &&
                 target && (
@@ -660,7 +691,7 @@ export function MapBoard(board: BoardProps) {
                     strokeWidth="2"
                   />
                 )}
-              {target && !panning && (
+              {target && !panning && !site && (
                 <rect
                   x={Math.floor(target.x) * 32 + 1}
                   y={Math.floor(target.y) * 32 + 1}
@@ -680,15 +711,17 @@ export function MapBoard(board: BoardProps) {
           ? editor
             ? "Drag to pan. Select a tool or brush to resume editing."
             : "Drag to pan. Turn Pan off to select a point."
-          : objectPreview && target
-            ? "Placing " + objectLabel(objectPreview) + " · " + label(target)
-            : floorPreview && cursor
-              ? "Painting " + editor?.floor + " · " + label(cursor)
-              : target
-                ? describe(target, board)
-                : editor
-                  ? "Space + drag to pan · Ctrl or ⌘ + scroll to zoom"
-                  : "Point to a tile or use the arrow keys and Enter."}
+          : site && cursor
+            ? (issue ?? site.preset.plan.name + " · " + label(cursor))
+            : objectPreview && target
+              ? "Placing " + objectLabel(objectPreview) + " · " + label(target)
+              : floorPreview && cursor
+                ? "Painting " + editor?.floor + " · " + label(cursor)
+                : target
+                  ? describe(target, board)
+                  : editor
+                    ? "Space + drag to pan · Ctrl or ⌘ + scroll to zoom"
+                    : "Point to a tile or use the arrow keys and Enter."}
       </small>
     </div>
   );

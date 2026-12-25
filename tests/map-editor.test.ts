@@ -26,6 +26,12 @@ import {
   tileKey,
   setObjectSize,
 } from "../apps/web/map-editor-tools.ts";
+import { presetGroups } from "../packages/domain/map-presets.ts";
+import {
+  buildPreset,
+  placePreset,
+  presetSite,
+} from "../apps/web/map-preset-tools.ts";
 import { validateMap } from "../apps/api/map-schema.ts";
 import { directMap, mapView, playMap } from "../packages/domain/map-play.ts";
 import {
@@ -34,6 +40,7 @@ import {
   propSheets,
 } from "../packages/domain/map-props.ts";
 import {
+  isDoor,
   mapKinds,
   occupiedTiles,
   type MapRun,
@@ -910,4 +917,202 @@ test("The server rejects overlaps, invalid extents and large connecting pieces",
     look.tiles["2,2"].object = Object.assign({}, object, change);
     assert.throws(() => validateMap(plan));
   }
+});
+
+test("Every scene has distinct variations that fit a small map and connect their floors", () => {
+  const names = new Set<string>();
+  for (const [category, variants] of Object.entries(presetGroups)) {
+    assert.ok(variants.length >= 2, category);
+    const layouts = new Set(
+      variants.map((v) => JSON.stringify(v.floors.map((f) => f.rows))),
+    );
+    assert.equal(layouts.size, variants.length, category);
+    for (const variant of variants) {
+      const { name } = variant;
+      assert.ok(!names.has(name), name);
+      names.add(name);
+      const built = buildPreset(variant);
+      const { layers, width, height } = validateMap(built.plan);
+      const plan = blankMap(),
+        layer = plan.layers[0];
+      resizeMap(plan, 16, 10, false);
+      placePreset(plan, layer, layer.looks[0], built, {
+        x: 16 - width,
+        y: 10 - height,
+      });
+      validateMap(plan);
+      assert.equal(plan.layers[built.base], layer, name);
+      if (category === "House" || category === "Inn")
+        assert.ok(layers.length > 1, name);
+      if (category === "Tavern" || category === "Cottage")
+        assert.equal(layers.length, 1, name);
+      if (category === "Bank")
+        assert.ok(
+          Object.values(layers[0].looks[0].tiles).some((t) => t.object?.locked),
+          name,
+        );
+      // Doors can be opened by the GM. Walk from the edge on the entry
+      // floor and from the first landing on every other floor.
+      for (const [i, floor] of layers.entries()) {
+        const tiles = occupiedTiles(floor.looks[0]);
+        const walkable = new Set(
+          Object.keys(tiles).filter((key) => {
+            const o = tiles[key].object;
+            return !o || isDoor(o.kind) || o.passage === "free";
+          }),
+        );
+        const stairs = Object.keys(tiles).filter(
+          (key) => tiles[key].object?.kind === "stairs",
+        );
+        const reachable = new Set(
+          i === built.base
+            ? [...walkable].filter((k) => {
+                const [x, y] = k.split(",").map(Number);
+                return !x || !y || x === width - 1 || y === height - 1;
+              })
+            : stairs.slice(0, 1),
+        );
+        assert.ok(reachable.size, name);
+        for (const key of reachable) {
+          const [x, y] = key.split(",").map(Number);
+          for (const neighbor of [
+            [x + 1, y],
+            [x - 1, y],
+            [x, y + 1],
+            [x, y - 1],
+          ]) {
+            const next = neighbor.join(",");
+            if (walkable.has(next)) reachable.add(next);
+          }
+        }
+        if (i > 0)
+          assert.ok(
+            stairs.some(
+              (key) =>
+                tiles[key].object!.destination?.layer === layers[i - 1].id,
+            ),
+            name,
+          );
+        for (const key of stairs) {
+          assert.ok(reachable.has(key), name + " " + key);
+          const [x, y] = key.split(",").map(Number);
+          assert.ok(
+            isPairedLink(
+              built.plan,
+              built.plan.layers[i],
+              built.plan.layers[i].looks[0],
+              { x, y },
+            ),
+            name,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("Placing an inn above ground reuses adjacent levels, the edited look and neighboring starting looks", () => {
+  const plan = blankMap(),
+    ground = plan.layers[0];
+  const here = addFloor(plan, ground, "up");
+  const alt = newLayer("Alternate").looks[0],
+    cellar = newLayer("Cellar").looks[0];
+  here.looks.push(alt);
+  ground.looks.push(cellar);
+  ground.active = cellar.id;
+  const preset = buildPreset(presetGroups.Inn[1]);
+  assert.equal(presetSite(plan, here, alt, preset, false).added, 1);
+  placePreset(plan, here, alt, preset, { x: 1.9, y: 2.3 });
+  const top = plan.layers[2];
+  assert.deepEqual(
+    plan.layers.map((l) => l.name),
+    ["Ground floor", "Upper floor", "Sleeping loft"],
+  );
+  assert.equal(groundFloor(plan), ground);
+  assert.deepEqual(ground.looks[0].tiles, {});
+  assert.deepEqual(here.looks[0].tiles, {});
+  assert.equal(alt.tiles["1,2"].floor, "wood");
+  assert.equal(cellar.tiles["1,2"].floor, "stone");
+  assert.deepEqual(cellar.tiles["4,7"].object?.destination, {
+    layer: here.id,
+    x: 4.5,
+    y: 7.5,
+  });
+  assert.deepEqual(alt.tiles["4,7"].object?.destination, {
+    layer: ground.id,
+    x: 4.5,
+    y: 7.5,
+  });
+  assert.deepEqual(top.looks[0].tiles["9,7"].object?.destination, {
+    layer: here.id,
+    x: 9.5,
+    y: 7.5,
+  });
+  assert.equal(presetSite(plan, here, alt, preset, false).added, 0);
+  placePreset(plan, here, alt, preset, { x: 12, y: 2 });
+  assert.equal(plan.layers.length, 3);
+  assert.notEqual(alt.tiles["1,2"].object?.id, alt.tiles["12,2"].object?.id);
+  assert.equal(cellar.tiles["15,7"].object?.destination?.x, 15.5);
+  validateMap(plan);
+});
+
+test("A rejected preset leaves all levels intact, even for conflicts away from the entrance", () => {
+  const plan = blankMap(),
+    ground = plan.layers[0],
+    look = ground.looks[0];
+  const inn = buildPreset(presetGroups.Inn[1]),
+    at = { x: 2, y: 2 };
+  function rejected(message: RegExp, replace = true, position = at) {
+    const before = structuredClone(plan);
+    assert.match(
+      presetSite(plan, ground, look, inn, replace).issue(position) ?? "",
+      message,
+    );
+    assert.throws(
+      () => placePreset(plan, ground, look, inn, position, replace),
+      message,
+    );
+    assert.deepEqual(plan, before);
+  }
+  rejected(/Move inward/, true, { x: 23, y: 2 });
+  rejected(/Move inward/, true, { x: -1, y: 4 });
+  const upper = addFloor(plan, ground, "up"),
+    upstairs = upper.looks[0];
+  upstairs.tiles["0,3"] = {
+    object: { ...objectPreset("feast-table"), width: 3 },
+  };
+  rejected(/Upper floor.*3, 4/);
+  delete upstairs.tiles["0,3"];
+  placeSpawn(
+    plan,
+    { layer: upper.id, x: 3.5, y: 4.5 },
+    { kind: "npc", name: "Guard", reserve: true },
+  );
+  rejected(/Upper floor/);
+  plan.tokens = [];
+  placeLink(
+    plan,
+    ground,
+    look,
+    { x: 0, y: 0 },
+    objectPreset("stairs"),
+    { layer: upper.id, x: 6.5, y: 5.5 },
+    false,
+  );
+  rejected(/Upper floor/);
+  delete look.tiles["0,0"];
+  upstairs.tiles["2,2"] = { floor: "grass" };
+  rejected(/Upper floor/, false);
+  const full = structuredClone(plan);
+  while (plan.layers.length < 8) addFloor(plan, plan.layers.at(-1)!, "up");
+  rejected(/eight layers/);
+  const base = full.layers[0];
+  placePreset(full, base, base.looks[0], inn, at, true);
+  assert.deepEqual(
+    full.layers.map((l) => l.name),
+    ["Wine cellar", "Ground floor", "Upper floor"],
+  );
+  assert.equal(full.layers[2].looks[0].tiles["2,2"].floor, "wood");
+  assert.equal(groundFloor(full), base);
+  validateMap(full);
 });

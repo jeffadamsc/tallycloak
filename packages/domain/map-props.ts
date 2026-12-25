@@ -496,6 +496,72 @@ export const propsByKind = new Map(
   ),
 );
 
+// A clockwise quarter turn takes a front-facing object (toward the bottom
+// of the map) to the left. Opposite sides share a mirrored side view.
+export const propFacings = ["front", "left", "back", "right"] as const;
+const viewGroups = [
+  {
+    left: "map-props-endviews",
+    back: "map-props-backviews",
+    kinds: [
+      "feast-table",
+      "bar-counter",
+      "table",
+      "dining-table",
+      "card-table",
+      "lab-table",
+      "reading-table",
+      "war-table",
+      "bench",
+      "shop-counter",
+      "fireplace",
+      "chair",
+      "bed",
+      "double-bed",
+      "wine-rack",
+      "bottle-shelf",
+    ],
+  },
+  {
+    left: "map-props-scenery-sides",
+    back: "map-props-scenery-backs",
+    kinds: [
+      "sarcophagus",
+      "throne",
+      "forge",
+      "bread-oven",
+      "kiln",
+      "market-stall",
+      "tent",
+      "pavilion",
+      "covered-wagon",
+      "altar",
+      "canopy-bed",
+      "ritual-table",
+      "chart-table",
+      "leatherworking-table",
+      "smiths-workbench",
+      "carpentry-bench",
+    ],
+  },
+] as const satisfies readonly {
+  left: string;
+  back: string;
+  kinds: readonly (typeof propGroups)[number]["props"][number][0][];
+}[];
+export const propViewSheets = viewGroups.flatMap(({ left, back }) => [
+  left,
+  back,
+]);
+type ViewCell = Pick<(typeof viewGroups)[number], "left" | "back"> & {
+  index: number;
+};
+export const propViewIndex = new Map<string, ViewCell>(
+  viewGroups.flatMap(({ left, back, kinds }) =>
+    kinds.map((kind, index) => [kind, { left, back, index }] as const),
+  ),
+);
+
 export function objectLabel(kind: string) {
   return kind
     .replaceAll("-", " ")

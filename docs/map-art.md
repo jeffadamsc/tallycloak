@@ -49,16 +49,78 @@ Choose **Object** in the map editor. The [map guide](maps.md#furnish-a-scene) sh
 | [Animal den](../assets/map-props-den.webp) | cave mouth, burrow, hollow stump, hollow log, bird nest, straw nest, egg clutch, giant egg, bearskin, paw prints, scratched tree, gnawed bones, spider web, cocoon, spider eggs, hornet nest |
 | [Sewer](../assets/map-props-sewer.webp) | sewer grate, drain, manhole, sewer gate, outflow pipe, straight pipe, bent pipe, valve, sluice gate, water wheel, footbridge, stepping stones, slime, trash heap, rat nest, waste barrel |
 
+## Directional scenery
+
+The [object controls](maps.md#furnish-a-scene) offer four views for these pieces. The original sheet supplies the front, the side sheet supplies the left and its horizontal reflection supplies the right. The rear view has its own artwork. The two sheets in each row use the same cell order.
+
+| Side and rear views | Objects |
+| --- | --- |
+| [Furniture sides](../assets/map-props-endviews.webp) and [backs](../assets/map-props-backviews.webp) | feast table, bar counter, table, dining table, card table, lab table, reading table, war table, bench, shop counter, fireplace, chair, bed, double bed, wine rack, bottle shelf |
+| [Scenery sides](../assets/map-props-scenery-sides.webp) and [backs](../assets/map-props-scenery-backs.webp) | sarcophagus, throne, forge, bread oven, kiln, market stall, tent, pavilion, covered wagon, altar, canopy bed, ritual table, chart table, leatherworking table, smith's workbench, carpentry bench |
+
 ## How the art works
 
 - [The catalogue](../packages/domain/map-miniatures.ts) defines both the order on each sheet and the identifiers stored with NPCs and tokens. Preserve existing names when adding to the library. Add a full 4 × 4 sheet for each new category. The server and picker use the same list.
 - [NPC suggestions](../packages/domain/npcs.ts) use the chosen art first. Built cards get a class or ancestry figure. Other suggestions use complete words in a name, creature traits and the NPC role. The GM can replace the suggested figure on the card or on an individual token. Only the token name and art are public when in sight. The private card link stays with the GM.
 - The [scenery catalogue](../packages/domain/map-props.ts) defines the stable object kinds, sheet order, movement and sight defaults, and optional search terms. Add each new group as a complete 4 × 4 sheet. The editor and server share this catalogue. The board loads the props it uses and the palette loads the displayed swatches.
 - [Scenery](../assets/map-props.webp) and [ground textures](../assets/map-terrain.webp) use the same layout. [Map art](../apps/web/map-art.tsx) mirrors neighboring terrain samples, joins adjacent walls and draws the stairs and rope. A single fence uses the complete sprite. Connected fences reuse its post and rails, so check the crops in `FenceParts` when replacing the scenery sheet. The renderer uses a shortened vertical axis and upright figures to give depth. The map camera converts pointer positions back to square units before movement and distance calculations.
-- The built-in OpenAI image generator produced original 1254 × 1254 PNGs with transparency for figures and scenery. The repository ships WebP files encoded with `cwebp -q 90 source.png -o assets/filename.webp`. The 20 new setting sheets use `cwebp -q 90 -resize 768 768 source.png -o assets/map-props-SETTING.webp`, giving each prop 192 × 192 pixels. All art is served locally. The application needs no generation service or API key.
+- The built-in OpenAI image generator produced original 1254 × 1254 PNGs with transparency for figures and scenery. The repository ships WebP files encoded with `cwebp -q 90 source.png -o assets/filename.webp`. The 20 setting sheets and four directional sheets use `cwebp -q 90 -resize 768 768 source.png -o assets/map-props-SETTING.webp`, giving each prop 192 × 192 pixels. All art is served locally. The application needs no generation service or API key.
 - Run `npm run e2e -- tests/map-npcs.e2e.ts tests/map-selection.e2e.ts tests/map-paint.e2e.ts` to exercise the picker and board. The desktop test captures each category and checks that each sheet decodes. Review the captures for clipped silhouettes and misplaced labels when replacing artwork.
 
 ## Generation prompts
+
+<details>
+<summary>Directional scenery sheets from the built-in OpenAI image generator</summary>
+
+[map-props-endviews.webp](../assets/map-props-endviews.webp)
+
+```text
+Create ONE square 4 by 4 transparent PNG spritesheet of 16 exquisite original fantasy tabletop RPG map props. STRICT FOUR rows of FOUR equal square cells. Each object alone in its cell, precisely centered, completely visible with 12 percent transparent padding on every side of its cell for slicing. Centers x and y 12.5%, 37.5%, 62.5%, 87.5%. Game-ready isolated furniture, fixed camera in elevated orthographic view FROM ABOVE at 55 degrees looking down, richly hand-painted stylized realism like dimensional miniatures. Dark golden oak wood, chunky readable silhouettes and high contrast highlights, warm vibrant colors, golden upper-left lighting and deep cool ambient occlusion. Crisp at small sizes. All objects stand upright, all legs extend straight down. Rigidly aligned along the image axes. Zero diagonals.
+This is a collection of END VIEWS of long tables and counters. For ALL tables, counters and bench, point the short NARROW end toward viewer at the bottom. Long axis goes AWAY from the viewer UP the screen. Rectangular top of each table is taller than wide. Each table has two visible short legs at bottom. Top surfaces dominate. The rows MUST contain these exact objects left to right:
+Row 1: A long feast table END-ON with a roasted turkey, grapes and bread along a crimson table runner trimmed in gold hanging down to the left. A narrow straight oak tavern bar counter viewed from its short end, broad plank top with two upright pewter tankards and a red pennant draped on the left side. A plain four-legged oak table END-ON with a bare plank top. A dining table END-ON with a white runner, plates and flowers.
+Row 2: An oval green felt card table with red and white playing cards. A laboratory table END-ON with vivid green and purple glass flasks. A library table END-ON with books and a candle. A strategy table END-ON with parchment map and tiny flags.
+Row 3: A narrow plank bench viewed from its short end. A shop counter from its short end with a brass scale and coins. A tall stone hearth and chimney in left-facing SIDE view with the flame opening facing the left edge. Rustic honey oak chair from its left-facing SIDE with high backrest on the RIGHT.
+Row 4: A wooden single bed horizontal left to right, blue quilt and the white pillow at RIGHT. A carved double bed with quilted red and gold blanket across the LEFT and two white pillows at RIGHT. A tall wooden diagonal wine rack with bottles facing left from the side. A wooden shelf of colorful glass bottles seen from the side facing left.
+Each of the 16 objects is fully isolated on real transparent background. NO characters, no lettering, no numbers, no frames, no bases, no ground plane, no cast shadows, no grid lines. Strict 4 rows of 4.
+```
+
+[map-props-backviews.webp](../assets/map-props-backviews.webp)
+
+```text
+Create ONE square 4 by 4 transparent PNG spritesheet of 16 exquisite original fantasy tabletop RPG map props. STRICT FOUR rows of FOUR equal square cells. Each object alone in its cell, precisely centered, completely visible with 12 percent transparent padding on every side of its cell for slicing. Centers x and y 12.5%, 37.5%, 62.5%, 87.5%. Game-ready isolated furniture, fixed camera in elevated orthographic view FROM ABOVE at 55 degrees looking down, richly hand-painted stylized realism like dimensional miniatures. Dark golden oak wood, chunky readable silhouettes and high contrast highlights, warm vibrant colors, golden upper-left lighting and deep cool ambient occlusion. Crisp at small sizes. All objects stand upright, all legs extend straight down. Rigidly aligned along the image axes. Zero diagonals.
+These are REVERSE views: look toward the BACK or bartender's side of each object. Tables run horizontally left-to-right and display their long edge. Their tops are visible from above. The rows MUST contain these exact objects left to right:
+Row 1: An oak feast table with roasted chicken in the middle, grapes, roll of bread on RIGHT, cheese and pewter mug on LEFT and a crimson runner with gold trim. A straight tavern bar counter seen from the bartender's side with pewter mugs standing on top, open shelves below filled with tankards and bottles. A bare plank table with thick oak legs. A dining table with white runner, plates, and flowers.
+Row 2: A round green felt card table with red and white playing cards. An alchemy table laden with purple and green flasks. A reading table with books and candle. A strategy table with parchment map and tiny flags.
+Row 3: A plank bench. A shop counter seen from the clerk's side with drawers and a scale. The solid BACK wall of a rough stone fireplace with a stone chimney, all bricks, no fire. The BACK of an oak tavern chair, curved wooden slats.
+Row 4: A wooden single bed seen from the headboard end, white pillow nearest the bottom, blue quilt extending toward the top. A double bed seen over the headboard at bottom, two white pillows at bottom, rich red and gold quilt toward the top. The solid wooden rear face of a tall wine rack with bottles visible peeking over the edge. Back of an oak bottle shelf with glass bottles and mugs peeking over the top.
+Each of the 16 objects is fully isolated on real transparent background. NO characters, no lettering, no numbers, no frames, no bases, no ground plane, no cast shadows, no grid lines. Strict 4 rows of 4.
+```
+
+[map-props-scenery-sides.webp](../assets/map-props-scenery-sides.webp)
+
+```text
+Create ONE square 4 by 4 transparent PNG spritesheet of 16 exquisite original fantasy tabletop RPG map props. STRICT FOUR rows of FOUR equal square cells. Each object alone in its cell, precisely centered, completely visible with 10 percent transparent padding on every side of its cell for slicing. Centers x and y 12.5%, 37.5%, 62.5%, 87.5%. Game-ready isolated props, fixed camera in elevated orthographic view FROM ABOVE at 45 degrees looking down, richly hand-painted stylized realism like dimensional miniatures. Chunky readable silhouettes and high contrast highlights, warm vibrant colors, golden upper-left lighting and deep cool ambient occlusion. Crisp at small sizes. All objects stand upright, all legs extend straight down. Rigidly aligned along the image axes. Zero diagonals.
+This is a collection of LEFT FACING objects viewed in profile, their fronts pointing to the LEFT edge of the canvas, backs toward right. For tables and benches present the narrow end toward the viewer with the long top running up the screen, tabletop taller than wide. The rows MUST contain these exact objects left to right:
+Row 1: A carved gray stone knight's sarcophagus horizontal with head at right. A royal ornate red velvet and gold throne facing LEFT from the SIDE, high back on the right. Blacksmith's stone forge from the side with bright coals at left and stone chimney at right. A domed red brick bread oven from the side with a little flame at the left.
+Row 2: Tall round pottery kiln made of pale bricks with fire opening on left. Market stall in PROFILE from short end, with green and cream striped canopy and front display pointing left. Beige canvas ridge tent side view, rectangular canvas flap and poles. A round carnival pavilion tent with vertical scarlet and white stripes, gold tassels and pennant, opening on left.
+Row 3: A wooden wagon with white canvas cover and spoked wheels directly END ON, pointing down the screen. Narrow stone temple altar viewed from end with gold cross design and red hanging cloth on left, two white candles. Gold carved four-poster bed from the side with red drapes, pillows to the right. Narrow magic ritual table end view with purple cloth, candles and pentacle on top.
+Row 4: A ship's chart table from its narrow end facing viewer, nautical map, compass, quill. A leatherworker's table from narrow end with hide, awl and shears. A smith's workbench from its narrow end with iron hammer and tongs. A carpenter's bench from its narrow end with saw, mallet and planks.
+Each of the 16 objects is fully isolated on real transparent background. NO characters, no lettering, no numbers, no frames, no bases, no ground plane, no cast shadows, no grid lines. Strict 4 rows of 4. Do not let objects touch each other or spill out of their own cell.
+```
+
+[map-props-scenery-backs.webp](../assets/map-props-scenery-backs.webp)
+
+```text
+Create ONE square 4 by 4 transparent PNG spritesheet of 16 exquisite original fantasy tabletop RPG map props. STRICT FOUR rows of FOUR equal square cells. Each object alone in its cell, precisely centered, completely visible with 10 percent transparent padding on every side of its cell for slicing. Centers x and y 12.5%, 37.5%, 62.5%, 87.5%. Game-ready isolated props, fixed camera in elevated orthographic view FROM ABOVE at 45 degrees looking down, richly hand-painted stylized realism like dimensional miniatures. Chunky readable silhouettes and high contrast highlights, warm vibrant colors, golden upper-left lighting and deep cool ambient occlusion. Crisp at small sizes. All objects stand upright, all legs extend straight down. Rigidly aligned along the image axes. Zero diagonals.
+This is a collection of strictly REAR VIEWS of furniture and props facing away from the viewer, fronts toward top of image. Show their backs. All tables and benches run horizontally left-right, broad sides to viewer. Each table has upright legs toward the bottom edge. The rows MUST contain these exact objects left to right:
+Row 1: Carved gray stone knight's sarcophagus lengthways with tomb effigy head toward viewer at bottom. Royal ornate red velvet throne from directly behind with a high carved gold back facing viewer. Blacksmith's stone forge from behind with bright coals at far end and stone chimney in foreground with iron tools hanging from it. Domed red brick bread oven from the rear with a pile of firewood.
+Row 2: Tall round pottery kiln made of pale bricks as seen from behind, clay pots. Market stall with green and cream striped canopy, wooden plank back and shelves on back with some fruit crates. Beige canvas ridge tent back view, closed triangular flap and poles. Round carnival pavilion tent from behind with vertical scarlet and white stripes, gold tassels and pennant, closed tent wall toward viewer.
+Row 3: Wooden wagon with white canvas cover and spoked wheels, broadside from right, facing the RIGHT. A wide low stone temple altar with gold and red cloth, tops of two white candles at far edge. Gold carved royal red four-poster bed from head end, ornate headboard in foreground. Wide magic ritual table with purple cloth, candles and pentacle on top.
+Row 4: A wide wooden ship's chart table with nautical map, compass and quill. A wide leatherworker's table with tawny leather hide, awl and shears. A wide smith's workbench with iron hammer and tongs. A wide carpenter's bench with saw, mallet and planks.
+Each of the 16 objects is fully isolated on real transparent background. NO characters, no lettering, no numbers, no frames, no bases, no ground plane, no cast shadows, no grid lines. Strict 4 rows of 4. Do not let objects touch each other or spill out of their own cell.
+```
+
+</details>
 
 <details>
 <summary>Miniature sheets</summary>

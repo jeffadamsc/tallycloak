@@ -1,5 +1,9 @@
 import { test, expect, type Page } from "./browser.ts";
-import { propGroups, objectLabel } from "../packages/domain/map-props.ts";
+import {
+  propGroups,
+  propViewSheets,
+  objectLabel,
+} from "../packages/domain/map-props.ts";
 import { controls } from "./character.ts";
 
 async function openMap(page: Page, baseURL: string, name: string) {
@@ -570,6 +574,34 @@ test("Rotate a preset before and during placement, then save all floors in the p
   await page
     .getByRole("combobox", { name: "Variation" })
     .selectOption("The Stag and Star");
+  await page.evaluate(async (sheets) => {
+    for (const name of sheets) {
+      const image = new Image();
+      image.src = "/" + name + ".webp";
+      await image.decode();
+      if (image.naturalWidth !== 768 || image.naturalHeight !== 768)
+        throw Error(name);
+    }
+  }, propViewSheets);
+  const feast = page
+    .locator('.map-preset-art g[data-map-row] use[href$="-feast-table"]')
+    .first();
+  await expect(feast).toHaveAttribute("transform", "scale(2 1)");
+  await click("Rotate right");
+  await expect(feast).toHaveAttribute("href", /-left-feast-table$/);
+  await expect(feast).toHaveAttribute(
+    "transform",
+    /^scale\(1 2\).*scale\(1\.45 1\)/,
+  );
+  await click("Rotate right");
+  await expect(feast).toHaveAttribute("href", /-back-feast-table$/);
+  await expect(feast).toHaveAttribute("transform", "scale(2 1)");
+  await click("Rotate right");
+  await expect(feast).toHaveAttribute(
+    "transform",
+    /^scale\(1 2\).*scale\(-1\.45 1\)/,
+  );
+  await click("Rotate right");
   await levels.getByRole("button", { name: /Sleeping loft/ }).click();
   await board.press("Shift+r");
   await expect(controlsBar).toContainText("270°");
@@ -609,10 +641,9 @@ test("Rotate a preset before and during placement, then save all floors in the p
   const counter = board.locator(
     '[data-map-row="4"][transform="translate(256 128)"] use[href$="-bar-counter"]',
   );
-  await expect(counter).toHaveAttribute(
-    "transform",
-    "scale(1 3) rotate(90 16 16)",
-  );
+  await expect(counter).toHaveAttribute("href", /-left-bar-counter$/);
+  await expect(counter).toHaveAttribute("transform", /^scale\(1 3\)/);
+  await expect(counter).not.toHaveAttribute("transform", /rotate/);
   await expect(button("Sleeping loft")).toBeVisible();
   await click("Undo");
   await expect(button("Sleeping loft")).toHaveCount(0);
@@ -631,7 +662,11 @@ test("Rotate a preset before and during placement, then save all floors in the p
   const { plan } = await post("maps", { id, action: "edit", map: map.id });
   const [cellar, ground, loft] = plan.layers;
   const tiles = ground.looks[0].tiles;
-  expect(tiles["8,4"].object).toMatchObject({ kind: "bar-counter", height: 3 });
+  expect(tiles["8,4"].object).toMatchObject({
+    kind: "bar-counter",
+    height: 3,
+    facing: "left",
+  });
   expect(tiles["3,4"].object.kind).toBe("door");
   expect(tiles["6,3"].object.destination).toEqual({
     layer: cellar.id,
@@ -649,7 +684,29 @@ test("Rotate a preset before and during placement, then save all floors in the p
     y: 8.5,
   });
   await click("Edit map");
-  await expect(counter).toHaveCount(1);
+  await expect(counter).toHaveAttribute("href", /-left-bar-counter$/);
+  await click("Fit map");
+  await click("Select");
+  await down(await point(8, 5));
+  await up();
+  const view = page.getByLabel("Artwork view");
+  await expect(view).toHaveValue("left");
+  await view.selectOption("back");
+  await expect(counter).toHaveAttribute("href", /-back-bar-counter$/);
+  await view.selectOption("auto");
+  await expect(counter).toHaveAttribute("href", /-left-bar-counter$/);
+  await click("Wine cellar");
+  await expect(board.locator('[data-exterior="wall"]')).toHaveCount(1);
+  await expect(board.locator('[data-floor="stone"]')).toHaveCount(1);
+  await board.screenshot({ path: test.info().outputPath("cellar.png") });
+  await click("Sleeping loft");
+  await expect(board.locator('[data-exterior="wall"]')).toHaveCount(0);
+  await expect(board.locator('[data-floor="void"]')).toHaveCount(1);
+  await expect(board.locator('[data-floor="wood"]')).toHaveCount(1);
+  await board.screenshot({ path: test.info().outputPath("loft.png") });
+  await click("Roof");
+  await expect(board.locator('[data-floor="roof"]')).toHaveCount(1);
+  await expect(board.locator('[data-floor="void"]')).toHaveCount(1);
 });
 
 test("Grow from visible map edges, follow the edge at high zoom and undo the entire extension", async ({

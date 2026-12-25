@@ -47,9 +47,25 @@ Try **Inn → The Stag and Star** for a common room with a cellar below and a sl
 
 For a single story, try a tavern, cottage, throne room or forest camp. Both banks include a locked underground vault. Combine several layouts on a larger map to build a town with a bakery, tailor, blacksmith, stable, shops and homes.
 
-Rotation applies to every floor, including stair landings and large furnishings. You can rotate the preview freely without using an undo step. After placement the individual pieces are editable. To turn the whole building again, undo the placement and choose **Presets**.
+Rotation applies to every floor, including stair landings and large furnishings. Tables, counters and other directional pieces turn with the room while their legs and contents stay upright. You can rotate the preview freely without using an undo step. After placement the individual pieces are editable. To turn the whole building again, undo the placement and choose **Presets**.
 
 The entire rectangle must be clear on every occupied story. **Replace painted floors** lets the placement cover existing ground textures, such as grass in a field. Objects, tokens and link destinations still block placement. If any floor cannot be placed, the whole map stays as it was.
+
+### Outside the walls
+
+The map works out which spaces are outside by tracing inward from its edges. A room enclosed by walls and doors keeps the layer’s background inside, even while the door is open. The ground marker determines what fills the space outside.
+
+| Level | Default outside rooms | Effect in play |
+| --- | --- | --- |
+| Above ground (+1 and higher) | Void | Blocks movement. Players can see across gaps. |
+| Ground (G) | The selected background | Open terrain. |
+| Below ground (−1 and lower) | Solid wall | Blocks movement and sight. |
+
+| Wine cellar (−1) | Sleeping loft (+1) |
+| --- | --- |
+| ![Masonry surrounds the wine cellar.](map-inn-cellar.webp) | ![Void surrounds the guest rooms.](map-inn-loft.webp) |
+
+Paint **Floor → Stone** to dig a tunnel or **Floor → Wood** to build a walkway between towers. Use **Erase → Floor** to restore the default on an empty tile. You can place a preset over the default surface without enabling **Replace painted floors**. Growing the map extends the exterior on every layer. Painted floors, roofs and scenery stay in place.
 
 ### Roofs and solid ground
 
@@ -71,6 +87,9 @@ Open **Object** and choose a setting from the list above the swatches. **Essenti
 
 To build a table like the one in the lower left, choose **Tavern → Feast table**. Set **Width (tiles)** to 3 and **Height (tiles)** to 2. Tap the upper-left tile or drag the preview into position and release. The picture scales to fill the rectangle. Long tables and counters align with the longer side of their footprint. Leave all six tiles free of other objects. Add chairs on neighboring tiles.
 
+![The Stag and Star turned 90 degrees with upright chairs, tankards and feast tables.](map-inn-rotation.webp)
+
+- Use **Artwork view** on a [directional piece](map-art.md#directional-scenery) to choose Front, Left, Back or Right. This changes the picture within its current tiles. **Auto** chooses an end view for a table, counter or bench that runs north to south. Older maps have no saved facing, so they use Auto. Select an existing piece to correct its facing without replacing the room.
 - Pick **Select** and tap any part of the table to edit its size, name, passage, sight or discovery. Resizing keeps the upper-left tile fixed. Drag from any part to move the entire table. **Erase → Object** removes the whole piece while keeping the floors. Cropping across an object removes it as one piece after confirmation.
 - A 1 × 1 brush paints repeated objects with **Line**, **Area** or **Outline**. A larger brush places one object per gesture. Walls and fences still join one tile at a time. Stairs, ladders, ropes and portals still use **Stairs & links**. A library ladder or a set of ruined steps is scenery.
 - Passage and sight settings apply to every tile the object covers. The GM can change the defaults. A bookcase initially blocks sight and movement, a table blocks movement, and a rug allows both. Players can interact with any visible part in reach. A search can match a large object only once per roll. Players see and remember only the parts of the picture on observed tiles.
@@ -79,15 +98,15 @@ To build a table like the one in the lower left, choose **Tavern → Feast table
 
 1. On a new map, choose **Stairs & links** and leave **Stairs** and **Up** selected. Tap a clear tile once. A gold up arrow appears there. The editor creates an upper floor with blue down stairs in the same column and row. **Undo** reverses the whole placement.
 2. Choose **View landing** to see the other end. The **Layers** stack, **Destination layer** list and GM’s **View layer** list all run from highest to lowest. Select the highest floor to **Add above**, or the lowest floor to **Add below**. A single floor offers both. Middle floors offer neither. New floors inherit the selected background and share the same grid and zoom.
-3. To connect existing floors, choose **Up** or **Down**. The editor uses the nearest floor in that direction. Use **Destination layer** to skip a floor. **+ New** means the editor will create a floor in that direction. Both tiles need solid ground and room for the stairs.
+3. To connect existing floors, choose **Up** or **Down**. The editor uses the nearest floor in that direction. Use **Destination layer** to skip a floor. **+ New** means the editor will create a floor in that direction. A staircase can open a landing in the default wall or void. Paint a floor out from the stairs to connect the landing to a room. A manually painted void blocks placement.
 4. After placement the stairs stay selected. To edit them later, choose **Select** and click either end. Change **Destination layer** to move the return, or choose **Change landing** and tap a different tile. For stairs, ropes and ladders aligned on the same tile, dragging either end moves both. Erasing the last aligned connection removes its return. Each preserves the floor underneath.
 5. For an offset staircase or a ladder that reaches across a gap, enable **Pick a different landing tile** before placement. Tap the start, then the landing. Portals always use two taps and can stay on the same layer. Clear **Two-way link** for a one-way trip. Offset links and portals have independently movable ends. Removing one end leaves the other in place.
 
-A new return goes on the destination layer’s starting look. Check the landing in any alternate looks you use during play. If copied looks share the same return, dragging the aligned stairs moves the matching copies together. Removing one copy preserves the shared return. To make just one copy one-way, give it a separate landing first.
+A new one-way link creates a stone landing if the destination would otherwise be solid wall or void. A new return goes on the destination layer’s starting look. Check the landing in any alternate looks you use during play. If copied looks share the same return, dragging the aligned stairs moves the matching copies together. Removing one copy preserves the shared return. To make just one copy one-way, give it a separate landing first.
 
-The stack marks ground level **G**. The floor above it is **+1** and the floor below it is **−1**. Adding a basement or renaming a floor keeps the ground marker in place. To choose a different ground level, select that floor and use **Map settings → Set as ground**. This changes the labels without moving any floors.
+The stack marks ground level **G**. The floor above it is **+1** and the floor below it is **−1**. Adding a basement or renaming a floor keeps the ground marker in place. To choose a different ground level, select that floor and use **Map settings → Set as ground**. This updates the labels and the default exterior on each layer. All painted tiles stay in place.
 
-Older designs keep their existing links, including custom offsets. For designs saved before the ground marker was added, the editor looks for a floor named **Ground floor**, then the first player start, then the lowest floor. The editor reads their saved layer order from lowest to highest. If an arrow points the wrong way, use **Map settings → Move layer up** or **Move layer down**. The links keep their destinations as the arrows update. In play, a player sees only the direction of a visible stairway, ladder or rope. The destination floor and coordinates stay private until the player travels.
+Older designs keep their existing links, including custom offsets. Live sessions without a ground marker retain their original backgrounds. For older designs, the editor looks for a floor named **Ground floor**, then the first player start, then the lowest floor. The editor reads their saved layer order from lowest to highest. If an arrow points the wrong way, use **Map settings → Move layer up** or **Move layer down**. The links keep their destinations as the arrows update. In play, a player sees only the direction of a visible stairway, ladder or rope. The destination floor and coordinates stay private until the player travels.
 
 ## Choose and display miniatures
 

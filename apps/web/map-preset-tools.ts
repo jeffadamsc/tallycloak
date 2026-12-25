@@ -1,3 +1,4 @@
+import { propFacings, propViewIndex } from "../../packages/domain/map-props.ts";
 import type { MapPreset } from "../../packages/domain/map-presets.ts";
 import {
   occupiedTiles,
@@ -99,6 +100,8 @@ export function buildPreset(
             ? [originalHeight, originalWidth]
             : [originalWidth, originalHeight];
           const object = objectPreset(kind);
+          if (angle && propViewIndex.has(kind))
+            object.facing = propFacings[angle / 90];
           if (w) object.width = w;
           if (h) object.height = h;
           if (symbol === "!") object.locked = true;

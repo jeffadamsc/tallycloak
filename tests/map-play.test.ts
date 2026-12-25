@@ -76,6 +76,46 @@ function game(tiles: Record<string, MapTile> = {}) {
   };
 }
 
+test("Basement rock blocks sight, upper void only blocks movement, and secrets stay hidden", () => {
+  for (const below of [true, false]) {
+    const { run, layer, actor, play, view } = game({
+      "1,1": { floor: "stone" },
+      "2,1": object("chest", { hidden: true }),
+      "3,1": { floor: "wood" },
+    });
+    const ground = {
+      ...layer,
+      id: "ground",
+      looks: [{ id: "dry", name: "Base", tiles: {} }],
+    };
+    run.plan.groundLayer = ground.id;
+    run.plan.layers = below ? [layer, ground] : [ground, layer];
+    const first = view();
+    assert.deepEqual(
+      first.tiles["2,1"],
+      below ? { solid: true } : { floor: "void" },
+    );
+    assert.deepEqual(first.tiles["3,1"], below ? undefined : { floor: "wood" });
+    assert.equal(JSON.stringify(first).includes("chest"), false);
+    for (const x of [2.5, 3.5])
+      assert.throws(
+        () => play({ action: "move", passage: "free", x, y: 1.5 }),
+        /clear path/,
+      );
+    actor.x = 8.5;
+    run.plan.sight = 5;
+    layer.looks[0].tiles["2,1"] = { floor: "grass" };
+    assert.deepEqual(view().tiles["2,1"], {
+      ...first.tiles["2,1"],
+      shadow: true,
+    });
+    actor.x = 1.5;
+    run.plan.sight = 40;
+    play({ action: "move", passage: "free", x: 3.5, y: 1.5 });
+    assert.equal(view().tiles["2,1"].floor, "grass");
+  }
+});
+
 test("Free movement uses actual points and distance in feet, with no snapping", () => {
   const { run, play, actor } = game();
   run.plan.feet = 7;
@@ -586,6 +626,7 @@ test("A wide gate blocks each tile and can be unlocked and opened at its far edg
 test("Discovery checks any part once, and each observed slice retains only its last public state", () => {
   const { view, play, run, actor, layer } = game({
     "2,0": object("feast-table", {
+      facing: "right",
       width: 3,
       height: 3,
       opaque: false,
@@ -619,8 +660,11 @@ test("Discovery checks any part once, and each observed slice retains only its l
   );
   actor.x = 5.5;
   layer.looks[0].tiles["2,0"].object!.name = "New table";
+  layer.looks[0].tiles["2,0"].object!.facing = "back";
   const changed = view();
   assert.equal(changed.tiles["2,1"].object!.name, "feast-table");
+  assert.equal(changed.tiles["2,1"].object!.facing, "right");
+  assert.equal(changed.tiles["4,1"].object!.facing, "back");
   assert.equal(changed.tiles["2,1"].shadow, true);
   assert.equal(changed.tiles["4,1"].object!.name, "New table");
   assert.deepEqual(changed.tiles["4,1"].offset, { x: 2, y: 1 });

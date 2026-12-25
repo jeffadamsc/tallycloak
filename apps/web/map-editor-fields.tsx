@@ -3,6 +3,8 @@ import {
   objectLabel,
   propGroups,
   propsByKind,
+  propFacings,
+  propViewIndex,
 } from "../../packages/domain/map-props.ts";
 import { useId, useState } from "react";
 import { MapNpcFields, type MapNpcs } from "./map-npcs.tsx";
@@ -115,20 +117,35 @@ type ObjectControls = { object: MapObject; change: (value: MapObject) => void };
 export function ObjectSize({ object, change }: ObjectControls) {
   if (!canResizeObject(object.kind)) return null;
   return (
-    <div className="map-editor-pair">
-      {(["width", "height"] as const).map((dimension) => (
-        <NumberField
-          key={dimension}
-          label={dimension === "width" ? "Width (tiles)" : "Height (tiles)"}
-          min={1}
-          max={48}
-          value={object[dimension] ?? 1}
-          change={(size) =>
-            change({ ...object, [dimension]: size === 1 ? undefined : size })
+    <>
+      <div className="map-editor-pair">
+        {(["width", "height"] as const).map((dimension) => (
+          <NumberField
+            key={dimension}
+            label={dimension === "width" ? "Width (tiles)" : "Height (tiles)"}
+            min={1}
+            max={48}
+            value={object[dimension] ?? 1}
+            change={(size) =>
+              change({ ...object, [dimension]: size === 1 ? undefined : size })
+            }
+          />
+        ))}
+      </div>
+      {propViewIndex.has(object.kind) && (
+        <Choice
+          label="Artwork view"
+          options={["auto", ...propFacings] as const}
+          value={object.facing ?? "auto"}
+          change={(facing) =>
+            change({
+              ...object,
+              facing: facing === "auto" ? undefined : facing,
+            })
           }
         />
-      ))}
-    </div>
+      )}
+    </>
   );
 }
 export function ObjectFields({

@@ -3,7 +3,7 @@ import {
   mapFloors,
   isLarge,
   objectOrigin,
-  occupiedTiles,
+  layerTiles,
   mapThemes,
   type MapFloor,
   type MapKind,
@@ -195,7 +195,10 @@ export function MapEditor({
       () => built && presetSite(plan, layer, look, built, replaceFloors),
       [plan, layer, look, built, replaceFloors],
     ),
-    tiles = useMemo(() => occupiedTiles(shownLook), [shownLook]),
+    tiles = useMemo(
+      () => layerTiles(plan, shown, shownLook),
+      [plan, shown, shownLook],
+    ),
     tokens = plan.tokens.filter((t) => t.layer === shown.id),
     selecting = tool === "Select" && !pending,
     single = selection.length === 1 ? selection[0] : undefined,
@@ -711,6 +714,11 @@ export function MapEditor({
             change={(n) => edit((d) => (d.plan.sight = n))}
           />
         </div>
+        <small>
+          Unpainted space outside rooms uses the background at ground level,
+          solid walls below and void above. Paint a floor to extend a room or
+          connect buildings.
+        </small>
         <fieldset
           className="map-tools map-editor-head map-layer-settings"
           disabled={!!pending}
@@ -871,7 +879,12 @@ export function MapEditor({
                 tool === "Wall" ? wall : tool === "Object" ? object : undefined,
               stamp:
                 stamp && stamp.kind === object.kind
-                  ? { ...stamp, width: object.width, height: object.height }
+                  ? {
+                      ...stamp,
+                      width: object.width,
+                      height: object.height,
+                      facing: object.facing,
+                    }
                   : stamp,
             }}
             width={plan.width}
@@ -1129,7 +1142,10 @@ export function MapEditor({
               )}
               {single && (
                 <small>
-                  Floor · {look.tiles[key]?.floor ?? layer.theme + " default"}
+                  Floor ·{" "}
+                  {tiles[key]?.solid
+                    ? "solid wall"
+                    : (tiles[key]?.floor ?? layer.theme + " default")}
                 </small>
               )}
               {single && stack.length > 1 && (

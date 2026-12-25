@@ -1,7 +1,7 @@
 import { degreeFromTotal } from "./dice.ts";
 import {
   isDoor,
-  occupiedTiles,
+  layerTiles,
   passageDirection,
   type OccupiedTile,
 } from "./maps.ts";
@@ -31,7 +31,7 @@ function activeLayer(plan: MapPlan, id: string) {
   const layer = plan.layers.find((l) => l.id === id);
   const look = layer?.looks.find((l) => l.id === layer.active);
   if (!layer || !look) throw Error("Choose an available layer.");
-  return { layer, look: { ...look, tiles: occupiedTiles(look) } };
+  return { layer, look: { ...look, tiles: layerTiles(plan, layer, look) } };
 }
 
 function player(plan: MapPlan, seat: string) {
@@ -40,7 +40,9 @@ function player(plan: MapPlan, seat: string) {
   );
 }
 
-function obstacle(tile?: MapTile) {
+function obstacle(tile?: OccupiedTile) {
+  if (tile?.solid)
+    return { kind: "wall", opaque: true, passage: "blocked" } as const;
   const o = tile?.object;
   if (o?.hidden || (o?.open && isDoor(o.kind))) return;
   return o;
@@ -111,11 +113,13 @@ function visible(
 
 function observation(level: LayerOrder, tile?: OccupiedTile): SeenTile {
   const seen: SeenTile = {};
+  if (tile?.solid) seen.solid = true;
   if (tile?.floor) seen.floor = tile.floor;
   const o = tile?.object;
   if (o && !o.hidden) {
     const { kind, name, open, locked, passage, opaque, skill, range, clue } = o;
     seen.object = { kind, name, passage, opaque };
+    if (o.facing) seen.object.facing = o.facing;
     if (o.width) seen.object.width = o.width;
     if (o.height) seen.object.height = o.height;
     if (tile?.offset) seen.offset = tile.offset;

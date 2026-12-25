@@ -38,11 +38,14 @@ import { validateMap } from "../apps/api/map-schema.ts";
 import { directMap, mapView, playMap } from "../packages/domain/map-play.ts";
 import {
   propGroups,
+  propViewIndex,
+  propViewSheets,
   propsByKind,
   propSheets,
 } from "../packages/domain/map-props.ts";
 import {
   isDoor,
+  layerTiles,
   mapKinds,
   occupiedTiles,
   type MapRun,
@@ -73,6 +76,112 @@ test("Floor creation extends only the ends and keeps ground fixed through a rena
     () => validateMap({ ...plan, groundLayer: "missing" }),
     /ground level/,
   );
+});
+
+test("A placed inn leaves themed ground, solid basement rock and upper void outside its walls", () => {
+  const plan = blankMap(),
+    entry = plan.layers[0];
+  placePreset(
+    plan,
+    entry,
+    entry.looks[0],
+    buildPreset(presetGroups.Inn[1], 90),
+    { x: 3, y: 2 },
+  );
+  const [cellar, ground, loft, roof] = plan.layers;
+  const at = (layer: typeof entry, key: string) =>
+    layerTiles(plan, layer, layer.looks[0])[key];
+  assert.deepEqual(at(cellar, "0,0"), { solid: true });
+  assert.equal(at(ground, "0,0"), undefined);
+  assert.deepEqual(at(loft, "0,0"), { floor: "void" });
+  assert.deepEqual(at(roof, "0,0"), { floor: "void" });
+  for (const [i, l] of plan.layers.entries()) {
+    assert.equal(at(l, "3,2")?.floor, ["stone", "wood", "wood", "roof"][i]);
+    assert.equal(l.looks[0].tiles["0,0"], undefined);
+  }
+  growMap(plan, "left");
+  assert.deepEqual(at(cellar, "0,0"), { solid: true });
+  assert.equal(at(roof, "3,2")?.floor, "void");
+  assert.equal(at(roof, "4,2")?.floor, "roof");
+  plan.groundLayer = loft.id;
+  assert.equal(at(loft, "0,0"), undefined);
+  assert.equal(at(ground, "0,0")?.solid, true);
+  plan.layers.reverse();
+  assert.equal(at(ground, "0,0")?.floor, "void");
+  assert.equal(at(roof, "0,0")?.solid, true);
+  validateMap(plan);
+});
+
+test("Unpainted rooms, custom floors and one-way landings survive the exterior fill", () => {
+  const plan = blankMap(),
+    ground = plan.layers[0],
+    upper = addFloor(plan, ground, "up"),
+    lower = addFloor(plan, ground, "down");
+  const here = { x: 1, y: 1 };
+  for (const l of [upper, lower]) {
+    const look = l.looks[0];
+    const get = (key: string) => layerTiles(plan, l, look)[key];
+    const exterior = l === upper ? { floor: "void" } : { solid: true };
+    assert.deepEqual(get("0,0"), exterior);
+    assert.deepEqual(itemsIn(look, [], here), []);
+    paint(
+      plan,
+      l,
+      look,
+      { object: objectPreset("wall") },
+      here,
+      { x: 6, y: 6 },
+      "Outline",
+    );
+    look.tiles["3,1"].object = { ...objectPreset("door"), open: true };
+    assert.equal(get("3,3"), undefined);
+    assert.deepEqual(get("3,0"), exterior);
+    paint(
+      plan,
+      l,
+      look,
+      { floor: "wood" },
+      { x: 3, y: 0 },
+      { x: 3, y: 0 },
+      "Area",
+    );
+    assert.deepEqual(get("3,0"), { floor: "wood" });
+    paint(
+      plan,
+      l,
+      look,
+      { erase: "Floor" },
+      { x: 3, y: 0 },
+      { x: 3, y: 0 },
+      "Area",
+    );
+    assert.deepEqual(get("3,0"), exterior);
+    const other = newLayer("Other").looks[0];
+    l.looks.push(other);
+    assert.deepEqual(layerTiles(plan, l, other)["3,3"], exterior);
+    assert.deepEqual(other.tiles, {});
+  }
+  const link = { layer: upper.id, x: 10.5, y: 6.5 };
+  placeLink(
+    plan,
+    ground,
+    ground.looks[0],
+    here,
+    objectPreset("portal"),
+    link,
+    false,
+  );
+  assert.deepEqual(upper.looks[0].tiles["10,6"], { floor: "stone" });
+  retargetLink(
+    plan,
+    ground,
+    ground.looks[0],
+    here,
+    { ...link, layer: lower.id },
+    false,
+  );
+  assert.deepEqual(lower.looks[0].tiles["10,6"], { floor: "stone" });
+  validateMap(plan);
 });
 
 test("Older maps infer ground without reordering their existing connections", () => {
@@ -768,6 +877,15 @@ test("The scenery catalogue has unique saved kinds, complete sheets and valid pr
   const plan = blankMap(),
     look = plan.layers[0].looks[0];
   assert.equal(new Set(propSheets).size, propGroups.length);
+  for (const sheet of propViewSheets) {
+    const cells = [...propViewIndex.values()].filter(
+      (v) => v.left === sheet || v.back === sheet,
+    );
+    assert.deepEqual(
+      cells.map((v) => v.index),
+      Array.from({ length: 16 }, (_, i) => i),
+    );
+  }
   assert.equal(mapKinds.length, propGroups.length * 16 + 3);
   let n = 0;
   for (const { sheet, props } of propGroups) {
@@ -1144,6 +1262,14 @@ test("Every quarter-turn carries all floor tiles, object footprints and paired s
           assert.equal(rotated.object?.kind, tile.object?.kind, preset.name);
           assert.equal(rotated.object?.locked, tile.object?.locked);
           if (!tile.object) continue;
+          // Every multi-tile piece in the catalogue other than the flat,
+          // round summoning circle has a distinct side and rear view.
+          if (tile.offset && tile.object.kind !== "summoning-circle")
+            assert.ok(propViewIndex.has(tile.object.kind), tile.object.kind);
+          const facing = propViewIndex.has(tile.object.kind)
+            ? [undefined, "left", "back", "right"][angle / 90]
+            : undefined;
+          assert.equal(rotated.object?.facing, facing, tile.object.kind);
           assert.equal(rotated.object?.width ?? 1, tile.object.height ?? 1);
           assert.equal(rotated.object?.height ?? 1, tile.object.width ?? 1);
           const landing = tile.object.destination;

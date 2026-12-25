@@ -86,7 +86,8 @@ export const Terrain = memo(function Terrain({
   material?: MapFloor;
 }) {
   const floors = new Map<string, string>();
-  let shadows = "",
+  let solid = "",
+    shadows = "",
     revealed = "";
   // Only the current board can contribute neighbours, including the seat's
   // own remembered tiles in fog. Preview edits never change those tiles.
@@ -109,6 +110,7 @@ export const Terrain = memo(function Terrain({
     const [x, y] = key.split(",").map(Number);
     const square = `M${x * 32} ${y * 32}h32v32h-32Z`;
     if (fog) revealed += square;
+    if (tile.solid) solid += square;
     if (tile.floor)
       floors.set(tile.floor, (floors.get(tile.floor) ?? "") + square);
     if ("shadow" in tile && tile.shadow) shadows += square;
@@ -140,6 +142,12 @@ export const Terrain = memo(function Terrain({
         fill={"url(#" + prefix + (fog ? "fog" : "base") + ")"}
       />
       {revealed && <path d={revealed} fill={"url(#" + prefix + "base)"} />}
+      {solid && (
+        <g data-exterior="wall">
+          <path d={solid} fill={"url(#" + prefix + "masonry)"} />
+          <path d={solid} fill="#12131e" opacity=".52" />
+        </g>
+      )}
       {[...floors].map(([material, d]) => (
         <path
           key={material}

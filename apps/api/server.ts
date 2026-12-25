@@ -1,4 +1,4 @@
-import { propSheets } from "../../packages/domain/map-props.ts";
+import { propSheets, propViewSheets } from "../../packages/domain/map-props.ts";
 import { miniatureSheets } from "../../packages/domain/map-miniatures.ts";
 import { lookupRules } from "../../packages/ai/rules.ts";
 import { act } from "../../packages/domain/engine.ts";
@@ -250,7 +250,7 @@ const files = new Map([
   ["/main.css", "text/css"],
   ["/main.js", "text/javascript"],
   ["/favicon.svg", "image/svg+xml"],
-  ...[...miniatureSheets, ...propSheets].map(
+  ...[...miniatureSheets, ...propSheets, ...propViewSheets].map(
     (name) => ["/" + name + ".webp", "image/webp"] as const,
   ),
   ["/map-terrain.webp", "image/webp"],

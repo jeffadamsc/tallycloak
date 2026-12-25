@@ -9,7 +9,7 @@ import {
   type MapFloor,
   type MapKind,
 } from "../../packages/domain/maps.ts";
-import { propsByKind } from "../../packages/domain/map-props.ts";
+import { propsByKind, propViewIndex } from "../../packages/domain/map-props.ts";
 import { AtlasCell } from "./map-miniature.tsx";
 
 const backgrounds: Record<MapTheme, number> = {
@@ -240,7 +240,15 @@ const tallProps = new Set<MapKind>([
   "portal",
 ]);
 
-function Prop({ kind, prefix }: { kind: MapKind; prefix: string }) {
+function Prop({
+  kind,
+  prefix,
+  view,
+}: {
+  kind: MapKind;
+  prefix: string;
+  view?: "left" | "back";
+}) {
   if (kind === "wall") return <Wall prefix={prefix} />;
   if (kind === "stairs") return <Stairs prefix={prefix} />;
   if (kind === "rope")
@@ -259,7 +267,11 @@ function Prop({ kind, prefix }: { kind: MapKind; prefix: string }) {
         ))}
       </g>
     );
-  const { sheet, index } = propsByKind.get(kind)!;
+  const alternate = propViewIndex.get(kind);
+  const { sheet, index } =
+    view && alternate
+      ? { sheet: alternate[view], index: alternate.index }
+      : propsByKind.get(kind)!;
   const flat = kind === "pit" || kind === "rune" || kind === "trap";
   const tall = tallProps.has(kind);
   return (
@@ -286,7 +298,22 @@ function Prop({ kind, prefix }: { kind: MapKind; prefix: string }) {
   );
 }
 
-export type PropStamp = Pick<MapObject, "kind" | "width" | "height">;
+export type PropStamp = Pick<MapObject, "kind" | "width" | "height" | "facing">;
+
+// End-on sprites have different amounts of transparent space at the
+// sides. Compensate within a large footprint before flipping the image.
+const endViewScale: Partial<Record<MapKind, number>> = {
+  "bar-counter": 1.85,
+  "shop-counter": 1.6,
+  bench: 2.25,
+  "ritual-table": 1.8,
+  "chart-table": 1.16,
+  "leatherworking-table": 1.2,
+  "smiths-workbench": 1.27,
+  "carpentry-bench": 1.2,
+  "war-table": 1.25,
+  altar: 1.7,
+};
 
 // A GM sees one sprite. In fog, each observed tile draws only its own
 // slice, using that tile's remembered size and offset even after a change.
@@ -308,20 +335,29 @@ export function PlacedProp({
   const { kind, width = 1, height = 1 } = object;
   const large = isLarge(object);
   const tall = tallProps.has(kind);
-  // Align long tables and counters with the long edge of the footprint.
-  const vertical =
-    height > width &&
-    (kind === "table" || kind.endsWith("-table") || kind.endsWith("-counter"));
+  // Older placements only have a footprint. A long north-south table
+  // needs its end view even when it has no saved facing.
+  const long =
+    kind === "table" ||
+    kind.endsWith("-table") ||
+    kind.endsWith("-counter") ||
+    kind.endsWith("bench");
+  const facing = propViewIndex.has(kind)
+    ? (object.facing ?? (long && height > width ? "left" : "front"))
+    : "front";
+  const side = facing === "left" || facing === "right";
+  const view = side ? "left-" : facing === "back" ? "back-" : "";
+  const widen = large && side ? (endViewScale[kind] ?? (long ? 1.45 : 1)) : 1;
+  const transforms = [
+    large && `scale(${width} ${height})`,
+    (widen !== 1 || facing === "right") &&
+      `translate(16 0) scale(${facing === "right" ? -widen : widen} 1) translate(-16 0)`,
+    tall && (large || top) && "translate(2.5 5) scale(.84)",
+  ].filter(Boolean);
   const art = (
     <use
-      href={propHref(prefix, kind, direction)}
-      transform={
-        large
-          ? `scale(${width} ${height})${vertical ? " rotate(90 16 16)" : ""}${tall ? " translate(2.5 5) scale(.84)" : ""}`
-          : top && tall
-            ? "translate(2.5 5) scale(.84)"
-            : undefined
-      }
+      href={propHref(prefix + view, kind, direction)}
+      transform={transforms.join(" ") || undefined}
     />
   );
   if (!large) return art;
@@ -558,8 +594,16 @@ export const MapArt = memo(function MapArt({
           (kind): kind is MapKind => !mapFloors.some((floor) => floor === kind),
         )
         .map((kind) => (
-          <g key={kind} id={prefix + kind}>
-            <Prop kind={kind} prefix={prefix} />
+          <g key={kind}>
+            <g id={prefix + kind}>
+              <Prop kind={kind} prefix={prefix} />
+            </g>
+            {propViewIndex.has(kind) &&
+              (["left", "back"] as const).map((view) => (
+                <g key={view} id={prefix + view + "-" + kind}>
+                  <Prop kind={kind} prefix={prefix} view={view} />
+                </g>
+              ))}
           </g>
         ))}
       {(["up", "down"] as const).map((direction) => (

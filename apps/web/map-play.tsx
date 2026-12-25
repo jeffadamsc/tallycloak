@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   isDoor,
-  occupiedTiles,
+  layerTiles,
   mapPassages,
   mapSkills,
   passageDirection,
@@ -68,7 +68,12 @@ function TileInfo({
   return (
     <div className="map-tile-info">
       <small>
-        {tileLabel(point)} · {tile ? (tile.floor ?? "ground") : "unseen"}
+        {tileLabel(point)} ·{" "}
+        {tile
+          ? tile.solid
+            ? "solid wall"
+            : (tile.floor ?? "ground")
+          : "unseen"}
       </small>
       {tile?.shadow && (
         <small className="map-memory">Last seen · may have changed</small>
@@ -433,7 +438,7 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
   const [point, select] = useState<Point>();
   const [snap, setSnap] = useState(false);
   const target = point && snap ? center(point) : point;
-  const tiles = occupiedTiles(look);
+  const tiles = layerTiles(plan, layer, look);
   const tile = target ? tiles[tileKey(target)] : undefined;
   const o = tile?.object;
   const origin = token?.layer === layer.id ? token : undefined;

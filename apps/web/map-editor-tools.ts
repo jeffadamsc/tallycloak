@@ -2,6 +2,7 @@ import { objectLabel, propsByKind } from "../../packages/domain/map-props.ts";
 import {
   footprint,
   isLarge,
+  layerTiles,
   objectOrigin,
   occupiedTiles,
   type MapFloor,
@@ -346,6 +347,19 @@ function newReturn(object: MapObject, layer: MapLayer, at: Point) {
   };
 }
 
+// A two-way passage already occupies its landing. Give an otherwise
+// unsupported one-way landing a floor so the traveller can arrive there.
+function supportLanding(
+  plan: MapPlan,
+  target: MapLayer,
+  look: MapLook,
+  key: string,
+) {
+  const tile = layerTiles(plan, target, look)[key];
+  if (tile?.solid || tile?.floor === "void")
+    (look.tiles[key] ??= {}).floor = "stone";
+}
+
 export function placeLink(
   plan: MapPlan,
   layer: MapLayer,
@@ -374,6 +388,7 @@ export function placeLink(
     destination: { ...destination },
   };
   if (paired) (landing.tiles[end] ??= {}).object = newReturn(object, layer, at);
+  else supportLanding(plan, target, landing, end);
 }
 
 function sharedReturn(copy: MapLook) {
@@ -443,6 +458,7 @@ export function retargetLink(
   if (!shared && (!same || !paired))
     for (const v of old.returns) clearObject(v, old.landing);
   old.object.destination = { ...destination };
+  if (!paired) supportLanding(plan, target, landing, end);
   for (const [v, back] of replacements) (v.tiles[end] ??= {}).object = back;
 }
 

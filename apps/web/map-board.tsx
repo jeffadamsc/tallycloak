@@ -121,6 +121,7 @@ function describe(p: Point, { tiles, tokens, fog, level }: BoardProps) {
   return [
     label(p),
     !tile && fog && "Fog",
+    tile?.solid && "Solid wall",
     tile?.floor,
     o?.name,
     o && passageDirection(o, level),

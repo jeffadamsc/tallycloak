@@ -72,7 +72,13 @@ test("Stairs appear on both floors from one tap and stay editable from either en
   await click("Redo");
   await stair("up");
   await tile(5);
+  const rock = board.locator('[data-exterior="wall"]');
+  const sky = board.locator('[data-floor="void"]');
+  await expect(rock).toHaveCount(0);
+  await expect(sky).toHaveCount(0);
   await click("View landing");
+  await expect(sky).toHaveCount(1);
+  await expect(sky).not.toHaveAttribute("d", /M160 128h/);
   await stair("down");
   await expect(button("Upper floor")).toHaveAttribute("aria-pressed", "true");
   await click("View landing");
@@ -83,6 +89,12 @@ test("Stairs appear on both floors from one tap and stay editable from either en
   await click("Upper floor");
   await clear();
   await click("Lower floor");
+  await expect(sky).toHaveCount(0);
+  await expect(rock).toHaveCount(1);
+  await expect(rock.locator("path").first()).not.toHaveAttribute(
+    "d",
+    /M160 128h/,
+  );
   await stair("up");
   await click("Ground floor");
   await tile(5);

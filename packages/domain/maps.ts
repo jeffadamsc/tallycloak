@@ -1,4 +1,4 @@
-import { propsByKind } from "./map-props.ts";
+import { propsByKind, type propFacings } from "./map-props.ts";
 import type { MapMiniature } from "./map-miniatures.ts";
 export {
   mapMiniatures,
@@ -89,6 +89,7 @@ export type MapPosition = Point & { layer: string };
 export type MapObject = {
   id: string;
   kind: MapKind;
+  facing?: (typeof propFacings)[number];
   width?: number;
   height?: number;
   name: string;
@@ -104,7 +105,7 @@ export type MapObject = {
   destination?: MapPosition;
 };
 export type MapTile = { floor?: MapFloor; object?: MapObject };
-export type OccupiedTile = MapTile & { offset?: Point };
+export type OccupiedTile = MapTile & { offset?: Point; solid?: true };
 
 export function* footprint(
   at: Point,
@@ -152,7 +153,7 @@ export function objectOrigin(at: Point, tile?: { offset?: Point }) {
     y: Math.floor(at.y) - (tile?.offset?.y ?? 0) + 0.5,
   };
 }
-// Sparse integer x,y keys. Omitted tiles use the layer's themed surface.
+// Sparse integer x,y keys. The exterior is derived from the layer order.
 export type MapLook = {
   id: string;
   name: string;
@@ -184,6 +185,55 @@ export type MapPlan = {
   groundLayer?: string; // Stable zero for the GM's floor labels, even after a rename.
   tokens: MapToken[];
 };
+// Only resolve the exterior for rendering and play. Editing, placement and
+// cropping must see just the authored tiles. Legacy sessions without a fixed
+// ground retain their terrain until the map is opened in the editor.
+export function layerTiles(plan: MapPlan, layer: MapLayer, look: MapLook) {
+  const tiles = occupiedTiles(look);
+  const ground = plan.layers.findIndex((l) => l.id === plan.groundLayer);
+  const level = plan.layers.indexOf(layer) - ground;
+  if (ground < 0 || !level) return tiles;
+
+  // Trace in from all four edges. Rooms enclosed with the wall tool keep
+  // their themed floor, even when a door opens. A secret cannot give away
+  // its position by changing the surrounding terrain.
+  const { width, height } = plan;
+  const visited = new Uint8Array(width * height);
+  const queue: number[] = [];
+  function visit(x: number, y: number) {
+    const index = y * width + x;
+    if (visited[index]) return;
+    visited[index] = 1;
+    const key = x + "," + y;
+    const tile = tiles[key];
+    const object = tile?.object;
+    if (object && !object.hidden) {
+      if (object.kind === "wall" || isDoor(object.kind)) return;
+    } else if (!tile?.floor) {
+      tiles[key] =
+        level > 0 ? { ...tile, floor: "void" } : { ...tile, solid: true };
+    }
+    queue.push(index);
+  }
+  for (let x = 0; x < width; x++) {
+    visit(x, 0);
+    visit(x, height - 1);
+  }
+  for (let y = 1; y < height - 1; y++) {
+    visit(0, y);
+    visit(width - 1, y);
+  }
+  for (const index of queue) {
+    const x = index % width,
+      y = Math.floor(index / width);
+    if (x > 0) visit(x - 1, y);
+    if (x + 1 < width) visit(x + 1, y);
+    if (y > 0) visit(x, y - 1);
+    if (y + 1 < height) visit(x, y + 1);
+  }
+  return tiles;
+}
+
 // GM-only record, including the name at the time of the roll.
 export type MapCheck = {
   name?: string;
@@ -200,6 +250,7 @@ export type LayerOrder = { layers: MapLayer[]; current: string };
 export type SeenObject = Pick<
   MapObject,
   | "kind"
+  | "facing"
   | "width"
   | "height"
   | "name"
@@ -235,6 +286,7 @@ export function passageDirection(
 }
 
 export type SeenTile = {
+  solid?: true;
   floor?: MapFloor;
   object?: SeenObject;
   offset?: Point;

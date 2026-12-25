@@ -1,3 +1,4 @@
+import { propFacings } from "../../packages/domain/map-props.ts";
 import { z } from "zod";
 import {
   canResizeObject,
@@ -28,6 +29,7 @@ const object = z
   .object({
     id: key,
     kind: z.enum(mapKinds),
+    facing: z.enum(propFacings).optional(),
     width: z.number().int().min(1).max(48).optional(),
     height: z.number().int().min(1).max(48).optional(),
     name,

@@ -520,7 +520,7 @@ export function BattlePanel({
       {!b.paused && !b.pending && !deciding && (
         <BattleEnvironment {...common} />
       )}
-      <InitiativePanel {...common}>
+      <InitiativePanel {...common} mapped={!!state.battleSource}>
         {!deciding && (b.phase === "act" || b.pending) && (
           <TurnActions key={b.round + "-" + b.current} {...common} />
         )}

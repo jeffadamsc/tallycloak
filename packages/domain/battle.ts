@@ -137,6 +137,7 @@ export const combatantSchema = z.object({
   notes: z.string().max(5000).default(""),
   // Initiative is independent even when a group shares a die result.
   initiative: modifier.nullable().default(null),
+  initiativeMessage: z.string().uuid().optional(),
   skill: id.default("Perception"),
   initiativeBonus: modifier.optional(),
   batch: text.default(""),
@@ -364,6 +365,11 @@ export function adjustCombatant(
   if (index === -1) throw Error("Unknown participant.");
   const original = next.fighters[index];
   const changed = combatantSchema.parse({ ...original, ...changes });
+  if (
+    changed.initiative !== original.initiative ||
+    changed.skill !== original.skill
+  )
+    delete changed.initiativeMessage;
   if (changed.hp > changed.maxHp) throw Error("Current HP exceeds maximum HP.");
   if (original.kind === "pc" && !changes.unverified)
     changed.unverified = unverifiedStats(original).filter(

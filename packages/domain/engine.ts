@@ -141,6 +141,7 @@ import { changeGrip, heldItem, greaseItem } from "./grip.ts";
 import { trade, encumbered } from "./market.ts";
 import {
   batch,
+  adjustmentSummary,
   modifierText,
   frame,
   plus,
@@ -2484,6 +2485,7 @@ export function act(previous: State, input: Op[]): Result {
             activity && !parts.includes(activity) ? activity : "",
             o.label,
             roll + " = " + total + grade,
+            o.adjustment && adjustmentSummary(o.adjustment, o.modifier),
           ]
             .filter(Boolean)
             .join(" · "),

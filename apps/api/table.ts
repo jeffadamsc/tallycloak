@@ -133,8 +133,13 @@ function messages(store: Store, scope: string, value: string): GmItem[] {
     }));
 }
 
-function playerItem({ id, status, body }: GmItem): TableItem {
-  return { id, status, body };
+function playerItem({ id, status, body, battle }: GmItem): TableItem {
+  return {
+    id,
+    status,
+    body,
+    ...(body.kind === "initiative" && battle === null && { early: true }),
+  };
 }
 
 function send(

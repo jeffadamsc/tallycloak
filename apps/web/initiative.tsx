@@ -959,7 +959,7 @@ function Suffocation({ b, run, f }: Row) {
   );
 }
 
-function Turn({ b, run, f }: Row) {
+function Turn({ b, run, f, mapped }: Row & { mapped: boolean }) {
   const next = nextActor(b);
   const options = effectPrompts(b);
   const phase = b.phase;
@@ -1058,6 +1058,12 @@ function Turn({ b, run, f }: Row) {
         <Suffocation key={target.id} b={b} run={run} f={target} />
       ))}
       <Timing b={b} run={run} options={options} />
+      {mapped && phase === "act" && (
+        <small>
+          Before ending the turn, confirm who moved the token and updated any
+          doors on the live map.
+        </small>
+      )}
       <div className="wrap">
         <button
           className="primary"
@@ -1098,10 +1104,12 @@ function Turn({ b, run, f }: Row) {
 
 export function InitiativePanel({
   battle: b,
+  mapped,
   save,
   children,
 }: {
   battle: Battle;
+  mapped: boolean;
   save: (battle: Battle, reason: string) => void;
   children?: ReactNode;
 }) {
@@ -1166,6 +1174,12 @@ export function InitiativePanel({
           Consecutive enemy turns can concentrate attacks on one character.
         </small>
       )}
+      {mapped && setup && (
+        <small>
+          Agree who will move tokens and operate doors. Turn actions leave the
+          live map unchanged.
+        </small>
+      )}
       {setup && !b.pending ? (
         <Opening {...controls} order={order} />
       ) : (
@@ -1173,7 +1187,12 @@ export function InitiativePanel({
           <Order {...controls} order={order} />
           <div className="gm-turn gm-panel">
             {current && !b.pending && (
-              <Turn {...controls} f={current} key={current.id} />
+              <Turn
+                {...controls}
+                f={current}
+                key={current.id}
+                mapped={mapped}
+              />
             )}
             {(b.phase === "act" || b.phase === "start" || b.pending) &&
               children}

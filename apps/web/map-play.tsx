@@ -19,6 +19,7 @@ import {
   type SeenTile,
 } from "../../packages/domain/maps.ts";
 import { objectLabel } from "../../packages/domain/map-props.ts";
+import { passage } from "../../packages/domain/map-play.ts";
 import { Icon } from "./icons.tsx";
 import { MapBoard } from "./map-board.tsx";
 import {
@@ -129,6 +130,38 @@ function Snap({
   );
 }
 
+function DestinationWarning({
+  tile,
+  occupants,
+  gm = false,
+}: {
+  tile?: SeenTile;
+  occupants: string[];
+  gm?: boolean;
+}) {
+  if (tile?.shadow) return null;
+  const blocked = passage(tile) === "blocked";
+  if (!blocked && !occupants.length) return null;
+  const obstruction = tile?.solid
+    ? "a solid wall"
+    : tile?.floor === "void"
+      ? "a void"
+      : tile?.object?.name;
+  return (
+    <div role="status" className="notice">
+      {blocked && <b>Blocked by {obstruction}. </b>}
+      {!!occupants.length && <b>Occupied by {occupants.join(", ")}. </b>}
+      <small>
+        {gm
+          ? "GM placement can override this. Check the destination first."
+          : blocked
+            ? "Choose a clear tile or ask the GM for help."
+            : "Check with the GM before sharing this tile."}
+      </small>
+    </div>
+  );
+}
+
 const movement: Record<Exclude<MapPassage, "blocked">, string> = {
   free: "Walk",
   climb: "Climb",
@@ -147,7 +180,7 @@ export function PlayerMapPlay({
   view: MapView;
   busy: boolean;
   onMove: (move: MapMove) => void;
-  roll?: { die: number; total: number };
+  roll?: { die: number; total: number; skill: MapSkill };
 }) {
   const [pick, select] = useState<{ point: Point; layer: string }>();
   const [snap, setSnap] = useState(false);
@@ -159,6 +192,9 @@ export function PlayerMapPlay({
   const range = target ? distance(self, target, view.feet) : 0;
   const at = target ?? self;
   const tile = view.tiles[tileKey(at)];
+  const occupants = view.tokens.filter(
+    (t) => !t.self && tileKey(t) === tileKey(at),
+  );
   const o = tile?.object;
   const reach = distance(self, center(at), view.feet);
   const limit = Math.min(view.sight, view.feet);
@@ -204,13 +240,11 @@ export function PlayerMapPlay({
           <div className="map-play-section">
             <div aria-live="polite">
               <TileInfo point={at} tile={tile} />
-              {view.tokens
-                .filter((t) => !t.self && tileKey(t) === tileKey(at))
-                .map((t, i) => (
-                  <small key={i}>
-                    {t.name} · {lengthLabel(distance(self, t, view.feet))} away
-                  </small>
-                ))}
+              {occupants.map((t, i) => (
+                <small key={i}>
+                  {t.name} · {lengthLabel(distance(self, t, view.feet))} away
+                </small>
+              ))}
               {o && <small>{lengthLabel(reach)} to object</small>}
               {o?.skill &&
                 o.range &&
@@ -260,6 +294,12 @@ export function PlayerMapPlay({
               </select>
             </label>
             <Snap snap={snap} setSnap={setSnap} />
+            {range > 0 && (
+              <DestinationWarning
+                tile={tile}
+                occupants={occupants.map((t) => t.name)}
+              />
+            )}
             <div className="map-tools">
               <button
                 className="primary"
@@ -305,7 +345,8 @@ export function PlayerMapPlay({
             <output>
               {roll && (
                 <>
-                  Last roll · d20 {roll.die} · Total {roll.total}
+                  Last roll · {self.name} · {roll.skill} · d20 {roll.die} ·
+                  Total {roll.total}
                 </>
               )}
             </output>
@@ -475,6 +516,9 @@ export function GmMapPlay({
   const o = tile?.object;
   const origin = token?.layer === layer.id ? token : undefined;
   const here = plan.tokens.filter((t) => t.layer === layer.id);
+  const unplaced = party.filter(
+    (p) => !plan.tokens.some((t) => t.seat === p.id),
+  );
   const layerName = (id: string) => plan.layers.find((l) => l.id === id)?.name;
   function browse(id: string, at?: Point) {
     chooseLayer(id);
@@ -577,24 +621,36 @@ export function GmMapPlay({
               )}
             </div>
           )}
-          {party
-            .filter((p) => !plan.tokens.some((t) => t.seat === p.id))
-            .map((p) => (
-              <button
-                key={p.id}
-                disabled={!target || busy}
-                onClick={() =>
-                  target &&
-                  onOrder({
-                    action: "placePlayer",
-                    seat: p.id,
-                    to: { x: target.x, y: target.y, layer: layer.id },
-                  })
-                }
-              >
-                Place {p.name} here
-              </button>
-            ))}
+          {target && (
+            <DestinationWarning
+              gm
+              tile={tile}
+              occupants={here
+                .filter(
+                  (t) =>
+                    !t.reserve &&
+                    (t !== token || unplaced.length > 0) &&
+                    tileKey(t) === tileKey(target),
+                )
+                .map((t) => t.name)}
+            />
+          )}
+          {unplaced.map((p) => (
+            <button
+              key={p.id}
+              disabled={!target || busy}
+              onClick={() =>
+                target &&
+                onOrder({
+                  action: "placePlayer",
+                  seat: p.id,
+                  to: { x: target.x, y: target.y, layer: layer.id },
+                })
+              }
+            >
+              Place {p.name} here
+            </button>
+          ))}
           {token ? (
             <div className="map-play-section">
               <label>

@@ -193,6 +193,7 @@ export function rollInitiative(b: Battle, id?: string, roll = () => die(20)) {
     )
       throw Error("Check the initiative roll and modifier.");
     f.initiative = total;
+    delete f.initiativeMessage;
     record(
       next,
       f.name +

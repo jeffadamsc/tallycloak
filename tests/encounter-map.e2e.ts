@@ -128,6 +128,15 @@ test("Business hours to midnight", async ({ page, browser, baseURL }, info) => {
   await customer.getByRole("button", { name: "View map" }).click();
   const playerMap = customer.getByRole("region", { name: "Player map" });
   await expect(playerMap).toBeVisible();
+  const playerBoard = playerMap.getByRole("application", { name: "Map board" });
+  const size = (await playerBoard.boundingBox())!;
+  await playerBoard.click({
+    position: { x: (size.width * 3.5) / 32, y: (size.height * 4.5) / 24 },
+  });
+  await expect(playerMap).toContainText("Occupied by Day guard");
+  await expect(
+    playerMap.getByRole("button", { name: "Move here" }),
+  ).toBeEnabled();
   await click("Open Night");
   await click("Map setup");
   await click("Activate");
@@ -179,7 +188,15 @@ test("Business hours to midnight", async ({ page, browser, baseURL }, info) => {
   expect(
     started.battle.fighters.find((f: { id: string }) => f.id === "guard"),
   ).toMatchObject({ alias: "Porter", visibility: "hidden" });
+  await expect(page.getByText(/Agree who will move tokens/)).toBeVisible();
   await click("Roll NPCs");
+  await click("Begin initiative");
+  await click("Take actions");
+  await expect(
+    page.getByText(/Before ending the turn, confirm who moved the token/),
+  ).toBeVisible();
+  await click("Undo · Take actions");
+  await click("Undo · Begin initiative");
   await click("Table");
   const visibility = page.getByRole("combobox", {
     name: "guard visibility",

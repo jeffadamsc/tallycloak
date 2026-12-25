@@ -3513,20 +3513,38 @@ test("Lantern Court adds a situational adjustment once, keeps the die and record
   await dialog.getByLabel("d20 face").fill("4");
   await dialog.getByLabel("Situational adjustment").fill("2");
   await dialog.getByLabel("Adjustment source").fill("Towline");
+  await dialog.getByLabel("Shared adjustment label").selectOption("Aid");
+  await expect(dialog.locator(".rollheading")).toContainText(
+    "Includes Aid +2 circumstance (net +1)",
+  );
   await expect(total).toHaveValue("11");
   await expect(dialog).toContainText("4 +11 = 15");
   await expect(dialog).toContainText("Coach +1 (doesn’t stack)");
   await dialog.getByLabel("Modifier type").selectOption("status");
   await expect(total).toHaveValue("12");
+  await expect(dialog.locator(".rollheading")).toContainText(
+    "Includes +2 status",
+  );
+  await expect(dialog.locator(".rollheading")).not.toContainText("Aid");
   await dialog.getByLabel("Modifier type").selectOption("circumstance");
   await total.fill("14");
   await expect(dialog).toContainText("manual total takes precedence");
+  await expect(dialog.locator(".rollheading")).not.toContainText("Includes");
   await dialog.getByLabel("Situational adjustment").fill("-1");
   await expect(total).toHaveValue("9");
   await dialog.getByLabel("Situational adjustment").fill("2");
   await capture("adjusted-roll");
   await review();
   await expect(dialog).toContainText("Towline");
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", { value: undefined }),
+  );
+  await click("Copy roll");
+  const shared = dialog.getByLabel("Roll summary");
+  await expect(shared).toHaveValue(
+    /4.*\+11 = 15.*Includes Aid \+2 circumstance \(net \+1\)/,
+  );
+  await expect(shared).not.toHaveValue(/Towline/);
   await confirm();
   await reload(page);
   await click("History");

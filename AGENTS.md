@@ -14,7 +14,7 @@ Keep new map designs free of figures. Preserve older placements for private GM i
 
 Keep named encounter plans private to the campaign GM. Reuse the campaign NPC library and keep scene, roster assignments and deployment settings with each plan. Starting initiative with a subset must preserve the rest of the plan.
 
-Keep encounters optional. Authorize GM reads and changes on the server and reject stale revisions. Use opaque encounter seats tied to the current character selection. Build public responses through `playerDisplay` and keep hidden combatants, reserves, private effects, tactics, DCs and GM rolls out of player responses. Never change a player’s sheet through a GM save or undo. Apply sheet offers only after owner preview and confirmation. Keep encounter time separate from individual turns. Run the [North Gate tests](tests/north-gate.test.ts) when changing engagement, initiative or combat.
+Keep encounters optional. Authorize GM reads and changes on the server and reject stale revisions. Use opaque encounter seats tied to the current character selection. Build public responses through `playerDisplay` and keep hidden combatants, reserves, private effects, tactics, DCs and GM rolls out of player responses. Match an accepted initiative receipt to the owner's reviewed message for the same seat and battle. Keep the receipt out of the public display. Never change a player’s sheet through a GM save or undo. Apply sheet offers only after owner preview and confirmation. Keep encounter time separate from individual turns. Run the [North Gate tests](tests/north-gate.test.ts) when changing engagement, initiative or combat.
 
 Keep [one-off GM rulings](docs/gm-rulings.md) private and reversible. Preserve rolled dice, resource costs and owner confirmation. Keep campaign challenges and their log private to the GM. Reuse project rules without spending a private character’s resources. Run `node tools/audit-gm-rules.mjs` for GM rules changes and update the [GM audit](docs/gm-rules-audit.md) when automation boundaries change.
 
@@ -32,7 +32,7 @@ Keep the server bound to loopback. Hosted mode requires an explicit HTTPS `TALLY
 
 Keep rules lookup independent of sheet state and the GM’s private session. The UI, CLI and gameplay agents share `packages/ai/rules.ts`. Keep source snapshots and generated libraries under ignored `.data/`, separate from release files. See [rules lookup](docs/rules-lookup.md) for the offline parser tests and citation benchmark. Use the [gameplay testing guide](docs/gameplay-testing.md) for isolated multi-agent runs and cleanup.
 
-Keep alignment optional and descriptive. Preserve custom character text and keep NPC prompts private to the GM. Gameplay agents get assignments from their seat briefs, never from another player's sheet. Have players use both Backstory fields and the GM use shared hooks and private NPC story notes. Keep private text out of chat. Record usability, rules, bug and controller observations separately by scene.
+Keep alignment optional and descriptive. Preserve custom character text and keep NPC prompts private to the GM. Gameplay agents get assignments from their seat briefs, never from another player's sheet. Have players use both Backstory fields and the GM use shared hooks and private NPC story notes. Keep private text out of chat. Only explicitly chosen public labels may name situational adjustments in shared rolls. Keep free-text sources private. Record usability, rules, bug and controller observations separately by scene.
 
 ## Project Structure
 

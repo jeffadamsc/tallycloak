@@ -4,6 +4,7 @@ import type { Store } from "../../packages/storage/store.ts";
 import { stats } from "../../packages/domain/engine.ts";
 import { currentMaxHP } from "../../packages/domain/health.ts";
 import { playerDisplay } from "../../packages/domain/participation.ts";
+import { messageSchema } from "../../packages/domain/table.ts";
 import { AccountError } from "./accounts.ts";
 import type { PartyMember, GmState } from "../../packages/domain/gm-session.ts";
 
@@ -92,6 +93,28 @@ export function attendees(
     });
 }
 const common = { id: z.string().uuid(), actor: z.string().uuid() };
+
+// Resolve an accepted roll from the owner's message, even after it leaves
+// recent history. Never use a GM-entered number as the player's receipt.
+function initiativeReceipt(store: Store, state: GmState, seat: string) {
+  const battle = state.battle;
+  const actor = battle?.fighters.find((f) => f.id === seat);
+  if (!battle || !actor?.initiativeMessage) return;
+  const row = store.db
+    .prepare(
+      "SELECT body FROM encounter_messages WHERE id=? AND seat=? AND battle=? AND status='reviewed'",
+    )
+    .get(actor.initiativeMessage, seat, battle.id);
+  if (!row) return;
+  const body = messageSchema.parse(JSON.parse(String(row.body)));
+  if (
+    body.kind === "initiative" &&
+    body.total === actor.initiative &&
+    body.skill === actor.skill
+  )
+    return { id: actor.initiativeMessage, body };
+}
+
 const opSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("project"), id: common.id }),
   z.object({ action: z.literal("read"), ...common }),
@@ -135,11 +158,15 @@ export function participation(
       seat.shared = op.enabled;
     }
     const { state, revision } = read(store, op.id);
+    const display = playerDisplay(state, seat.id);
     return {
       shared: seat.shared,
       selection,
       stamp: seatStamp(seat.id, revision),
-      display: playerDisplay(state, seat.id),
+      display,
+      accepted: display.battle?.order.some((row) => row.initiativeRecorded)
+        ? initiativeReceipt(store, state, seat.id)
+        : undefined,
     };
   });
 }

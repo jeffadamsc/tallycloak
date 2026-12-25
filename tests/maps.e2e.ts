@@ -118,7 +118,13 @@ test("Map creation and private play stay optional across campaign mode switches"
   await capture("map-creator");
   await click("Save map");
   await click("Start map");
+  await at(4.5, 3.5);
+  await expect(page.getByText(/Blocked by Wall/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Place .+ here$/ }),
+  ).toBeEnabled();
   await at(2.5, 4.5);
+  await expect(page.getByText(/Blocked by Wall/)).toHaveCount(0);
   await page.getByRole("button", { name: /^Place .+ here$/ }).click();
   await expect(page.getByLabel("Assigned player")).not.toHaveValue("");
   await capture("map-gm");
@@ -131,7 +137,7 @@ test("Map creation and private play stay optional across campaign mode switches"
   );
   await capture("map-player");
   await click("Roll Perception");
-  await expect(panel).toContainText("Last roll");
+  await expect(panel).toContainText(/Last roll · .+ · Perception · d20/);
   await click("GM mode");
   await click("Maps");
   await click("Reveal Silver inscription");
@@ -151,7 +157,9 @@ test("Map creation and private play stay optional across campaign mode switches"
   await click("Move here");
   await expect(button("Move here")).toBeDisabled();
   await at(4.5, 4.5);
+  await expect(panel).toContainText("Blocked by Door");
   await click("Open Door");
+  await expect(panel).not.toContainText("Blocked by Door");
   await expect(button("Close Door")).toBeEnabled();
   await click("Close Door");
   await expect(button("Open Door")).toBeEnabled();

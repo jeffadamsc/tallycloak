@@ -17,7 +17,6 @@ import type {
   MapPlan,
   MapRun,
   MapSkill,
-  MapTile,
   MapToken,
   MapView,
   Point,
@@ -41,15 +40,15 @@ function player(plan: MapPlan, seat: string) {
   );
 }
 
-function obstacle(tile?: OccupiedTile) {
+function obstacle(tile?: OccupiedTile | SeenTile) {
   if (tile?.solid)
     return { kind: "wall", opaque: true, passage: "blocked" } as const;
   const o = tile?.object;
-  if (o?.hidden || (o?.open && isDoor(o.kind))) return;
+  if (o && (("hidden" in o && o.hidden) || (o.open && isDoor(o.kind)))) return;
   return o;
 }
 
-function passage(tile?: MapTile) {
+export function passage(tile?: OccupiedTile | SeenTile) {
   const o = obstacle(tile);
   if (tile?.floor === "void" || (o && isDoor(o.kind))) return "blocked";
   return o?.passage ?? "free";

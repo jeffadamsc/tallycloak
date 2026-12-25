@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { MapDraft, MapLibrary, PlayerMapState } from "../api/maps.ts";
+import type { MapSkill } from "../../packages/domain/maps.ts";
 import { api } from "./shared.tsx";
 import { useAccount } from "./accounts.tsx";
 import { mapBackups, recoverBackup, type EditorDraft } from "./map-autosave.ts";
@@ -378,18 +379,23 @@ export function GmMaps({ id }: { id: string }) {
 
 function LiveMap({ id, actor }: { id: string; actor: string }) {
   const { data, send, busy, status } = useMapFeed<PlayerMapState>(id, actor);
-  const [roll, show] = useState<PlayerMapState["roll"]>();
+  const [roll, show] = useState<
+    NonNullable<PlayerMapState["roll"]> & { skill: MapSkill; scene: string }
+  >();
+  const scene = JSON.stringify([data?.view?.name, data?.view?.layer]);
   return (
     <section className="map-workspace" aria-label="Player map">
       {status}
       {data?.view ? (
         <PlayerMapPlay
+          key={scene}
           view={data.view}
           busy={busy}
-          roll={roll}
+          roll={roll?.scene === scene ? roll : undefined}
           onMove={(move) =>
             void send({ action: "play", stamp: data.stamp, move }, (next) => {
-              if (next.roll) show(next.roll);
+              if (next.roll && move.action === "check")
+                show({ ...next.roll, skill: move.skill, scene });
             })
           }
         />

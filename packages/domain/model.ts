@@ -1095,6 +1095,7 @@ export const operation = z.discriminatedUnion("kind", [
           .max(100)
           .refine((n) => n !== 0, "Choose a nonzero modifier"),
         type: z.enum(["circumstance", "status", "item", "untyped"]),
+        label: z.enum(["Aid", "Guidance"]).optional(),
         source: z.string().trim().max(100),
       })
       .strict()
@@ -1152,4 +1153,22 @@ export function timeText(t: number) {
 }
 export function plus(x: number) {
   return (x >= 0 ? "+" : "") + x;
+}
+
+// Only the explicitly chosen public label may accompany the numbers.
+export function adjustmentSummary(
+  {
+    label,
+    type,
+    value,
+    base,
+  }: NonNullable<Extract<Op, { kind: "check" }>["adjustment"]>,
+  total: number,
+) {
+  const detail = [label, plus(value), type].filter(Boolean).join(" ");
+  const net = total - base;
+  if (!net) return detail + " doesn’t stack";
+  return (
+    "Includes " + detail + (net === value ? "" : " (net " + plus(net) + ")")
+  );
 }

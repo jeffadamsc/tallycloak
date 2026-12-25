@@ -26,6 +26,7 @@ import { useEffect, useState } from "react";
 import {
   modes,
   targets,
+  adjustmentSummary,
   plus,
   timeText,
   type Op,
@@ -655,6 +656,14 @@ function Check({ panel }: { panel: DialogState }) {
   type Adjustment = NonNullable<Extract<Op, { kind: "check" }>["adjustment"]>;
   const [amount, setAmount] = useState("");
   const [type, setType] = useState<Adjustment["type"]>("circumstance");
+  const [label, setLabel] = useState<Adjustment["label"]>();
+  const publicLabel =
+    type === "circumstance"
+      ? "Aid"
+      : type === "status"
+        ? "Guidance"
+        : undefined;
+  const shared = label === publicLabel ? label : undefined;
   const [source, setSource] = useState("");
   const existing =
     wornGrease && grapple
@@ -671,7 +680,8 @@ function Check({ panel }: { panel: DialogState }) {
   const adjustment =
     adjustable && Number.isInteger(+amount) && +amount !== 0
       ? {
-          source: source.trim() || "Situational adjustment",
+          source: source.trim() || shared || "Situational adjustment",
+          label: shared,
           type,
           value: +amount,
           base: baseline.total!,
@@ -727,6 +737,7 @@ function Check({ panel }: { panel: DialogState }) {
             select(name);
             setAmount("");
             setType("circumstance");
+            setLabel(undefined);
             setSource("");
             retry(false);
             roll.changeFace("");
@@ -853,7 +864,9 @@ function Check({ panel }: { panel: DialogState }) {
               ? pet.name + " · " + (strike?.label ?? parts?.[2])
               : selected
         }
-        modifierSource={adjustment ? "With adjustment" : undefined}
+        modifierSource={
+          adjustment && adjustmentSummary(adjustment, info.total!)
+        }
         explanation={
           !initiativeRoll && !pet && !rewrite ? info.explanation : undefined
         }
@@ -894,15 +907,31 @@ function Check({ panel }: { panel: DialogState }) {
               </label>
             </div>
             {adjustment && !roll.adjusted && (
-              <label>
-                Adjustment source
-                <input
-                  value={source}
-                  maxLength={100}
-                  placeholder="Optional · private history"
-                  onChange={(e) => setSource(e.target.value)}
-                />
-              </label>
+              <>
+                {publicLabel && (
+                  <label>
+                    Shared adjustment label
+                    <Select
+                      value={shared ?? ""}
+                      onChange={(e) =>
+                        setLabel(e.target.value ? publicLabel : undefined)
+                      }
+                    >
+                      <option value="">Amount and type only</option>
+                      <option>{publicLabel}</option>
+                    </Select>
+                  </label>
+                )}
+                <label>
+                  Adjustment source
+                  <input
+                    value={source}
+                    maxLength={100}
+                    placeholder="Optional · private history"
+                    onChange={(e) => setSource(e.target.value)}
+                  />
+                </label>
+              </>
             )}
             <small>
               {roll.adjusted

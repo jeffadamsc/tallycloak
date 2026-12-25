@@ -61,7 +61,11 @@ function PublicOrder({ display }: { display: PlayerDisplay }) {
 
 export function PlayerTable({ id, actor }: { id: string; actor: string }) {
   const [open, setOpen] = useState(false);
+  const [attempt, refresh] = useState(0);
   const [snapshot, update] = useState<Participation>();
+  const own = snapshot?.display.battle?.order.find(
+    (row) => row.initiativeRecorded !== undefined,
+  );
   const [error, fail] = useState("");
   const { task, busy } = useRoster();
   useEffect(() => {
@@ -92,7 +96,7 @@ export function PlayerTable({ id, actor }: { id: string; actor: string }) {
       current = false;
       clearTimeout(timer);
     };
-  }, [id, actor, open, busy]);
+  }, [id, actor, open, busy, attempt]);
   return (
     <>
       <button
@@ -138,11 +142,10 @@ export function PlayerTable({ id, actor }: { id: string; actor: string }) {
                 id={id}
                 actor={actor}
                 stamp={snapshot.stamp}
-                recorded={
-                  snapshot.display.battle?.order.find(
-                    (row) => row.initiativeRecorded !== undefined,
-                  )?.initiativeRecorded
-                }
+                refreshOrder={() => refresh((n) => n + 1)}
+                before={!snapshot.display.battle}
+                recorded={own?.initiativeRecorded}
+                accepted={snapshot.accepted}
               />
             </>
           )}

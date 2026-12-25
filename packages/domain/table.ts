@@ -71,6 +71,7 @@ export const statusSchema = z.enum([
 ]);
 export type TableItem = {
   id: string;
+  early?: true;
   status: z.infer<typeof statusSchema>;
   body: z.infer<typeof messageSchema>;
 };
@@ -123,11 +124,14 @@ export function initiativeProposal(battle: Battle | undefined, item: GmItem) {
       : !actor.reserve || actor.arrival > battle.round)
   )
     return;
-  return () =>
-    setInitiative(battle, seat, {
+  return () => {
+    const next = setInitiative(battle, seat, {
       skill: body.skill,
       total: body.total,
       reaction: actor.reaction,
       bonus: actor.skill === body.skill ? actor.initiativeBonus : undefined,
     });
+    next.fighters.find((f) => f.id === seat)!.initiativeMessage = item.id;
+    return next;
+  };
 }

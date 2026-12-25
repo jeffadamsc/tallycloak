@@ -76,14 +76,28 @@ function unread(s, all = false) {
 }
 async function screen(s, save = true) {
   const { p, role } = s;
-  const snap = await p.evaluate(() => {
+  const { snap, last } = await p.evaluate((last) => {
     const activeRoot = () =>
       document.querySelector("dialog[open]") ||
       document.querySelector("[role=dialog][aria-modal=true]") ||
       document.body;
     const root = activeRoot();
-    const list = [],
+    const list = new Map(),
+      numbers = new WeakMap(),
       out = [];
+    const label = (el) =>
+      (
+        el.getAttribute("aria-label") ||
+        (el.matches("input, textarea, select")
+          ? el.labels?.[0]?.innerText
+          : el.innerText) ||
+        el.getAttribute("title") ||
+        el.placeholder ||
+        el.type ||
+        ""
+      )
+        .replace(/\s+/g, " ")
+        .trim();
     function walk(el) {
       if (el.nodeType === 3) {
         out.push(el.textContent);
@@ -115,7 +129,13 @@ async function screen(s, save = true) {
         ) &&
         el.getClientRects().length
       ) {
-        list.push(el);
+        // A React update can reuse a button for a different action. Never
+        // recycle its number for that action, even across page navigation.
+        const text = label(el);
+        const prior = window.__tableNumbers?.get(el);
+        const id = prior?.text === text ? prior.id : ++last;
+        numbers.set(el, { id, text });
+        list.set(id, el);
         const tag = el.tagName,
           name =
             el.getAttribute("aria-label") || el.getAttribute("title") || "",
@@ -136,13 +156,15 @@ async function screen(s, save = true) {
               : el.innerText || "";
         out.push(
           " [" +
-            list.length +
+            id +
             (el.disabled ? "!" : "") +
             "] " +
             (el.getAttribute("aria-pressed") === "true" ? "(selected) " : "") +
-            (name && !val.includes(name) ? name + " " : "") +
-            val.replace(/\s+/g, " ").trim() +
-            " ",
+            (el.matches("button, a, summary, [role=button], [role=tab]")
+              ? text + "\n"
+              : (name && !val.includes(name) ? name + " " : "") +
+                val.replace(/\s+/g, " ").trim() +
+                " "),
         );
       } else
         for (const child of el.childNodes) {
@@ -158,15 +180,25 @@ async function screen(s, save = true) {
     }
     walk(root);
     // A background control can still be visible to Playwright beneath a dialog.
-    window.__tableControl = (i) =>
-      activeRoot() === root && root.contains(list[i - 1]) ? list[i - 1] : null;
-    return out
+    window.__tableNumbers = numbers;
+    window.__tableControl = (i) => {
+      const el = list.get(i);
+      return el &&
+        activeRoot() === root &&
+        root.contains(el) &&
+        label(el) === numbers.get(el).text
+        ? el
+        : null;
+    };
+    const snap = out
       .join("")
       .split("\n")
       .map((x) => x.replace(/\s+/g, " ").trim())
       .filter(Boolean)
       .join("\n");
-  });
+    return { snap, last };
+  }, s.last ?? 0);
+  s.last = last;
   s.text = snap.replace(/#invite=[\w-]+/g, "[private invitation]");
   if (save) {
     const file = role + "/" + String(s.step).padStart(4, "0");
@@ -234,6 +266,37 @@ async function chooseOption(h, index, p) {
     "Choose an unambiguous option or use the arrow keys followed by Enter",
   );
 }
+
+async function selectTile(page, arg) {
+  const pair = arg.match(/^(\d+)\s+(\d+)$/);
+  if (!pair) throw Error("Use tile COLUMN ROW, starting at 1.");
+  const board = page.getByRole("application", {
+    name: "Map board",
+    exact: true,
+  });
+  if ((await board.count()) !== 1 || !(await board.isVisible()))
+    throw Error("Open one map before choosing a tile.");
+  // The board draws 32 SVG units per tile. Its rendered width and height
+  // change independently with the zoom and viewing angle.
+  const position = await board.evaluate(
+    (el, [column, row]) => {
+      const { width, height } = el.viewBox.baseVal;
+      const cols = width / 32,
+        rows = height / 32;
+      if (column < 1 || column > cols || row < 1 || row > rows) return null;
+      const box = el.getBoundingClientRect();
+      return {
+        x: (box.width * (column - 0.5)) / cols,
+        y: (box.height * (row - 0.5)) / rows,
+      };
+    },
+    [Number(pair[1]), Number(pair[2])],
+  );
+  if (!position)
+    throw Error("Tile outside the board. Check the map dimensions.");
+  await board.click({ position });
+}
+
 async function run(s, line) {
   const { p, role } = s;
   const seen = s.seen;
@@ -367,18 +430,12 @@ async function run(s, line) {
     else if (verb === "reload") await p.reload();
     else if (verb === "key") await p.keyboard.press(arg);
     else if (verb === "scroll") await p.mouse.wheel(0, +arg);
+    else if (verb === "tile") await selectTile(p, arg);
     else if (verb === "shot") {
     } else if (["click", "fill", "pass", "select", "opts"].includes(verb)) {
       const [, id, value = ""] = arg.match(/^(\d+)(?:\s+(.*))?$/) || [];
       const h = await control(s, id);
-      const label = await h.evaluate(
-        (e) =>
-          e.getAttribute("aria-label") ||
-          e.innerText?.slice(0, 140) ||
-          e.labels?.[0]?.innerText?.slice(0, 100) ||
-          e.placeholder ||
-          e.type,
-      );
+      const label = await h.evaluate((e) => window.__tableNumbers.get(e).text);
       if (
         ["opts", "select"].includes(verb) &&
         !(await h.evaluate((e) => e instanceof HTMLSelectElement))
@@ -455,7 +512,7 @@ async function run(s, line) {
           await chooseOption(h, index, p);
         }
       }
-      s.label = label;
+      s.label = label.slice(0, 140);
     } else throw Error("Unknown command " + verb);
     await p.waitForTimeout(280);
     s.step++;

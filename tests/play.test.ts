@@ -358,6 +358,29 @@ test("Lantern Court keeps an adjustment source in check history and excludes it 
   );
   assert.match(result.rollSummary!, /\+9 = 13/);
   assert.doesNotMatch(result.rollSummary!, /rope|Hester/);
+  assert.match(result.rollSummary!, /Includes \+2 circumstance/);
+  const aided = {
+    ...check,
+    face: 10,
+    modifier: 4,
+    adjustment: {
+      ...check.adjustment,
+      base: 3,
+      value: 1,
+      label: "Aid" as const,
+    },
+  };
+  const shared = act(rangerSample(), [aided]).rollSummary!;
+  assert.match(shared, /d20 \(10\) \+4 = 14 .*Includes Aid \+1 circumstance/);
+  assert.doesNotMatch(shared, /Hester|rope|DC/);
+  assert.match(
+    act(rangerSample(), [{ ...aided, modifier: 3 }]).rollSummary!,
+    /Aid \+1 circumstance doesn’t stack/,
+  );
+  assert.match(
+    act(rangerSample(), [{ ...check, modifier: 8 }]).rollSummary!,
+    /Includes \+2 circumstance \(net \+1\)/,
+  );
   assert.throws(
     () => act(rangerSample(), [{ ...check, flat: true }]),
     /adjustment/i,

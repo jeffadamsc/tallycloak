@@ -19,6 +19,8 @@ test("each chapter puts the GM's ruling between a player's roll and reaction and
     assert.match(gm, /pause for the player to react in character/i);
     assert.match(gm, /unconventional approach/);
     assert.match(gm, /Mark reviewed/);
+    assert.match(gm, /who will move each token/);
+    assert.match(gm, /before asking players to submit initiative/);
     for (const [seat, brief] of briefs) {
       if (seat === "dm") continue;
       assert.match(brief, /intent.*method.*wait for the GM/i);
@@ -27,6 +29,7 @@ test("each chapter puts the GM's ruling between a player's roll and reaction and
       assert.match(brief, /After the GM narrates.*react in character/);
       assert.match(brief, /occasionally propose.*unexpected/i);
       assert.match(brief, /Situational adjustment/);
+      assert.match(brief, /Shared adjustment label/);
       assert.match(brief, /Message not sent/);
     }
   }

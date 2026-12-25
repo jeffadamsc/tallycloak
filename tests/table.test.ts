@@ -5,6 +5,11 @@ import { combatant, newBattle } from "../packages/domain/battle.ts";
 import { initiative } from "../packages/domain/engine.ts";
 import { Store } from "../packages/storage/store.ts";
 import { rangerSample } from "../packages/test-fixtures/ranger.ts";
+import { playerDisplay } from "../packages/domain/participation.ts";
+import {
+  rollInitiative,
+  setInitiative,
+} from "../packages/domain/initiative.ts";
 import { initiativeProposal } from "../packages/domain/table.ts";
 
 process.env.TALLYCLOAK_DB = ":memory:";
@@ -227,7 +232,7 @@ test("Healing offers need fresh owner confirmation, respect the HP cap and apply
 });
 
 test("An inbox poll cannot refresh the decision stamp attached to an older display", async () => {
-  const { player, mine, target, change, inbox } = await setup();
+  const { player, mine, target, change, inbox, gm, id } = await setup();
   const display = async () =>
     (await player.send("participation", { action: "read", ...target })).body;
   const original = await display();
@@ -248,6 +253,30 @@ test("An inbox poll cannot refresh the decision stamp attached to an older displ
   assert.equal(current.display.battle, undefined);
   assert.equal(current.stamp, refreshed.stamp);
   assert.equal(current.selection, original.selection);
+
+  // Keep the early roll visible without attaching it to the next battle.
+  const early = await table(player, {
+    action: "decide",
+    ...target,
+    stamp: (await mine()).stamp,
+    key: crypto.randomUUID(),
+    body: { kind: "initiative", skill: "Perception", total: 18 },
+  });
+  assert.equal((await mine()).items[0].early, true);
+  await change(2);
+  assert.equal((await mine()).submitted, undefined);
+  assert.equal((await mine()).items[0].early, true);
+  assert.equal(
+    (
+      await gm.send("gm-session", {
+        id,
+        action: "accept",
+        message: early.id,
+        revision: 3,
+      })
+    ).status,
+    409,
+  );
 });
 
 test("A GM can keep a manually recorded total after a player submits, without changing the order or exposing the roll", async () => {
@@ -284,6 +313,7 @@ test("A GM can keep a manually recorded total after a player submits, without ch
   await table(gm, { ...keep, revision: 2 }, 409);
   assert.equal((await mine()).submitted, undefined);
   assert.equal((await mine()).items[0].status, "reviewed");
+  assert.equal((await display()).accepted, undefined);
   const other = await send({ kind: "action", details: "Stride" });
   await table(gm, { ...keep, revision: 2, message: other.id }, 409);
   battle.phase = "start";
@@ -300,8 +330,10 @@ test("A GM can keep a manually recorded total after a player submits, without ch
   await table(gm, { ...keep, revision: 3, message: late.id });
   assert.deepEqual(await read(), before);
   assert.equal((await mine()).items[0].status, "reviewed");
+  const privateEntry = await display();
+  assert.equal(privateEntry.accepted, undefined);
   assert.doesNotMatch(
-    JSON.stringify((await display()).display.battle.order),
+    JSON.stringify(privateEntry.display.battle.order),
     /Private|27/,
   );
   assert.equal((await mine()).items[1].status, "pending");
@@ -765,16 +797,74 @@ test("Accepting initiative atomically checks the live seat, consumes the proposa
   assert.equal(accepted.status, 200, accepted.body.error);
   assert.equal(accepted.body.state.battle.fighters[0].initiative, 24);
   assert.equal(accepted.body.revision, 2);
+  const { state, party } = await read();
+  const owner = party[0].id;
   assert.equal(
     (await inbox()).items.find((i: { id: string }) => i.id === second.id)
       .status,
     "reviewed",
   );
+  // The current receipt must survive the inbox's 30-message history limit.
+  for (let i = 0; i < 30; i++) {
+    const item = await propose();
+    await table(gm, { action: "review", id, message: item.id });
+  }
+  assert.ok(
+    !(await mine()).items.some((m: { id: string }) => m.id === second.id),
+  );
+  const { body: current } = await player.send("participation", {
+    action: "read",
+    ...target,
+  });
+  assert.deepEqual(current.accepted, { id: second.id, body: second.body });
+  for (const viewer of [undefined, "other", owner])
+    assert.ok(
+      !JSON.stringify(playerDisplay(state, viewer)).includes(second.id),
+    );
+  assert.equal(
+    setInitiative(state.battle, owner, {
+      skill: "Perception",
+      total: 30,
+      reaction: false,
+    }).fighters[0].initiativeMessage,
+    undefined,
+  );
+  assert.equal(
+    rollInitiative(
+      {
+        ...state.battle,
+        fighters: [{ ...state.battle.fighters[0], initiativeBonus: 5 }],
+      },
+      owner,
+      () => 10,
+    ).fighters[0].initiativeMessage,
+    undefined,
+  );
   assert.equal((await accept(second.id, 2)).status, 409);
+  const visibility = await gm.send("gm-session", {
+    id,
+    action: "save",
+    revision: 2,
+    reason: "Hide the participant",
+    state: {
+      ...state,
+      battle: {
+        ...state.battle,
+        fighters: [{ ...state.battle.fighters[0], visibility: "hidden" }],
+      },
+    },
+  });
+  assert.equal(visibility.status, 200);
+  const hidden = await player.send("participation", {
+    action: "read",
+    ...target,
+  });
+  assert.equal(hidden.body.accepted, undefined);
+  assert.deepEqual(hidden.body.display.battle.order, []);
   const third = await propose();
   await choose(null);
-  assert.equal((await accept(third.id, 2)).status, 409);
-  assert.equal((await read()).revision, 2);
+  assert.equal((await accept(third.id, 3)).status, 409);
+  assert.equal((await read()).revision, 3);
 });
 
 test("An optional XP reason is shown to its owner and never becomes a sheet instruction", async () => {

@@ -91,16 +91,29 @@ function Members({
   campaign,
   change,
   playing,
+  refresh,
 }: {
   campaign: Managed;
   change: Change;
   playing: boolean;
+  refresh: () => void;
 }) {
   const { busy } = useRoster();
   const [removing, confirm] = useState("");
   const { id, members } = campaign;
   return (
     <Card title="Players" icon="users">
+      <div className="campaign-member">
+        <small>Checking for join requests every 4 seconds.</small>
+        <button
+          type="button"
+          className="link"
+          disabled={busy}
+          onClick={refresh}
+        >
+          Refresh players
+        </button>
+      </div>
       {!members.length && (
         <p>No players yet. Play solo or invite others to join.</p>
       )}
@@ -179,10 +192,12 @@ function Manage({
   data,
   change,
   page,
+  refresh,
 }: {
   data: CampaignList;
   change: Change;
   page: NonNullable<ReturnType<typeof gmPage>>;
+  refresh: () => void;
 }) {
   const { busy } = useRoster();
   const { user } = useAccount();
@@ -367,6 +382,7 @@ function Manage({
             campaign={current}
             change={change}
             playing={data.joined.some((c) => c.id === current.id)}
+            refresh={refresh}
           />
           <InviteLink key={current.invite} campaign={current} change={change} />
         </div>
@@ -506,25 +522,34 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
   const [preview, offer] = useState<CampaignInfo>();
   const [failure, fail] = useState("");
   const [refresh, reload] = useState(0);
+  const watching = gm?.id === "settings";
+  const paused = watching && busy;
   useEffect(() => {
+    if (paused) return;
     let current = true;
+    let timer: ReturnType<typeof setTimeout>;
     fail("");
-    Promise.all([
-      api<CampaignList>("campaigns"),
-      invite ? api<CampaignInfo>("campaign-invite", { invite }) : undefined,
-    ])
-      .then(([list, info]) => {
-        if (!current) return;
-        show(list);
-        offer(info);
-      })
-      .catch((e) => {
-        if (current) fail(e.message);
-      });
+    function load() {
+      Promise.all([
+        api<CampaignList>("campaigns"),
+        invite ? api<CampaignInfo>("campaign-invite", { invite }) : undefined,
+      ])
+        .then(([list, info]) => {
+          if (!current) return;
+          show(list);
+          offer(info);
+          if (watching && list.managed.length) timer = setTimeout(load, 4000);
+        })
+        .catch((e) => {
+          if (current) fail(e.message);
+        });
+    }
+    load();
     return () => {
       current = false;
+      clearTimeout(timer);
     };
-  }, [invite, refresh]);
+  }, [invite, refresh, watching, paused]);
   const change: Change = (op, done) =>
     task(async () => {
       const list = await api<CampaignList>("campaign", op);
@@ -645,7 +670,12 @@ export function Campaigns({ route, error }: { route: string; error: string }) {
               </Card>
             )
           ) : gm ? (
-            <Manage data={data} change={change} page={gm} />
+            <Manage
+              data={data}
+              change={change}
+              page={gm}
+              refresh={() => reload((n) => n + 1)}
+            />
           ) : data.joined.length || data.managed.length ? (
             <>
               {!!data.managed.length && <ManagedCampaigns data={data} />}

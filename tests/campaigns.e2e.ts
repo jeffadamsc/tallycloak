@@ -106,13 +106,13 @@ test("A link survives registration, the GM approves a player and removal preserv
     await capture("invite");
     await click("Request to join");
     await expect(page.getByText(/Waiting for GM approval/)).toBeVisible();
-    await host.click("Refresh");
-    await expect(gm.getByText(player)).toBeVisible();
+    await expect(host.button("Refresh players")).toBeVisible();
+    await expect(gm.getByText(player)).toBeVisible({ timeout: 10000 });
     await host.click("Add player");
     await expect(host.button("Remove player")).toBeVisible();
     await click("Refresh");
     await createCharacter(page, 2);
-    await host.click("Refresh");
+    await host.click("Refresh players");
     await expect(gm.getByText(/Aster.*Level 2/)).toBeVisible();
     await host.capture("gm-campaign");
     await host.click("Remove player");
@@ -198,6 +198,14 @@ test("A single account can use its own selected character in a shared turn order
   await click("Play in this campaign");
   await createCharacter(page, 1);
   await click("View encounter");
+  await expect(
+    page.getByText(/Wait for the GM to start initiative/),
+  ).toBeVisible();
+  await page.getByLabel("Physical initiative total").fill("18");
+  await click("Send initiative");
+  await expect(
+    page.getByText(/Perception initiative · 18 .*sent before initiative/i),
+  ).toBeVisible();
   await click("Share combat stats");
   await expect(button("Stop sharing combat stats")).toBeVisible();
   await click("GM mode");
@@ -213,6 +221,10 @@ test("A single account can use its own selected character in a shared turn order
   await click("Begin initiative");
   await click("Take actions");
   await click("Table");
+  await expect(
+    page.getByText(/Sent before initiative.*enter this total manually/i),
+  ).toBeVisible();
+  await click("Mark reviewed");
   await page.getByLabel("Public announcement").fill("Aster can act");
   await click("Announce to table");
   await expect(page.getByText("Aster can act", { exact: true })).toBeVisible();
@@ -300,7 +312,9 @@ test("A stale initiative draft survives a manual GM entry and the public order f
     await conflict;
     await expect(button("Use updated table")).toBeVisible();
     await expect(button("Send initiative")).toBeDisabled();
-    await expect(page.getByText("Your initiative is recorded.")).toBeVisible();
+    await expect(
+      page.getByText(/GM recorded your initiative privately/),
+    ).toBeVisible();
     await click("Use updated table");
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(total).toHaveValue("16");
@@ -384,6 +398,10 @@ test("A connected player sends initiative, reviews an offer and receives an undo
       host.button("Undo · Accept initiative for Aster"),
     ).toBeEnabled();
     await expect(host.button("Accept initiative")).toHaveCount(0);
+    await click("Refresh inbox");
+    await expect(
+      page.getByText(/GM accepted your Perception initiative · 22/),
+    ).toBeVisible();
     await gm.getByLabel("Offer type").selectOption("xp");
     await gm.getByLabel("Amount", { exact: true }).fill("40");
     await host.click("Send offer");
@@ -408,6 +426,7 @@ test("A connected player sends initiative, reviews an offer and receives an undo
       gm.getByText("Correction needed", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText(/The GM undid this decision/)).toBeVisible();
+    await expect(page.getByText(/GM accepted your Perception/)).toHaveCount(0);
     await host.click("Mark resolved");
   } finally {
     await gm.close();

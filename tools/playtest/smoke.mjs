@@ -66,6 +66,7 @@ assert.match(
 );
 assert.match(run("dm", "look;; click 4"), /specify.*label/i);
 assert.match(run("dm", "click 4 Create account"), /Create account/);
+assert.match(run("dm", "click 4"), /Screen changed/);
 assert.match(run("dm", "home"), /New to Tallycloak/);
 assert.match(run("p1", "name Mara Venn"), /Mara Venn/);
 if (roles.includes("p2"))
@@ -109,22 +110,65 @@ assert.doesNotMatch(run("dm", "chat"), /Before the bell/);
 run("p1", "say I heard it.");
 assert.match(run("dm", "chat"), /I heard it/);
 
-run("p1", "click 4 Create account");
-run("p1", "fill 1 SmokePlayer;; pass 2;; click 3 Create account");
-let roster = run("p1", "look");
-for (
-  let attempt = 0;
-  attempt < 12 && !roster.includes("Create character");
-  attempt++
-)
-  roster = run("p1", "look");
-assert.match(roster, /Create character/);
-const dialog = run("p1", "click 1 Create character;; fill 1 Wrong screen");
+const control = (screen, pattern) => {
+  const match = screen.match(pattern);
+  assert.ok(match, screen);
+  return match[1];
+};
+function register(role, name) {
+  const enter = control(run(role, "look"), /\[(\d+)\] Create account/);
+  const form = run(role, `click ${enter} Create account`);
+  const username = control(form, /Username \[(\d+)\]/);
+  const password = control(form, /Password \[(\d+)\]/);
+  const submit = control(form, /\[(\d+)\] Create account/);
+  let roster = run(
+    role,
+    `fill ${username} ${name};; pass ${password};; click ${submit} Create account`,
+  );
+  for (
+    let attempt = 0;
+    attempt < 12 && !roster.includes("Create character");
+    attempt++
+  )
+    roster = run(role, "look");
+  assert.match(roster, /Create character/);
+  return roster;
+}
+const roster = register("p1", "SmokePlayer");
+const create = control(roster, /\[(\d+)\] Create character/);
+const dialog = run(
+  "p1",
+  `click ${create} Create character;; fill ${create} Wrong screen`,
+);
 assert.match(dialog, /Screen changed/);
 assert.match(dialog, /Character name/);
 assert.doesNotMatch(dialog, /Wrong screen/);
+const gm = register("dm", "SmokeGuide");
+const maps = control(gm, /\[(\d+)\] Maps/);
+const campaign = run("dm", `click ${maps} Maps`);
+const title = control(campaign, /Campaign name\s*\[(\d+)\]/);
+const save = control(campaign, /\[(\d+)\] Create campaign/);
+const library = run(
+  "dm",
+  `fill ${title} Smoke;; click ${save} Create campaign`,
+);
+const add = control(library, /\[(\d+)\] New map/);
+const editor = run("dm", `click ${add} New map`);
+const fit = control(editor, /\[(\d+)\] Fit map\s*$/m);
+assert.doesNotMatch(
+  run("dm", `click ${fit} Fit map`),
+  /Expected|Screen changed/,
+);
+assert.match(run("dm", "tile 0 4"), /outside the board/i);
+const example = control(editor, /\[(\d+)\] Use example/);
+const archive = run("dm", `click ${example} Use example`);
+const store = control(archive, /\[(\d+)\] Save map/);
+const saved = run("dm", `click ${store} Save map`);
+const start = control(saved, /\[(\d+)\] Start map/);
+run("dm", `click ${start} Start map`);
+assert.match(run("dm", "tile 5 4"), /Blocked by Wall/);
 console.log(
-  "Private briefs, scenes, guarded chat and dialog changes, categorized notes and citations (" +
+  "Private briefs, scenes, guarded clicks and chat, map tiles, categorized notes and citations (" +
     [...passageCounts][0] +
     " passages) passed for " +
     roles.join(", "),

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { GmSession } from "../api/gm-session.ts";
+import type { Participation } from "../api/participation.ts";
 import type { OfferReview } from "../api/table.ts";
 import type { View } from "../../packages/storage/store.ts";
 
@@ -60,6 +61,15 @@ function awaitingReview(item: TableItem) {
   );
 }
 function playerStatus(item: TableItem) {
+  if (item.body.kind === "initiative") {
+    const status =
+      item.status === "reviewed"
+        ? "reviewed · Receipt only"
+        : item.status === "pending"
+          ? "Awaiting GM review"
+          : item.status;
+    return (item.early ? "Sent before initiative · " : "") + status;
+  }
   return awaitingReview(item) ? "Awaiting GM inbox review" : item.status;
 }
 
@@ -77,7 +87,12 @@ function useSubmission() {
 
 // Pause polling during writes. Ignore late replies after switching campaigns,
 // changing characters or completing an action that requires a fresh read.
-function useInbox<T>(id: string, actor?: string, revision?: number) {
+function useInbox<T>(
+  id: string,
+  actor?: string,
+  revision?: number,
+  refreshOrder?: () => void,
+) {
   const { busy } = useRoster();
   const [mail, setMail] = useState<T>();
   const [error, fail] = useState("");
@@ -120,7 +135,10 @@ function useInbox<T>(id: string, actor?: string, revision?: number) {
         <button
           type="button"
           disabled={busy}
-          onClick={() => refresh(attempt + 1)}
+          onClick={() => {
+            refreshOrder?.();
+            refresh(attempt + 1);
+          }}
         >
           Refresh inbox
         </button>
@@ -299,11 +317,15 @@ function PlayerDecisions({
   synced,
   recorded,
   submitted,
+  accepted,
+  before,
 }: PlayerProps & {
   stamp: string;
   synced: boolean;
   recorded?: boolean;
   submitted?: TableItem;
+  accepted?: Participation["accepted"];
+  before: boolean;
 }) {
   const list = useId();
   const [conflict, setConflict] = useState(false);
@@ -313,16 +335,40 @@ function PlayerDecisions({
     <>
       {!synced && <small>Waiting for the table and inbox to refresh.</small>}
       <b>Send initiative to the GM</b>
-      {synced && (recorded !== undefined || submitted) && (
+      {synced && (before || recorded !== undefined || submitted) && (
         <div className="notice" role="status">
-          {recorded && <b>Your initiative is recorded.</b>}
+          {before && (
+            <small>
+              Wait for the GM to start initiative unless asked to roll early.
+              The GM must enter early totals manually.
+            </small>
+          )}
+          {accepted ? (
+            <b>The GM accepted your {describe(accepted.body)}.</b>
+          ) : (
+            recorded && (
+              <b>
+                The GM recorded your initiative privately. Ask the GM to verify
+                the total.
+              </b>
+            )
+          )}
           {recorded === false && !submitted && (
             <b>Waiting for your initiative.</b>
           )}
-          {submitted && (
-            <p>You submitted {describe(submitted.body)}. Awaiting GM review.</p>
+          {submitted?.early ? (
+            <p>
+              You submitted {describe(submitted.body)} · Sent before initiative.
+              Confirm with the GM before rolling again.
+            </p>
+          ) : (
+            submitted && (
+              <p>
+                You submitted {describe(submitted.body)}. Awaiting GM review.
+              </p>
+            )
           )}
-          {(recorded || submitted) && (
+          {!submitted?.early && (recorded || submitted) && (
             <small>
               Send another total only if the GM asks for a correction.
             </small>
@@ -438,16 +484,37 @@ export function PlayerInbox({
   actor,
   stamp,
   recorded,
-}: PlayerProps & { stamp: string; recorded?: boolean }) {
-  const { mail, controls } = useInbox<PlayerMail>(id, actor);
+  accepted,
+  before,
+  refreshOrder,
+}: PlayerProps & {
+  stamp: string;
+  recorded?: boolean;
+  accepted?: Participation["accepted"];
+  before: boolean;
+  refreshOrder: () => void;
+}) {
+  const { mail, controls } = useInbox<PlayerMail>(
+    id,
+    actor,
+    undefined,
+    refreshOrder,
+  );
   const offers =
     mail?.items
       .filter((item) => isOffer(item) && outstanding(item))
       .reverse() ?? [];
-  const submitted = mail?.items.find((item) => item.id === mail.submitted);
+  const submitted =
+    mail?.items.find((item) => item.id === mail.submitted) ??
+    (!recorded
+      ? mail?.items.find((item) => item.early && item.status === "pending")
+      : undefined);
   const recent =
     mail?.items.filter(
-      (item) => item !== submitted && (!isOffer(item) || !outstanding(item)),
+      (item) =>
+        item !== submitted &&
+        item.id !== accepted?.id &&
+        (!isOffer(item) || !outstanding(item)),
     ) ?? [];
   return (
     <>
@@ -497,6 +564,8 @@ export function PlayerInbox({
             actor={actor}
             stamp={stamp}
             recorded={recorded}
+            before={before}
+            accepted={accepted}
             submitted={submitted}
             synced={mail.stamp === stamp}
           />
@@ -894,6 +963,12 @@ function Pending({
   return (
     <div className="gm-entry">
       <b>{name}</b> · {describe(item.body)}
+      {item.body.kind === "initiative" && !item.battle && (
+        <small>
+          Sent before initiative. Confirm the encounter and enter this total
+          manually. Mark reviewed only acknowledges the message.
+        </small>
+      )}
       {item.battle && (
         <small>
           {item.battle !== state.battle?.id

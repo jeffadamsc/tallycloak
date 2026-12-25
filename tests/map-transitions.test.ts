@@ -1,3 +1,4 @@
+import type { PlayerMapState } from "../apps/api/maps.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Store } from "../packages/storage/store.ts";
@@ -173,4 +174,84 @@ test("Retry after players open the vault", (t) => {
   const afterUndo = call("inspectInstance", { instance }) as MapInstance;
   assert.deepEqual(afterUndo.run, afterMove.run);
   assert.equal(library().current, east.id);
+});
+
+test("Rebinding a seat through an encounter invalidates an old view even in the same room", (t) => {
+  const root = new Store(":memory:");
+  t.after(() => root.close());
+  const gm = root.forOwner(
+    new Accounts(root).google("visit", "visit@example.invalid").id,
+  );
+  setupCampaigns(root);
+  setupGmSessions(root);
+  setupMaps(root);
+  const {
+    managed: [{ id }],
+  } = changeCampaign(gm, { action: "create", name: "Check", level: 5 });
+  changeCampaign(gm, { id, action: "play" });
+  const actor = gm.create(rangerSample(), "").id;
+  changeCampaign(gm, { id, actor, action: "choose" });
+  const call = (action: string, extra: object = {}) =>
+    campaignMap(gm, { id, action, ...extra });
+  const b = bank(),
+    plan = b.shifts[2];
+  const {
+    maps: [design],
+    party: [{ id: seat }],
+  } = call("save", { revision: 0, plan: b.location.run.plan }) as MapLibrary;
+  const first = call("start", { map: design.id, revision: 1 }) as MapLibrary;
+  const at = b.at(4);
+  const live = call("order", {
+    revision: first.revision,
+    order: { action: "placePlayer", to: at, seat },
+  }) as MapLibrary;
+  const view = () => call("view", { actor }) as PlayerMapState;
+  const before = view();
+  const instance = live.current!;
+  const cleared = call("order", {
+    revision: live.revision,
+    order: { action: "assign", seat: "", token: live.run!.plan.tokens[0].id },
+  }) as MapLibrary;
+  assert.equal(view().view, null);
+  gmSession(
+    gm,
+    { id, action: "save", revision: 0, state: b.state, reason: "Heist" },
+    () => {},
+  );
+  gmSession(
+    gm,
+    {
+      id,
+      action: "saveSetup",
+      plan,
+      revision: 1,
+      setup: {
+        instance,
+        placements: [{ id: "entry", kind: "seat", participant: seat, at }],
+        changes: [],
+      },
+    },
+    () => {},
+  );
+  const request = {
+    gmRevision: 2,
+    instance,
+    instanceRevision: cleared.revision,
+    visit: cleared.visit,
+    requestId: crypto.randomUUID(),
+    command: { action: "start", plan },
+  };
+  const { review } = call("previewTransition", request) as { review: string };
+  call("confirmTransition", { ...request, review });
+  assert.deepEqual(view().view, before.view);
+  assert.notEqual(view().stamp, before.stamp);
+  assert.throws(
+    () =>
+      call("play", {
+        actor,
+        stamp: before.stamp,
+        move: { action: "check", skill: "Perception" },
+      }),
+    /changed/,
+  );
 });

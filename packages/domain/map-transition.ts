@@ -100,6 +100,35 @@ function appearance(plan: MapPlan, change: EncounterSetup["changes"][number]) {
     .join(" · ");
 }
 
+function assignmentDetails(
+  o: Occurrence,
+  key: string,
+  state: GmState,
+  party: PartyMember[],
+) {
+  const slot = o.slots.find((s) => s.id === key);
+  const p = placement(o, key);
+  const npc = state.npcs.find((n) => n.id === key);
+  const controller = slot?.minion?.controller;
+  const owner =
+    controller &&
+    [...state.npcs, ...state.guests, ...party].find((m) => m.id === controller);
+  return [
+    o.name,
+    slot?.side,
+    controller && "controlled by " + (owner ? owner.name : "unavailable"),
+    slot && "round " + slot.round,
+    slot?.awaitingSignal && "awaiting signal",
+    slot?.exclusive && "exclusive " + slot.exclusive,
+    p?.alias ?? npc?.name,
+    p?.creature ? "creature" : "NPC",
+    p?.art ?? (npc && npcArt(npc)),
+    o.reserves.includes(key) ? "reserve" : "present",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function prepareShift(
   state: GmState,
   setup: EncounterSetup,
@@ -213,6 +242,29 @@ export function previewTransition(
   const subject = fresh
     ? prepareShift(state, setup, cmd, location.revision)
     : old!;
+  if (fresh) {
+    // A saved setup can outlive its roster membership or player selection.
+    subject.posts = subject.posts.filter((post) => {
+      const key = post.participant;
+      const slot = subject.slots.find((s) => s.id === key);
+      const kind = placement(subject, key)?.kind;
+      if (
+        !slot?.absent &&
+        (kind === "npc"
+          ? !!slot && state.npcs.some((n) => n.id === key)
+          : kind === "guest"
+            ? state.guests.some((g) => g.id === key)
+            : party.some((m) => m.id === key))
+      )
+        return true;
+      problem(
+        key,
+        "Participant no longer in the roster. Hold back this arrival.",
+        ["hold"],
+      );
+      return false;
+    });
+  }
   if (fresh)
     next.occurrences = [...next.occurrences.filter((o) => o !== old), subject];
   if (entering) {
@@ -308,8 +360,7 @@ export function previewTransition(
   for (const o of active) o.leads = [];
   for (const key of people) {
     const npc = state.npcs.find((n) => n.id === key);
-    const guest = state.guests.find((g) => g.id === key);
-    const seat = party.find((p) => p.id === key);
+
     const candidates = active.filter(
       (o) =>
         o.slots.some((s) => s.id === key && !s.absent) ||
@@ -334,33 +385,67 @@ export function previewTransition(
           npc.name +
           ": " +
           candidates
-            .map((o) => {
-              const s = o.slots.find((s) => s.id === key);
-              return [
-                o.name,
-                s?.side,
-                s?.minion?.controller,
-                placement(o, key)?.alias,
-                o.reserves.includes(key) ? "reserve" : "present",
-              ]
-                .filter(Boolean)
-                .join(" · ");
-            })
+            .map((o) => assignmentDetails(o, key, state, party))
             .join(" / "),
         candidates.map((o) => o.plan),
       );
     const lead = selected ?? prior ?? candidates[0];
     lead.leads.push(key);
-    const post = lead.posts.find((p) => p.participant === key);
-    const slot = lead.slots.find((s) => s.id === key);
-    if (
-      slot?.minion &&
-      !people.has(slot.minion.controller) &&
-      !party.some((p) => p.id === slot.minion?.controller)
-    )
-      problem(key, "Choose an available controller.");
+  }
+  // Resolve orders first so a companion can check the chosen controller,
+  // even when the controller appears later in the roster.
+  const byPerson = new Map(
+    active.flatMap((o) => o.leads.map((id) => [id, o] as const)),
+  );
+  const posts = new Map(
+    active.flatMap((o) => o.posts.map((p) => [p.participant, p] as const)),
+  );
+  for (const [key, lead] of byPerson) {
+    const npc = state.npcs.find((n) => n.id === key);
+    const guest = state.guests.find((g) => g.id === key);
+    const seat = party.find((m) => m.id === key);
     const oldToken = tokens.find((t) => actorKey(t) === key);
+    const incoming = subject.posts.find((p) => p.participant === key);
+    // A manual unassignment lasts until this player actually arrives again.
+    if ((seat || guest) && (!entering || !incoming)) continue;
+    const moving =
+      !!incoming &&
+      (npc
+        ? (entering && cmd.move?.includes(key)) ||
+          (action === "deploy" && cmd.participant === key)
+        : entering && cmd.arrive);
+    // A post belongs to its shift. The GM can take a new position while
+    // keeping existing orders, or withdraw one post while another remains.
+    const post =
+      moving || (!oldToken && entering && incoming)
+        ? incoming
+        : (lead.posts.find((p) => p.participant === key) ?? posts.get(key));
     if (!post) continue;
+    const slot = lead.slots.find((s) => s.id === key);
+    if (slot?.minion) {
+      const id = slot.minion.controller;
+      const owner = byPerson.get(id);
+      const role = (owner ?? lead).slots.find((s) => s.id === id);
+      const independent =
+        party.some((p) => p.id === id) ||
+        state.guests.some((g) => g.id === id) ||
+        (owner &&
+          role &&
+          state.npcs.some((n) => n.id === id) &&
+          availableNpc(state.aftermath, id));
+      const waiting =
+        role?.awaitingSignal ||
+        owner?.reserves.includes(id) ||
+        (!owner && role && (role.round > 1 || role.reserve || role.exclusive));
+      if (!independent || role?.minion || role?.absent || waiting) {
+        problem(
+          key,
+          "The companion needs an available controller.",
+          entering && incoming ? ["hold"] : [],
+        );
+        continue;
+      }
+    }
     const p = placement(lead, key);
     const person = npc ?? guest ?? seat;
     if (
@@ -381,12 +466,7 @@ export function previewTransition(
       ]);
       continue;
     }
-    const move =
-      !!oldToken &&
-      (npc
-        ? cmd.move?.includes(key) ||
-          (action === "deploy" && cmd.participant === key)
-        : entering && cmd.arrive);
+    const move = !!oldToken && moving;
     const at = oldToken && !move ? point(oldToken) : post.at;
     if (!clearStart(board, at) && (!oldToken || move)) {
       problem(key, person.name + " has a blocked start.", ["hold"]);

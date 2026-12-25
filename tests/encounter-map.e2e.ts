@@ -110,6 +110,15 @@ test("Business hours to midnight", async ({ page, browser, baseURL }, info) => {
     1,
   );
   await click("Activate");
+  // A second GM tab can edit the plan while activation is open.
+  const stale = await session("read", {});
+  await session("save", {
+    state: stale.state,
+    revision: stale.revision,
+    reason: "Concurrent roster review",
+  });
+  await click("Preview changes");
+  await expect(page.getByText(/Scene changed. Review/)).toBeVisible();
   await confirm();
   const view = async () => player("maps", { id, actor, action: "view" });
   expect(

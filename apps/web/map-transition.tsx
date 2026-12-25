@@ -16,6 +16,7 @@ type Props = {
   setup: EncounterSetup;
   target?: MapPosition;
   onConfirmed: () => void;
+  onConflict?: (fresh: GmSession) => void;
 };
 type Request = {
   command: Transition;
@@ -38,6 +39,7 @@ export function TransitionPanel({
   setup,
   target,
   onConfirmed,
+  onConflict,
 }: Props) {
   const [command, edit] = useState<Transition>();
   const [review, show] = useState<{ request: Request; result: Review }>();
@@ -93,6 +95,16 @@ export function TransitionPanel({
     } catch (e) {
       if ((e as { status?: number }).status === 409) {
         show(undefined);
+        if (onConflict) {
+          try {
+            onConflict(
+              await api<GmSession>("gm-session", { id, action: "read" }),
+            );
+          } catch (error) {
+            fail((error as Error).message);
+            return;
+          }
+        }
         onConfirmed();
       }
       fail((e as Error).message);

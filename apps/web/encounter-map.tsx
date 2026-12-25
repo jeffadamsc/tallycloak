@@ -643,6 +643,7 @@ function Setup({ id, session, onSaved, onTransition }: Props) {
                 session={session}
                 setup={draft}
                 target={point && { ...point, layer: layer.id }}
+                onConflict={onSaved}
                 onConfirmed={() => {
                   refresh((v) => v + 1);
                   onTransition();

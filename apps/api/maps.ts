@@ -123,6 +123,7 @@ export function campaignMap(
     let paused = location?.paused ?? false;
     let run: MapRun | null = location?.run ?? null;
     if (run) retire(run.plan, seats);
+    const boundBefore = new Set(run?.plan.tokens.map((t) => t.seat));
 
     function observe(active: MapRun, seat: string, write: boolean) {
       const row = db
@@ -137,6 +138,7 @@ export function campaignMap(
       // when a resume or reassignment restores the exact same scene.
       const renew =
         seat === player ||
+        (op.action === "confirmTransition" && !boundBefore.has(seat)) ||
         op.action === "resume" ||
         op.action === "showInstance" ||
         (op.action === "order" &&

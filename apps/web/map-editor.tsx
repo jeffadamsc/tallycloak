@@ -18,6 +18,7 @@ import {
   type Direction,
   type Landing,
 } from "./map-layers.tsx";
+import { useBrushButton } from "./map-pointer.ts";
 import { MapResize } from "./map-resize.tsx";
 import { aim, MapBoard } from "./map-board.tsx";
 import type { MapNpcs } from "./map-npcs.tsx";
@@ -423,6 +424,7 @@ export function MapEditor({
     setPaired(true);
   }
 
+  const brush = useBrushButton(objectSwatch);
   function objectSwatch(kind: MapKind, event?: PointerEvent, drop = false) {
     const surface =
       event &&
@@ -670,9 +672,18 @@ export function MapEditor({
         {(Object.keys(toolIcons) as Tool[]).map((t) => (
           <button
             key={t}
-            title={t === "Select" ? "Select (V)" : undefined}
+            title={
+              t === "Select"
+                ? "Select (V)"
+                : t === "Wall" || t === "Object"
+                  ? "Click to paint or drag onto a tile"
+                  : undefined
+            }
             aria-pressed={!hand && tool === t}
-            onClick={() => chooseTool(t)}
+            {...brush(
+              t === "Wall" ? "wall" : t === "Object" ? object.kind : undefined,
+              () => chooseTool(t),
+            )}
           >
             <Icon name={toolIcons[t]} size={16} />
             {t === "Link" ? "Stairs & links" : t}

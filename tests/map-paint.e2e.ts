@@ -1,7 +1,7 @@
 import { test, expect } from "./browser.ts";
 import { controls } from "./character.ts";
 
-test("The first wall and object drags survive a focus or capture change and undo once", async ({
+test("Wall and object drags work from tools, swatches and the board with one undo per stroke", async ({
   page,
   baseURL,
 }, info) => {
@@ -21,6 +21,9 @@ test("The first wall and object drags survive a focus or capture change and undo
   const {
     managed: [{ id }],
   } = await post("campaign", { action: "create", name: "Fort", level: 5 });
+  // At laptop widths, the palette used to cover the Fit and Pan controls.
+  if (info.project.name === "desktop")
+    await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/#gm/maps/" + id);
   const { click, button } = controls(page);
   await click("New map");
@@ -29,6 +32,8 @@ test("The first wall and object drags survive a focus or capture change and undo
     .getByRole("combobox", { name: "Map size", exact: true })
     .selectOption("Small");
   await click("Apply size");
+  await click("Wall");
+  await click("Fit map");
   await click("Pan map");
   await click("Wall");
   const board = page.getByRole("application", { name: "Map board" });
@@ -74,6 +79,37 @@ test("The first wall and object drags survive a focus or capture change and undo
       y: rect.y + (rect.height * (y + 0.5)) / 10,
     };
   }
+  const left = await point(2, 4),
+    right = await point(10, 4);
+  const before = await board.boundingBox();
+  await down(left);
+  await move(right);
+  await expect(preview.locator("use")).toHaveCount(9);
+  expect(await board.boundingBox()).toEqual(before);
+  await up();
+  await expect(objects).toHaveCount(9);
+  await click("Undo");
+  await expect(objects).toHaveCount(0);
+
+  // Start from Select so the palette is closed at the start of each drop.
+  for (const [tool, kind] of [
+    ["Object", "door"],
+    ["Wall", "wall"],
+  ]) {
+    await click("Select");
+    const drop = await point(5, 2);
+    const icon = (await button(tool).boundingBox())!;
+    await down({ x: icon.x + icon.width / 2, y: icon.y + icon.height / 2 });
+    await move(drop);
+    await expect(preview).toHaveAttribute("data-object-preview", kind);
+    await up();
+    await expect(objects).toHaveCount(1);
+    await expect(objects).toHaveAttribute("transform", "translate(160 64)");
+    await expect(button(tool)).toHaveAttribute("aria-pressed", "true");
+    await click("Undo");
+    await expect(objects).toHaveCount(0);
+  }
+
   // A field losing focus while the SVG owns the pointer used to discard the
   // entire row. Releasing capture should still allow the pointer to finish.
   const start = await point(2, 3),

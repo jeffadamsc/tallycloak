@@ -154,14 +154,18 @@
   font-size: 13px;
   color: var(--muted);
 }
+/* The toolbar is narrower than the workspace when the palette is beside it. */
 .map-editor .map-viewport-tools {
   container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
 }
-@container (max-width: 960px) {
-  .map-editor .map-viewport-tools {
-    display: flex;
-    flex-wrap: wrap;
-  }
+.map-editor .map-distance {
+  min-width: 10ch;
+  font-size: 13px;
+  text-align: right;
+}
+@container (max-width: 700px) {
   .map-size-tools {
     flex: 1 0 100%;
     padding: 0 0 6px;
@@ -172,8 +176,7 @@
 }
 @container (max-width: 470px) {
   .map-editor .map-viewport-tools .map-distance {
-    visibility: hidden;
-    width: 0;
+    display: none;
   }
 }
 @container (max-width: 325px) {

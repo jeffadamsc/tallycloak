@@ -1,7 +1,7 @@
 import { MiniaturePicker } from "./miniature-picker.tsx";
-import { useId, useRef } from "react";
+import { useId } from "react";
 import { MapNpcFields, type MapNpcs } from "./map-npcs.tsx";
-import { useMapPointer } from "./map-pointer.ts";
+import { useBrushButton } from "./map-pointer.ts";
 import { MapArt } from "./map-art.tsx";
 import {
   mapPassages,
@@ -318,8 +318,7 @@ export function Palette<T extends MapFloor | MapKind>({
   choose: (item: T) => void;
   drag?: (item: T, event?: PointerEvent, drop?: boolean) => void;
 }) {
-  const track = useMapPointer();
-  const dragged = useRef(false);
+  const brush = useBrushButton(drag);
   const prefix = "palette" + useId().replaceAll(":", "") + "-";
   return (
     <div
@@ -336,42 +335,9 @@ export function Palette<T extends MapFloor | MapKind>({
           aria-label={"Paint " + item}
           title={drag ? item + " · Click to paint or drag onto a tile" : item}
           aria-pressed={item === value}
-          style={drag ? { touchAction: "none" } : undefined}
-          onPointerDown={
-            drag
-              ? (e) => {
-                  if (!e.isPrimary || e.button !== 0) return;
-                  dragged.current = false;
-                  const { clientX, clientY } = e;
-                  track(
-                    e,
-                    (event) => {
-                      if (
-                        !dragged.current &&
-                        Math.hypot(
-                          event.clientX - clientX,
-                          event.clientY - clientY,
-                        ) < 5
-                      )
-                        return;
-                      dragged.current = true;
-                      drag(item, event);
-                    },
-                    (event) => {
-                      if (dragged.current) drag(item, event, true);
-                    },
-                    () => {
-                      dragged.current = true;
-                      drag(item);
-                    },
-                  );
-                }
-              : undefined
-          }
-          onClick={(e) => {
-            if (e.detail && dragged.current) return;
+          {...brush(item, () => {
             if (item !== value) choose(item);
-          }}
+          })}
         >
           <svg aria-hidden="true" viewBox="0 0 32 32" width="30" height="30">
             <rect width="32" height="32" fill={"url(#" + prefix + "base)"} />

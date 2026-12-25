@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   type PointerEvent as ReactPointerEvent,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 
 // Keep following the same pointer even if the SVG loses keyboard focus or
@@ -67,5 +68,45 @@ export function useMapPointer() {
       { signal, capture: true },
     );
     window.addEventListener("blur", stop, { signal });
+  };
+}
+
+// The tool buttons and their palette swatches both select on click and
+// stamp one tile on drop. A captured drag can also generate a click.
+export function useBrushButton<T extends string>(
+  drag?: (item: T, event?: PointerEvent, drop?: boolean) => void,
+) {
+  const track = useMapPointer();
+  const dragged = useRef(false);
+  return (item: T | undefined, choose: () => void) => {
+    if (!drag || item === undefined) return { onClick: choose };
+    return {
+      style: { touchAction: "none" },
+      onPointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
+        if (!e.isPrimary || e.button !== 0) return;
+        dragged.current = false;
+        const { clientX, clientY } = e;
+        function moved(event: PointerEvent) {
+          return (dragged.current ||=
+            Math.hypot(event.clientX - clientX, event.clientY - clientY) >= 5);
+        }
+        track(
+          e,
+          (event) => {
+            if (moved(event)) drag(item, event);
+          },
+          (event) => {
+            if (moved(event)) drag(item, event, true);
+          },
+          () => {
+            dragged.current = true;
+            drag(item);
+          },
+        );
+      },
+      onClick(e: ReactMouseEvent) {
+        if (!e.detail || !dragged.current) choose();
+      },
+    };
   };
 }

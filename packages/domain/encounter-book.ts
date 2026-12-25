@@ -83,6 +83,7 @@ function activate(
     ...state,
     ...encounterSchema.parse(plan ?? {}),
     activeEncounter: plan?.id,
+    mapSetupId: plan?.mapSetupId,
     latestRosterCheck: plan?.latestRosterCheck,
     savedEncounters: others.length ? others : undefined,
     original: undefined,

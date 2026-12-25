@@ -21,7 +21,9 @@ import type { onTableChange } from "./table.ts";
 const id = z.string().uuid(),
   revision = z.number().int().nonnegative();
 const seatId = /^[0-9a-f]{32}$/;
+import { saveSetupSchema, saveSetup, checkLinks } from "./encounter-maps.ts";
 const change = z.discriminatedUnion("action", [
+  saveSetupSchema,
   z.object({ action: z.literal("read"), id }),
   z.object({
     action: z.literal("save"),
@@ -235,7 +237,10 @@ export function gmSession(
     let lineup: Map<string, string>;
     if (op.action !== "undo") {
       let reason: string;
-      if (op.action === "accept") {
+      if (op.action === "saveSetup") {
+        next = saveSetup(store, state, party, op);
+        reason = "Save map setup";
+      } else if (op.action === "accept") {
         // A seat can disappear or a message can be reviewed without changing
         // the GM revision. Claim the exact proposal alongside the order edit.
         const item = db
@@ -291,6 +296,7 @@ export function gmSession(
       } else {
         next = sessionSchema.parse(op.state);
         checkPlans(state, next);
+        checkLinks(state, next);
         next = currentRosters(next, actors);
         reason = op.reason;
       }

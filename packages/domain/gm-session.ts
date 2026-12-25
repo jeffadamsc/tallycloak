@@ -46,6 +46,7 @@ export const planSlot = (info: z.input<typeof slot>): Slot => slot.parse(info);
 // Keep the live planner at the top level for existing sessions. Only these
 // fields travel with an inactive plan. Combat, sheets and history never do.
 export const encounterSchema = z.object({
+  mapSetupId: z.string().uuid().optional(),
   latestRosterCheck: z.string().max(1800).optional(),
   engagement: engagementSchema.default({}),
   scene: scene.default({}),

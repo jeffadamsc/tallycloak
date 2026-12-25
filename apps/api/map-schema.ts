@@ -177,6 +177,11 @@ const order = z.discriminatedUnion("action", [
 const id = uuid;
 const revision = z.number().int().nonnegative();
 export const mapRequest = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("readSetup"),
+    id,
+    plan: z.string().min(1).max(100),
+  }),
   z.object({ action: z.literal("library"), id }),
   z.object({ action: z.literal("inspectInstance"), id, instance: uuid }),
   z.object({

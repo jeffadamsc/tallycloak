@@ -20,6 +20,8 @@ import {
   readLocation,
   writeLocation,
 } from "./map-instances.ts";
+import { setupPlacements, readSetup } from "./encounter-maps.ts";
+import type { EncounterSetup } from "../../packages/domain/encounter-map.ts";
 export function setupMaps(store: Store) {
   store.db.exec(`
     CREATE TABLE IF NOT EXISTS campaign_maps(
@@ -35,6 +37,7 @@ export function setupMaps(store: Store) {
       nonce TEXT NOT NULL, memory TEXT NOT NULL);
   `);
   migrateLocations(store);
+  setupPlacements(store);
 }
 
 export type MapDraft = { map?: string; revision: number; plan?: MapPlan };
@@ -67,7 +70,13 @@ function retire(plan: MapPlan, seats: Set<string>) {
 export function campaignMap(
   store: Store,
   value: unknown,
-): MapInstance | MapLibrary | MapDraft | PlayerMapState {
+):
+  | EncounterSetup
+  | null
+  | MapInstance
+  | MapLibrary
+  | MapDraft
+  | PlayerMapState {
   const op = mapRequest.parse(value);
   const { db, owner } = store;
   const { id } = op;
@@ -79,6 +88,7 @@ export function campaignMap(
       !db.prepare("SELECT 1 FROM campaigns WHERE id=? AND gm=?").get(id, owner)
     )
       throw new AccountError(403, "Only the GM can manage maps.");
+    if (op.action === "readSetup") return readSetup(store, id, op.plan);
     const rows = db
       .prepare(
         `SELECT s.id,m.actor,m.player FROM encounter_seats s

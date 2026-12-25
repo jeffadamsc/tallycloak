@@ -287,7 +287,7 @@
 }
 .map-stack {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 122px;
   align-items: center;
   gap: 6px 8px;
 }
@@ -309,11 +309,21 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
-.map-stack-list {
-  position: relative;
-  max-height: 116px;
-  overflow: auto;
-  scrollbar-color: #65717a #0b1016;
+.map-stack-add {
+  align-self: stretch;
+  grid-template-rows: 1fr 1fr;
+}
+.map-stack-add .map-add-up {
+  align-self: start;
+}
+.map-stack-add .map-add-down {
+  grid-row: 2;
+  align-self: end;
+}
+.map-stack-add small {
+  grid-row: 1 / -1;
+  align-self: center;
+  line-height: 1.45;
 }
 .map-stack button {
   justify-content: flex-start;
@@ -333,7 +343,7 @@
   background: #0c121a;
   color: var(--muted);
   border-radius: 4px;
-  min-width: 21px;
+  min-width: 27px;
   padding-block: 2px;
   font-variant-numeric: tabular-nums;
 }

@@ -1,6 +1,7 @@
 import {
   type MapFloor,
   type MapKind,
+  type LinkDirection,
   type MapLayer,
   type MapLook,
   type MapObject,
@@ -39,14 +40,66 @@ export const mapSizes = {
 };
 
 export function blankMap(): MapPlan {
+  const ground = newLayer("Ground floor");
   return {
     name: "New map",
     ...mapSizes.Medium,
     feet: 5,
     sight: 60,
-    layers: [newLayer("Ground floor")],
+    layers: [ground],
+    groundLayer: ground.id,
     tokens: [],
   };
+}
+
+// The saved order is bottom to top. All floor pickers show the roof first.
+export function highestFirst(layers: MapLayer[]) {
+  return layers.slice().reverse();
+}
+
+export function groundFloor(plan: MapPlan) {
+  // Older maps had no ground ID. Resolve it once when opening the editor.
+  return (
+    plan.layers.find((l) => l.id === plan.groundLayer) ??
+    plan.layers.find((l) => l.name === "Ground floor") ??
+    plan.layers.find(
+      (l) => l.id === plan.tokens.find((t) => t.kind === "player")?.layer,
+    ) ??
+    plan.layers[0]
+  );
+}
+
+export function adjacentFloor(
+  layers: MapLayer[],
+  current: MapLayer,
+  direction: LinkDirection,
+): MapLayer | undefined {
+  const index = layers.indexOf(current);
+  if (index === -1) throw Error("Choose a layer on this map.");
+  return layers[index + (direction === "up" ? 1 : -1)];
+}
+
+export function addFloor(
+  plan: MapPlan,
+  current: MapLayer,
+  direction: LinkDirection,
+) {
+  const { layers } = plan;
+  if (layers.length >= 8) throw Error("A map can have up to 8 layers.");
+  if (adjacentFloor(layers, current, direction))
+    throw Error("Select the highest or lowest floor to extend the map.");
+  const base = direction === "up" ? "Upper floor" : "Lower floor";
+  const ground = groundFloor(plan);
+  const zero = layers.indexOf(ground);
+  let distance = direction === "up" ? layers.length - zero : zero + 1;
+  let name = distance === 1 ? base : base + " " + distance;
+  while (layers.some((l) => l.name === name)) name = base + " " + ++distance;
+  const layer = newLayer(name);
+  layer.theme = current.theme;
+  plan.groundLayer = ground.id;
+  if (direction === "up") layers.push(layer);
+  else layers.unshift(layer);
+  return layer;
 }
 
 export function objectPreset(kind: MapKind): MapObject {

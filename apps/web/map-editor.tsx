@@ -4,6 +4,7 @@ import {
   mapKinds,
   mapThemes,
   type MapFloor,
+  type MapKind,
   type MapLayer,
   type MapLook,
   type MapPlan,
@@ -13,13 +14,12 @@ import { Icon, type IconName } from "./icons.tsx";
 import {
   LayerStack,
   Destination,
-  addFloor,
   neighbour,
   type Direction,
   type Landing,
 } from "./map-layers.tsx";
 import { MapResize } from "./map-resize.tsx";
-import { MapBoard } from "./map-board.tsx";
+import { aim, MapBoard } from "./map-board.tsx";
 import type { MapNpcs } from "./map-npcs.tsx";
 import {
   Choice,
@@ -30,7 +30,9 @@ import {
   SpawnFields,
 } from "./map-editor-fields.tsx";
 import {
+  addFloor,
   archiveExample,
+  groundFloor,
   blankMap,
   center,
   deleteSelection,
@@ -82,9 +84,10 @@ function draft(
   plan: MapPlan,
   layer = plan.layers.find(
     (l) => l.id === plan.tokens.find((t) => t.kind === "player")?.layer,
-  ) ?? plan.layers[0],
+  ) ?? groundFloor(plan),
   look = startingLook(layer),
 ): Draft {
+  if (!plan.groundLayer) plan = { ...plan, groundLayer: groundFloor(plan).id };
   return { plan, layer, look };
 }
 
@@ -131,6 +134,7 @@ export function MapEditor({
       name: "Player start",
       reserve: false,
     }),
+    [stamp, setStamp] = useState<Point & { kind: MapKind }>(),
     [marked, setMarked] = useState<Point>(),
     [selection, setSelection] = useState<MapPick[]>([]),
     [notice, setNotice] = useState("");
@@ -168,6 +172,7 @@ export function MapEditor({
 
   function clearSelection() {
     setMarked(undefined);
+    setStamp(undefined);
     setSelection([]);
     setPending(undefined);
     setTarget(undefined);
@@ -266,6 +271,7 @@ export function MapEditor({
             }
       d.plan.tokens = d.plan.tokens.filter((t) => t.layer !== layer.id);
       d.layer = d.plan.layers[Math.max(0, plan.layers.indexOf(layer) - 1)];
+      if (d.plan.groundLayer === layer.id) d.plan.groundLayer = d.layer.id;
       d.look = startingLook(d.layer);
     });
   }
@@ -417,6 +423,37 @@ export function MapEditor({
     setPaired(true);
   }
 
+  function objectSwatch(kind: MapKind, event?: PointerEvent, drop = false) {
+    const surface =
+      event &&
+      document
+        .elementFromPoint(event.clientX, event.clientY)
+        ?.closest<SVGSVGElement>('svg[role="application"]');
+    if (!surface || !event) {
+      setStamp(undefined);
+      return;
+    }
+    const at = center(aim(surface, event, plan.width, plan.height));
+    if (!drop) {
+      setStamp({ ...at, kind });
+      return;
+    }
+    const value =
+      kind === "wall"
+        ? wall
+        : kind === object.kind
+          ? object
+          : objectPreset(kind);
+    chooseTool(kind === "wall" ? "Wall" : "Object");
+    if (kind !== "wall") setObject(value);
+    if (
+      edit((d) =>
+        paint(d.plan, d.layer, d.look, { object: value }, at, at, "Line"),
+      )
+    )
+      setMarked(at);
+  }
+
   function mark(from: Point, to = from, additive = false) {
     if (busy) return;
     setNotice("");
@@ -510,6 +547,7 @@ export function MapEditor({
       <fieldset className="map-layer-head" disabled={!!pending}>
         <LayerStack
           layers={plan.layers}
+          ground={groundFloor(plan)}
           current={shown}
           add={addLayer}
           change={switchLayer}
@@ -592,6 +630,17 @@ export function MapEditor({
           >
             Move layer down
           </button>
+          {layer.id !== plan.groundLayer && (
+            <button
+              onClick={() =>
+                edit((d) => {
+                  d.plan.groundLayer = d.layer.id;
+                })
+              }
+            >
+              Set as ground
+            </button>
+          )}
           <button disabled={plan.layers.length === 1} onClick={removeLayer}>
             Remove layer
           </button>
@@ -674,6 +723,13 @@ export function MapEditor({
               pan,
               resize: () => showResize(true),
               floor: tool === "Floor" ? floor : undefined,
+              object:
+                tool === "Wall"
+                  ? "wall"
+                  : tool === "Object"
+                    ? object.kind
+                    : undefined,
+              stamp,
             }}
             width={plan.width}
             height={plan.height}
@@ -719,6 +775,7 @@ export function MapEditor({
             <Palette
               theme={layer.theme}
               options={["wall", ...objects]}
+              drag={objectSwatch}
               value={tool === "Wall" ? "wall" : object.kind}
               choose={(kind) => {
                 if (kind === "wall") chooseTool("Wall");
@@ -746,6 +803,8 @@ export function MapEditor({
                 change={setShape}
               />
               <small>
+                {(tool === "Wall" || tool === "Object") &&
+                  "Drag a swatch onto a tile, or select a brush. "}
                 Tap one tile or drag{" "}
                 {shape === "Outline"
                   ? "between room corners."

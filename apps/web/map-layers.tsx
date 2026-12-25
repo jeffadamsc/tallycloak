@@ -1,11 +1,9 @@
-import { useLayoutEffect, useRef } from "react";
 import {
   linkDirection,
   type LinkDirection as Direction,
   type MapLayer,
-  type MapPlan,
 } from "../../packages/domain/maps.ts";
-import { newLayer } from "./map-editor-tools.ts";
+import { adjacentFloor, highestFirst } from "./map-editor-tools.ts";
 import { Icon } from "./icons.tsx";
 
 export type { Direction };
@@ -13,81 +11,68 @@ const directions = ["up", "down"] as const;
 const labels = { up: "Up", down: "Down" };
 const arrows = { up: "↑", down: "↓" };
 
-export function addFloor(
-  plan: MapPlan,
-  current: MapLayer,
-  direction: Direction,
-) {
-  const { layers } = plan;
-  if (layers.length >= 8) throw Error("A map can have up to 8 layers.");
-  const base = direction === "up" ? "Upper floor" : "Lower floor";
-  let name = base;
-  for (let i = 2; layers.some((l) => l.name === name); i++)
-    name = base + " " + i;
-  const layer = newLayer(name);
-  layer.theme = current.theme;
-  layers.splice(
-    layers.indexOf(current) + (direction === "up" ? 1 : 0),
-    0,
-    layer,
-  );
-  return layer;
-}
-
 export function LayerStack({
   layers,
+  ground,
   current,
   change,
   add,
 }: {
   layers: MapLayer[];
+  ground: MapLayer;
   current: MapLayer;
   change: (layer: MapLayer) => void;
   add: (direction: Direction) => void;
 }) {
-  const active = useRef<HTMLButtonElement>(null);
-  const index = layers.indexOf(current);
-  useLayoutEffect(() => {
-    const button = active.current!;
-    const list = button.parentElement!;
-    list.scrollTop =
-      button.offsetTop - (list.clientHeight - button.offsetHeight) / 2;
-  }, [current.id, index, layers.length]);
+  const zero = layers.indexOf(ground);
+  const available =
+    layers.length === 8
+      ? []
+      : directions.filter((dir) => !adjacentFloor(layers, current, dir));
   return (
     <div className="map-stack">
       <div className="map-stack-heading">
         <Icon name="layers" size={16} />
-        Layers <small>{layers.length} / 8</small>
+        Layers <small>{layers.length} / 8 · Highest first</small>
       </div>
       <div className="map-stack-list" role="group" aria-label="Map layers">
-        {layers
-          .slice()
-          .reverse()
-          .map((l, i) => (
+        {highestFirst(layers).map((l) => {
+          const height = layers.indexOf(l) - zero;
+          const label =
+            height === 0 ? "G" : (height > 0 ? "+" : "−") + Math.abs(height);
+          return (
             <button
               key={l.id}
-              ref={l === current ? active : undefined}
               aria-pressed={l === current}
               onClick={() => change(l)}
-              title={l.name}
+              title={
+                l.name +
+                (height === 0 ? " · Ground level" : " · Level " + label)
+              }
             >
-              <span aria-hidden="true">{layers.length - i}</span>
+              <span aria-hidden="true">{label}</span>
               <b>{l.name || "Layer"}</b>
             </button>
-          ))}
+          );
+        })}
       </div>
       <div className="map-stack-add">
-        {directions.map((direction) => (
+        {!available.length && (
+          <small>
+            {layers.length === 8
+              ? "All 8 layers in use"
+              : "Select the top or bottom floor to add a layer."}
+          </small>
+        )}
+        {available.map((direction) => (
           <button
             key={direction}
-            disabled={layers.length >= 8}
+            className={"map-add-" + direction}
             onClick={() => add(direction)}
             title={
-              layers.length >= 8
-                ? "This map has all 8 layers"
-                : "Add a layer " +
-                  (direction === "up" ? "above " : "below ") +
-                  current.name
+              "Add a layer " +
+              (direction === "up" ? "above " : "below ") +
+              current.name
             }
           >
             <span aria-hidden="true">{arrows[direction]}</span>
@@ -107,9 +92,7 @@ export function neighbour(
   layer: MapLayer,
   direction: Direction,
 ): Landing {
-  return (
-    layers[layers.indexOf(layer) + (direction === "up" ? 1 : -1)] ?? direction
-  );
+  return adjacentFloor(layers, layer, direction) ?? direction;
 }
 
 export function Destination({
@@ -134,10 +117,9 @@ export function Destination({
   const direction = creating
     ? landing
     : linkDirection(layers, layer.id, landing.id);
-  const choices = layers
-    .slice()
-    .reverse()
-    .filter((l) => portal || l !== layer || l === landing);
+  const choices = highestFirst(layers).filter(
+    (l) => portal || l !== layer || l === landing,
+  );
   return (
     <div className="map-link-target">
       {!portal && (
@@ -178,9 +160,9 @@ export function Destination({
           value={creating ? "" : landing.id}
           onChange={(e) => change(layers.find((l) => l.id === e.target.value)!)}
         >
-          {creating && (
+          {landing === "up" && (
             <option value="" disabled>
-              New layer {landing === "up" ? "above" : "below"}
+              New layer above
             </option>
           )}
           {choices.map((l) => (
@@ -193,6 +175,11 @@ export function Destination({
               · {l.name}
             </option>
           ))}
+          {landing === "down" && (
+            <option value="" disabled>
+              New layer below
+            </option>
+          )}
         </select>
       </label>
       <label className="row">

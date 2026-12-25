@@ -126,6 +126,7 @@ export type MapPlan = {
   feet: number;
   sight: number;
   layers: MapLayer[];
+  groundLayer?: string; // Stable zero for the GM's floor labels, even after a rename.
   tokens: MapToken[];
 };
 // GM-only record, including the name at the time of the roll.

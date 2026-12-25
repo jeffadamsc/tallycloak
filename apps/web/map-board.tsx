@@ -1,11 +1,18 @@
-import { useId, useRef, useState, type PointerEvent } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   passageDirection,
   type LayerOrder,
   type MapFloor,
+  type MapKind,
   type MapTheme,
   type Point,
 } from "../../packages/domain/maps.ts";
+import { useMapPointer } from "./map-pointer.ts";
 import { Icon } from "./icons.tsx";
 import { MapArt, propHref } from "./map-art.tsx";
 import { depth, useMapCamera } from "./map-camera.ts";
@@ -38,6 +45,8 @@ type BoardProps = {
     pan: (panning: boolean) => void;
     resize: () => void;
     floor?: MapFloor;
+    object?: MapKind;
+    stamp?: Point & { kind: MapKind };
   };
   selecting?: boolean;
   shape?: Stroke;
@@ -48,7 +57,6 @@ type BoardProps = {
   onDrag?: (from: Point, to: Point, additive?: boolean) => void;
 };
 type Gesture = {
-  id: number;
   start: Point;
   shift: boolean;
   lift: number;
@@ -58,8 +66,13 @@ const limit = (n: number, max: number) =>
   Math.max(0, Math.min(n, max - 0.00001));
 const label = (p: Point) =>
   [Math.floor(p.x) + 1, Math.floor(p.y) + 1].join(", ");
-function aim(e: PointerEvent<SVGSVGElement>, width: number, height: number) {
-  const box = e.currentTarget.getBoundingClientRect();
+export function aim(
+  canvas: SVGSVGElement,
+  e: { clientX: number; clientY: number },
+  width: number,
+  height: number,
+) {
+  const box = canvas.getBoundingClientRect();
   return {
     x: limit(((e.clientX - box.left) * width) / box.width, width),
     y: limit(((e.clientY - box.top) * height) / box.height, height),
@@ -67,8 +80,13 @@ function aim(e: PointerEvent<SVGSVGElement>, width: number, height: number) {
 }
 // The top of a miniature or tall prop can extend over the row above.
 // Keep that same finger offset throughout the gesture, including release.
-function hit(e: PointerEvent<SVGSVGElement>, board: BoardProps, lift?: number) {
-  const point = aim(e, board.width, board.height);
+function hit(
+  canvas: SVGSVGElement,
+  e: ReactPointerEvent<SVGSVGElement> | PointerEvent,
+  board: BoardProps,
+  lift?: number,
+) {
+  const point = aim(canvas, e, board.width, board.height);
   if (
     lift === undefined &&
     (board.selecting || (!board.editor && !board.fog))
@@ -231,7 +249,8 @@ export function MapBoard(board: BoardProps) {
   const [cursor, hover] = useState<Point>();
   const [holding, hold] = useState(false);
   const gesture = useRef<Gesture>();
-  const target = cursor ?? selected ?? selection[0];
+  const track = useMapPointer();
+  const target = editor?.stamp ?? cursor ?? selected ?? selection[0];
   const start = gesture.current?.start;
   const from = start ?? origin;
   const panning = holding || hand || !!gesture.current?.pan;
@@ -244,6 +263,14 @@ export function MapBoard(board: BoardProps) {
           (p) => "M" + p.x * 32 + " " + p.y * 32 + "h32v32h-32Z",
         ).join("")
       : undefined;
+  const objectPreview =
+    editor?.stamp?.kind ??
+    (!panning && start && cursor && shape ? editor?.object : undefined);
+  const objectTiles = editor?.stamp
+    ? [editor.stamp]
+    : objectPreview && start && cursor && shape
+      ? Array.from(stroke(start, cursor, shape))
+      : [];
   const moving = target && tileKey(target);
   const overItem =
     selecting &&
@@ -378,9 +405,7 @@ export function MapBoard(board: BoardProps) {
             preserveAspectRatio="none"
             onKeyDown={(e) => {
               if (e.key === "Escape") {
-                // Cancel an in-progress stroke without also invoking the
-                // editor's Escape shortcut to switch to Select.
-                if (gesture.current || panning) e.preventDefault();
+                if (panning) e.preventDefault();
                 stop();
                 hold(false);
                 pan(false);
@@ -433,19 +458,15 @@ export function MapBoard(board: BoardProps) {
             onKeyUp={(e) => {
               if (e.key === " ") hold(false);
             }}
-            onBlur={() => {
-              hold(false);
-              stop();
-            }}
+            onBlur={() => hold(false)}
             onPointerDown={(e) => {
-              if (!e.isPrimary || e.button > 1 || gesture.current) return;
+              if (!e.isPrimary || e.button > 1) return;
               e.preventDefault();
               e.currentTarget.focus({ preventScroll: true });
-              e.currentTarget.setPointerCapture(e.pointerId);
-              const frame = scroll.current!;
-              const { point: start, lift } = hit(e, board);
-              gesture.current = {
-                id: e.pointerId,
+              const frame = scroll.current!,
+                surface = e.currentTarget;
+              const { point: start, lift } = hit(surface, e, board);
+              const g: Gesture = {
                 lift,
                 start,
                 shift: e.shiftKey,
@@ -457,33 +478,38 @@ export function MapBoard(board: BoardProps) {
                       }
                     : undefined,
               };
+              gesture.current = g;
               hover(start);
+              track(
+                e,
+                (event) => {
+                  if (g.pan)
+                    frame.scrollTo(
+                      g.pan.x - event.clientX,
+                      g.pan.y - event.clientY,
+                    );
+                  else hover(hit(surface, event, board, g.lift).point);
+                },
+                (event) => {
+                  stop();
+                  if (g.pan) return;
+                  const { point } = hit(surface, event, board, g.lift);
+                  if (onDrag && tileKey(g.start) !== tileKey(point))
+                    onDrag(g.start, point, g.shift);
+                  else onPoint(g.start, g.shift);
+                },
+                () => {
+                  stop();
+                  hold(false);
+                },
+              );
             }}
             onPointerMove={(e) => {
-              if (!e.isPrimary) return;
-              const pan = gesture.current?.pan;
-              if (pan)
-                scroll.current!.scrollTo(pan.x - e.clientX, pan.y - e.clientY);
-              else hover(hit(e, board, gesture.current?.lift).point);
+              if (e.isPrimary && !gesture.current)
+                hover(hit(e.currentTarget, e, board).point);
             }}
             onPointerLeave={() => {
               if (!gesture.current) hover(undefined);
-            }}
-            onPointerCancel={(e) => {
-              if (gesture.current?.id === e.pointerId) stop();
-            }}
-            onLostPointerCapture={(e) => {
-              if (gesture.current?.id === e.pointerId) stop();
-            }}
-            onPointerUp={(e) => {
-              const g = gesture.current;
-              if (!g || g.id !== e.pointerId) return;
-              stop();
-              if (g.pan) return;
-              const { point } = hit(e, board, g.lift);
-              if (onDrag && tileKey(g.start) !== tileKey(point))
-                onDrag(g.start, point, g.shift);
-              else onPoint(g.start, g.shift);
             }}
           >
             <MapArt prefix={prefix} theme={theme} />
@@ -496,6 +522,22 @@ export function MapBoard(board: BoardProps) {
               material={editor?.floor}
               preview={floorPreview}
             />
+            {objectPreview && (
+              <g
+                data-object-preview={objectPreview}
+                pointerEvents="none"
+                opacity=".88"
+              >
+                {objectTiles.map((p) => (
+                  <use
+                    key={tileKey(p)}
+                    href={propHref(prefix, objectPreview)}
+                    x={Math.floor(p.x) * 32}
+                    y={Math.floor(p.y) * 32}
+                  />
+                ))}
+              </g>
+            )}
             <Figures
               prefix={prefix}
               tokens={tokens}
@@ -572,13 +614,15 @@ export function MapBoard(board: BoardProps) {
           ? editor
             ? "Drag to pan. Select a tool or brush to resume editing."
             : "Drag to pan. Turn Pan off to select a point."
-          : floorPreview && cursor
-            ? "Painting " + editor?.floor + " · " + label(cursor)
-            : target
-              ? describe(target, board)
-              : editor
-                ? "Space + drag to pan · Ctrl or ⌘ + scroll to zoom"
-                : "Point to a tile or use the arrow keys and Enter."}
+          : objectPreview && target
+            ? "Placing " + objectPreview + " · " + label(target)
+            : floorPreview && cursor
+              ? "Painting " + editor?.floor + " · " + label(cursor)
+              : target
+                ? describe(target, board)
+                : editor
+                  ? "Space + drag to pan · Ctrl or ⌘ + scroll to zoom"
+                  : "Point to a tile or use the arrow keys and Enter."}
       </small>
     </div>
   );

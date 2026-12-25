@@ -1,20 +1,16 @@
-import { test, expect } from "./browser.ts";
+import { test, expect, type Page } from "./browser.ts";
 import { controls } from "./character.ts";
 
-test("Stairs appear on both floors from one tap and stay editable from either end", async ({
-  page,
-  baseURL,
-}, info) => {
-  test.setTimeout(90000);
+async function openTower(page: Page, baseURL: string, name: string) {
   await page.context().clearCookies();
-  const headers: Record<string, string> = { Origin: baseURL! };
+  const headers: Record<string, string> = { Origin: baseURL };
   const post = async (path: string, data: object) => {
     const r = await page.request.post("/v1/" + path, { headers, data });
     expect(r.ok()).toBeTruthy();
     return r.json();
   };
   const { user } = await post("register", {
-    username: "Stairs-" + info.project.name,
+    username: name,
     password: "isolated stair test",
   });
   headers["X-Tallycloak-Player"] = user.id;
@@ -22,6 +18,15 @@ test("Stairs appear on both floors from one tap and stay editable from either en
     managed: [{ id }],
   } = await post("campaign", { action: "create", name: "The tower", level: 5 });
   await page.goto("/#gm/maps/" + id);
+  await controls(page).click("New map");
+}
+
+test("Stairs appear on both floors from one tap and stay editable from either end", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(90000);
+  await openTower(page, baseURL!, "Stairs-" + info.project.name);
   const { click, button, capture } = controls(page);
   const board = page.getByRole("application", { name: "Map board" });
   const stack = page.getByRole("group", { name: "Map layers" });
@@ -48,7 +53,6 @@ test("Stairs appear on both floors from one tap and stay editable from either en
     if (info.project.name === "phone") await board.tap({ position });
     else await board.click({ position });
   }
-  await click("New map");
   await click("Resize map");
   await page
     .getByRole("combobox", { name: "Map size", exact: true })
@@ -153,9 +157,85 @@ test("Stairs appear on both floors from one tap and stay editable from either en
     "aria-pressed",
     "true",
   );
+  await expect(button("Add below")).toHaveCount(0);
+  await click("Lower floor");
   await click("Add below");
-  await expect(stack.getByRole("button").nth(1)).toHaveAttribute(
+  await expect(stack.getByRole("button").last()).toHaveAttribute(
     "aria-pressed",
     "true",
+  );
+  await expect(button("Add above")).toHaveCount(0);
+});
+
+test("Layer controls grow only the ends and keep floors in height order", async ({
+  page,
+  baseURL,
+}, info) => {
+  await openTower(page, baseURL!, "FloorStack-" + info.project.name);
+  const { click, button, capture } = controls(page);
+  const stack = page.getByRole("group", { name: "Map layers" });
+  const edges = async (above: boolean, below: boolean) => {
+    await expect(button("Add above")).toHaveCount(above ? 1 : 0);
+    await expect(button("Add below")).toHaveCount(below ? 1 : 0);
+  };
+  await edges(true, true);
+  await click("Add below");
+  await click("Lower floor");
+  await edges(false, true);
+  await expect(stack.locator("b")).toHaveText(["Ground floor", "Lower floor"]);
+  await expect(stack.locator("span")).toHaveText(["G", "−1"]);
+  await click("Stairs & links");
+  await expect(button("Up")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Up")).not.toContainText("New");
+  await expect(
+    page.getByLabel("Destination layer").locator("option:checked"),
+  ).toHaveText("↑ Up · Ground floor");
+  await click("Add below");
+  await edges(false, true);
+  await click("Ground floor");
+  await edges(true, false);
+  await click("Add above");
+  await edges(true, false);
+  await click("Ground floor");
+  await edges(false, false);
+  const names = ["Upper floor", "Ground floor", "Lower floor", "Lower floor 2"];
+  await expect(stack.locator("b")).toHaveText(names);
+  await expect(stack.locator("span")).toHaveText(["+1", "G", "−1", "−2"]);
+  await expect(
+    page.getByLabel("Destination layer").locator("option"),
+  ).toHaveText([
+    "↑ Up · Upper floor",
+    "↓ Down · Lower floor",
+    "↓ Down · Lower floor 2",
+  ]);
+  await capture("floor-stack");
+  await page.getByLabel("Layer name").fill("Lobby");
+  names[1] = "Lobby";
+  await click("Save map");
+  await click("Edit map");
+  await expect(stack.locator("b")).toHaveText(names);
+  await expect(stack.locator("span")).toHaveText(["+1", "G", "−1", "−2"]);
+  await expect(button("Lobby")).toHaveAttribute("aria-pressed", "true");
+  await edges(false, false);
+  await page.getByText(/Map settings ·/).click();
+  await click("Lower floor");
+  await click("Set as ground");
+  await expect(stack.locator("span")).toHaveText(["+2", "+1", "G", "−1"]);
+  await click("Remove layer");
+  await expect(stack.locator("span")).toHaveText(["+2", "+1", "G"]);
+  await click("Undo");
+  await click("Undo");
+  await expect(stack.locator("span")).toHaveText(["+1", "G", "−1", "−2"]);
+  await click("Lower floor 2");
+  for (let i = 0; i < 4; i++) await click("Add below");
+  await edges(false, false);
+  await expect(stack.getByRole("button")).toHaveCount(8);
+  await expect(stack.getByRole("button").last()).toBeVisible();
+  for (let i = 0; i < 4; i++) await click("Undo");
+  await expect(stack.locator("b")).toHaveText(names);
+  await click("Save map");
+  await click("Start map");
+  await expect(page.getByLabel("View layer").locator("option")).toHaveText(
+    names,
   );
 });

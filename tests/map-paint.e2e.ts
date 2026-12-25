@@ -1,0 +1,149 @@
+import { test, expect } from "./browser.ts";
+import { controls } from "./character.ts";
+
+test("The first wall and object drags survive a focus or capture change and undo once", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(90000);
+  await page.context().clearCookies();
+  const headers: Record<string, string> = { Origin: baseURL! };
+  async function post(path: string, data: object) {
+    const r = await page.request.post("/v1/" + path, { headers, data });
+    expect(r.ok()).toBeTruthy();
+    return r.json();
+  }
+  const { user } = await post("register", {
+    username: "Brush-" + info.project.name,
+    password: "isolated brush test",
+  });
+  headers["X-Tallycloak-Player"] = user.id;
+  const {
+    managed: [{ id }],
+  } = await post("campaign", { action: "create", name: "Fort", level: 5 });
+  await page.goto("/#gm/maps/" + id);
+  const { click, button } = controls(page);
+  await click("New map");
+  await click("Resize map");
+  await page
+    .getByRole("combobox", { name: "Map size", exact: true })
+    .selectOption("Small");
+  await click("Apply size");
+  await click("Pan map");
+  await click("Wall");
+  const board = page.getByRole("application", { name: "Map board" });
+  const preview = board.locator("[data-object-preview]");
+  const objects = board.locator("g[data-map-row]");
+  const touch =
+    info.project.name === "phone"
+      ? await page.context().newCDPSession(page)
+      : null;
+  type Position = { x: number; y: number };
+  async function down(p: Position) {
+    if (touch)
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [p],
+      });
+    else {
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+    }
+  }
+  async function move(p: Position) {
+    if (touch)
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [p],
+      });
+    else await page.mouse.move(p.x, p.y, { steps: 3 });
+  }
+  async function up() {
+    if (touch)
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    else await page.mouse.up();
+  }
+  async function point(x: number, y: number) {
+    await board.scrollIntoViewIfNeeded();
+    const rect = (await board.boundingBox())!;
+    return {
+      x: rect.x + (rect.width * (x + 0.5)) / 16,
+      y: rect.y + (rect.height * (y + 0.5)) / 10,
+    };
+  }
+  // A field losing focus while the SVG owns the pointer used to discard the
+  // entire row. Releasing capture should still allow the pointer to finish.
+  const start = await point(2, 3),
+    end = await point(10, 3);
+  await board.evaluate((el) =>
+    el.addEventListener(
+      "gotpointercapture",
+      (e) => {
+        el.releasePointerCapture((e as PointerEvent).pointerId);
+      },
+      { once: true },
+    ),
+  );
+  await down(start);
+  await expect(preview).toHaveAttribute("data-object-preview", "wall");
+  await board.evaluate((el) => (el as SVGSVGElement).blur());
+  await move(end);
+  await expect(preview.locator("use")).toHaveCount(9);
+  await up();
+  await expect(preview).toHaveCount(0);
+  await expect(objects).toHaveCount(9);
+  await click("Undo");
+  await expect(objects).toHaveCount(0);
+  await click("Redo");
+  await expect(objects).toHaveCount(9);
+  await click("Object");
+  await click("Pan map");
+  await click("Paint crate");
+  const begin = await point(8, 6),
+    finish = await point(4, 6);
+  await down(begin);
+  await move(finish);
+  await expect(preview.locator("use")).toHaveCount(5);
+  if (touch)
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchCancel",
+      touchPoints: [],
+    });
+  else {
+    await page.keyboard.press("Escape");
+    await up();
+  }
+  await expect(preview).toHaveCount(0);
+  await expect(objects).toHaveCount(9);
+  await down(begin);
+  await move(finish);
+  await up();
+  await expect(objects.locator('use[href$="crate"]')).toHaveCount(5);
+
+  // Drop a different swatch directly on the board, without first selecting it.
+  const swatch = button("Paint wall");
+  await swatch.scrollIntoViewIfNeeded();
+  const pos = await point(6, 2);
+  const icon = (await swatch.boundingBox())!;
+  await down({ x: icon.x + icon.width / 2, y: icon.y + icon.height / 2 });
+  await move(pos);
+  await expect(preview).toHaveAttribute("data-object-preview", "wall");
+  await up();
+  await expect(objects).toHaveCount(15);
+  await click("Save map");
+  await expect(button("Edit map")).toBeVisible();
+  const {
+    maps: [map],
+  } = await post("maps", { id, action: "library" });
+  const { plan } = await post("maps", { action: "edit", id, map: map.id });
+  const tiles = plan.layers[0].looks[0].tiles;
+  expect(Object.keys(tiles)).toHaveLength(15);
+  expect(tiles["6,2"].object.kind).toBe("wall");
+  for (let x = 2; x <= 10; x++)
+    expect(tiles[x + ",3"].object.kind).toBe("wall");
+  for (let x = 4; x <= 8; x++)
+    expect(tiles[x + ",6"].object.kind).toBe("crate");
+});

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  addFloor,
+  adjacentFloor,
   archiveExample,
+  groundFloor,
+  highestFirst,
   blankMap,
   center,
   deleteSelection,
@@ -26,6 +30,49 @@ import { directMap, mapView, playMap } from "../packages/domain/map-play.ts";
 import type { MapRun } from "../packages/domain/maps.ts";
 
 const seat = "a".repeat(32);
+
+test("Floor creation extends only the ends and keeps ground fixed through a rename", () => {
+  const plan = blankMap(),
+    ground = plan.layers[0];
+  const basement = addFloor(plan, ground, "down");
+  assert.equal(adjacentFloor(plan.layers, basement, "up"), ground);
+  assert.equal(adjacentFloor(plan.layers, ground, "down"), basement);
+  const before = structuredClone(plan);
+  assert.throws(() => addFloor(plan, basement, "up"), /highest or lowest/);
+  assert.throws(() => addFloor(plan, ground, "down"), /highest or lowest/);
+  assert.deepEqual(plan, before);
+  const cellar = addFloor(plan, basement, "down");
+  const roof = addFloor(plan, ground, "up");
+  ground.name = "Atrium";
+  assert.deepEqual(highestFirst(plan.layers), [roof, ground, basement, cellar]);
+  assert.deepEqual(plan.layers, [cellar, basement, ground, roof]);
+  assert.equal(groundFloor(validateMap(plan)).id, ground.id);
+  for (let i = 0; i < 4; i++) addFloor(plan, plan.layers.at(-1)!, "up");
+  assert.throws(() => addFloor(plan, cellar, "down"), /8 layers/);
+  assert.equal(plan.layers.length, 8);
+  assert.throws(
+    () => validateMap({ ...plan, groundLayer: "missing" }),
+    /ground level/,
+  );
+});
+
+test("Older maps infer ground without reordering their existing connections", () => {
+  const plan = blankMap();
+  delete plan.groundLayer;
+  const ground = plan.layers[0];
+  const basement = newLayer("Undercroft");
+  plan.layers.unshift(basement);
+  assert.equal(groundFloor(validateMap(plan)).id, ground.id);
+  ground.name = "Lobby";
+  placeSpawn(
+    plan,
+    { layer: ground.id, x: 0.5, y: 0.5 },
+    { kind: "player", name: "Guide", reserve: false },
+  );
+  assert.equal(groundFloor(validateMap(plan)).id, ground.id);
+  addFloor(plan, basement, "down");
+  assert.equal(plan.groundLayer, ground.id);
+});
 
 test("New maps have room for a party and resizing preserves every look and landing", () => {
   const plan = blankMap(),

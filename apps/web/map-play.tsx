@@ -18,7 +18,12 @@ import {
 } from "../../packages/domain/maps.ts";
 import { Icon } from "./icons.tsx";
 import { MapBoard } from "./map-board.tsx";
-import { center, tileKey } from "./map-editor-tools.ts";
+import {
+  center,
+  groundFloor,
+  highestFirst,
+  tileKey,
+} from "./map-editor-tools.ts";
 import { Miniature, miniatureArt } from "./map-miniature.tsx";
 import "./map-play.css";
 
@@ -417,8 +422,8 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
   const { plan } = run;
   const [tokenId, chooseToken] = useState(plan.tokens[0]?.id);
   const token = plan.tokens.find((t) => t.id === tokenId) ?? plan.tokens[0];
-  const [layerId, chooseLayer] = useState(token?.layer ?? plan.layers[0].id);
-  const layer = plan.layers.find((l) => l.id === layerId) ?? plan.layers[0];
+  const [layerId, chooseLayer] = useState(token?.layer ?? groundFloor(plan).id);
+  const layer = plan.layers.find((l) => l.id === layerId) ?? groundFloor(plan);
   const level = { layers: plan.layers, current: layer.id };
   const look = layer.looks.find((l) => l.id === layer.active)!;
   const [next, chooseLook] = useState(look.id);
@@ -445,7 +450,7 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
         <label>
           View layer
           <select value={layer.id} onChange={(e) => browse(e.target.value)}>
-            {plan.layers.map((l) => (
+            {highestFirst(plan.layers).map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}
               </option>

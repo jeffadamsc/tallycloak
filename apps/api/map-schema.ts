@@ -100,11 +100,14 @@ export function validateMap(value: unknown): MapPlan {
       feet: distance.min(1).max(50),
       sight: distance.min(5).max(500),
       layers: z.array(layer).min(1).max(8),
+      groundLayer: key.optional(),
       tokens: z.array(token).max(100),
     })
     .parse(value);
   const layers = plan.layers.map((l) => l.id);
   distinct(layers);
+  if (plan.groundLayer && !layers.includes(plan.groundLayer))
+    throw Error("Choose an existing layer as ground level.");
   distinct(plan.tokens.map((t) => t.id));
   distinct(plan.tokens.flatMap((t) => (t.seat ? [t.seat] : [])));
   distinct(plan.tokens.flatMap((t) => (t.npc ? [t.npc] : [])));

@@ -320,3 +320,11 @@ export type MapOrder =
   | { action: "look"; layer: string; look: string }
   | { action: "toggle" | "unlock"; layer: string; x: number; y: number }
   | { action: "reveal"; check: string; object: string };
+
+export type MapInstance = {
+  id: string;
+  name: string;
+  revision: number;
+  paused: boolean;
+  run: MapRun;
+};

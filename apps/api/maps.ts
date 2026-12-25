@@ -14,6 +14,11 @@ import { readGmState } from "./gm-session.ts";
 import { playerSeat } from "./participation.ts";
 import { mapRequest, validateMap } from "./map-schema.ts";
 
+import {
+  migrateLocations,
+  readLocation,
+  writeLocation,
+} from "./map-instances.ts";
 export function setupMaps(store: Store) {
   store.db.exec(`
     CREATE TABLE IF NOT EXISTS campaign_maps(
@@ -28,6 +33,7 @@ export function setupMaps(store: Store) {
       campaign TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
       nonce TEXT NOT NULL, memory TEXT NOT NULL);
   `);
+  migrateLocations(store);
 }
 
 export type MapDraft = { map?: string; revision: number; plan?: MapPlan };
@@ -76,22 +82,22 @@ export function campaignMap(
       )
       .all(id);
     const seats = new Set(rows.map((r) => String(r.id)));
-    const session = db
-      .prepare("SELECT * FROM map_sessions WHERE campaign=?")
+    const focus = db
+      .prepare("SELECT * FROM map_focus WHERE campaign=?")
       .get(id);
-    const revision = Number(session?.revision ?? 0);
-    let paused = !!session?.paused;
-    let run: MapRun | null = session?.run
-      ? JSON.parse(String(session.run))
-      : null;
+    let instance = String(focus?.instance ?? "");
+    const location = instance ? readLocation(store, id, instance) : undefined;
+    const revision = Number(focus?.revision ?? 0);
+    let paused = location?.paused ?? false;
+    let run: MapRun | null = location?.run ?? null;
     if (run) retire(run.plan, seats);
 
     function observe(active: MapRun, seat: string, write: boolean) {
       const row = db
         .prepare(
-          "SELECT memory,nonce FROM map_observations WHERE seat=? AND campaign=?",
+          "SELECT memory,nonce FROM location_memory WHERE seat=? AND instance=?",
         )
-        .get(seat, id);
+        .get(seat, instance);
       const memory: MapMemory = row ? JSON.parse(String(row.memory)) : {};
       const view = mapView(active, seat, memory);
       // An off-screen change should not even increment a visible revision.
@@ -108,9 +114,9 @@ export function campaignMap(
         const serialized = JSON.stringify(memory);
         if (renew || serialized !== row?.memory)
           db.prepare(
-            `INSERT INTO map_observations(seat,campaign,nonce,memory) VALUES(?,?,?,?)
-          ON CONFLICT(seat) DO UPDATE SET nonce=excluded.nonce,memory=excluded.memory`,
-          ).run(seat, id, nonce, serialized);
+            `INSERT INTO location_memory(seat,instance,nonce,memory) VALUES(?,?,?,?)
+          ON CONFLICT(instance,seat) DO UPDATE SET nonce=excluded.nonce,memory=excluded.memory`,
+          ).run(seat, instance, nonce, serialized);
       }
       const stamp = createHash("sha256")
         .update(JSON.stringify([nonce, seat, view]))
@@ -118,10 +124,29 @@ export function campaignMap(
       return { view, stamp };
     }
     function persist() {
+      if (run) {
+        if (!instance) instance = randomUUID();
+        writeLocation(store, id, {
+          id: instance,
+          name: run.plan.name,
+          revision: revision + 1,
+          paused,
+          run,
+        });
+      }
       db.prepare(
-        `INSERT INTO map_sessions(campaign,revision,paused,run) VALUES(?,?,?,?)
-        ON CONFLICT(campaign) DO UPDATE SET revision=excluded.revision,paused=excluded.paused,run=excluded.run`,
-      ).run(id, revision + 1, +paused, run ? JSON.stringify(run) : null);
+        `INSERT INTO map_focus VALUES(?,?,?,?) ON CONFLICT(campaign) DO UPDATE SET instance=excluded.instance, visit=excluded.visit, revision=excluded.revision`,
+      ).run(
+        id,
+        run ? instance : null,
+        Number(focus?.visit ?? 0) + (run && location ? 0 : 1),
+        revision + 1,
+      );
+      if (!run)
+        db.prepare("DELETE FROM map_instances WHERE campaign=? AND id=?").run(
+          id,
+          instance,
+        );
       // Capture what each seat can see at every change, including between polls.
       if (run && !paused)
         for (const token of run.plan.tokens)
@@ -273,7 +298,6 @@ export function campaignMap(
       if (op.action === "finish") {
         paused = false;
         run = null;
-        db.prepare("DELETE FROM map_observations WHERE campaign=?").run(id);
       } else if (op.action === "order") {
         const { order } = op;
         if (paused) stale();

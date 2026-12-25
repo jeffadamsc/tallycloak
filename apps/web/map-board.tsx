@@ -67,6 +67,7 @@ type BoardProps = {
   selected?: Point;
   origin?: Point;
   onPoint: (p: Point, additive?: boolean) => void;
+  onRosterDrop?: (id: string, p: Point) => void;
   onDrag?: (from: Point, to: Point, additive?: boolean) => void;
 };
 type Gesture = {
@@ -480,6 +481,24 @@ export function MapBoard(board: BoardProps) {
         >
           <svg
             ref={canvas}
+            onDragOver={(e) => {
+              if (
+                board.onRosterDrop &&
+                e.dataTransfer.types.includes(
+                  "application/x-tallycloak-fighter",
+                )
+              )
+                e.preventDefault();
+            }}
+            onDrop={(e) => {
+              const key = e.dataTransfer.getData(
+                "application/x-tallycloak-fighter",
+              );
+              if (board.onRosterDrop && key) {
+                e.preventDefault();
+                board.onRosterDrop(key, aim(e.currentTarget, e, width, height));
+              }
+            }}
             role="application"
             aria-label="Map board"
             aria-description="Use arrow keys to aim. Enter selects a tile. Hold Space and drag to pan."

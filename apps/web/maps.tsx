@@ -258,6 +258,16 @@ export function GmMaps({ id, level }: { id: string; level: number }) {
               ) : (
                 <GmMapPlay
                   key={data.visit}
+                  id={id}
+                  location={{
+                    id: data.current!,
+                    name: run.plan.name,
+                    revision,
+                    run,
+                    paused,
+                    occurrences: data.occurrences,
+                  }}
+                  onConfirmed={() => void send({ action: "library" })}
                   run={run}
                   party={party}
                   busy={busy}

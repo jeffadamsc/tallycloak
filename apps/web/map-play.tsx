@@ -316,7 +316,14 @@ export function PlayerMapPlay({
   );
 }
 
+import { TransitionPanel } from "./map-transition.tsx";
+import type { MapInstance } from "../../packages/domain/maps.ts";
+import type { GmSession } from "../api/gm-session.ts";
+import { api } from "./shared.tsx";
 type GmProps = {
+  id: string;
+  location: MapInstance;
+  onConfirmed: () => void;
   run: MapRun;
   party: { id: string; name: string }[];
   busy: boolean;
@@ -328,7 +335,9 @@ function CheckHistory({
   busy,
   onOrder,
   locate,
-}: Omit<GmProps, "party"> & { locate: (layer: string, point: Point) => void }) {
+}: Pick<GmProps, "run" | "busy" | "onOrder"> & {
+  locate: (layer: string, point: Point) => void;
+}) {
   const [id, choose] = useState("");
   const check = checks.find((c) => c.id === id) ?? checks[0];
   if (!check)
@@ -426,7 +435,30 @@ function CheckHistory({
   );
 }
 
-export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
+export function GmMapPlay({
+  run,
+  party,
+  busy,
+  onOrder,
+  id,
+  location,
+  onConfirmed,
+}: GmProps) {
+  const [manager, manage] = useState<{ plan: string; session: GmSession }>();
+  const [issue, fail] = useState("");
+  const cast = location.occurrences.filter((o) => o.status !== "completed");
+  const shift = cast.find((o) => o.plan === manager?.plan);
+  async function load(plan: string) {
+    try {
+      fail("");
+      manage({
+        plan,
+        session: await api<GmSession>("gm-session", { id, action: "read" }),
+      });
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  }
   const { plan } = run;
   const [tokenId, chooseToken] = useState(plan.tokens[0]?.id);
   const token = plan.tokens.find((t) => t.id === tokenId) ?? plan.tokens[0];
@@ -512,6 +544,39 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
           </small>
         </div>
         <div className="map-panel">
+          {cast.length > 0 && (
+            <div className="map-play-section">
+              <h3>Encounters here</h3>
+              {cast.map((o) => (
+                <button
+                  key={o.id}
+                  aria-pressed={shift === o}
+                  onClick={() =>
+                    shift === o ? manage(undefined) : void load(o.plan)
+                  }
+                >
+                  Manage {o.name}
+                </button>
+              ))}
+              {issue && <small role="alert">{issue}</small>}
+              {shift && manager && (
+                <TransitionPanel
+                  key={shift.id}
+                  id={id}
+                  instance={location.id}
+                  plan={shift.plan}
+                  session={manager.session}
+                  location={location}
+                  setup={shift.setup}
+                  target={target && { ...target, layer: layer.id }}
+                  onConfirmed={() => {
+                    onConfirmed();
+                    void load(shift.plan);
+                  }}
+                />
+              )}
+            </div>
+          )}
           {party
             .filter((p) => !plan.tokens.some((t) => t.seat === p.id))
             .map((p) => (
@@ -545,7 +610,7 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
                       {t.name}
                       {t.reserve
                         ? " · reserve"
-                        : t.kind === "player" && !t.seat
+                        : t.kind === "player" && !t.seat && !t.guest
                           ? " · unassigned"
                           : ""}{" "}
                       · {layerName(t.layer)}
@@ -563,7 +628,19 @@ export function GmMapPlay({ run, party, busy, onOrder }: GmProps) {
                   Locate token
                 </button>
               </div>
-              {token.kind === "player" ? (
+              {token.guest ||
+              cast.some(
+                (o) =>
+                  o.status === "active" &&
+                  token.npc &&
+                  o.leads.includes(token.npc),
+              ) ? (
+                <small>
+                  {token.guest
+                    ? "Guest"
+                    : "Manage this figure through its encounter."}
+                </small>
+              ) : token.kind === "player" ? (
                 <label>
                   Assigned player
                   <select

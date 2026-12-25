@@ -1,0 +1,89 @@
+.encounter-location fieldset,
+.shift-panel {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.encounter-location .map-workspace {
+  margin-top: 1rem;
+}
+.encounter-location .new-instance {
+  align-items: end;
+}
+.encounter-location select,
+.encounter-location input:not([type="checkbox"]) {
+  width: 100%;
+}
+.post-list,
+.shift-panel,
+.shift-diff {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.post-list {
+  max-height: 18rem;
+  overflow: auto;
+}
+.post-list button {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  text-align: left;
+  justify-content: flex-start;
+  cursor: grab;
+}
+.post-list svg {
+  width: 2.1rem;
+  height: 2.1rem;
+  flex: none;
+}
+.post-list small {
+  display: block;
+  font-size: 0.78rem;
+  margin-top: 3px;
+}
+.map-workspace .shift-panel {
+  padding: 0.85rem;
+  border-radius: 10px;
+  background: #10171f;
+  border: 1px solid var(--stroke);
+}
+.shift-panel strong,
+.shift-diff b,
+.shift-panel small[role="status"] {
+  color: var(--gold);
+}
+.shift-cast,
+.shift-diff > div {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.shift-diff > div {
+  border-top: 1px solid var(--stroke);
+  padding: 0.4rem 0;
+}
+.shift-panel .row,
+.map-panel .row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.shift-panel input[type="checkbox"],
+.map-panel input[type="checkbox"] {
+  width: auto;
+}
+@container (width<700px) {
+  .encounter-location .map-scroll {
+    max-height: 48dvh;
+  }
+  .post-list {
+    max-height: 12rem;
+  }
+  .encounter-location .map-layout {
+    gap: 0.5rem;
+  }
+}

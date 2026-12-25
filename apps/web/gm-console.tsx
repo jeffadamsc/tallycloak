@@ -16,6 +16,7 @@ import {
 import { describeThreat } from "../../packages/domain/encounters.ts";
 import { api, useRoster } from "./shared.tsx";
 import { PartyPanel, OppositionPanel } from "./encounter-plan.tsx";
+import { EncounterMap } from "./encounter-map.tsx";
 import { EncounterBook } from "./encounter-book.tsx";
 import { CombatStaging } from "./combat-staging.tsx";
 import { EncounterRoster } from "./encounter-roster.tsx";
@@ -227,6 +228,14 @@ export function GmConsole({ campaign }: { campaign: Campaign }) {
           {tab === "Encounter list" && (
             <>
               <EncounterBook key={revision} {...props} />
+              {state.activeEncounter && (
+                <EncounterMap
+                  key={"map-" + state.activeEncounter}
+                  id={id}
+                  session={session}
+                  onSaved={update}
+                />
+              )}
               <EncounterRoster
                 key={state.activeEncounter}
                 {...props}

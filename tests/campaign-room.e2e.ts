@@ -75,7 +75,17 @@ test("Two quick approvals and selections reach Party, chat, map and the saved sh
     await expect(page.getByText(/Unsaved · Rain/)).toBeVisible();
     await click("Open chat");
     await expect(page).toHaveURL(baseURL + "/#campaigns/chat/" + id);
+    await expect(
+      page.getByRole("button", { name: "Ask GM to begin" }),
+    ).toBeVisible();
+    await gm.goto("/#gm/settings/" + id);
+    await controls(gm).click("Open chat");
+    await page
+      .getByLabel("Invite a reply")
+      .selectOption({ label: "Entire table" });
     await page.getByLabel("Speak as Sky").fill("Who needs help?");
+    await expect(gm.getByText("Sky is typing…")).toBeVisible({ timeout: 8000 });
+    await expect(gm.getByRole("log")).not.toContainText("Who needs help?");
     let lost = false;
     await page.route("**/v1/campaign-room", async (route) => {
       if (lost || route.request().postDataJSON().action !== "post")
@@ -93,9 +103,32 @@ test("Two quick approvals and selections reach Party, chat, map and the saved sh
     await click("Retry delivery");
     const log = page.getByRole("log");
     await expect(log.getByText("Who needs help?")).toHaveCount(1);
-    await gm.goto("/#gm/settings/" + id);
-    await controls(gm).click("Open chat");
+    await expect(log).toContainText("Sky → Entire table");
+    await expect(gm.getByText("Sky is typing…")).toHaveCount(0);
     await expect(gm.getByRole("log")).toContainText("Who needs help?");
+    await host("campaign-room", {
+      id,
+      action: "status",
+      as: "gm",
+      status: "generating",
+    });
+    await expect(page.getByText("GM is typing…")).toBeVisible({
+      timeout: 8000,
+    });
+    await host("campaign-room", {
+      id,
+      action: "status",
+      as: "gm",
+      status: "manual handoff",
+    });
+    await click("Retry GM reply");
+    await expect(log.getByText("Who needs help?")).toHaveCount(1);
+    await host("campaign-room", {
+      id,
+      action: "status",
+      as: "gm",
+      status: "ready",
+    });
     await gm.getByText("Direct scene or request a check").click();
     await gm.getByLabel("Request a check").check();
     await gm.getByLabel("Who rolls").selectOption({ label: "Sky" });
@@ -103,6 +136,9 @@ test("Two quick approvals and selections reach Party, chat, map and the saved sh
     await gm.getByLabel("Intent").fill("Identify a mark");
     await gm.getByLabel("Stakes").fill("A witness may leave");
     await controls(gm).click("Update scene");
+    await expect(page.getByText("Your roll is needed")).toBeVisible({
+      timeout: 8000,
+    });
     await click("Authorize secret roll");
     await expect(page.getByText("Sent · awaiting GM ruling")).toBeVisible();
     await expect(page.locator(".room-check")).not.toContainText("d20");
@@ -151,6 +187,39 @@ test("Two quick approvals and selections reach Party, chat, map and the saved sh
     await click("Close");
     await click("Campaigns");
     await expect(button("Open chat")).toBeVisible();
+    const beforeEnd = await host("campaign-room", { id, action: "read" });
+    const ending = await host("campaign-room", {
+      id,
+      as: "gm",
+      action: "post",
+      key: crypto.randomUUID(),
+      revision: beforeEnd.revision,
+      message: "The seal is safe. The rest is optional.",
+      direct: {
+        phase: "epilogue",
+        rule: { id: beforeEnd.checks[0].id, ruling: "The seal is authentic." },
+      },
+    });
+    await click("Open chat");
+    await click("Ask GM to wrap up");
+    await expect(log).toContainText("Please wrap up the adventure.");
+    await expect(button("Ask GM to wrap up")).toHaveCount(0);
+    const requested = await host("campaign-room", { id, action: "read" });
+    expect(requested.pending.message).toBe("Please wrap up the adventure.");
+    expect(requested.phase).toBe("epilogue");
+    await host("campaign-room", {
+      id,
+      as: "gm",
+      action: "post",
+      key: crypto.randomUUID(),
+      revision: ending.revision,
+      message: "The ink dries.",
+      direct: { phase: "complete" },
+    });
+    await expect(page.getByText(/Adventure complete/)).toBeVisible({
+      timeout: 8000,
+    });
+    await expect(page.getByLabel("Speak as Sky")).toHaveCount(0);
   } finally {
     await gm.close();
     await other.close();

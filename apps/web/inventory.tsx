@@ -1,9 +1,10 @@
 import { TransferRune } from "./rune-transfer.tsx";
 import {
-  gearMatches,
+  matchesGear,
   gearRating,
   itemLevel,
 } from "../../packages/domain/gear-browser.ts";
+import { GearCategory, Potency, GearShortcuts } from "./gear-filters.tsx";
 import { ammoOptions, strikes } from "../../packages/domain/strikes.ts";
 import { activeRunes } from "../../packages/domain/market.ts";
 import { GripAction, gripItemName } from "./grip.tsx";
@@ -169,6 +170,7 @@ export function Inventory() {
     w = wallet(s),
     [q, query] = useState(""),
     [filter, setFilter] = useState(""),
+    [potency, setPotency] = useState(""),
     [view, setView] = useState("");
   const { light, unknown, storage, issue } = heldBulk(s);
   const ammoFor = new Map<number, Set<string>>();
@@ -192,8 +194,13 @@ export function Inventory() {
     .filter(
       ({ x, contents }) =>
         x.quantity > 0 &&
-        matches(x, q, contents) &&
-        (!filter || (x.category ?? "Other") === filter) &&
+        matchesGear(
+          x,
+          { term: q, category: filter, potency },
+          x.location,
+          x.notes,
+          contents,
+        ) &&
         (!view ||
           (view === "Equipped"
             ? x.equipped
@@ -292,7 +299,8 @@ export function Inventory() {
             value={q}
             onChange={(e) => query(e.target.value)}
           />
-          <CategorySelect value={filter} set={setFilter} />
+          <GearCategory name="Item category" value={filter} set={setFilter} />
+          <Potency name="Inventory potency" value={potency} set={setPotency} />
           <Select
             aria-label="Item status"
             value={view}
@@ -488,20 +496,6 @@ export function Inventory() {
     </div>
   );
 }
-function matches(
-  item: Pick<Item, "label" | "location" | "category" | "notes">,
-  q: string,
-  contents?: string,
-) {
-  return gearMatches(
-    q,
-    item.label,
-    item.category,
-    item.location,
-    item.notes,
-    contents,
-  );
-}
 function Wand({ item, index }: { item: Item; index: number }) {
   const { run } = useApp();
   const [face, roll] = useState("");
@@ -551,11 +545,9 @@ function Wand({ item, index }: { item: Item; index: number }) {
 function CategorySelect({
   value,
   set,
-  custom = false,
 }: {
   value: string;
   set: (v: string) => void;
-  custom?: boolean;
 }) {
   return (
     <Select
@@ -563,17 +555,9 @@ function CategorySelect({
       value={value}
       onChange={(e) => set(e.target.value)}
     >
-      {!custom && <option value="">All categories</option>}
-      {categories
-        .filter(
-          (c) =>
-            custom ||
-            !["Services"].includes(c) ||
-            stock.some((x) => x.category === c),
-        )
-        .map((c) => (
-          <option key={c}>{c}</option>
-        ))}
+      {categories.map((c) => (
+        <option key={c}>{c}</option>
+      ))}
     </Select>
   );
 }
@@ -698,6 +682,7 @@ function Shop({ custom }: { custom: boolean }) {
     s = v.state;
   const [q, query] = useState(""),
     [filter, setFilter] = useState(""),
+    [potency, setPotency] = useState(""),
     [level, setLevel] = useState(""),
     [affordable, toggle] = useState(false),
     [cart, setCart] = useState<Line[]>([]);
@@ -710,8 +695,7 @@ function Shop({ custom }: { custom: boolean }) {
     [pay, paid] = useState(false);
   const products = stock.filter(
     (p) =>
-      matches(p, q) &&
-      (!filter || filter === p.category) &&
+      matchesGear(p, { term: q, category: filter, potency }) &&
       (!level || p.level <= +level) &&
       (!affordable || p.price <= s.copper),
   );
@@ -764,7 +748,7 @@ function Shop({ custom }: { custom: boolean }) {
           </label>
           <label>
             Category
-            <CategorySelect custom value={category} set={choose} />
+            <CategorySelect value={category} set={choose} />
           </label>
           <div className="three">
             {[
@@ -814,8 +798,17 @@ function Shop({ custom }: { custom: boolean }) {
                 if (e.key === "Enter") e.preventDefault();
               }}
             />
+            <GearShortcuts value={filter} set={setFilter} />
             <div className="pair">
-              <CategorySelect value={filter} set={setFilter} />
+              <GearCategory
+                name="Item category"
+                value={filter}
+                set={setFilter}
+                available={[...new Set(stock.map((p) => p.category))]}
+              />
+              <Potency name="Shop potency" value={potency} set={setPotency} />
+            </div>
+            <div className="pair">
               <Select
                 aria-label="Maximum item level"
                 value={level}
@@ -828,6 +821,19 @@ function Shop({ custom }: { custom: boolean }) {
                   </option>
                 ))}
               </Select>
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  query("");
+                  setFilter("");
+                  setLevel("");
+                  setPotency("");
+                  toggle(false);
+                }}
+              >
+                Reset filters
+              </button>
             </div>
             <label className="row">
               <input
@@ -880,7 +886,10 @@ function Shop({ custom }: { custom: boolean }) {
                 </button>
               ))}
               {!products.length && (
-                <p>No match. Add a custom item from Inventory.</p>
+                <p>
+                  No match. Reset filters to check all levels and prices, or add
+                  a custom item from Inventory.
+                </p>
               )}
             </div>
           </div>
@@ -902,6 +911,15 @@ function Shop({ custom }: { custom: boolean }) {
                     click={() => setCart(cart.filter((_, j) => i !== j))}
                   />
                 </div>
+                {line.runes?.length ? (
+                  <small>
+                    {gearRating({
+                      label: line.id,
+                      category: stockByName.get(line.id)?.category,
+                      runes: line.runes,
+                    })}
+                  </small>
+                ) : null}
                 {stockByName.get(line.id)?.detail && (
                   <small>{stockByName.get(line.id)?.detail}</small>
                 )}
@@ -1380,11 +1398,7 @@ function Manage({ item, index }: { item: Item; index: number }) {
       <div className="pair">
         <label>
           Category
-          <CategorySelect
-            custom
-            value={category}
-            set={(v) => choose(v as Category)}
-          />
+          <CategorySelect value={category} set={(v) => choose(v as Category)} />
         </label>
         <label>
           Container or location

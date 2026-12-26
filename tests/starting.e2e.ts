@@ -21,14 +21,32 @@ test("Browse starting gear and reload the reviewed loadout, then spend a loose r
   const category = dialog.getByLabel("Starting gear category");
   const search = dialog.getByLabel("Search starting gear");
   const result = dialog.locator(".startinglist button");
+  await dialog
+    .getByRole("button", { name: "Magic & spell gear", exact: true })
+    .click();
+  await expect(result.filter({ hasText: "Wayfinder" }).first()).toBeVisible();
+  await expect(
+    result.filter({ hasText: "Loose rune · Potency +1" }),
+  ).toHaveCount(1);
+  await dialog.getByLabel("Starting gear potency").selectOption("1");
+  await expect(result.filter({ hasText: "Requires investment" })).toHaveCount(
+    1,
+  );
+  await expect(result.filter({ hasText: "Wayfinder" })).toHaveCount(0);
+  await click("Reset filters");
+  await search.fill("Longsword");
+  await expect(result.first()).toContainText("Potency 0");
+  await click("Reset filters");
   await category.selectOption("Tools");
   await dialog.getByLabel("Maximum item level").selectOption("0");
   await search.fill("kit");
   await dialog.getByLabel("Affordable only").check();
   await expect(result.filter({ hasText: "Healer’s toolkit" })).toHaveCount(1);
-  await expect(dialog.locator(".startingfilters")).toContainText(
-    "Tools · Up to level 0 · Affordable only",
-  );
+  await expect(
+    dialog
+      .locator(".startingfilters")
+      .filter({ has: page.getByLabel("Search starting gear") }),
+  ).toContainText("Tools · Up to level 0 · Affordable only");
   await click("Reset filters");
   await expect(search).toHaveValue("");
   await expect(result).toHaveCount(330);
@@ -50,9 +68,18 @@ test("Browse starting gear and reload the reviewed loadout, then spend a loose r
     .locator("summary")
     .filter({ hasText: "Choose permanent items" })
     .click();
+  await dialog.getByLabel("Permanent item category").selectOption("Runes");
+  await dialog.getByLabel("Search permanent items").fill("potency");
+  await expect(
+    dialog.getByLabel("Permanent item 1", { exact: true }).locator("option"),
+  ).toHaveCount(2);
   await dialog
     .getByLabel("Permanent item 1", { exact: true })
     .selectOption("Weapon potency +1");
+  await dialog.getByLabel("Permanent item category").selectOption("Armor");
+  await expect(
+    dialog.getByLabel("Permanent item 1", { exact: true }),
+  ).toHaveValue("Weapon potency +1");
   await dialog.getByRole("checkbox", { name: /Adventurer’s pack/ }).check();
   for (const id of [
     "Splint mail",
@@ -137,4 +164,22 @@ test("Browse starting gear and reload the reviewed loadout, then spend a loose r
   await expect(
     page.locator(".gear").filter({ hasText: "Longsword" }),
   ).toContainText("Item level 2 · Etched potency +1");
+  await page.getByLabel("Inventory potency").selectOption("1");
+  await expect(
+    page.locator(".gear").filter({ hasText: "Splint mail" }),
+  ).toHaveCount(0);
+  await expect(
+    page.locator(".gear").filter({ hasText: "Longsword" }),
+  ).toHaveCount(1);
+  await click("Shop");
+  await dialog
+    .getByRole("button", { name: "Magic & spell gear", exact: true })
+    .click();
+  await dialog.getByLabel("Shop potency").selectOption("3");
+  await expect(
+    dialog.locator(".shelfitem").filter({ hasText: "Loose rune · Potency +3" }),
+  ).toHaveCount(2);
+  await expect(
+    dialog.locator(".shelfitem").filter({ hasText: "Weapon potency +1" }),
+  ).toHaveCount(0);
 });

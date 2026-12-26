@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import {
   connect,
+  prompt,
+  handoffReason,
   turn,
   seatConfiguration,
 } from "../tools/playtest/room-agent.ts";
@@ -454,6 +456,147 @@ test("Each agent uses its own observations. A timed out GM retries once and an a
   assert.equal(hero.read().phase, "complete");
 });
 
+test("The GM can notice a quiet companion without summoning an absent or offline seat", async (t) => {
+  const { gm, hero, ally } = game(t);
+  const context = (seat: typeof gm) =>
+    JSON.parse(prompt(seat.read(), "Test role").split("\n").at(-1)!);
+  ally.send({ action: "status", status: "ready" });
+  hero.send({ message: "Tell me about the mill." });
+  gm.send({ message: "It closed in May.", to: ally.as });
+  ally.send({ message: "I kept my key.", reply: ally.read().pending!.seq });
+  for (let i = 0; i < 5; i++) {
+    hero.send({ message: "And then?" });
+    gm.send({ message: "Another wheel stopped." });
+  }
+  assert.deepEqual(context(gm).reactions, [
+    { seat: ally.as, name: "Friend", gmRepliesSinceSpeaking: 5 },
+  ]);
+  assert.equal(context(ally).reactions, undefined);
+  gm.send({ direct: { away: [ally.as] } });
+  assert.deepEqual(context(gm).reactions, []);
+  gm.send({ direct: { away: [] } });
+  ally.send({ action: "status", status: "disconnected" });
+  assert.deepEqual(context(gm).reactions, []);
+  ally.send({ action: "status", status: "ready" });
+  hero.send({ message: "I see Friend's key." });
+  await turn(
+    gm.read(),
+    "Mill",
+    undefined,
+    async (op) => gm.send(op),
+    async () => {
+      ally.send({ action: "status", status: "disconnected" });
+      return JSON.stringify({
+        message: "The lock is new.",
+        to: ally.as,
+        direct: { phase: "play", notes: "The miller owes an explanation." },
+      });
+    },
+    0,
+  );
+  assert.equal(hero.read().messages.at(-1)?.message, "The lock is new.");
+  assert.equal(ally.read().pending, undefined);
+});
+
+test("An earlier question and a second roll cannot take the first ruling", async (t) => {
+  const { hero, gm } = game(t);
+  const ask = (skill: string) =>
+    gm.send({
+      direct: {
+        request: {
+          seat: hero.as,
+          skill,
+          intent: "Help",
+          stakes: "Delay",
+          secret: true,
+        },
+      },
+    }).checks[0].id;
+  const first = ask("Arcana"),
+    second = ask("Arcana");
+  hero.send({ message: "Is anyone else here?" });
+  for (const check of [first, second]) hero.send({ action: "roll", check });
+  const pending = () =>
+    JSON.parse(prompt(gm.read(), "Mill").split("\n").at(-1)!).awaitingRuling;
+  assert.deepEqual(pending(), []);
+  gm.send({ message: "Only the miller." });
+  assert.deepEqual(pending(), [first]);
+  assert.equal(gm.read().pending?.checkId, first);
+  assert.ok(hero.read().messages.every((m) => !("checkId" in m)));
+  let count = 0;
+  await turn(
+    gm.read(),
+    "Mill",
+    undefined,
+    async (op) => gm.send(op),
+    async () =>
+      JSON.stringify({
+        message: "Wind rattles the door.",
+        direct: {
+          phase: "play",
+          notes: "Two checks",
+          rule: { id: count++ ? first : second, ruling: "A ward." },
+        },
+      }),
+    0,
+  );
+  assert.equal(count, 2);
+  assert.deepEqual(pending(), [second]);
+});
+
+test("A GM reply cannot consume a receipt without ruling on the original roll", async (t) => {
+  const { gm, hero, ally } = game(t);
+  const check = gm.send({
+    direct: {
+      request: {
+        seat: hero.as,
+        skill: "Diplomacy",
+        secret: false,
+        intent: "Borrow the key",
+        stakes: "The miller may leave",
+      },
+    },
+  }).checks[0];
+  hero.send({
+    action: "roll",
+    check: check.id,
+    original: { die: 17, modifier: 9 },
+  });
+  const legacy = gm.read();
+  delete legacy.pending!.checkId;
+  assert.deepEqual(
+    JSON.parse(prompt(legacy, "Mill").split("\n").at(-1)!).awaitingRuling,
+    [check.id],
+  );
+  let attempts = 0;
+  await turn(
+    gm.read(),
+    "Mill",
+    undefined,
+    async (op) => gm.send(op),
+    async (input) => {
+      const data = JSON.parse(input.split("\n").at(-1)!);
+      assert.deepEqual(data.awaitingRuling, [check.id]);
+      assert.equal(data.checks[0].roll.total, 26);
+      const direct = { phase: "play", notes: "The miller is here." };
+      if (!attempts++)
+        return JSON.stringify({ message: "Roll again.", direct });
+      return JSON.stringify({
+        message: "He hands over the key.",
+        direct: { ...direct, rule: { id: check.id, ruling: "He trusts you." } },
+      });
+    },
+    0,
+  );
+  assert.equal(attempts, 2);
+  assert.equal(hero.read().checks[0].ruling, "He trusts you.");
+  assert.deepEqual(
+    ally.read().messages.map((m) => m.message),
+    ["He hands over the key."],
+  );
+  assert.equal(gm.read().pending, undefined);
+});
+
 test("Reusable role briefs can be loaded separately and reject a GM/companion mix-up", () => {
   const seat = {
     origin: "https://table.example.invalid",
@@ -483,4 +626,287 @@ test("Reusable role briefs can be loaded separately and reject a GM/companion mi
     assert.throws(() => seatConfiguration(gm, brief), /different role/);
     assert.equal(seatConfiguration(pc, brief).brief, brief.trim());
   }
+});
+
+test("Typing is temporary, never transmits the draft, and stops on send, separation and closure", (t) => {
+  const { gm, hero, ally } = game(t);
+  const typing = (active = true, at = 100) =>
+    hero.send({ action: "typing", active }, at);
+  const seen = (at = 101) =>
+    ally.read(at).seats.find((s) => s.id === hero.as)?.typing;
+  const before = gm.read().revision;
+  typing();
+  assert.equal(seen(), true);
+  assert.doesNotMatch(prompt(gm.read(101), "Mill"), /"typing"/);
+  assert.equal(ally.read().messages.length, 0);
+  assert.equal(gm.read().revision, before);
+  assert.equal(gm.read().pending, undefined);
+  assert.equal(seen(9000), undefined);
+  assert.throws(
+    () => hero.send({ action: "typing", active: true, as: ally.as }),
+    /scene or party/,
+  );
+  typing();
+  typing(false);
+  assert.equal(seen(), undefined);
+  typing();
+  hero.send({ message: "Now." });
+  assert.equal(seen(), undefined);
+  typing();
+  gm.send({ direct: { away: [ally.as] } });
+  assert.equal(seen(), undefined);
+  assert.throws(
+    () => ally.send({ action: "typing", active: true }),
+    /scene or party/,
+  );
+  gm.send({ direct: { away: [] } });
+  assert.equal(seen(), undefined);
+  typing();
+  gm.send({ message: "Done.", direct: { phase: "complete" } });
+  assert.equal(seen(), undefined);
+  assert.throws(() => typing(), /scene or party/);
+});
+
+test("An entire-table address invites one GM response and respects the original audience", (t) => {
+  const { gm, hero, ally } = game(t);
+  const post = {
+    message: "Everyone, any objections?",
+    to: "table",
+    key: randomUUID(),
+  };
+  hero.send(post);
+  hero.send(post);
+  const cue = gm.read().pending!;
+  assert.equal(cue.recipient, "table");
+  assert.deepEqual(
+    ally.read().messages.map((m) => m.message),
+    [post.message],
+  );
+  assert.equal(ally.read().pending, undefined);
+  gm.send({ reply: cue.seq, message: "Wind shakes the door.", to: ally.as });
+  assert.equal(ally.read().pending?.message, "Wind shakes the door.");
+  ally.send({ message: "I have a rope.", reply: ally.read().pending!.seq });
+  assert.equal(gm.read().pending, undefined);
+  gm.send({ direct: { away: [ally.as] } });
+  hero.send({ message: "For those still here.", to: "table" });
+  gm.send({ message: "Just us.", to: "table" });
+  assert.equal(gm.read().pending, undefined);
+  gm.send({ direct: { away: [] } });
+  assert.doesNotMatch(
+    JSON.stringify(ally.read()),
+    /For those still here|Just us/,
+  );
+});
+
+test("A stalled GM reply can be retried only for the actual pending author, without repeating the post", async (t) => {
+  const { gm, hero, ally } = game(t);
+  hero.send({ message: "Open the scene.", to: "gm" });
+  const seq = gm.read().pending!.seq;
+  gm.send({ action: "status", status: "manual handoff" });
+  const retry = { action: "retry", seat: "gm", seq };
+  assert.equal(hero.read().retry?.seq, seq);
+  assert.equal(ally.read().retry, undefined);
+  assert.throws(() => ally.send(retry), /scene or party/);
+  assert.throws(() => hero.send({ ...retry, seq: seq + 1 }), /scene or party/);
+  hero.send(retry);
+  assert.equal(
+    gm.send({ action: "status", status: "manual handoff" }).seats[0].status,
+    "retrying",
+  );
+  assert.equal(gm.read().pending?.seq, seq);
+  await turn(
+    gm.read(),
+    "GM",
+    undefined,
+    async (op) => gm.send(op),
+    async () =>
+      JSON.stringify({
+        message: "The clouds part.",
+        direct: { phase: "play", notes: "Clear" },
+      }),
+    0,
+  );
+  assert.equal(hero.read().messages.length, 2);
+  assert.equal(gm.read().pending, undefined);
+  assert.throws(() => hero.send(retry), /scene or party/);
+});
+
+test("A farewell leaves the epilogue open for a requested check and the original result still reaches the GM", async (t) => {
+  const { gm, hero } = game(t);
+  const check = gm.send({
+    direct: {
+      phase: "epilogue",
+      request: {
+        seat: hero.as,
+        skill: "Diplomacy",
+        intent: "Appeal",
+        stakes: "Dismissal",
+        secret: false,
+      },
+    },
+  }).checks[0];
+  hero.send({ message: "A perfect end to the day." });
+  const status = await turn(
+    gm.read(),
+    "GM",
+    undefined,
+    async (op) => gm.send(op),
+    async () =>
+      JSON.stringify({
+        message: "The sun sets.",
+        direct: { phase: "complete", notes: "Done" },
+      }),
+    0,
+  );
+  assert.notEqual(status, "manual");
+  assert.equal(gm.read().phase, "epilogue");
+  assert.equal(gm.read().pending, undefined);
+  assert.ok(!hero.read().checks[0].cancelled);
+  hero.send({
+    action: "roll",
+    check: check.id,
+    original: { die: 17, modifier: 9 },
+  });
+  assert.equal(gm.read().pending?.checkId, check.id);
+  assert.equal(gm.read().checks[0].roll?.total, 26);
+  await turn(
+    gm.read(),
+    "GM",
+    undefined,
+    async (op) => gm.send(op),
+    async () =>
+      JSON.stringify({
+        message: "The lantern goes out.",
+        direct: {
+          phase: "complete",
+          notes: "Done",
+          rule: { id: check.id, ruling: "They agree." },
+        },
+      }),
+    0,
+  );
+  assert.equal(hero.read().checks[0].ruling, "They agree.");
+  assert.equal(hero.read().phase, "complete");
+  assert.equal(
+    hero.read().messages.filter((m) => m.message === "The lantern goes out.")
+      .length,
+    1,
+  );
+});
+
+test("An invalid automatic post can be corrected once without duplicating its cue", async (t) => {
+  const { gm, hero } = game(t);
+  hero.send({ message: "Will you open the gate?" });
+  const attempts: string[] = [];
+  let generated = 0;
+  const result = await turn(
+    gm.read(),
+    "Gate",
+    undefined,
+    async (op) => {
+      if ("key" in op) {
+        attempts.push(String(op.key));
+        if (attempts.length === 1)
+          throw Object.assign(Error("private validation details"), {
+            status: 400,
+          });
+      }
+      return gm.send(op);
+    },
+    async (input) => {
+      assert.doesNotMatch(input, /private validation details/);
+      return JSON.stringify({
+        message: ++generated === 1 ? "Rejected line" : "The gate opens.",
+        direct: { phase: "play", notes: "The gatekeeper saw you." },
+      });
+    },
+    0,
+  );
+  assert.equal(result, undefined);
+  assert.equal(generated, 2);
+  assert.equal(attempts[0], attempts[1]);
+  assert.deepEqual(
+    hero.read().messages.map((m) => m.message),
+    ["Will you open the gate?", "The gate opens."],
+  );
+  assert.equal(gm.read().pending, undefined);
+});
+
+test("A concurrent change to the scene lets the next turn read fresh state", async (t) => {
+  const { gm, hero } = game(t);
+  hero.send({ message: "I look around." });
+  const result = await turn(
+    gm.read(),
+    "Gate",
+    undefined,
+    async (op) => {
+      if ("message" in op) {
+        gm.send({ direct: { phase: "play", notes: "Updated scene" } });
+        throw Object.assign(Error("stale"), { status: 409 });
+      }
+      return gm.send(op);
+    },
+    async () =>
+      JSON.stringify({
+        message: "Stale view",
+        direct: { phase: "play", notes: "Old scene" },
+      }),
+    0,
+  );
+  assert.equal(result, undefined);
+  assert.equal(gm.read().pending?.message, "I look around.");
+  assert.equal(gm.read().notes, "Updated scene");
+  assert.equal(hero.read().messages.length, 1);
+});
+
+test("An automatic ending cannot request a new roll at the same time", async (t) => {
+  const { gm, hero } = game(t);
+  hero.send({ message: "Please wrap up the adventure." });
+  let attempts = 0;
+  const result = await turn(
+    gm.read(),
+    "Gate",
+    undefined,
+    async (op) => gm.send(op),
+    async () =>
+      JSON.stringify({
+        message: "The gate closes.",
+        direct: {
+          phase: "complete",
+          notes: "Done",
+          request: attempts++
+            ? undefined
+            : {
+                seat: hero.as,
+                skill: "Diplomacy",
+                secret: false,
+                intent: "Leave",
+                stakes: "A delay",
+              },
+        },
+      }),
+    0,
+  );
+  assert.equal(result, undefined);
+  assert.equal(attempts, 2);
+  assert.equal(hero.read().phase, "complete");
+  assert.equal(hero.read().checks.length, 0);
+  assert.equal(hero.read().messages.length, 2);
+});
+
+test("A handoff identifies the failure without copying private content into a log", () => {
+  const privateError = Error("private details of a scene or character");
+  assert.equal(
+    handoffReason(privateError),
+    "Reply could not be prepared or delivered.",
+  );
+  assert.equal(
+    handoffReason(new SyntaxError("private reply text")),
+    "Unreadable reply.",
+  );
+  assert.equal(handoffReason(Error("timeout")), "Reply timed out.");
+  assert.equal(
+    handoffReason(Object.assign(privateError, { status: 409 })),
+    "Server rejected the turn (HTTP 409).",
+  );
 });

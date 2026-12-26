@@ -5,6 +5,7 @@ import { stats } from "../../packages/domain/engine.ts";
 import {
   browseGear,
   gearRating,
+  matchesGear,
   stockAlias,
 } from "../../packages/domain/gear-browser.ts";
 import {
@@ -28,9 +29,20 @@ import { strikes } from "../../packages/domain/strikes.ts";
 import { HintButton } from "./build-help.tsx";
 import { Select } from "./dropdown.tsx";
 import { SpellItem } from "./inventory.tsx";
+import { GearCategory, Potency, GearShortcuts } from "./gear-filters.tsx";
 import "./starting.css";
 
-const clearFilters = { term: "", category: "", level: "", affordable: false };
+const clearFilters = {
+  term: "",
+  category: "",
+  level: "",
+  affordable: false,
+  potency: "",
+};
+const categories = [...new Set(stock.map((x) => x.category))].sort();
+const permanentCategories = [
+  ...new Set(stock.filter((x) => permanentItem(x, 20)).map((x) => x.category)),
+].sort();
 
 export function Treasure({
   origin,
@@ -46,6 +58,7 @@ export function Treasure({
   balance: number;
 }) {
   const [selected, setFilters] = useState(clearFilters);
+  const [gifts, setGifts] = useState(clearFilters);
   const extras = starting.extras ?? [];
   const ceiling = startingCeiling(target);
   const filters =
@@ -56,6 +69,11 @@ export function Treasure({
     balance,
     filters,
   );
+  const available = new Set(
+    stock.filter((x) => permanentItem(x, target - 1) && matchesGear(x, gifts)),
+  );
+  const selectedCategory = (category: string) =>
+    setFilters({ ...filters, category });
   return (
     <>
       {target > 1 && starting.funds === "standard" && (
@@ -67,8 +85,44 @@ export function Treasure({
           </summary>
           <small>
             Choose up to the level shown for each slot. Leaving a slot empty
-            keeps your currency unchanged.
+            keeps your currency unchanged. Filters keep your existing
+            selections.
           </small>
+          <div className="startingfilters">
+            <input
+              type="search"
+              aria-label="Search permanent items"
+              placeholder="Search permanent items"
+              value={gifts.term}
+              onChange={(e) => setGifts({ ...gifts, term: e.target.value })}
+            />
+            <div className="pair">
+              <GearCategory
+                name="Permanent item category"
+                available={permanentCategories}
+                value={gifts.category}
+                set={(category) => setGifts({ ...gifts, category })}
+              />
+              <Potency
+                name="Permanent item potency"
+                value={gifts.potency}
+                set={(potency) => setGifts({ ...gifts, potency })}
+              />
+            </div>
+            <div className="planheading">
+              <small role="status">
+                {available.size} matching permanent items through level{" "}
+                {target - 1}
+              </small>
+              <button
+                type="button"
+                className="link"
+                onClick={() => setGifts(clearFilters)}
+              >
+                Reset permanent filters
+              </button>
+            </div>
+          </div>
           <div className="pickgrid">
             {treasureSlots(target).map((cap, i) => (
               <label key={i}>
@@ -91,7 +145,12 @@ export function Treasure({
                 >
                   <option value="">Choose later</option>
                   {stock
-                    .filter((x) => permanentItem(x, cap))
+                    .filter(
+                      (x) =>
+                        x.level <= cap &&
+                        (starting.permanent?.[i] === x.label ||
+                          available.has(x)),
+                    )
                     .sort(
                       (a, b) =>
                         b.level - a.level || a.label.localeCompare(b.label),
@@ -167,6 +226,7 @@ export function Treasure({
           </div>
         ))}
         <div className="startingfilters">
+          <GearShortcuts value={filters.category} set={selectedCategory} />
           <input
             type="search"
             placeholder="Search starting gear"
@@ -177,19 +237,23 @@ export function Treasure({
           <div className="pair">
             <label>
               Category
-              <Select
-                aria-label="Starting gear category"
+              <GearCategory
+                name="Starting gear category"
+                available={categories}
                 value={filters.category}
-                onChange={(e) =>
-                  setFilters({ ...filters, category: e.target.value })
-                }
-              >
-                <option value="">All categories</option>
-                {[...new Set(stock.map((x) => x.category))].sort().map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </Select>
+                set={selectedCategory}
+              />
             </label>
+            <label>
+              Potency
+              <Potency
+                name="Starting gear potency"
+                value={filters.potency}
+                set={(potency) => setFilters({ ...filters, potency })}
+              />
+            </label>
+          </div>
+          <div className="pair">
             <label>
               Maximum item level
               <Select
@@ -207,8 +271,6 @@ export function Treasure({
                 ))}
               </Select>
             </label>
-          </div>
-          <div className="planheading">
             <label className="row">
               <input
                 type="checkbox"
@@ -219,6 +281,11 @@ export function Treasure({
               />
               Affordable only
             </label>
+          </div>
+          <div className="planheading">
+            <small>
+              Potency is a rune rating. Item level sets the purchase limit.
+            </small>
             <button
               type="button"
               className="link"
@@ -232,9 +299,13 @@ export function Treasure({
               matches.length + (matches.length === 1 ? " result" : " results"),
               filters.term.trim() && "“" + filters.term.trim() + "”",
               filters.category,
+              filters.potency &&
+                "Potency " + (+filters.potency ? "+" : "") + filters.potency,
               filters.level && "Up to level " + filters.level,
               filters.affordable && "Affordable only",
               priceCount > 0 && priceCount + " over budget",
+              excluded.length > 0 &&
+                excluded.length + " unavailable at creation",
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -302,20 +373,21 @@ export function Treasure({
             </small>
           )}
         </div>
-        {excluded.length > 0 && (filters.term.trim() || filters.category) && (
-          <details open={!matches.length}>
-            <summary>
-              {excluded.length} unavailable for starting purchases
-            </summary>
-            <div className="startinglist">
-              {excluded.map(({ label, reason }) => (
-                <small key={label}>
-                  <b>{label}</b> · {reason}
-                </small>
-              ))}
-            </div>
-          </details>
-        )}
+        {excluded.length > 0 &&
+          (filters.term.trim() || filters.category || filters.potency) && (
+            <details open={!matches.length}>
+              <summary>
+                {excluded.length} unavailable for starting purchases
+              </summary>
+              <div className="startinglist">
+                {excluded.map(({ label, reason }) => (
+                  <small key={label}>
+                    <b>{label}</b> · {reason}
+                  </small>
+                ))}
+              </div>
+            </details>
+          )}
       </details>
     </>
   );

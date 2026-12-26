@@ -149,8 +149,27 @@ dialog.shopdialog {
   font-size: 14px;
 }
 .inventory .filters {
-  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-columns: 2fr repeat(3, minmax(0, 1fr));
   margin: 16px 0;
+}
+.gear-shortcuts {
+  gap: 6px;
+  margin-block: 8px;
+}
+.gear-shortcuts button {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 0.9rem;
+}
+.gear-shortcuts button[aria-pressed="true"] {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: #372e22;
+}
+.inventory .filters select,
+.browse .pair select {
+  min-width: 0;
+  width: 100%;
 }
 .inventory .empty {
   padding: 20px 0;

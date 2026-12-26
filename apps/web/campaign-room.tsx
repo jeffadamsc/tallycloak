@@ -480,8 +480,34 @@ function Direction({
     </details>
   );
 }
+// Activity is ephemeral. No draft text goes on the wire.
+function useTyping(id: string, actor: string | undefined, as?: string) {
+  const last = useRef(0);
+  useEffect(
+    () => () => {
+      last.current = 0;
+    },
+    [id, actor, as],
+  );
+  return (active: boolean) => {
+    const now = Date.now();
+    if (!as || (active ? now - last.current < 2500 : !last.current)) return;
+    last.current = active ? now : 0;
+    void api("campaign-room", {
+      action: "typing",
+      id,
+      actor,
+      as,
+      active,
+    }).catch(() => {
+      // The server expires activity even if the blur signal is lost.
+    });
+  };
+}
+const wrapRequest = "Please wrap up the adventure.";
 function Conversation({ id, actor }: Seat) {
   const { room, alert, busy, send } = useRoom({ id, actor });
+  const typing = useTyping(id, actor, room?.as);
   const [line, write] = useState("");
   const [to, address] = useState("");
   const log = useRef<HTMLDivElement>(null);
@@ -495,6 +521,18 @@ function Conversation({ id, actor }: Seat) {
   const gm = !actor;
   const me = room.seats.find((s) => s.id === room.as)!;
   const complete = room.phase === "complete";
+  const writing = room.seats.filter(
+    (s) =>
+      s.present &&
+      s.id !== me.id &&
+      (s.typing || s.status === "generating" || s.status === "retrying"),
+  );
+  const retry = room.retry;
+  const activeChecks = room.checks.filter((c) => !c.ruling && !c.cancelled);
+  const destination =
+    room.seats.some((s) => s.present && s.id === to) || to === "table"
+      ? to
+      : "";
   return (
     <section className="campaign-chat" aria-label="Campaign chat">
       <strong>
@@ -540,8 +578,26 @@ function Conversation({ id, actor }: Seat) {
       >
         {!room.messages.length && (
           <p>
-            No lines yet. The GM can set the scene or a player can start the
-            conversation.
+            {gm
+              ? "Set the scene when everyone is ready."
+              : "Send a message to the GM to start the scene."}
+            {!gm &&
+              me.present &&
+              room.phase === "opening" &&
+              !busy &&
+              !line.trim() && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    send({
+                      message: "I’m ready. Please open the scene.",
+                      to: "gm",
+                    })
+                  }
+                >
+                  Ask GM to begin
+                </button>
+              )}
           </p>
         )}
         {room.messages.map((m) => (
@@ -551,25 +607,81 @@ function Conversation({ id, actor }: Seat) {
               {m.recipient &&
                 m.recipient !== "gm" &&
                 " → " +
-                  (room.seats.find((p) => p.id === m.recipient)?.name ??
-                    "companion")}
+                  (m.recipient === "table"
+                    ? "Entire table"
+                    : (room.seats.find((p) => p.id === m.recipient)?.name ??
+                      "companion"))}
             </b>
             <p>{m.message}</p>
           </div>
         ))}
       </div>
       {alert}
+      {!gm &&
+        me.present &&
+        room.phase === "epilogue" &&
+        !activeChecks.length &&
+        !line.trim() &&
+        room.messages.at(-1)?.message !== wrapRequest && (
+          <div className="wrap">
+            <small>
+              The main goal is resolved. Keep talking or request an ending.
+            </small>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => send({ message: wrapRequest, to: "gm" })}
+            >
+              Ask GM to wrap up
+            </button>
+          </div>
+        )}
+      {!complete && me.present && (
+        <div className="room-activity" role="status" aria-live="polite">
+          {writing.map((s) => (
+            <span key={s.id}>{s.name} is typing…</span>
+          ))}
+          {retry && (
+            <div className="wrap">
+              <span>Reply paused. Your message is saved.</span>
+              <button
+                disabled={busy}
+                type="button"
+                onClick={() => send({ action: "retry", ...retry })}
+              >
+                Retry {room.seats.find((s) => s.id === retry.seat)?.name} reply
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {activeChecks.length > 0 && (
+        <div className="room-pending">
+          <strong>
+            {gm
+              ? "Open checks"
+              : activeChecks.some((c) => !c.roll && !c.sent)
+                ? "Your roll is needed"
+                : "Waiting for a ruling"}
+          </strong>
+          {activeChecks.map((c) => (
+            <CheckCard key={c.id} c={c} room={room} send={send} busy={busy} />
+          ))}
+        </div>
+      )}
       {!complete &&
         (me.present ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (line.trim() && !busy)
-                send({ message: line, to: to || undefined }, () => {
+              if (line.trim() && !busy) {
+                typing(false);
+                send({ message: line, to: destination || undefined }, () => {
                   write("");
                   address("");
                   bottom.current = true;
                 });
+              }
             }}
           >
             <label>
@@ -579,14 +691,22 @@ function Conversation({ id, actor }: Seat) {
                 maxLength={3000}
                 value={line}
                 disabled={busy}
-                onChange={(e) => write(e.target.value)}
+                onChange={(e) => {
+                  write(e.target.value);
+                  typing(!!e.target.value.trim());
+                }}
+                onBlur={() => typing(false)}
               />
             </label>
             <div className="wrap">
               <label>
                 Invite a reply
-                <select value={to} onChange={(e) => address(e.target.value)}>
+                <select
+                  value={destination}
+                  onChange={(e) => address(e.target.value)}
+                >
                   <option value="">{gm ? "Leave the floor open" : "GM"}</option>
+                  <option value="table">Entire table</option>
                   {room.seats
                     .slice(1)
                     .filter((s) => s.present && s.id !== me.id)
@@ -601,7 +721,12 @@ function Conversation({ id, actor }: Seat) {
                 Send message
               </button>
             </div>
-            <small>Everyone present can hear this.</small>
+            <small>
+              Everyone present can hear this.{" "}
+              {destination === "table" &&
+                !gm &&
+                "The GM coordinates the table’s response."}
+            </small>
           </form>
         ) : (
           <p>You’re away from this scene. The GM can bring you back in.</p>
@@ -609,9 +734,11 @@ function Conversation({ id, actor }: Seat) {
       {gm && !complete && (
         <Direction key={room.revision} room={room} send={send} busy={busy} />
       )}
-      {room.checks.map((c) => (
-        <CheckCard key={c.id} c={c} room={room} send={send} busy={busy} />
-      ))}
+      {room.checks
+        .filter((c) => c.ruling || c.cancelled)
+        .map((c) => (
+          <CheckCard key={c.id} c={c} room={room} send={send} busy={busy} />
+        ))}
     </section>
   );
 }

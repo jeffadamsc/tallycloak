@@ -1,10 +1,14 @@
 # Starting equipment audit
 
-25 December 2026 · Built-in catalog · Level 3 · Standard starting wealth
+26 December 2026 · Built-in catalog · Level 3 · Standard starting wealth
 
 ## Finding an item
 
-Open **Equipment → Buy additional equipment**. Use the category, maximum item level and **Affordable only** filters together. Search accepts partial names and common aliases. **Reset filters** clears all four controls. A search for a known higher-level item, service or unpriced special item explains its restriction.
+Open **Equipment → Buy additional equipment**. Combine category, potency, maximum item level and **Affordable only** with a name, alias or trait. **Reset filters** clears these filters. A search for a known higher-level item, service or unpriced special item explains its restriction. **Choose permanent items** has its own search, category and potency controls. Filtering keeps existing picks visible in their slots.
+
+Try **Magic & spell gear** in either list, the shop or Inventory. It includes the Magic category, runes, scrolls, wands, staves and magical gear filed elsewhere. At level 3 this finds **55** options through item level 2. Of those, 42 fit the original 25 gp and 13 more can use a permanent slot. The narrower **Magic** category has 427 entries, of which 7 fit the cash budget, 12 need a slot and 408 exceed the level limit. The groups overlap and do not grant access or change prices.
+
+**Potency** runs from 0 to +3 on applicable equipment. A loose rune must be etched, a template needs a base item, and handwraps need investment. A rating describes the item. Check the sheet for the bonus currently in effect. Search groups also include **Potions & oils**, **Talismans**, **Alchemical gear** and **Invested items**.
 
 A fresh level 3 character has 25 gp and, with GM approval, one permanent item up to level 2 and two up to level 1. A weapon potency +1 rune costs 35 gp. Take it in **Choose permanent items → Item 1** to keep the 25 gp. The rune stays loose until etched. From Inventory, manage a compatible weapon and choose **Use owned rune**. This option appears when the loose rune fits an empty family. Confirming uses one rune. Upgrading an existing rune uses the price difference instead.
 

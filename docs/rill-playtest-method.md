@@ -10,7 +10,7 @@ The Rill playtest was a level 3 Pathfinder 2e adventure, *A Guest at My Own Fune
 >
 > Keep testing notes off the table. Tell me privately when a tool actually needs help. At the end, close the story once, review rewards separately and consolidate everyone’s observations into a prioritized fix list. Leave my character and the game available.
 
-Add your preferred genre, boundaries, expected length and any table rules. Say explicitly whether automatic replies may use this run’s fictional role notes and witnessed conversation. If you prefer manual replies, use the same briefs and take turns through the campaign UI.
+Add your preferred genre, boundaries, expected length and any table rules. For a campaign, prepare linked scenes with a goal that survives the first success. For a one-shot, agree on a single problem and the stopping point. Say explicitly whether automatic replies may use this run’s fictional role notes and witnessed conversation. If you prefer manual replies, use the same briefs and take turns through the campaign UI.
 
 ## How Rill actually ran
 
@@ -34,6 +34,8 @@ The original room was specific to that game. Keep its personal link, credentials
 | Human | Build or select a level 3 character on the hosted site. Save it in Player mode. Decide which hooks to volunteer. Start when ready. |
 
 Give the human one private handoff with the campaign name, starting level, invitation and player chat link. Include **Campaigns · Play → Save character → Open character / Open chat / View map**. Check that they can return to Player mode and identify their own figure. Record where help was needed before explaining the next step.
+
+Tell the player how to start. **Ask GM to begin** or a first message to the GM cues the opening. A player can address the **Entire table** or invite one companion to speak. At the end, **Ask GM to wrap up** requests a closing line. Only the GM closes the room. See the [follow-up playtest](ferry-playtest-feedback.md) for the problems that prompted these controls.
 
 For automatic play, start the GM first, then approve and select the two companions. Verify all three expected roles are ready. A worker can speak for one role. The GM worker can request and adjudicate checks and issue supported board changes. No worker can spend resources on the human’s sheet. If a role needs browser work, coordinate one operator for that seat. Avoid simultaneous manual and automatic replies.
 
@@ -84,7 +86,7 @@ Use the matching `companion-a` and `companion-b` filenames for their terminals. 
 4. Update the private continuity note. Record the phase, location, witnesses, what just changed, the next NPC commitment and the remaining obstacle. If the objective is settled, say so.
 5. When the human pauses, stop the story clock. A pending direct question can be answered. Do not begin a parallel expedition, spend a resource or invent an action for the absent player.
 
-For a slow reply, check whether the worker is generating, retrying, disconnected or waiting for manual help. Check the original message and any receipt before reconnecting. Reconnect one worker for that seat. If the problem is permissions, use the authorized person’s own UI or a hook they choose to volunteer. If the board is stale, refresh and compare the saved state before another edit. Record both the symptom and recovery.
+For a slow reply, check for an open check above the message box, then see whether the worker is generating, retrying, disconnected or waiting for manual help. Check the original message and any receipt. The sender can request a retry of a paused reply. Reconnect one worker for a disconnected seat. If the problem is permissions, use the authorized person’s own UI or a hook they choose to volunteer. If the board is stale, refresh and compare the saved state before another edit. Record both the symptom and recovery.
 
 ## Rehearse the prompts before inviting the human
 
@@ -107,6 +109,8 @@ Record the prompt version, where a response fell short and the smallest change t
 
 Ask each seat separately. “Where did you lose track of the goal, the people present or who acted next? Which moment made you care? What did the app let you verify? Where did the coordinator have to step in? When did you think the adventure ended?” Ask the human which choices felt genuinely theirs.
 
+Collect observations as play proceeds. A worker log can confirm a pause without explaining its cause. Keep any later analysis of private history within the permissions the participants gave for that use. Mark missing reports as unavailable.
+
 Record one observation per scene and seat. Keep **UX**, **RULE**, **BUG** and **TOOL** separate. For story feedback, also name the missed beat or broken promise. Use the following outline in a private note.
 
 ```text
@@ -119,4 +123,4 @@ Independent reproduction or remaining uncertainty
 Smallest change and a way to verify it
 ```
 
-Merge duplicates while preserving who reported them. Check apparent layout defects against the browser and rules claims against the relevant source. Prioritize blocked play, lost work, privacy and missing outcomes. Give every item a retest. Keep the private archive separate from the shareable list. Review any award with each owner and leave it unapplied until they confirm. Stop the workers when play ends and preserve the campaign unless the owner asks for cleanup.
+Merge duplicates while preserving who reported them. Check apparent layout defects against the browser and rules claims against the relevant source. Prioritize blocked play, lost work, privacy and missing outcomes. Give every item a retest. Keep the private archive separate from the shareable list. Review any award with each owner and leave it unapplied until they confirm. Stop the workers when play ends and preserve the campaign unless the owner asks for cleanup. If a supervisor starts the workers, retire only the jobs for this run and check that they stay stopped.

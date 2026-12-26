@@ -27,6 +27,8 @@ export function setupRooms(store: Store) {
   CREATE TABLE IF NOT EXISTS room_agents(
     campaign TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, seat TEXT NOT NULL,
     status TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(campaign,seat));
+  CREATE TEMP TABLE IF NOT EXISTS room_typing(
+    campaign TEXT NOT NULL, seat TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(campaign,seat));
   `);
 }
 const uuid = z.string().uuid();
@@ -97,13 +99,26 @@ const opSchema = z.discriminatedUnion("action", [
   z.object({ ...common, action: z.literal("status"), status, as: address }),
   z.object({
     ...common,
+    action: z.literal("typing"),
+    as: address,
+    active: z.boolean(),
+  }),
+  z.object({
+    ...common,
+    action: z.literal("retry"),
+    as: address,
+    seat: address,
+    seq: revision,
+  }),
+  z.object({
+    ...common,
     action: z.literal("post"),
     as: address,
     key: uuid,
     revision,
     reply: revision.optional(),
     message: text.optional(),
-    to: address.optional(),
+    to: z.union([address, z.literal("table")]).optional(),
     direct: direction.optional(),
   }),
   z.object({
@@ -135,15 +150,25 @@ type Post = {
   recipient: string | null;
   reply: number | null;
 };
+// Only the GM's queued receipt needs a link to its check. Keep the link
+// out of witnessed messages, including the public consequence.
+type Pending = Post & { checkId?: string | null };
 export type Room = {
   as: string;
   revision: number;
   phase: Phase;
   notes?: string;
-  seats: { id: string; name: string; present: boolean; status?: string }[];
+  seats: {
+    id: string;
+    name: string;
+    present: boolean;
+    status?: string;
+    typing?: boolean;
+  }[];
+  retry?: { seat: string; seq: number };
   messages: Post[];
   checks: Check[];
-  pending?: Post;
+  pending?: Pending;
 };
 function stale(): never {
   throw new AccountError(
@@ -154,7 +179,9 @@ function stale(): never {
 function agentStatus(agent: Record<string, unknown>, now: number) {
   return Number(agent.updated) < now - 30000
     ? "disconnected"
-    : String(agent.status);
+    : agent.status === "retry requested"
+      ? "retrying"
+      : String(agent.status);
 }
 
 // Approved players can check the destination before they build. No character
@@ -267,11 +294,13 @@ export function campaignRoom(
         reply ?? null,
       );
     }
-    const next = () =>
+    const next = (recipient = me) =>
       db
         .prepare(
-          `SELECT seq,author,name,message,recipient,reply FROM room_posts p
-     WHERE campaign=? AND recipient=?
+          `SELECT seq,author,name,message,recipient,reply,
+       CASE WHEN p.client LIKE 'check:%' THEN substr(p.client,7) END AS checkId
+     FROM room_posts p
+     WHERE campaign=? AND (recipient=? OR (?='gm' AND recipient='table' AND author<>'gm'))
        AND (p.client NOT LIKE 'check:%' OR EXISTS(
          SELECT 1 FROM room_checks c WHERE c.id=substr(p.client,7)
            AND json_extract(c.body,'$.ruling') IS NULL AND json_extract(c.body,'$.cancelled') IS NULL))
@@ -279,11 +308,40 @@ export function campaignRoom(
        SELECT 1 FROM room_posts r WHERE r.campaign=p.campaign AND r.author=? AND r.reply=p.seq)
        ORDER BY seq LIMIT 1`,
         )
-        .get(id, me, me) as Post | undefined;
+        .get(id, recipient, recipient, recipient) as Pending | undefined;
+    const canRetry = (key: string) => {
+      if (!present(me) || !present(key) || stage === "complete") return;
+      const pending = next(key);
+      if (pending?.author === me) return { seat: key, seq: pending.seq };
+    };
+    if (op.action === "retry") {
+      if (canRetry(op.seat)?.seq !== op.seq) stale();
+      const result = db
+        .prepare(
+          `UPDATE room_agents SET status='retry requested'
+        WHERE campaign=? AND seat=? AND status='manual handoff' AND updated>=?`,
+        )
+        .run(id, op.seat, now - 30000);
+      if (!result.changes) stale();
+    }
+    if (op.action === "typing") {
+      if (!present(me) || stage === "complete") stale();
+      db.prepare(
+        "DELETE FROM room_typing WHERE expires<=? OR (campaign=? AND seat=?)",
+      ).run(now, id, me);
+      if (op.active)
+        db.prepare("INSERT INTO room_typing VALUES(?,?,?)").run(
+          id,
+          me,
+          now + 6500,
+        );
+    }
     if (op.action === "status") {
+      // A heartbeat already in flight must not erase the player's retry.
       db.prepare(
         `INSERT INTO room_agents VALUES(?,?,?,?) ON CONFLICT(campaign,seat)
-       DO UPDATE SET status=excluded.status,updated=excluded.updated`,
+       DO UPDATE SET status=CASE WHEN room_agents.status='retry requested' AND excluded.status='manual handoff'
+         THEN room_agents.status ELSE excluded.status END,updated=excluded.updated`,
       ).run(id, me, op.status, now);
     }
     if (op.action === "roll") {
@@ -332,7 +390,8 @@ export function campaignRoom(
         if (d.away.some((key) => !party.some((p) => p.id === key))) stale();
         away = d.away;
       }
-      if (op.to && (!present(op.to) || op.to === me)) stale();
+      if (op.to && op.to !== "table" && (!present(op.to) || op.to === me))
+        stale();
       if (d?.request) {
         if (
           !present(d.request.seat) ||
@@ -371,6 +430,9 @@ export function campaignRoom(
         ).run(id, ++version, stage, notes, JSON.stringify(away));
       }
       if (!op.message && !d) throw new AccountError(400, "Write a message.");
+      db.prepare(
+        "DELETE FROM room_typing WHERE campaign=? AND (seat=? OR ?)",
+      ).run(id, me, +(!!d?.away || stage === "complete"));
       const audience = op.message
         ? party.filter((p) => present(p.id)).map((p) => p.id)
         : [];
@@ -385,11 +447,24 @@ export function campaignRoom(
     const agents = db
       .prepare("SELECT * FROM room_agents WHERE campaign=?")
       .all(id);
+    const typing = new Set(
+      present(me) && stage !== "complete"
+        ? db
+            .prepare(
+              "SELECT seat FROM room_typing WHERE campaign=? AND expires>?",
+            )
+            .all(id, now)
+            .map((t) => String(t.seat))
+        : [],
+    );
     const seats = people.map((p) => {
       const agent = agents.find((a) => a.seat === p.id);
       return {
         ...p,
         present: present(p.id),
+        ...(p.id !== me &&
+          present(p.id) &&
+          typing.has(p.id) && { typing: true }),
         status: agent ? agentStatus(agent, now) : undefined,
       };
     });
@@ -408,6 +483,10 @@ export function campaignRoom(
       phase: stage,
       ...(gm && { notes }),
       seats,
+      retry: seats
+        .filter((s) => s.status === "manual handoff")
+        .map((s) => canRetry(s.id))
+        .find(Boolean),
       messages,
       checks: checks.map((c) =>
         !gm && c.secret ? { ...c, roll: undefined, sent: !!c.roll } : c,

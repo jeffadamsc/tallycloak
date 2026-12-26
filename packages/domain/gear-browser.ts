@@ -30,11 +30,108 @@ export function gearMatches(
     .every((part) => text.includes(part));
 }
 
-// The printed item level, an etched bonus and a loose rune are separate facts.
-export function gearRating(
-  item: Pick<Item, "category" | "runes" | "label" | "stockId" | "invested">,
+type Gear = Pick<Item, "category" | "runes" | "label" | "stockId" | "invested">;
+// These are search groups. Buying and equipping still use the actual category.
+export const gearGroups = [
+  "Magic & spell gear",
+  "Potions & oils",
+  "Talismans",
+  "Alchemical gear",
+  "Invested items",
+] as const;
+
+function magicGear(item: Gear, detail: string) {
+  return (
+    ["Magic", "Runes", "Wands", "Staves", "Scrolls"].includes(
+      item.category ?? "",
+    ) ||
+    !!item.runes?.length ||
+    /\b(Magical|Arcane|Occult|Primal|Divine)\b/.test(detail) ||
+    /^(Healing potion \(|Holy water$|Hearing Aid \(Magical\))/i.test(
+      item.stockId ?? item.label,
+    )
+  );
+}
+
+function inCategory(item: Gear, category: string, detail: string) {
+  switch (category) {
+    case "Magic & spell gear":
+      return magicGear(item, detail);
+    case "Potions & oils":
+      return (
+        /\b(Potion|Oil)\b/.test(detail) ||
+        /^Healing potion \(/i.test(item.stockId ?? item.label)
+      );
+    case "Talismans":
+      return /\bTalisman\b/.test(detail);
+    case "Alchemical gear":
+      return (
+        /\bAlchemical\b/.test(detail) ||
+        /^(Elixir of life|Acid flask|Alchemist’s fire|Bottled lightning|Frost vial|Thunderstone|Antidote|Antiplague) \(/i.test(
+          item.stockId ?? item.label,
+        )
+      );
+    case "Invested items":
+      return (
+        item.invested ||
+        /\bInvested\b/.test(detail) ||
+        handwrapRunes.has(item.stockId ?? item.label)
+      );
+    default:
+      return !category || (item.category ?? "Other") === category;
+  }
+}
+
+export function gearPotency(item: Gear) {
+  const name = item.stockId ?? item.label;
+  if (item.category === "Runes") {
+    const rune = stockByName.get(name)?.rune;
+    return rune?.family.endsWith("potency") ? rune.tier : undefined;
+  }
+  if (item.category === "Magic") {
+    const template = /^Magic (?:Weapon|Armor) \(\+(\d+)/.exec(name);
+    if (template) return Number(template[1]);
+    if (!handwrapRunes.has(name)) return;
+  } else if (!["Armor", "Weapons", "Staves"].includes(item.category ?? ""))
+    return;
+  return (
+    (handwrapRunes.get(name) ?? item.runes ?? [])
+      .map((id) => stockByName.get(id)?.rune)
+      .find((r) => r?.family.endsWith("potency"))?.tier ?? 0
+  );
+}
+
+export function matchesGear(
+  item: Gear,
+  filters: Pick<GearFilters, "term" | "category" | "potency">,
+  ...extra: (string | undefined)[]
 ) {
-  if (item.category === "Runes") return "Loose rune";
+  const { term, category, potency } = filters;
+  const detail = stockByName.get(item.stockId ?? item.label)?.detail ?? "";
+  if (
+    !inCategory(item, category, detail) ||
+    (potency && gearPotency(item) !== Number(potency))
+  )
+    return false;
+  if (!term.trim()) return true;
+  return gearMatches(
+    term,
+    item.label,
+    item.category,
+    item.stockId,
+    detail,
+    gearRating(item),
+    magicGear(item, detail) ? "magic magical items" : "",
+    ...(item.runes ?? []),
+    ...extra,
+  );
+}
+
+// The printed item level, an etched bonus and a loose rune are separate facts.
+export function gearRating(item: Gear) {
+  const potency = gearPotency(item);
+  if (item.category === "Runes")
+    return potency ? "Loose rune · Potency +" + potency : "Loose rune";
   if (item.category === "Magic") {
     const label = item.stockId ?? item.label;
     const wraps = handwrapRunes.get(label);
@@ -44,17 +141,18 @@ export function gearRating(
         (item.invested ? " · Unarmed attacks" : " · Requires investment")
       );
     if (/^Magic (Weapon|Armor) \(/.test(label))
-      return "Template only · select a base item and etch its runes for bonuses";
+      return (
+        "Template · Potency +" +
+        potency +
+        " · select a base item and etch its runes for bonuses"
+      );
   }
   if (!["Armor", "Weapons", "Staves"].includes(item.category ?? "")) return "";
-  const potency = item.runes
-    ?.map((id) => stockByName.get(id)?.rune)
-    .find((rune) => rune?.family.endsWith("potency"));
   return potency
-    ? "Etched potency +" + potency.tier
+    ? "Etched potency +" + potency
     : item.runes?.length || item.category === "Staves"
-      ? "No potency"
-      : "Mundane";
+      ? "Potency 0"
+      : "Mundane · Potency 0";
 }
 
 export function itemLevel(item: Item) {
@@ -82,6 +180,7 @@ export function startingExclusion(item: Stock, level: number) {
 export type GearFilters = {
   term: string;
   category: string;
+  potency?: string;
   level: string;
   affordable: boolean;
 };
@@ -96,8 +195,7 @@ export function browseGear(
   const excluded = [];
   let priceCount = 0;
   for (const item of stock) {
-    if (category && item.category !== category) continue;
-    if (!gearMatches(term, item.label, item.category)) continue;
+    if (!matchesGear(item, filters)) continue;
     const reason = startingExclusion(item, target);
     if (reason) {
       excluded.push({ label: item.label, reason });
@@ -118,7 +216,7 @@ export function browseGear(
           : "",
     });
   }
-  if (term.trim() && !category)
+  if (term.trim() && !category && !filters.potency)
     for (const item of unpricedEquipment)
       if (gearMatches(term, item.name))
         excluded.push({

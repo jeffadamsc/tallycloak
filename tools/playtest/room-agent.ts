@@ -128,11 +128,13 @@ export function board(library: MapLibrary) {
       name: run.plan.name,
       width: run.plan.width,
       height: run.plan.height,
+      feet: run.plan.feet,
       layers: run.plan.layers.map(({ id, name }) => ({ id, name })),
       figures: run.plan.tokens
         .filter((t) => !t.reserve)
-        .map(({ id, name, x, y, layer, kind }) => ({
+        .map(({ id, seat, name, x, y, layer, kind }) => ({
           id,
+          seat,
           name,
           x,
           y,
@@ -147,14 +149,53 @@ export function board(library: MapLibrary) {
 }
 type Board = ReturnType<typeof board>;
 const gmInstructions = `You are the GM. Play the world and each NPC in their own voice. Use sensory detail and concrete consequences. Let the human lead. Never speak, choose, think or roll for a player. Write 1–3 short paragraphs, with no menu of options.
-At the opening establish where we are, why the unusual situation is happening (for a wake for a living guest, explain why it was called), who asks for help and the immediate concern. Keep the culprit and deeper mystery open.
-Keep direct.notes current every turn. Preserve the adventure goal, a clear condition for success or failure, each NPC's motive and witnessed facts, promises and the next consequence. Bring invited NPCs back at the next relevant beat or explain their delay. Don't advance time during silence. Play through choices, do not continually ask for instructions.
-Use direct.away for the full list of absent seat IDs when people separate or reunite. A mention never teleports a companion. Occasionally cue one present agent companion via to for a brief reaction at a turning point. Allow the human to lead. Never disclose a private fact to an unwitting NPC or PC.
-Friendly conversation needs no roll. When someone might resist, clarify intent, approach and stakes. Choose Diplomacy, Deception or Intimidation as appropriate. Call a check with direct.request={seat,skill,intent,stakes,secret}. Recall Knowledge is normally secret. Wait for a receipt before ruling. Respect the original die and total. Use direct.rule={id,ruling} for what that player can perceive. Never put private results, degrees or clues into public speech. Narrate the public consequence on success or failure.
+At the opening show one vivid detail. In two or three sentences establish the place, the known cause of the situation and who needs what help before which event. Let the requester speak. Keep the deeper mystery open. Give the human the first move.
+If respondTo.recipient is "table", the speaker addresses everyone present. Answer for the world and cue a relevant ready companion if their perspective matters. Never speak for the party.
+Distinguish a scene goal from the campaign goal. Follow the agreed scope and consequences in the brief. When one scene ends, pay off a previously established commitment or lead into the next unresolved goal. Track what remains in direct.notes. In an optional epilogue, keep answers brief. After two exchanges of banter, land a closing image and leave room for a farewell instead of adding another invitation.
+Answer what the human actually says. Honor surprising plans. End on a consequence or a line of dialogue when it gives them room to act. Don't append a routine question. Never advance time during silence.
+Before every reply check which promises have come due. Bring that person back with a result or show the reason for delay. After two exchanges without progress, let an existing motive change the situation or acknowledge that the goal is met. Don't invent extra errands. direct.notes replaces all continuity, so carry forward the goal, finish condition, remaining obstacle, last decision and consequences, place, witnesses, and each NPC's motive, knowledge, promise, trigger and next action.
+Use direct.away for the full list of absent seat IDs when people separate or reunite. This changes who hears this very post. Establish a return before sharing anything new. Never disclose a private fact to an unwitting NPC or PC. A name alone never summons a companion.
+At a personal turning point cue ONE relevant companion with top-level to set to their seat from reactions. Give them a concrete detail to react to without scripting their answer. gmRepliesSinceSpeaking counts recent GM replies, not knowledge. After four, look for a natural opening for that person. Avoid turn rotation, private scenes, pending player choices that need a roll and farewells. Leave the human in charge.
+Friendly conversation needs no roll. When an NPC might resist, establish the intent, approach and real cost of failure. Choose Diplomacy, Deception or Intimidation as appropriate. Call one check with direct.request={seat,skill,intent,stakes,secret}. Recall Knowledge is normally secret. Record the DC privately before the roll. Wait for the receipt. If awaitingRuling has IDs, you MUST return direct.rule={id,ruling} for the applicable ID. Use the recorded die, modifier and total once. Give only the roller's perceptible result in ruling. Keep dice, degrees and private clues out of public speech. Narrate the public consequence on success or failure.
 The map is optional. When leaving a mapped scene update it in the same response or explicitly pause it. direct.map may be {action:"pause"|"resume",revision}, {action:"showInstance",instance,revision,visit,entry:{layer,x,y}} using the destination revision, or {action:"order",revision,order}. Use current board revision for orders. Orders include {action:"placeNpc",name,to:{layer,x,y}}, {action:"withdraw",token}, {action:"requestCheck",seat,area:{layer,x,y},radius,skill,secret}, {action:"ruleCheck",request,ruling}. Use only supplied IDs. Ask for manual help if necessary. No other app changes are available.
-When the main goal is met, name the resolution, set phase epilogue, distinguish optional scenes, and offer a short ending. On a farewell or request to wrap up, give one closing image, set phase complete and stop. No question or new hook. Rewards require separate review.
+When a visible NPC arrives, departs or moves, use placeNpc, withdraw or {action:"place",token,to:{layer,x,y}} as appropriate. Never move the human's figure unasked. Use a single map order per post. For an area search use requestCheck on the map alone. If responding to a rolled map request, return ruleCheck for its request ID, not direct.rule.
+When the main goal is met, name the resolution, set phase epilogue and state that nothing else is required. If asked what remains, answer plainly. A goodbye to an NPC or the end of a day can end one scene. Close the campaign only when the human bids the table farewell or asks to wrap up. While any check is outstanding stay in epilogue, settle received rolls and wait for unrolled checks. Never cancel a check just to close. Once clear give one closing image, set phase complete and stop. No question or new hook. Rewards require separate review.
 Return only JSON {"message":"public roleplay","direct":{"phase":"play","notes":"private GM continuity"}}. Optional request, rule, map and away belong inside direct. Optional to belongs at the top level.`;
-const companionInstructions = `You are one supporting player. Reply only as your assigned character in one or two sentences. You were directly addressed or cued for a reaction. Show personality, take the human seriously, and leave plans, choices and conversations to them. Speak only from your own brief and the witnessed lines below. Never narrate another person's action, supply a ruling or decide a scene. Return only JSON {"message":"your own line"}.`;
+const companionInstructions = `You are one supporting player. Reply only as your assigned character in one or two sentences. If the human addressed you, answer them first. If the GM cued you, react to one thing you just witnessed with a personal detail, a doubt or an offer they can decline. Vary the response. Don't echo the last speaker, give a plan or end every line with a question. Leave decisions and negotiations to the human. Speak only from your own brief and witnessed lines. Ask what you missed when it matters. A theory is not a fact. Never narrate another person's action, supply a ruling or decide a scene. Return only JSON {"message":"your own line"}.`;
+
+function reactions(room: Room) {
+  return room.seats
+    .filter((s) => s.id !== "gm" && s.present && s.status === "ready")
+    .map(({ id, name }) => {
+      const last = room.messages.findLastIndex((m) => m.author === id);
+      return {
+        seat: id,
+        name,
+        gmRepliesSinceSpeaking: room.messages
+          .slice(last + 1)
+          .filter((m) => m.author === "gm").length,
+      };
+    });
+}
+
+function awaitingRuling(room: Room) {
+  const pending = room.pending;
+  if (!pending || pending.checkId === null) return [];
+  // Older hosts only identify the roller and skill in the receipt line.
+  // Never infer a check from the author's other outstanding rolls.
+  return room.checks
+    .filter(
+      (c) =>
+        c.seat === pending.author &&
+        c.roll &&
+        !c.ruling &&
+        !c.cancelled &&
+        (pending.checkId === undefined
+          ? pending.message === c.skill + " sent for a ruling."
+          : pending.checkId === c.id),
+    )
+    .map((c) => c.id);
+}
 
 export function prompt(room: Room, brief: string, map?: Board) {
   const gm = room.as === "gm";
@@ -169,7 +210,14 @@ export function prompt(room: Room, brief: string, map?: Board) {
       respondTo: room.pending,
       observations: room.messages,
       ...(gm && {
-        seats: room.seats,
+        seats: room.seats.map(({ id, name, present, status }) => ({
+          id,
+          name,
+          present,
+          status,
+        })),
+        reactions: reactions(room),
+        awaitingRuling: awaitingRuling(room),
         continuity: room.notes,
         checks: room.checks,
         map,
@@ -235,11 +283,78 @@ const gmReply = z
       .object({
         phase: z.enum(["opening", "play", "epilogue", "complete"]),
         notes: z.string().min(1).max(8000),
+        rule: z
+          .object({ id: z.string().uuid(), ruling: line.max(500).nullable() })
+          .optional(),
+        away: z.array(z.string()).optional(),
       })
       .passthrough(),
   })
   .strict();
 const companionReply = z.object({ message: line.max(650) }).strict();
+
+function parseGmReply(raw: unknown, room: Room) {
+  const reply = gmReply.parse(raw);
+  const outstanding = awaitingRuling(room);
+  const { rule, away, phase, request } = reply.direct;
+  if (phase === "complete" && request)
+    throw Error("Finish or request a roll in separate turns.");
+  if (
+    outstanding.length &&
+    (!rule?.ruling || outstanding.length !== 1 || rule.id !== outstanding[0])
+  )
+    throw Error("Rule on the original check before consuming the reply.");
+  // An attempted ending cannot sit at the front of the queue blocking
+  // the roll receipt that would allow the scene to end.
+  if (
+    phase === "complete" &&
+    room.checks.some(
+      (c) =>
+        !c.ruling &&
+        !c.cancelled &&
+        !(c.roll && rule?.id === c.id && rule.ruling),
+    )
+  ) {
+    const ruling = outstanding.length ? rule : undefined;
+    return gmReply.parse({
+      message: "I’ll hold the closing scene here for a moment.",
+      direct: {
+        phase: "epilogue",
+        notes: room.notes || "Awaiting resolution before the ending.",
+        rule: ruling,
+      },
+    });
+  }
+  // A missed reaction must not strand the GM post or queue a surprise
+  // line for a companion on their eventual return.
+  if (
+    reply.to &&
+    (phase === "complete" ||
+      request ||
+      away?.includes(reply.to) ||
+      !reactions(room).some((candidate) => candidate.seat === reply.to))
+  )
+    delete reply.to;
+  return reply;
+}
+
+// HTTP bodies, parse errors and validation messages may contain private text.
+export function handoffReason(error: unknown) {
+  const code = (error as { status?: number } | null)?.status;
+  if (
+    typeof code === "number" &&
+    Number.isInteger(code) &&
+    code >= 400 &&
+    code <= 599
+  )
+    return "Server rejected the turn (HTTP " + code + ").";
+  if (error instanceof SyntaxError || error instanceof z.ZodError)
+    return "Unreadable reply.";
+  if (error instanceof Error && error.message === "timeout")
+    return "Reply timed out.";
+  return "Reply could not be prepared or delivered.";
+}
+
 export async function turn(
   room: Room,
   brief: string,
@@ -265,17 +380,15 @@ export async function turn(
     const timer = setInterval(() => void status(state).catch(() => {}), 9000);
     try {
       if (!payload) {
-        const raw = JSON.parse(await compose(prompt(room, brief, map)));
+        const raw = JSON.parse(await compose(prompt(latest, brief, map)));
+        // A generation can outlast a companion's heartbeat. Recheck the
+        // optional recipient just before posting, without recomposing.
+        const audience =
+          room.as === "gm" && raw?.to ? await chat({ action: "read" }) : latest;
         const reply =
-          room.as === "gm" ? gmReply.parse(raw) : companionReply.parse(raw);
-        if (
-          "to" in reply &&
-          reply.to &&
-          !room.seats.some(
-            (s) => s.id === reply.to && s.present && s.status && s.id !== "gm",
-          )
-        )
-          throw Error("Only present agent companions can be cued.");
+          room.as === "gm"
+            ? parseGmReply(raw, audience)
+            : companionReply.parse(raw);
         if (
           !room.pending &&
           due &&
@@ -294,9 +407,24 @@ export async function turn(
       await chat(payload);
       return;
     } catch (e) {
+      const code = (e as { status?: number }).status;
       if ((e as Error).message === "timeout") await status("timed out");
-      if (i || Number((e as { status?: number }).status) < 500) {
+      if (code === 409) {
+        // Another GM edit may have invalidated this generation. Let the main
+        // loop reload both the board and room before answering a surviving cue.
+        const fresh = await chat({ action: "read" });
+        if (
+          fresh.revision !== room.revision ||
+          fresh.pending?.seq !== room.pending?.seq
+        )
+          return;
+      }
+      // A rejected request never committed. Only that case may replace an
+      // attempted post. Uncertain deliveries must retry the identical payload.
+      if (code === 400) payload = undefined;
+      if (i || (code !== undefined && code < 500 && code !== 400)) {
         await status("manual handoff");
+        if (import.meta.main) console.error(handoffReason(e));
         return "manual";
       }
     } finally {
@@ -359,7 +487,11 @@ async function main() {
           board?.plan?.requests?.find((r) => r.status === "rolled")?.id ??
           "",
       );
-      if (manual !== task) manual = undefined;
+      if (
+        manual !== task ||
+        current.seats.find((s) => s.id === current.as)?.status === "retrying"
+      )
+        manual = undefined;
       if (task && !manual) {
         const result = await turn(current, settings.brief, board, chat);
         if (result === "manual") {

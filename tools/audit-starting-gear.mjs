@@ -11,6 +11,8 @@ import { coreWeapons } from "../packages/content/core-weapons.ts";
 import { stock, stockByName } from "../packages/content/gear.ts";
 import {
   browseGear,
+  gearGroups,
+  matchesGear,
   stockAlias,
   gearRating,
   startingExclusion,
@@ -122,6 +124,17 @@ console.table(
   ),
 );
 console.log("Totals", count(stock, route));
+console.log("Overlapping search groups");
+console.table(
+  Object.fromEntries(
+    gearGroups.map((category) => {
+      const items = stock.filter((item) =>
+        matchesGear(item, { category, term: "" }),
+      );
+      return [category, { count: items.length, ...count(items, route) }];
+    }),
+  ),
+);
 const templates = stock.filter((item) =>
   gearRating(item).startsWith("Template"),
 );

@@ -4,6 +4,7 @@ import {
   browseGear,
   gearRating,
   itemLevel,
+  matchesGear,
   type GearFilters,
 } from "../packages/domain/gear-browser.ts";
 import { assemble, recommend } from "../packages/domain/planner.ts";
@@ -85,10 +86,13 @@ test("Equipment ratings and item levels distinguish armor, etched weapons, loose
   function item(id: string, runes?: string[], material?: string) {
     return quote({ id, quantity: 1, mode: "list", runes, material }).item;
   }
-  assert.equal(gearRating(item("Splint mail")), "Mundane");
+  assert.equal(gearRating(item("Splint mail")), "Mundane · Potency 0");
   assert.equal(gearRating(item("Torch")), "");
-  assert.equal(gearRating(item("Staff of healing")), "No potency");
-  assert.equal(gearRating(item("Weapon potency +1")), "Loose rune");
+  assert.equal(gearRating(item("Staff of healing")), "Potency 0");
+  assert.equal(
+    gearRating(item("Weapon potency +1")),
+    "Loose rune · Potency +1",
+  );
   assert.match(gearRating(item("Magic Armor (+1)")), /Template/);
   const wraps = item("Handwraps of Mighty Blows (+3 major striking)");
   assert.match(gearRating(wraps), /\+3 .*Requires investment/);
@@ -153,4 +157,78 @@ test("Large armor prices in starting search match the fitted purchases and grant
   );
   assert.equal(gift.items[0].size, "Large");
   assert.equal(gift.copper, 2500);
+});
+
+test("Magic gear can be found by family, aliases and exact potency without changing purchase restrictions", () => {
+  const group = search({ category: "Magic & spell gear" });
+  const names = group.matches.map((m) => m.item.label);
+  for (const name of [
+    "Weapon potency +1",
+    "Scroll · rank 1",
+    "Wayfinder",
+    "Healing potion (minor)",
+  ])
+    assert.ok(names.includes(name), name);
+  assert.ok(group.excluded.some((m) => m.label === "Magic wand · rank 1"));
+  assert.ok(!names.includes("Longsword"));
+  assert.ok(
+    search({ term: "magical items" }).matches.some(
+      (m) => m.item.label === "Wayfinder",
+    ),
+  );
+  assert.ok(search({ term: "magic wand" }).excluded.length);
+  assert.ok(
+    search({ category: "Potions & oils" }).matches.some(
+      (m) => m.item.label === "Healing potion (minor)",
+    ),
+  );
+  assert.ok(
+    search({ category: "Weapons", potency: "0" }).matches.some(
+      (m) => m.item.label === "Longsword",
+    ),
+  );
+  assert.equal(search({ category: "Weapons", potency: "1" }).matches.length, 0);
+  const one = search({ potency: "1" });
+  assert.ok(one.matches.some((m) => m.item.label === "Weapon potency +1"));
+  assert.ok(!one.matches.some((m) => m.item.label === "Longsword"));
+  assert.ok(
+    search({ potency: "3" }).excluded.some(
+      (m) => m.label === "Armor potency +3",
+    ),
+  );
+  assert.ok(
+    search({ term: "potency 0" }).matches.some(
+      (m) => m.item.label === "Splint mail",
+    ),
+  );
+});
+
+test("Search groups overlap existing categories while preserving the item and its rating", () => {
+  const group = (category: string) =>
+    search({ category }).matches.map(({ item }) => item.label);
+  const magic = group("Magic & spell gear");
+  assert.equal(magic.length, 55);
+  assert.equal(
+    search({ category: "Magic & spell gear", affordable: true }).matches.length,
+    42,
+  );
+  assert.ok(group("Talismans").includes("Jade Cat"));
+  assert.ok(group("Alchemical gear").includes("Elixir of life (minor)"));
+  assert.ok(!group("Potions & oils").includes("Elixir of life (minor)"));
+  assert.ok(group("Invested items").includes("Wayfinder"));
+  const blade = quote({
+    id: "Longsword",
+    quantity: 1,
+    mode: "list",
+    runes: ["Weapon potency +2"],
+  }).item;
+  const filters = {
+    category: "Magic & spell gear",
+    term: "magic longsword",
+    potency: "2",
+  };
+  assert.ok(matchesGear(blade, filters));
+  assert.ok(matchesGear(blade, { ...filters, category: "Weapons" }));
+  assert.ok(!matchesGear(blade, { ...filters, potency: "1" }));
+  assert.equal(gearRating(blade), "Etched potency +2");
 });
